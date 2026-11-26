@@ -64,8 +64,23 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
       }
     }
     const order = Number.isInteger(prefer) && BROKERS[prefer] ? [prefer, ...BROKERS.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...BROKERS.keys()];
-    const won = await firstByPreference(order.map((i) => () => new MqttClient(BROKERS[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000)));
-    if (won) return new MqttTransport(won.value, order[won.index], null, pid);
+    // A todos los servidores a la vez (doc de red v2): el preferido es el
+    // principal (va en los enlaces), pero se queda conectado a todos los que
+    // respondan y lo envía todo por todos. Así dos jugadores se ven con que
+    // compartan uno, aunque a uno de ellos no le llegue el del otro
+    const attempts = order.map((i) => new MqttClient(BROKERS[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000));
+    const won = await firstByPreference(attempts.map((p) => () => p), { keep: true });
+    if (won) {
+      const t = new MqttTransport(won.value, order[won.index], null, pid);
+      attempts.forEach((p, k) => {
+        if (k === won.index) return;
+        p.then(
+          (c) => t.addClient(c, order[k]),
+          () => t.retryLater(order[k]),
+        );
+      });
+      return t;
+    }
   }
   if (typeof BroadcastChannel !== 'undefined') return new LocalTransport(pid);
   return null;
@@ -78,7 +93,7 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
  * responde, no hay que esperar 5 s por cada uno, uno detrás de otro. Los que
  * conectan y no se usan se cierran. Devuelve { value, index } o null.
  */
-export function firstByPreference(starts) {
+export function firstByPreference(starts, { keep = false } = {}) {
   return new Promise((resolve) => {
     const n = starts.length;
     const state = new Array(n).fill('wait');
@@ -90,7 +105,7 @@ export function firstByPreference(starts) {
         if (state[k] === 'wait') return; // uno preferido aún puede llegar
         if (state[k] === 'ok') {
           done = true;
-          for (let j = 0; j < n; j++) if (j !== k && state[j] === 'ok') values[j]?.close?.();
+          if (!keep) for (let j = 0; j < n; j++) if (j !== k && state[j] === 'ok') values[j]?.close?.();
           resolve({ value: values[k], index: k });
           return;
         }
@@ -109,7 +124,7 @@ export function firstByPreference(starts) {
         (v) => {
           values[k] = v;
           state[k] = 'ok';
-          if (done) v?.close?.(); // llegó tarde: ya se eligió otro
+          if (done && !keep) v?.close?.(); // llegó tarde: ya se eligió otro
           settle();
         },
         () => {
@@ -173,12 +188,34 @@ class LocalBus {
 }
 
 /** Un tema MQTT por canal, compartido por todos sus pares. */
+/** Número de mensaje de esta página (con el par, identifica cada mensaje para descartar copias). */
+let MSG_SEQ = 0;
+/** Copias recientes que se recuerdan por canal para descartar las repetidas. */
+const DEDUPE_KEEP = 4096;
+
+/**
+ * Canal sobre uno o varios servidores MQTT a la vez (los del transporte, y
+ * los que se le sumen después): publica en todos y entrega cada mensaje una
+ * sola vez (por su par y su número `k`; los que no lo llevan, tal cual).
+ */
 class MqttBus {
-  constructor(client, name) {
-    this.client = client;
+  constructor(transport, name) {
+    this.transport = transport;
     this.topic = `${TOPIC_PREFIX}/c/${name}`;
     this.fn = null;
-    this.unsub = client.onMessage((topic, payload) => {
+    this.links = []; // { client, unsubMsg, unsubState }
+    this.seen = new Set();
+    this.order = [];
+    this.connFns = new Set();
+    this.wasOn = false;
+    for (const c of transport.clients) this.attach(c.client);
+    transport.buses.add(this);
+  }
+
+  /** Suma un servidor más (al conectar tarde o al volver). */
+  attach(client) {
+    if (this.links.some((l) => l.client === client)) return;
+    const unsubMsg = client.onMessage((topic, payload) => {
       if (topic !== this.topic) return;
       let m;
       try {
@@ -186,13 +223,24 @@ class MqttBus {
       } catch {
         return;
       }
+      if (m && typeof m === 'object' && typeof m.peer === 'string' && m.k != null) {
+        const key = `${m.peer}|${m.k}`;
+        if (this.seen.has(key)) return;
+        this.seen.add(key);
+        this.order.push(key);
+        if (this.order.length > DEDUPE_KEEP) this.seen.delete(this.order.shift());
+      }
       this.fn?.(m);
     });
+    const unsubState = client.onState(() => this._state());
+    this.links.push({ client, unsubMsg, unsubState });
     client.subscribe(this.topic);
+    this._state();
   }
 
   send(m) {
-    this.client.publish(this.topic, JSON.stringify(m));
+    const data = JSON.stringify({ ...m, k: ++MSG_SEQ });
+    for (const l of this.links) if (l.client.isConnected) l.client.publish(this.topic, data);
   }
 
   onMessage(fn) {
@@ -200,17 +248,32 @@ class MqttBus {
   }
 
   connected() {
-    return this.client.isConnected;
+    return this.links.some((l) => l.client.isConnected);
+  }
+
+  /** Conectado si lo está con al menos un servidor; avisa al cambiar. */
+  _state() {
+    const on = this.connected();
+    if (on === this.wasOn) return;
+    this.wasOn = on;
+    for (const fn of [...this.connFns]) fn(on);
   }
 
   onConnection(fn) {
     queueMicrotask(() => fn(this.connected()));
-    return this.client.onState(fn);
+    this.connFns.add(fn);
+    return () => this.connFns.delete(fn);
   }
 
   close() {
-    this.unsub();
-    this.client.unsubscribe(this.topic);
+    this.transport.buses.delete(this);
+    for (const l of this.links) {
+      l.unsubMsg();
+      l.unsubState();
+      l.client.unsubscribe(this.topic);
+    }
+    this.links = [];
+    this.connFns.clear();
     this.fn = null;
   }
 }
@@ -234,21 +297,60 @@ class LocalTransport {
 export class MqttTransport {
   constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId()) {
     this.kind = 'mqtt';
+    /** El servidor principal (el que va en los enlaces); `clients`, todos a los que está conectado. */
     this.client = client;
+    this.clients = [{ client, index: brokerIndex }];
+    this.buses = new Set();
     /** Índice en BROKERS (va en el enlace de invitación) o -1 si es uno propio (brokerUrl). */
     this.brokerIndex = brokerIndex;
     this.brokerUrl = brokerUrl || BROKERS[brokerIndex];
     this.peerId = peerId;
-    this.lobby = new PeerChannel(new MqttBus(client, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+    this.closed = false;
+    this._retries = new Map();
+    this.lobby = new PeerChannel(new MqttBus(this, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+  }
+
+  /** Índices de los servidores a los que está conectado ahora. */
+  brokers() {
+    return this.clients.filter((c) => c.client.isConnected).map((c) => c.index);
+  }
+
+  /** Otro servidor que ha respondido: los canales abiertos también lo usan. */
+  addClient(client, index) {
+    if (this.closed || this.clients.some((c) => c.index === index)) {
+      client.close();
+      return;
+    }
+    this.clients.push({ client, index });
+    for (const bus of this.buses) bus.attach(client);
+  }
+
+  /** Un servidor que no respondió al principio se vuelve a probar cada 45 s. */
+  retryLater(index) {
+    if (this.closed || index < 0 || !BROKERS[index] || this._retries.has(index)) return;
+    const timer = setTimeout(() => {
+      this._retries.delete(index);
+      if (this.closed || this.clients.some((c) => c.index === index)) return;
+      new MqttClient(BROKERS[index], { clientId: `trinchera-${this.peerId}-${Math.random().toString(36).slice(2, 6)}` })
+        .connect(5000)
+        .then(
+          (c) => this.addClient(c, index),
+          () => this.retryLater(index),
+        );
+    }, 45000);
+    this._retries.set(index, timer);
   }
 
   async join(name) {
-    return new PeerChannel(new MqttBus(this.client, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
+    return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
   }
 
   close() {
+    this.closed = true;
+    for (const t of this._retries.values()) clearTimeout(t);
+    this._retries.clear();
     this.lobby.leave();
-    this.client.close();
+    for (const c of this.clients) c.client.close();
   }
 }
 

@@ -514,7 +514,10 @@ export class Sala {
    */
   entryState() {
     const h = this.host();
-    if (!h) return { estado: this.openedAt && Date.now() - this.openedAt > 5000 ? 'cerrada' : 'buscando' };
+    // Con varios servidores y redes móviles lentas, la sala puede tardar en
+    // aparecer: se sigue buscando 12 s antes de darla por cerrada (y, si
+    // aparece después, la ficha cambia sola)
+    if (!h) return { estado: this.openedAt && Date.now() - this.openedAt > 12000 ? 'cerrada' : 'buscando' };
     const st = this.status();
     const base = { info: st.info, settings: h.presence.ajustes || null, total: st.total, seats: st.seats };
     if (h.presence.estado === 'jugando') return { ...base, estado: 'empezada' };

@@ -3992,7 +3992,9 @@ export class Home {
       llena: 'La sala está llena.',
       empezada: 'La partida ya ha empezado.',
       cerrada: 'La sala no existe, ha caducado o se ha cerrado. Revisa el código o pide un enlace nuevo.',
-      version: 'La sala usa otra versión del juego. Recarga la página (y que el anfitrión también) y vuelve a entrar.',
+      version: 'La sala usa otra versión del juego. Comprobando si hay una versión nueva…',
+      'version-anfitrion': 'Tu amigo tiene una versión anterior del juego: que recargue la página (y cree la escuadra o la sala otra vez) y vuelve a entrar con el enlace.',
+      actualizando: 'Hay una versión nueva del juego: actualizando y volviendo a la invitación…',
       sinred: 'No hay conexión con el servidor de salas. Comprueba tu conexión a internet.',
       error: `No se ha podido abrir la sala.${state.detalle ? ` ${state.detalle}` : ''}`,
     };
@@ -4006,16 +4008,17 @@ export class Home {
     }
     if (state.estado === 'lista') {
       parts.push(el('button', { type: 'button', class: 'principal grande', onclick: () => this.h.onEntryJoin?.(), text: 'Unirme' }));
-    } else if (state.estado === 'buscando') {
-      parts.push(el('p', { class: 'entrada-buscando', text: reasons.buscando }));
+    } else if (state.estado === 'buscando' || state.estado === 'actualizando') {
+      parts.push(el('p', { class: 'entrada-buscando', text: reasons[state.estado] }));
     } else {
       parts.push(el('p', { class: 'entrada-motivo', text: reasons[state.estado] || 'No se puede entrar en esta sala.' }));
-      const again = ['cerrada', 'sinred', 'error', 'llena'].includes(state.estado);
+      const again = ['cerrada', 'sinred', 'error', 'llena', 'version-anfitrion'].includes(state.estado);
       parts.push(
         el(
           'div',
           { class: 'entrada-botones' },
           again ? el('button', { type: 'button', class: 'principal', onclick: () => this.h.onEntryRetry?.(), text: 'Reintentar' }) : null,
+          state.estado === 'version' ? el('button', { type: 'button', class: 'principal', onclick: () => location.reload(), text: 'Recargar la página' }) : null,
           el('button', { type: 'button', class: 'secundario', onclick: () => this.h.onLeaveRoom?.(), text: '← Volver a Multijugador' }),
         ),
       );

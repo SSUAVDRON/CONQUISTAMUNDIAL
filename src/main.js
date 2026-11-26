@@ -937,10 +937,24 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   const render = (status = '') => {
     if (state.sala !== sala || sala.started) return;
     if (sala.observer) {
-      const entry = sala.entryState();
+      let entry = sala.entryState();
       if (auto && entry.estado === 'lista') {
         sala.join().then(() => render());
         return;
+      }
+      // Otra versión del juego: si hay una más nueva publicada, es la tuya la
+      // vieja (se actualiza sola y vuelve a esta invitación); si no, la del anfitrión
+      if (entry.estado === 'version') {
+        if (state.updateCheck === undefined) {
+          state.updateCheck = null;
+          checkForUpdate().then((v) => {
+            state.updateCheck = v;
+            if (v === 'nueva') setTimeout(() => location.reload(), 900);
+            render();
+          });
+        }
+        if (state.updateCheck === 'nueva') entry = { ...entry, estado: 'actualizando' };
+        else if (state.updateCheck === 'igual') entry = { ...entry, estado: 'version-anfitrion' };
       }
       home.renderEntry(sala, entry);
     } else if (isParty()) {
@@ -1023,7 +1037,26 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   render();
   if (!isHost) {
     // Sin anfitrión a la vista: la ficha dirá que la sala no existe o se ha cerrado
-    setTimeout(() => state.sala === sala && !sala.started && render(), 5200);
+    setTimeout(() => state.sala === sala && !sala.started && render(), 12200);
+  }
+}
+
+/**
+ * ¿Hay publicada una versión más nueva que la que corre? Compara la huella
+ * de main.js de esta página con la del index.html del servidor (sin caché).
+ * 'nueva' | 'igual' | null (no se sabe: fichero único o sin red).
+ */
+async function checkForUpdate() {
+  try {
+    const mine = document.querySelector('script[type="module"][src*="main.js?v="]')?.getAttribute('src')?.match(/v=([0-9a-f]+)/)?.[1];
+    if (!mine || !/^https?:$/.test(location.protocol)) return null;
+    const res = await fetch(`${location.pathname}?actualizar=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const theirs = (await res.text()).match(/src="\.\/src\/main\.js\?v=([0-9a-f]+)"/)?.[1];
+    if (!theirs) return null;
+    return theirs === mine ? 'igual' : 'nueva';
+  } catch {
+    return null;
   }
 }
 

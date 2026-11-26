@@ -8,7 +8,7 @@ import { RES, TICK_MS } from '../src/config.js';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { MqttClient } from '../src/mqtt.js';
-import { PeerChannel, STALE_MS, firstByPreference } from '../src/net.js';
+import { MqttTransport, PeerChannel, STALE_MS, firstByPreference } from '../src/net.js';
 import { NetSync, OFFLINE_NOTE } from '../src/multiplayer.js';
 import { startBroker } from '../herramientas/broker-local.js';
 
@@ -305,5 +305,46 @@ test('turnos repartidos entre fotogramas (slice): anfitrión e invitado siguen i
   } finally {
     host.stop();
     guest.stop();
+  }
+});
+
+
+test('varios servidores a la vez: dos jugadores se ven con que compartan uno y cada mensaje llega una vez', async () => {
+  const brokers = [await startBroker(0), await startBroker(0), await startBroker(0)];
+  const cli = (i) => new MqttClient(brokers[i].url, { keepAlive: 30 }).connect(3000);
+  // A llega a los servidores 0 y 1; B, al 1 y al 2 (no comparten el principal)
+  const A = new MqttTransport(await cli(0), 0, brokers[0].url, 'jugadorA');
+  A.addClient(await cli(1), 1);
+  const B = new MqttTransport(await cli(2), 2, brokers[2].url, 'jugadorB');
+  B.addClient(await cli(1), 1);
+  // C, en los tres (comparte dos con A): los mensajes de A le llegan por dos servidores
+  const C = new MqttTransport(await cli(0), 0, brokers[0].url, 'jugadorC');
+  C.addClient(await cli(1), 1);
+  C.addClient(await cli(2), 2);
+  const rooms = [];
+  try {
+    const ra = await A.join('PRUEB');
+    const rb = await B.join('PRUEB');
+    const rc = await C.join('PRUEB');
+    rooms.push(ra, rb, rc);
+    await until(() => rb.peers().some((p) => p.peer === 'jugadorA') && ra.peers().some((p) => p.peer === 'jugadorB'), 4000, 'A y B se ven por el servidor común');
+    const gotB = [];
+    const gotC = [];
+    rb.on('hola', (m) => gotB.push(m.data));
+    rc.on('hola', (m) => gotC.push(m.data));
+    for (let i = 0; i < 5; i++) await ra.emit('hola', { n: i });
+    await until(() => gotB.length >= 5 && gotC.length >= 5, 3000, 'llegan los mensajes');
+    await wait(300);
+    assert.deepEqual(gotB.map((d) => d.n), [0, 1, 2, 3, 4], 'B: cada uno una vez');
+    assert.equal(gotC.length, 5, 'C: sin duplicados aunque le llegan por dos servidores');
+    // Si el servidor común se cae para A, A sigue conectado (por el 0)
+    assert.ok(ra.connected());
+    assert.deepEqual(A.brokers().sort(), [0, 1]);
+  } finally {
+    for (const r of rooms) r.leave();
+    A.close();
+    B.close();
+    C.close();
+    for (const b of brokers) await b.close();
   }
 });
