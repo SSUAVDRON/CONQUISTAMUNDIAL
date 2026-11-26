@@ -61,6 +61,45 @@ const TERRITORY_TS = 2;
 // móvil, menos: el mundo (4,5 M de casillas) va allí a 1 píxel por casilla
 const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const TERRITORY_MAX_PX = COARSE ? 9e6 : 2e7;
+// Capa fina del territorio (de cerca): DET píxeles por casilla, por bloques de
+// DET_CH casillas que se pintan al verse. La frontera es una línea oscura de
+// un cuarto de casilla, una banda del color vivo de la nación y otra a medias;
+// el interior lleva un ligero mosaico. Solo con la casilla a DET_MIN_Z píxeles
+// de pantalla o más y como mucho DET_MAX bloques a la vista (memoria)
+const DET = 4;
+const DET_CH = 32;
+const DET_MIN_Z = COARSE ? 3 : 2.6;
+const DET_MAX = COARSE ? 240 : 360;
+// Banda (0 línea, 1 color vivo, 2 a medias, 3 interior) de cada uno de los
+// DET×DET píxeles según cuáles de las 8 vecinas son de otro dueño (bit a bit:
+// izquierda, derecha, arriba, abajo y las cuatro diagonales)
+const DET_BANDS = (() => {
+  const out = new Uint8Array(256 * DET * DET);
+  const M = DET - 1;
+  for (let m = 0; m < 256; m++) {
+    for (let v = 0; v < DET; v++) {
+      for (let u = 0; u < DET; u++) {
+        let d = 3;
+        if (m & 1) d = Math.min(d, u);
+        if (m & 2) d = Math.min(d, M - u);
+        if (m & 4) d = Math.min(d, v);
+        if (m & 8) d = Math.min(d, M - v);
+        if (m & 16) d = Math.min(d, Math.max(u, v));
+        if (m & 32) d = Math.min(d, Math.max(M - u, v));
+        if (m & 64) d = Math.min(d, Math.max(u, M - v));
+        if (m & 128) d = Math.min(d, Math.max(M - u, M - v));
+        out[m * DET * DET + v * DET + u] = d;
+      }
+    }
+  }
+  return out;
+})();
+/** Uno de 4 tonos del mosaico del interior para la casilla (x, y): fijo y sin patrón a la vista. */
+const tileGrain = (x, y) => {
+  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1);
+  h ^= h >>> 15;
+  return Math.imul(h, 0x2c1b3c6d) >>> 30;
+};
 // Brillo de las casillas recién conquistadas, pintado en el propio territorio:
 // fuerte al conquistar, a medias a los GLOW_MID ms y normal a los GLOW_END ms
 const GLOW_N = 32768;
@@ -309,6 +348,7 @@ export class Renderer {
       m.width = 0;
       m.height = 0;
     }
+    this._detFreeAll();
     this.territoryCanvas = null;
     this.tctx = null;
     this.image = null;
@@ -359,6 +399,7 @@ export class Renderer {
     this.tctx.putImageData(this.image, 0, 0);
     for (const c of this._chunkList) this._chunkDirty[c] = 0;
     this._chunkList.length = 0;
+    this._detFreeAll();
     this._spawnMaskCanvas = null;
     this._vignette = null;
     this._youKey = null;
@@ -388,6 +429,11 @@ export class Renderer {
     this.glowCol = GLOW_MIX.map(() => [new Uint32Array(n), new Uint32Array(n)]);
     this.spawnFill = new Uint32Array(n);
     this.spawnEdge = new Uint32Array(n);
+    // Capa fina: línea, banda viva, banda a medias y 4 tonos del interior
+    this.dLine = new Uint32Array(n);
+    this.dBand = new Uint32Array(n);
+    this.dHalf = new Uint32Array(n);
+    this.dFill = new Uint32Array(n * 4);
     const human = this.game.human;
     for (const p of this.game.players) {
       if (!p) continue;
@@ -409,7 +455,7 @@ export class Renderer {
       this.alt[p.id] = pack(ar, ag, ab, ally ? 215 : Math.min(255, FILL_ALPHA + 40));
       // Frontera blanca para ti y verde para tus aliados; las demás, su tono
       // pálido más oscuro
-      const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.12, 0.6, 0.16, 0.46);
+      const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.16, 0.55, 0.13, 0.42);
       this.border[p.id] = pack(bc[0], bc[1], bc[2], 255);
       // Tu nación, resaltada: por dentro de la frontera blanca, otra media
       // casilla en tu color vivo
@@ -423,6 +469,21 @@ export class Renderer {
       const se = p === human ? vividRgb(p.color, 0.2, 1.05, 0.3, 0.62) : vividRgb(p.color, 0.12, 0.8, 0.24, 0.52);
       this.spawnFill[p.id] = pack(sf[0], sf[1], sf[2], 150);
       this.spawnEdge[p.id] = pack(se[0], se[1], se[2], 255);
+      // Capa fina. La línea: oscura y saturada (blanca la tuya, verde la de
+      // tus aliados), nítida contra el vecino; por dentro, el color vivo de la
+      // nación y luego medio camino hasta el relleno. Las colonias, más suaves
+      const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
+      const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.2, 0.5, 0.1, 0.34);
+      const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.12, 1, 0.3, 0.6);
+      const ba = p.weak ? 178 : 228;
+      this.dLine[p.id] = pack(line[0], line[1], line[2], 255);
+      this.dBand[p.id] = pack(band[0], band[1], band[2], ba);
+      const half = [0, 1, 2].map((k) => Math.round(lerp(band[k], pale[k], 0.55)));
+      this.dHalf[p.id] = pack(half[0], half[1], half[2], Math.round(lerp(ba, fa, 0.5)));
+      [0.94, 0.975, 1, 1.03].forEach((f, k) => {
+        const [gr, gg, gb] = shadeRgb(pale, f);
+        this.dFill[p.id * 4 + k] = pack(gr, gg, gb, fa);
+      });
       GLOW_MIX.forEach((stages, kind) => stages.forEach(([gr, gg, gb, m], st) => {
         this.glowCol[kind][st][p.id] = pack(Math.round(lerp(r, gr, m)), Math.round(lerp(g, gg, m)), Math.round(lerp(b, gb, m)), 235);
       }));
@@ -431,6 +492,7 @@ export class Renderer {
 
   /** Pinta los TS×TS píxeles de la casilla `i` de un solo color. */
   _setTile(i, color) {
+    if (this._detN) this._detTouch(i, color);
     const ts = this.ts;
     const P = this.pixels;
     if (ts === 1) {
@@ -496,6 +558,7 @@ export class Renderer {
     const u = i >= W && s[i - W] === o;
     const d = i < s.length - W && s[i + W] === o;
     const P = this.pixels;
+    if (this._detN) this._detTouch(i, -1);
     if (this.ts === 1) {
       if (!(l && r && u && d)) P[i] = this.border[o];
       // Tu nación: la casilla de dentro de la frontera, en tu color
@@ -523,6 +586,235 @@ export class Renderer {
     this._paintTile(i);
     const w = this.game.map.width;
     this._markChunk(i % w, (i / w) | 0);
+  }
+
+  // ------------------------------------------------------------- capa fina
+
+  /**
+   * La casilla `i` cambió: se repinta en su bloque de la capa fina, si ese
+   * bloque está en memoria (si no, se pintará entero al verse). `flat` ≥ 0:
+   * de ese color entera (frente, brillo, despliegue o sin dueño); -1: según
+   * su dueño y sus vecinas.
+   */
+  _detTouch(i, flat) {
+    const W = this.game.map.width;
+    const x = i % W;
+    const y = (i / W) | 0;
+    const slot = this._detSlot[((y / DET_CH) | 0) * this._dcw + ((x / DET_CH) | 0)];
+    if (slot < 0) return;
+    const ch = this._detChunks[slot];
+    this._detPaint(ch, i, x, y, flat);
+    const lx = x - ch.tx;
+    const ly = y - ch.ty;
+    if (!ch.dirty) {
+      ch.dirty = true;
+      ch.dx0 = ch.dx1 = lx;
+      ch.dy0 = ch.dy1 = ly;
+      this._detDirty.push(ch);
+    } else {
+      if (lx < ch.dx0) ch.dx0 = lx;
+      else if (lx > ch.dx1) ch.dx1 = lx;
+      if (ly < ch.dy0) ch.dy0 = ly;
+      else if (ly > ch.dy1) ch.dy1 = ly;
+    }
+  }
+
+  /** Los DET×DET píxeles de la casilla `i` (en x, y) en el bloque `ch`. */
+  _detPaint(ch, i, x, y, flat) {
+    const s = this.prevOwner;
+    const o = s[i];
+    const px = ch.px;
+    const S = ch.w * DET;
+    let k = (y - ch.ty) * DET * S + (x - ch.tx) * DET;
+    const W = this.game.map.width;
+    if (flat < 0) {
+      if (!o) flat = 0;
+      else {
+        const hv = this.hot ? this.hot[i] & 3 : 0;
+        if (hv) flat = hv === 2 ? HOT_MINE : HOT_OTHER;
+        else if (this._spawnStyle) {
+          const inner = x > 0 && x < W - 1 && s[i - 1] === o && s[i + 1] === o && s[i - W] === o && s[i + W] === o;
+          flat = inner ? this.spawnFill[o] : this.spawnEdge[o];
+        }
+      }
+    }
+    if (flat >= 0) {
+      for (let v = 0; v < DET; v++, k += S) for (let u = 0; u < DET; u++) px[k + u] = flat;
+      return;
+    }
+    const l = x > 0 && s[i - 1] === o;
+    const r = x < W - 1 && s[i + 1] === o;
+    const u = i >= W && s[i - W] === o;
+    const d = i < s.length - W && s[i + W] === o;
+    const m =
+      (l ? 0 : 1) |
+      (r ? 0 : 2) |
+      (u ? 0 : 4) |
+      (d ? 0 : 8) |
+      (l && u && s[i - W - 1] === o ? 0 : 16) |
+      (r && u && s[i - W + 1] === o ? 0 : 32) |
+      (l && d && s[i + W - 1] === o ? 0 : 64) |
+      (r && d && s[i + W + 1] === o ? 0 : 128);
+    let col;
+    if (this.allied[o]) col = (x + y) % 7 < 2 ? this.alt[o] : this.dFill[o * 4 + tileGrain(x, y)];
+    else {
+      const pattern = this.patterns[o];
+      col = pattern && pattern(x, y) ? this.alt[o] : this.dFill[o * 4 + tileGrain(x, y)];
+    }
+    if (!m) {
+      for (let v = 0; v < DET; v++, k += S) for (let q = 0; q < DET; q++) px[k + q] = col;
+      return;
+    }
+    const line = this.dLine[o];
+    const band = this.dBand[o];
+    const half = this.dHalf[o];
+    let b = m * DET * DET;
+    for (let v = 0; v < DET; v++, k += S) {
+      for (let q = 0; q < DET; q++) {
+        const t = DET_BANDS[b++];
+        px[k + q] = t === 0 ? line : t === 1 ? band : t === 2 ? half : col;
+      }
+    }
+  }
+
+  /** Bloque (cx, cy) de la capa fina, pintado entero y en memoria. Devuelve su hueco. */
+  _detNew(cx, cy) {
+    const map = this.game.map;
+    const tx = cx * DET_CH;
+    const ty = cy * DET_CH;
+    const w = Math.min(DET_CH, map.width - tx);
+    const h = Math.min(DET_CH, map.height - ty);
+    let ch = null;
+    const pool = this._detPool;
+    for (let k = pool.length - 1; k >= 0; k--) {
+      if (pool[k].w === w && pool[k].h === h) {
+        ch = pool[k];
+        pool.splice(k, 1);
+        break;
+      }
+    }
+    if (!ch) {
+      const cv = makeCanvas(w * DET, h * DET);
+      const c = cv.getContext('2d');
+      const img = c.createImageData(w * DET, h * DET);
+      ch = { cv, ctx: c, img, px: new Uint32Array(img.data.buffer), w, h };
+    }
+    ch.tx = tx;
+    ch.ty = ty;
+    ch.ci = cy * this._dcw + cx;
+    ch.dirty = false;
+    const W = map.width;
+    for (let y = ty; y < ty + h; y++) for (let x = tx, i = y * W + tx; x < tx + w; x++, i++) this._detPaint(ch, i, x, y, -1);
+    ch.ctx.putImageData(ch.img, 0, 0);
+    const slot = this._detHoles.length ? this._detHoles.pop() : this._detChunks.length;
+    this._detChunks[slot] = ch;
+    this._detSlot[ch.ci] = slot;
+    this._detN++;
+    return slot;
+  }
+
+  /** Suelta un bloque de la capa fina (a la reserva, para reutilizar su lienzo, o del todo). */
+  _detDrop(slot) {
+    const ch = this._detChunks[slot];
+    if (!ch) return;
+    this._detChunks[slot] = null;
+    this._detHoles.push(slot);
+    this._detSlot[ch.ci] = -1;
+    ch.dirty = false;
+    this._detN--;
+    if (this._detPool.length < 24) this._detPool.push(ch);
+    else ch.cv.width = ch.cv.height = 0;
+  }
+
+  /** Suelta toda la capa fina (al alejar un rato, al perder los lienzos o al terminar). */
+  _detFreeAll() {
+    if (!this._detSlot) return;
+    for (const ch of this._detChunks) if (ch) ch.cv.width = ch.cv.height = 0;
+    for (const ch of this._detPool) ch.cv.width = ch.cv.height = 0;
+    this._detSlot = null;
+    this._detChunks = this._detHoles = this._detPool = this._detDirty = null;
+    this._detN = 0;
+  }
+
+  /**
+   * Territorio de cerca con la capa fina (frontera nítida de un cuarto de
+   * casilla y mosaico). Devuelve false si no toca (lejos, o demasiados
+   * bloques a la vista) y se dibuja la capa normal. Los bloques que se ven
+   * por primera vez se pintan con un tope de tiempo por fotograma; mientras,
+   * en su sitio va la capa normal.
+   */
+  _drawDetail(ctx, z, x0, y0, x1, y1, now) {
+    const cx0 = (x0 / DET_CH) | 0;
+    const cy0 = (y0 / DET_CH) | 0;
+    const cx1 = ((x1 - 1) / DET_CH) | 0;
+    const cy1 = ((y1 - 1) / DET_CH) | 0;
+    if (this.options.detail === false || z < DET_MIN_Z || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > DET_MAX) {
+      // Alejado un rato: fuera la memoria
+      if (this._detN && now - this._detUsedAt > 4000) this._detFreeAll();
+      return false;
+    }
+    const map = this.game.map;
+    if (!this._detSlot) {
+      this._dcw = Math.ceil(map.width / DET_CH);
+      this._detSlot = new Int32Array(this._dcw * Math.ceil(map.height / DET_CH)).fill(-1);
+      this._detChunks = [];
+      this._detHoles = [];
+      this._detPool = [];
+      this._detDirty = [];
+      this._detN = 0;
+    }
+    this._detUsedAt = now;
+    // Cambios de este fotograma: solo el recuadro tocado de cada bloque
+    for (const ch of this._detDirty) {
+      if (!ch.dirty) continue;
+      ch.dirty = false;
+      ch.ctx.putImageData(ch.img, 0, 0, ch.dx0 * DET, ch.dy0 * DET, (ch.dx1 - ch.dx0 + 1) * DET, (ch.dy1 - ch.dy0 + 1) * DET);
+    }
+    this._detDirty.length = 0;
+    const t0 = performance.now();
+    const budget = COARSE ? 5 : 4;
+    const missing = (this._detMissing ??= []);
+    missing.length = 0;
+    // Con la casilla a menos de DET píxeles, suavizado (si no, se perderían líneas)
+    ctx.imageSmoothingEnabled = z < DET;
+    const gen = (this._detGen = (this._detGen || 0) + 1);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const ci = cy * this._dcw + cx;
+        let slot = this._detSlot[ci];
+        if (slot < 0) {
+          if (performance.now() - t0 > budget) {
+            missing.push(ci);
+            continue;
+          }
+          slot = this._detNew(cx, cy);
+        }
+        const ch = this._detChunks[slot];
+        ch.gen = gen;
+        ctx.drawImage(ch.cv, 0, 0, ch.w * DET, ch.h * DET, ch.tx, ch.ty, ch.w, ch.h);
+      }
+    }
+    if (missing.length) {
+      ctx.imageSmoothingEnabled = false;
+      const ts = this.ts;
+      for (const ci of missing) {
+        const tx = (ci % this._dcw) * DET_CH;
+        const ty = ((ci / this._dcw) | 0) * DET_CH;
+        const w = Math.min(DET_CH, map.width - tx);
+        const h = Math.min(DET_CH, map.height - ty);
+        ctx.drawImage(this.territoryCanvas, tx * ts, ty * ts, w * ts, h * ts, tx, ty, w, h);
+      }
+    }
+    ctx.imageSmoothingEnabled = false;
+    // Demasiados en memoria: fuera los que no se ven
+    if (this._detN > DET_MAX + 48) {
+      const old = [];
+      this._detChunks.forEach((ch, slot) => {
+        if (ch && ch.gen !== gen) old.push(slot);
+      });
+      for (let k = 0; k < old.length && this._detN > DET_MAX; k++) this._detDrop(old[k]);
+    }
+    return true;
   }
 
   /**
@@ -1310,8 +1602,14 @@ export class Renderer {
       const w = x1 - x0;
       const h = y1 - y0;
       ctx.drawImage(img, x0 * S, y0 * S, w * S, h * S, x0, y0, w, h);
-      const ts = this.ts;
-      ctx.drawImage(this.territoryCanvas, x0 * ts, y0 * ts, w * ts, h * ts, x0, y0, w, h);
+      if (!this._drawDetail(ctx, z, x0, y0, x1, y1, now)) {
+        // Alejado, con menos de un píxel de pantalla por píxel de la capa: suavizado,
+        // para que las fronteras finas no salgan a trozos
+        const ts = this.ts;
+        ctx.imageSmoothingEnabled = z < ts;
+        ctx.drawImage(this.territoryCanvas, x0 * ts, y0 * ts, w * ts, h * ts, x0, y0, w, h);
+        ctx.imageSmoothingEnabled = false;
+      }
       // Despliegue: las islas demasiado pequeñas para empezar, en sombra
       if (game.phase === 'spawn' && game.human) {
         const mask = this._spawnMask();
