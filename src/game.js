@@ -787,7 +787,81 @@ export class Game {
     p.capital = b;
     this._recount(p);
     this._refreshMods(p);
+    this._computeCapitalZone(b);
     return b;
+  }
+
+  /**
+   * Zona de la capital (doc-2.2): tu territorio a menos de las afueras de la
+   * capital y unido a ella por tierra tuya (no cruza mar, ríos ni otros
+   * países: se ajusta a la costa y a las fronteras). 2 = dentro de las
+   * murallas, 1 = afueras. Se calcula al fundarla y después cada 20 turnos
+   * (repartido entre capitales) o si cambian sus radios, siempre al principio
+   * del turno: igual en todos los jugadores en línea. La interfaz y el dibujo
+   * solo la leen.
+   */
+  _computeCapitalZone(cap) {
+    const map = this.map;
+    const { wall: R, outer: O } = this.capitalRadii(cap);
+    const n = 2 * O + 1;
+    const cx = map.x(cap.tile);
+    const cy = map.y(cap.tile);
+    let z = cap.zone;
+    if (!z || z.n !== n) z = cap.zone = { x0: 0, y0: 0, n, R, O, m: new Uint8Array(n * n), tick: 0, tiles: 0 };
+    else z.m.fill(0);
+    z.x0 = cx - O;
+    z.y0 = cy - O;
+    z.R = R;
+    z.O = O;
+    z.tick = this.ticks;
+    z.tiles = 0;
+    cap.zoneDirty = false;
+    const id = cap.owner;
+    const owner = this.owner;
+    const W = map.width;
+    const H = map.height;
+    if (owner[cap.tile] !== id) return z;
+    if (!this._zoneQ || this._zoneQ.length < n * n) this._zoneQ = new Int32Array(n * n);
+    const q = this._zoneQ;
+    const m = z.m;
+    const R2 = R * R;
+    const O2 = O * O;
+    let head = 0;
+    let tail = 0;
+    const c0 = O * n + O;
+    m[c0] = 2;
+    q[tail++] = c0;
+    z.tiles = 1;
+    while (head < tail) {
+      const li = q[head++];
+      const lx = li % n;
+      const ly = (li / n) | 0;
+      for (let k = 0; k < 4; k++) {
+        const nx = k === 0 ? lx - 1 : k === 1 ? lx + 1 : lx;
+        const ny = k === 2 ? ly - 1 : k === 3 ? ly + 1 : ly;
+        if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+        const l2 = ny * n + nx;
+        if (m[l2]) continue;
+        const dx = nx - O;
+        const dy = ny - O;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > O2) continue;
+        const gx = z.x0 + nx;
+        const gy = z.y0 + ny;
+        if (gx < 0 || gy < 0 || gx >= W || gy >= H || owner[gy * W + gx] !== id) continue;
+        m[l2] = d2 <= R2 ? 2 : 1;
+        q[tail++] = l2;
+        z.tiles++;
+      }
+    }
+    return z;
+  }
+
+  /** Zonas de las capitales al día (principio del turno). */
+  _updateCapitalZones() {
+    for (const cap of this.capitals) {
+      if (!cap.zone || cap.zoneDirty || (this.ticks + cap.id) % 20 === 0) this._computeCapitalZone(cap);
+    }
   }
 
   /** Radios de las murallas y de las afueras de una capital (los premios de nivel los amplían). */
@@ -796,31 +870,26 @@ export class Game {
     return { wall: CONFIG.capitalWallRadius + pk.wall * RES, outer: CONFIG.capitalOuterRadius + pk.outer * RES };
   }
 
-  /** Zona de la capital de `p` en la casilla `t`: 2 = dentro de las murallas, 1 = afueras, 0 = fuera. */
+  /**
+   * Zona de la capital de `p` en la casilla `t`: 2 = dentro de las murallas,
+   * 1 = afueras, 0 = fuera (ver _computeCapitalZone; solo lee).
+   */
   capitalZone(p, t) {
     const cap = p && p.capital;
-    if (!cap) return 0;
+    const z = cap && cap.zone;
+    if (!z) return 0;
     const map = this.map;
-    const dx = map.x(cap.tile) - map.x(t);
-    const dy = map.y(cap.tile) - map.y(t);
-    const d2 = dx * dx + dy * dy;
-    const { wall: R, outer: O } = this.capitalRadii(cap);
-    if (d2 <= R * R) return 2;
-    return d2 <= O * O ? 1 : 0;
-  }
-
-  /** Lo que el banco suma a las murallas: ×(1 + 0,6 × banco / techo), hasta un banco de 3 techos (doc-1.8). */
-  bankDefense(p) {
-    const cap = p && p.capital;
-    if (!cap) return 1;
-    const C = MECH.capital;
-    return 1 + C.bankDefense * Math.min(C.bankDefenseMax, (cap.bank || 0) / Math.max(1, p.maxTroops()));
+    const lx = map.x(t) - z.x0;
+    const ly = map.y(t) - z.y0;
+    if (lx < 0 || ly < 0 || lx >= z.n || ly >= z.n) return 0;
+    return z.m[ly * z.n + lx];
   }
 
   /**
    * Defensa de la capital de `p` en la casilla `t` (1 = fuera): murallas
-   * ×6 (+0,4 por nivel) × lo que suma el banco (cuantas más tropas
-   * guardadas, más) y afueras ×2,5 (+0,1 por nivel) (doc-1.7 y doc-1.8).
+   * ×6 (+0,4 por nivel) y afueras ×2,5 (+0,1 por nivel) (doc-1.7). El banco
+   * ya no multiplica: es una guarnición que hay que vaciar antes de entrar
+   * (doc-2.2, ver _siegeBank).
    */
   wallMultiplier(p, t) {
     const zone = this.capitalZone(p, t);
@@ -833,7 +902,7 @@ export class Game {
     const cap = p && p.capital;
     if (!cap) return 1;
     const C = MECH.capital;
-    return (C.wallMult + C.wallMultPerLevel * cap.up) * capitalPerks(cap.up).wallX * this.bankDefense(p);
+    return (C.wallMult + C.wallMultPerLevel * cap.up) * capitalPerks(cap.up).wallX;
   }
 
   /** Defensa en las afueras de la capital de `p`. */
@@ -910,6 +979,7 @@ export class Game {
     const p = this.players[b.owner];
     const before = p && p === this.human ? this._econSnap(p) : null;
     b.up = (b.up || 0) + 1;
+    b.zoneDirty = true; // las afueras o las murallas pueden crecer
     if (!p) return;
     this._refreshMods(p);
     p.stats.finished = (p.stats.finished || 0) + 1;
@@ -973,6 +1043,36 @@ export class Game {
     cap.bank -= amount;
     p.troops += amount;
     return amount;
+  }
+
+  /**
+   * Asedio (doc-2.2): el ataque `atk` ha llegado a la zona de la capital de
+   * `target`, que aún tiene tropas en el banco. Cada turno choca con la
+   * guarnición: una parte de los atacantes (MECH.capital.siegeRate, × el ritmo
+   * de guerra del perfil) cae y se lleva el mismo número de tropas del banco
+   * (1 a 1). Con el banco a 0, el frente ya puede entrar.
+   */
+  _siegeBank(atk, target, cap, t) {
+    const C = MECH.capital;
+    const A = atk.attacker;
+    const hit = Math.min(cap.bank, atk.troops, Math.max(C.siegeMin, atk.troops * C.siegeRate * this.profile.pacePvp));
+    cap.bank -= hit;
+    atk.troops -= hit;
+    if (cap.bank < 1) cap.bank = 0;
+    const map = this.map;
+    if (this.ticks - (atk.siegeFx || 0) >= 4) {
+      atk.siegeFx = this.ticks;
+      this.effects.push({ kind: 'siege', x: map.x(t) + 0.5, y: map.y(t) + 0.5, owner: A.id, tick: this.ticks });
+    }
+    if (!atk.siegeSaid) {
+      atk.siegeSaid = true;
+      if (target === this.human) this._emit(`🏰 ${A.name} asedia tu capital: cada soldado suyo que cae se lleva uno de tu banco (quedan ${fmtTroops(cap.bank)})`, 'danger', { tile: t });
+      else if (A === this.human) this._emit(`🏰 Asedias la capital de ${target.name}: para entrar tienes que vaciar antes su banco (${fmtTroops(cap.bank)})`, 'info', { tile: t });
+    }
+    if (cap.bank === 0) {
+      if (target === this.human) this._emit(`🏰 ¡Tu banco se ha vaciado! ${A.name} ya puede entrar en tu capital`, 'danger', { sfx: 'fall', tile: t });
+      else if (A === this.human) this._emit(`🏰 Has vaciado el banco de ${target.name}: ya puedes entrar en su capital`, 'good', { tile: t });
+    }
   }
 
   /** Con sus tropas al tope, la capital sigue reclutando hacia el banco (a la mitad del ritmo máximo). */
@@ -2220,11 +2320,28 @@ export class Game {
     const owner = this.owner;
     const aid = A.id;
     const heap = atk.heap;
+    // Capital con tropas en el banco (doc-2.2): sus casillas no se pueden
+    // tomar hasta vaciarlo; el frente que llega a su zona la asedia
+    const cap = target && target.capital && target.capital.bank >= 1 && target.capital.zone ? target.capital : null;
+    const held = cap ? (this._heldTmp ??= []) : null;
+    if (held) held.length = 0;
+    let sieged = false;
     while (heap.size > 0) {
       const t = heap.peek();
       if (owner[t] !== tid || this._countOwnedNeighbors(t, aid) === 0) {
         heap.pop();
         atk.inFrontier.delete(t);
+        continue;
+      }
+      if (cap && cap.bank >= 1 && this.capitalZone(target, t)) {
+        // Se aparta (sigue en el frente) y, una vez por turno, se asedia el banco
+        held.push(heap.keys[0], t);
+        heap.pop();
+        if (!sieged) {
+          sieged = true;
+          this._siegeBank(atk, target, cap, t);
+          if (atk.troops < 1) break;
+        }
         continue;
       }
       const c = this.conquestCost(t, target, atk.troops, front, A);
@@ -2242,6 +2359,7 @@ export class Game {
       this.setOwner(t, aid);
       atk.annexQ.push(t);
     }
+    if (held) for (let i = 0; i < held.length; i += 2) heap.push(held[i], held[i + 1]);
     // Cercos: cada MECH.annexEvery turnos (en su turno) o al acabar el ataque
     if ((this.ticks + atk.annexPhase) % MECH.annexEvery === 0) this._flushAnnex(atk);
     if (traced) {
@@ -4101,6 +4219,8 @@ export class Game {
       if (p.research && this.ticks >= p.research.end) this._finishResearch(p);
       if (p.gold > p.stats.maxGold) p.stats.maxGold = p.gold;
     }
+
+    this._updateCapitalZones();
 
     // Cupo de cercos del turno, repartido en turno rotatorio: si siempre
     // empezaba el mismo ataque, las bolsas de los demás podían no

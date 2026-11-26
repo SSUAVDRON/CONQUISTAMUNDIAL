@@ -24,7 +24,7 @@
  * industria y población, pueblos, pesqueros, comercio más frecuente y
  * lugares de interés. En multijugador, versiones distintas no juegan juntas.
  */
-export const MECH_VERSION = 'doc-2.1'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano
+export const MECH_VERSION = 'doc-2.2'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano; doc-2.2: zona de la capital ajustada al terreno y asedio del banco
 
 /**
  * Perfiles de reglas versionados (el ritmo y los añadidos de Trinchera). El
@@ -38,7 +38,7 @@ export const MECH_VERSION = 'doc-2.1'; // doc-2.0: RES 4 con las fórmulas que c
  *   a petición, porque la expansión inicial iba demasiado rápida. clasico-3: con
  *   las fórmulas de doc-1.2 (mismos ritmos); clasico-4, con las de doc-1.3;
  *   clasico-5, con las de doc-1.4; clasico-6, con las de doc-1.5; clasico-7, con las de doc-1.6; clasico-8, con las de doc-1.7; clasico-9, con las de doc-1.8; clasico-10, con las de doc-1.9; clasico-11, con la capital que funda cada jugador; clasico-12, con puntos estratégicos (antes, sin ellos: ni bonos ni botín de
- *   capitales) y sin tecnologías ni especializaciones; clasico-13, con las de doc-2.1.
+ *   capitales) y sin tecnologías ni especializaciones; clasico-13, con las de doc-2.1; clasico-14, con las de doc-2.2.
  * - trinchera: el ritmo lento pedido antes (×0,07 tierra libre, ×0,5 guerras,
  *   ×0,6 regeneración) con puntos estratégicos y tecnologías. Es también el
  *   valor histórico: las reglas guardadas sin perfil son de este.
@@ -47,8 +47,8 @@ export const MECH_VERSION = 'doc-2.1'; // doc-2.0: RES 4 con las fórmulas que c
  * (contra tierra libre y contra países); paceRegen, la regeneración.
  */
 export const PROFILES = {
-  clasico: { id: 'clasico-13', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-  trinchera: { id: 'trinchera-11', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+  clasico: { id: 'clasico-14', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+  trinchera: { id: 'trinchera-12', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 
 /** Perfil de unas reglas (sin perfil válido, el histórico: trinchera). */
@@ -200,11 +200,13 @@ export const MECH = {
   // cada nivel cuesta oro (150k × 1,62^nivel) y tropas ((6 % + 3 % × nivel)
   // de tu techo), cada vez más; da +20 % del oro pasivo, más banco de tropas
   // y murallas más fuertes, y algunos niveles traen un premio (perks).
-  // Murallas (CONFIG.capitalWallRadius, frontera de píxeles en el mapa):
-  // defensa ×6 (+0,4 por nivel) × (1 + 0,6 × banco / techo de tropas, hasta
-  // un banco de 3 techos): cuantas más tropas guardadas, más fuerte. Afueras
+  // Zona de la capital (doc-2.2): tu territorio a menos de las afueras y unido
+  // a ella por tierra tuya (se ajusta a costas, ríos y fronteras). Murallas
+  // (CONFIG.capitalWallRadius): defensa ×6 (+0,4 por nivel); afueras
   // (CONFIG.capitalOuterRadius): ×2,5 (+0,1 por nivel). Las bombas no
-  // destruyen lo que hay dentro de las murallas.
+  // destruyen lo que hay dentro de las murallas. Asedio: mientras el banco
+  // tenga tropas, la zona no se puede tomar; el ataque que llega a ella lo
+  // vacía 1 a 1 (siegeRate) y, a 0, entra con la defensa de las murallas.
   // Banco de tropas: guardas soldados (no atacan, no cuentan para el techo
   // ni frenan la regeneración) y los sacas cuando quieras. Cabe techo × (0,3
   // + 0,15 n + 0,01 n²): del 30 % a nivel 0 al 354 % a nivel 12. Con tus
@@ -223,8 +225,11 @@ export const MECH = {
     buildTicksPerLevel: 15,
     wallMult: 6,
     wallMultPerLevel: 0.4,
-    bankDefense: 0.6,
-    bankDefenseMax: 3,
+    // Asedio (doc-2.2): mientras haya banco, la zona de la capital no se
+    // puede tomar; cada turno cae esta parte del ataque que llega a ella y se
+    // lleva las mismas tropas del banco (como mínimo siegeMin)
+    siegeRate: 0.02,
+    siegeMin: 10,
     outerMult: 2.5,
     outerMultPerLevel: 0.1,
     bankBase: 0.3,

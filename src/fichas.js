@@ -72,7 +72,7 @@ export function buildingCard(game, p, kind) {
       card.summary = 'Elige dónde fundarla, dentro de tu territorio. Hasta que la tengas no puedes construir nada más.';
       card.gives.push(
         { icon: 'muralla', label: 'Murallas', value: `×${dec(C.wallMult)}`, note: 'defensa dentro; también refuerza las afueras' },
-        { icon: 'banco', label: 'Banco de tropas', value: '', note: 'guarda soldados que defienden la capital' },
+        { icon: 'banco', label: 'Banco de tropas', value: '', note: 'guarnición: hay que vaciarlo antes de entrar en su zona' },
         { icon: 'escudo', label: 'Escudo antimisiles', value: '', note: 'derriba bombas que vengan a por ella' },
         { icon: 'oro', label: 'Mejoras', value: '', note: '«Mejorar la capital»: más oro, banco y murallas' },
       );
@@ -101,7 +101,7 @@ export function buildingCard(game, p, kind) {
       card.gives = [
         { icon: 'oro', label: 'Oro pasivo', value: `+${pct(C.gold)}`, note: `≈ +${formatNumber(passive * C.gold)}/s más` },
         { icon: 'banco', label: 'Banco de tropas', value: `+${fmtTroops(bank(next) - bank(up))}`, note: `cabrán ${fmtTroops(bank(next))} (el ${pct(bankShare(next))} de tu techo)` },
-        { icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: 'antes de sumar lo que guardes en el banco' },
+        { icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: 'una vez vaciado el banco' },
       ];
       const perk = C.perks.find((x) => x.level === next);
       if (perk && up < C.maxLevel) card.gives.push({ icon: 'estrella', label: 'Premio', value: '', note: perk.text });

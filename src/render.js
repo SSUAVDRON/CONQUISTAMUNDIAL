@@ -19,6 +19,35 @@ import { POI_TYPES } from './estrategia.js';
 const START_ZONE = startOffsets();
 
 const TAU = Math.PI * 2;
+
+/**
+ * Insignia del nivel de la capital (su «ayuntamiento», de 0 a 12) sobre la
+ * bandera de una nación: un escudito dorado con la cifra.
+ */
+function drawCapitalLevelBadge(g, x, y, r, level) {
+  g.save();
+  g.beginPath();
+  g.moveTo(x - r, y - r * 0.85);
+  g.lineTo(x + r, y - r * 0.85);
+  g.lineTo(x + r, y + r * 0.15);
+  g.quadraticCurveTo(x + r * 0.9, y + r * 0.85, x, y + r * 1.15);
+  g.quadraticCurveTo(x - r * 0.9, y + r * 0.85, x - r, y + r * 0.15);
+  g.closePath();
+  const grad = g.createLinearGradient(0, y - r, 0, y + r);
+  grad.addColorStop(0, level >= 12 ? '#fff3b0' : '#ffe08a');
+  grad.addColorStop(1, level >= 8 ? '#e39a1c' : '#c98a22');
+  g.fillStyle = grad;
+  g.fill();
+  g.lineWidth = Math.max(1.2, r * 0.22);
+  g.strokeStyle = 'rgba(40, 24, 0, 0.92)';
+  g.stroke();
+  g.fillStyle = '#2a1600';
+  g.font = `900 ${Math.round(r * (level >= 10 ? 1.15 : 1.35))}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(level), x, y + r * 0.05);
+  g.restore();
+}
 const COLONY_ALPHA = 108; // las colonias, más tenues
 const FILL_ALPHA = 142; // territorio semitransparente: se ve el terreno debajo (algo menos que antes: colores más nítidos)
 const LABEL_INTERVAL_MS = 500;
@@ -1562,76 +1591,125 @@ export class Renderer {
   }
 
   /**
-   * Murallas de una capital como frontera de píxeles (doc-1.8): un anillo de
-   * casillas (solo las suyas) con almenas, del metal de su nivel, más grueso
-   * cuantas más tropas guarda su banco (de 1 a 3 casillas), y las afueras
-   * como un punteado de su color. Se pinta a una casilla por píxel en un
-   * lienzo aparte (se rehace cada segundo o si cambia algo) y se escala sin
-   * suavizar: cuadradito a cuadradito, como el territorio.
+   * Zona de la capital (doc-2.2), a una casilla por píxel y escalada sin
+   * suavizar, como el territorio. Sale de la zona que calcula la simulación
+   * (game.capitalZone: tu territorio unido a la capital por tierra), así que
+   * se ajusta a la costa, los ríos y las fronteras y es lo mismo que cuenta en
+   * el combate: un tinte cálido en toda la zona (más dentro de las murallas),
+   * el borde de las afueras discontinuo y las murallas por el borde de dentro,
+   * del metal de su nivel, con almenas hacia las afueras y más gruesas
+   * cuantas más tropas guarda el banco (de 2 a 4 casillas). Se rehace cuando
+   * la simulación recalcula la zona o cambia el banco o el nivel.
    */
   _drawCapitalWalls(b, p, radii) {
     const { ctx, game, camera } = this;
-    const map = game.map;
-    const R = radii.wall;
-    const O = radii.outer;
+    const z = b.zone;
+    if (!z || !z.tiles) return;
     const tier = capitalTier(b.up || 0);
     const ratio = (b.bank || 0) / Math.max(1, p.maxTroops());
     const thick = 2 + (ratio >= 0.4 ? 1 : 0) + (ratio >= 1.5 ? 1 : 0);
+    const empty = (b.bank || 0) < 1;
     this._wallCache ??= new Map();
     let e = this._wallCache.get(b.id);
-    const key = `${b.tile}|${R}|${O}|${tier}|${thick}|${p.id}`;
-    if (!e || e.key !== key || game.ticks - e.tick >= 10) {
-      const n = 2 * O + 3;
+    const key = `${z.tick}|${z.x0}|${z.y0}|${z.n}|${tier}|${thick}|${empty ? 1 : 0}|${p.id}`;
+    if (!e || e.key !== key) {
+      const n = z.n;
       const c = e && e.canvas.width === n ? e.canvas : makeCanvas(n, n);
       const g = c.getContext('2d');
       const img = g.createImageData(n, n);
       const d = img.data;
+      const m = z.m;
       const T = CAPITAL_TIERS[tier].metal.map(hexRgb);
       const [pr, pg, pb] = p.color;
-      const cx = map.x(b.tile);
-      const cy = map.y(b.tile);
-      const owner = game.owner;
-      const W = map.width;
-      for (let j = 0; j < n; j++) {
-        const y = cy - O - 1 + j;
-        if (y < 0 || y >= map.height) continue;
-        for (let i = 0; i < n; i++) {
-          const x = cx - O - 1 + i;
-          if (x < 0 || x >= W) continue;
-          const dx = x - cx;
-          const dy = y - cy;
-          const r = Math.sqrt(dx * dx + dy * dy);
-          let col = null;
-          let a = 255;
-          if (r <= R && r > R - thick) {
-            // Muralla: el filo de fuera más claro, el resto del metal
-            col = r > R - 1 ? T[0] : T[1];
-          } else if (r > R && r <= R + 1) {
-            // Almenas: una sí y una no por el borde de fuera
-            const ang = Math.atan2(dy, dx);
-            if (Math.floor(((ang + Math.PI) / TAU) * R * 3.2) % 2 === 0) col = T[2];
-          } else if (r > O - 1 && r <= O) {
-            // Afueras: punteado del color del dueño
-            const ang = Math.atan2(dy, dx);
-            if (Math.floor(((ang + Math.PI) / TAU) * O * 2.2) % 2 === 0) {
-              col = [pr, pg, pb];
-              a = 170;
-            }
+      // Distancia (en casillas, dentro de las murallas) al borde de las murallas
+      const dist = (this._wallDist && this._wallDist.length >= n * n ? this._wallDist : (this._wallDist = new Uint8Array(n * n)));
+      dist.fill(255, 0, n * n);
+      const q = (this._wallQ && this._wallQ.length >= n * n ? this._wallQ : (this._wallQ = new Int32Array(n * n)));
+      let head = 0;
+      let tail = 0;
+      const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
+      // Junto al mar la costa ya hace de borde: muralla y borde solo donde la zona acaba en tierra
+      const map = game.map;
+      const land = (x, y) => {
+        const gx = z.x0 + x;
+        const gy = z.y0 + y;
+        return map.inBounds(gx, gy) && map.isLand(map.index(gx, gy));
+      };
+      const outside = (x, y, inner) => {
+        const v = at(x, y);
+        return v === 0 ? land(x, y) : inner && v === 1;
+      };
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const i = y * n + x;
+          if (m[i] !== 2) continue;
+          if (outside(x - 1, y, true) || outside(x + 1, y, true) || outside(x, y - 1, true) || outside(x, y + 1, true)) {
+            dist[i] = 0;
+            q[tail++] = i;
           }
-          if (!col || owner[y * W + x] !== p.id) continue;
-          const k = (j * n + i) * 4;
-          d[k] = col[0];
-          d[k + 1] = col[1];
-          d[k + 2] = col[2];
-          d[k + 3] = a;
+        }
+      }
+      while (head < tail) {
+        const i = q[head++];
+        const nd = dist[i] + 1;
+        if (nd >= thick) continue;
+        const x = i % n;
+        const y = (i / n) | 0;
+        for (let k = 0; k < 4; k++) {
+          const nx = k === 0 ? x - 1 : k === 1 ? x + 1 : x;
+          const ny = k === 2 ? y - 1 : k === 3 ? y + 1 : y;
+          if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+          const j = ny * n + nx;
+          if (m[j] !== 2 || dist[j] <= nd) continue;
+          dist[j] = nd;
+          q[tail++] = j;
+        }
+      }
+      const put = (i, r, gg, bb, a) => {
+        const k = i * 4;
+        d[k] = r;
+        d[k + 1] = gg;
+        d[k + 2] = bb;
+        d[k + 3] = a;
+      };
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x < n; x++) {
+          const i = y * n + x;
+          const v = m[i];
+          if (!v) continue;
+          if (v === 2 && dist[i] < thick) {
+            // Muralla: el filo de fuera, claro; dentro, el metal. Sin banco, más apagada
+            const col = dist[i] === 0 ? T[0] : T[1];
+            put(i, col[0], col[1], col[2], empty ? 150 : 255);
+            continue;
+          }
+          const edge = outside(x - 1, y, false) || outside(x + 1, y, false) || outside(x, y - 1, false) || outside(x, y + 1, false);
+          if (v === 1) {
+            // Almenas: casillas de las afueras pegadas a la muralla, una sí y una no
+            const nextToWall = at(x - 1, y) === 2 || at(x + 1, y) === 2 || at(x, y - 1) === 2 || at(x, y + 1) === 2;
+            if (nextToWall) {
+              if ((x + y) % 2 === 0) put(i, T[2][0], T[2][1], T[2][2], empty ? 140 : 235);
+              else put(i, 255, 224, 150, 46);
+              continue;
+            }
+            if (edge) {
+              // Borde de las afueras: discontinuo, claro sobre el color del dueño
+              if (((x + y) >> 1) % 2 === 0) put(i, Math.min(255, pr + 110), Math.min(255, pg + 110), Math.min(255, pb + 110), 215);
+              else put(i, 255, 236, 190, 70);
+              continue;
+            }
+            put(i, 255, 222, 140, 44); // tinte de las afueras
+            continue;
+          }
+          put(i, 255, 222, 140, 72); // tinte dentro de las murallas
         }
       }
       g.putImageData(img, 0, 0);
-      e = { key, tick: game.ticks, canvas: c };
+      e = { key, canvas: c };
       this._wallCache.set(b.id, e);
       if (this._wallCache.size > 400) this._wallCache.clear();
     }
-    const [x0, y0] = camera.worldToScreen(map.x(b.tile) - O - 1, map.y(b.tile) - O - 1);
+    const [x0, y0] = camera.worldToScreen(z.x0, z.y0);
     const sz = e.canvas.width * camera.zoom;
     const smooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
@@ -2456,6 +2534,12 @@ export class Renderer {
         if (game.human && e.owner === game.human.id) fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital fundada!', '#ffe3a1', 15, 2.6);
         continue;
       }
+      if (e.kind === 'siege') {
+        // Asedio a una capital con banco: choque en el borde de su zona
+        if (!visible) continue;
+        fx.skirmish(e.x, e.y, true);
+        continue;
+      }
       if (e.kind === 'capitalFall') {
         if (!visible) continue;
         const p = game.players[e.owner];
@@ -3135,7 +3219,9 @@ export class Renderer {
     const flag = flagReady() && hasFlag(p.flag);
     // Ajuste «Banderas junto a los nombres» (la insignia de los jugadores sigue)
     const icons = this.options.flags !== false;
-    const key = `${p.name}|${size}|${me}|${allied}|${traitor}|${player}|${color}|${flag}|${icons}|${this.dpr}`;
+    // Nivel de su capital (su «ayuntamiento»), en una insignia sobre la bandera
+    const lvl = p.capital ? p.capital.up || 0 : -1;
+    const key = `${p.name}|${size}|${me}|${allied}|${traitor}|${player}|${color}|${flag}|${icons}|${lvl}|${this.dpr}`;
     if (e.key === key) return e;
     e.key = key;
     e.size = size;
@@ -3185,6 +3271,12 @@ export class Renderer {
       if (!flag || !drawFlag(g, p.flag, e.tx - w / 2 - size * 0.85, e.ty, size * 0.8)) {
         drawEmblem(g, emblemFor(p), e.tx - w / 2 - size * 0.75, e.ty, size * 1.15);
       }
+    }
+    if (lvl >= 0 && iconW) {
+      // Arriba a la derecha de la bandera (con la insignia de persona abajo, si la hay)
+      const bx = e.tx - w / 2 - size * 0.3;
+      const by = e.ty - size * 0.42;
+      drawCapitalLevelBadge(g, bx, by, Math.max(5.5, size * 0.36), lvl);
     }
     return e;
   }

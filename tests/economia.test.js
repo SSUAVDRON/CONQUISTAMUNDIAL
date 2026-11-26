@@ -154,13 +154,11 @@ test('capital: banco de tropas; se guarda y se saca con órdenes, cabe lo que di
   h.troops = h.maxTroops();
   game.tick();
   assert.ok(cap.bank > 0, 'recluta con el excedente');
-  // Cuantas más tropas guardadas, más fuertes las murallas (hasta un banco de 3 techos)
+  // El banco ya no multiplica las murallas (doc-2.2): es una guarnición que hay que vaciar
   cap.bank = 0;
   const empty = game.wallMultiplier(h, cap.tile);
-  cap.bank = h.maxTroops();
-  assert.ok(Math.abs(game.wallMultiplier(h, cap.tile) - empty * (1 + MECH.capital.bankDefense)) < 1e-9, 'un techo guardado: ×1,6');
-  cap.bank = h.maxTroops() * 10;
-  assert.ok(Math.abs(game.wallMultiplier(h, cap.tile) - empty * (1 + MECH.capital.bankDefense * MECH.capital.bankDefenseMax)) < 1e-9, 'con tope');
+  cap.bank = h.maxTroops() * 3;
+  assert.equal(game.wallMultiplier(h, cap.tile), empty);
 });
 
 test('capital: premios de nivel (escudo, afueras y murallas más amplias, crecimiento, barcos, techo, comercio y la ciudadela dorada)', () => {
@@ -182,18 +180,47 @@ test('capital: premios de nivel (escudo, afueras y murallas más amplias, crecim
   assert.ok(Math.abs(game.wallDefense(h) - (MECH.capital.wallMult + MECH.capital.wallMultPerLevel * 12) * 1.25) < 1e-9, 'murallas ×1,25 a nivel 12');
 });
 
+/** Hace de `p` todo el círculo de radio `r` alrededor de `c` que sea tierra (y recalcula la zona de su capital). */
+function ownAround(game, p, c, r) {
+  const map = game.map;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const x = map.x(c) + dx;
+      const y = map.y(c) + dy;
+      if (dx * dx + dy * dy > r * r || !map.inBounds(x, y)) continue;
+      const t = map.index(x, y);
+      if (map.isLand(t) && game.owner[t] !== p.id) game.setOwner(t, p.id);
+    }
+  }
+  if (p.capital) game._computeCapitalZone(p.capital);
+}
+
 test('capital: murallas fuertes, afueras reforzadas y las bombas no arrasan lo que hay dentro', () => {
   const { game, h, o, map } = play();
   const c = h.capital.tile;
+  ownAround(game, h, c, CONFIG.capitalOuterRadius + 4);
   const inside = game.wallMultiplier(h, c);
   assert.ok(inside >= MECH.capital.wallMult);
   assert.equal(game.capitalZone(h, c), 2);
   assert.ok(game.fortMultiplier(h, c) >= inside, 'cuenta como defensa');
-  const outer = map.index(Math.min(map.width - 1, map.x(c) + CONFIG.capitalWallRadius + 2), map.y(c));
+  // Una casilla de tierra tuya en las afueras y otra más allá (en cualquier dirección)
+  const at = (r) => {
+    for (let k = 0; k < 64; k++) {
+      const a = (k / 64) * Math.PI * 2;
+      const x = Math.round(map.x(c) + Math.cos(a) * r);
+      const y = Math.round(map.y(c) + Math.sin(a) * r);
+      if (!map.inBounds(x, y)) continue;
+      const t = map.index(x, y);
+      if (game.owner[t] === h.id && (r > CONFIG.capitalOuterRadius || game.capitalZone(h, t))) return t;
+    }
+    return -1;
+  };
+  const outer = at(CONFIG.capitalWallRadius + 3);
+  assert.ok(outer >= 0, 'hay afueras en tierra');
   assert.equal(game.capitalZone(h, outer), 1, 'afueras');
   assert.equal(game.wallMultiplier(h, outer), MECH.capital.outerMult);
-  const far = map.index(Math.min(map.width - 1, map.x(c) + CONFIG.capitalOuterRadius + 3), map.y(c));
-  assert.equal(game.wallMultiplier(h, far), 1);
+  const far = at(CONFIG.capitalOuterRadius + 3);
+  if (far >= 0) assert.equal(game.wallMultiplier(h, far), 1);
   // Una bomba sobre la capital: las casillas de dentro de la muralla siguen siendo suyas
   const before = h.tiles;
   game._detonate({ owner: o.id, to: c, radius: CONFIG.missileRadius });
@@ -297,4 +324,103 @@ test('lugares de interés: repartidos en tierra libre; al conquistarlos dan su p
   game.setOwner(ru.tile, h.id);
   for (let i = 0; i < 50; i++) game.tick();
   assert.ok(Math.abs(h.mods.gold - gold0 - LUGARES.ruinas.perm.gold) < 1e-9);
+});
+
+
+test('capital: su zona es tu territorio unido a ella por tierra (no cruza el agua ni otros países)', () => {
+  const { game, h, o, map } = play();
+  const c = h.capital.tile;
+  ownAround(game, h, c, CONFIG.capitalOuterRadius + 4);
+  const z = h.capital.zone;
+  assert.ok(z && z.tiles > 50, 'tiene zona');
+  // Una franja de otro dueño corta las afueras por el este: lo de detrás ya no es zona
+  const R = CONFIG.capitalWallRadius;
+  const cut = R + 3;
+  for (let dy = -CONFIG.capitalOuterRadius - 2; dy <= CONFIG.capitalOuterRadius + 2; dy++) {
+    const x = map.x(c) + cut;
+    const y = map.y(c) + dy;
+    if (map.inBounds(x, y) && map.isLand(map.index(x, y))) game.setOwner(map.index(x, y), o.id);
+  }
+  game._computeCapitalZone(h.capital);
+  const beyond = map.index(map.x(c) + cut + 2, map.y(c));
+  const before = map.index(map.x(c) + cut - 1, map.y(c));
+  if (game.owner[beyond] === h.id && game.owner[before] === h.id) {
+    assert.equal(game.capitalZone(h, before), 1, 'antes del corte, afueras');
+    // Detrás del corte solo si se llega rodeando por tierra propia dentro del radio
+    const z2 = game.capitalZone(h, beyond);
+    assert.ok(z2 === 0 || z2 === 1);
+  }
+  // El agua y lo ajeno nunca son zona
+  for (let i = 0; i < z.n * z.n; i++) {
+    if (!z.m[i]) continue;
+    const x = z.x0 + (i % z.n);
+    const y = z.y0 + ((i / z.n) | 0);
+    assert.equal(game.owner[map.index(x, y)], h.id);
+  }
+});
+
+test('capital: asedio, el ataque vacía el banco 1 a 1 y solo después entra en su zona', () => {
+  const { game, h, o, map } = play();
+  const c = h.capital.tile;
+  ownAround(game, h, c, CONFIG.capitalOuterRadius + 6);
+  // El rival, pegado a las afueras por un lado con tierra (en la dirección en que la haya)
+  const edge = CONFIG.capitalOuterRadius + 5;
+  let dir = null;
+  for (let k = 0; k < 32 && !dir; k++) {
+    const a = (k / 32) * Math.PI * 2;
+    let ok = true;
+    for (let r = CONFIG.capitalWallRadius; r <= edge + 8 && ok; r++) {
+      const x = Math.round(map.x(c) + Math.cos(a) * r);
+      const y = Math.round(map.y(c) + Math.sin(a) * r);
+      ok = map.inBounds(x, y) && map.isLand(map.index(x, y));
+    }
+    if (ok) dir = [Math.cos(a), Math.sin(a)];
+  }
+  assert.ok(dir, 'hay tierra alrededor de la capital');
+  for (let r = edge; r <= edge + 8; r++) {
+    for (let w = -6; w <= 6; w++) {
+      const x = Math.round(map.x(c) + dir[0] * r - dir[1] * w);
+      const y = Math.round(map.y(c) + dir[1] * r + dir[0] * w);
+      if (map.inBounds(x, y) && map.isLand(map.index(x, y))) game.setOwner(map.index(x, y), o.id);
+    }
+  }
+  game._computeCapitalZone(h.capital);
+  const cap = h.capital;
+  cap.bank = 40000;
+  o.troops = 400000;
+  h.troops = 1000;
+  assert.ok(game.launchAttack(o, h.id, 300000), 'el rival ataca');
+  const zoneLost = () => {
+    let n = 0;
+    for (let i = 0; i < cap.zone.n * cap.zone.n; i++) {
+      if (!cap.zone.m[i]) continue;
+      const t = map.index(cap.zone.x0 + (i % cap.zone.n), cap.zone.y0 + ((i / cap.zone.n) | 0));
+      if (game.owner[t] !== h.id) n++;
+    }
+    return n;
+  };
+  let sieged = false;
+  let lostWhileBank = 0;
+  for (let i = 0; i < 400 && cap.bank > 0; i++) {
+    const atk = o.attacks.get(h.id);
+    const tBefore = atk ? atk.troops : 0;
+    const bBefore = cap.bank;
+    game.tick();
+    if (cap.bank < bBefore) {
+      sieged = true;
+      // 1 a 1: el ataque pierde al menos lo que pierde el banco
+      const atk2 = o.attacks.get(h.id);
+      if (atk2 && tBefore) assert.ok(tBefore - atk2.troops >= bBefore - cap.bank - 1e-6);
+    }
+    lostWhileBank = Math.max(lostWhileBank, cap.bank > 0 ? zoneLost() : 0);
+    if (!o.attacks.get(h.id)) break;
+  }
+  assert.ok(sieged, 'el frente llega a la zona y asedia el banco');
+  assert.equal(lostWhileBank, 0, 'mientras queda banco no se toma ninguna casilla de la zona');
+  assert.equal(cap.bank, 0, 'el banco acaba vacío');
+  // Ya sin banco, el ataque (con refuerzos) entra en la zona
+  o.troops = 2e6;
+  game.launchAttack(o, h.id, 1.5e6);
+  for (let i = 0; i < 300 && zoneLost() === 0; i++) game.tick();
+  assert.ok(zoneLost() > 0, 'con el banco a 0, avanza');
 });
