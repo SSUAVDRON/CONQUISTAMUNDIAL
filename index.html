@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="72f9895 2026-11-16 23:00 UTC">
+<meta name="trinchera-build" content="fde8db5 2026-11-26 19:21 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -7849,7 +7849,7 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "72f9895 2026-11-16 23:00 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "fde8db5 2026-11-26 19:21 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = "mapas-6c16c49b00a7.json";</script>
 <script>
 (function () {
@@ -11231,7 +11231,7 @@ card.time = 0;
 card.summary = 'Elige dónde fundarla, dentro de tu territorio. Hasta que la tengas no puedes construir nada más.';
 card.gives.push(
 { icon: 'muralla', label: 'Murallas', value: `×${dec(C.wallMult)}`, note: 'defensa dentro; también refuerza las afueras' },
-{ icon: 'banco', label: 'Banco de tropas', value: '', note: 'guarda soldados que defienden la capital' },
+{ icon: 'banco', label: 'Banco de tropas', value: '', note: 'guarnición: hay que vaciarlo antes de entrar en su zona' },
 { icon: 'escudo', label: 'Escudo antimisiles', value: '', note: 'derriba bombas que vengan a por ella' },
 { icon: 'oro', label: 'Mejoras', value: '', note: '«Mejorar la capital»: más oro, banco y murallas' },
 );
@@ -11260,7 +11260,7 @@ card.givesTitle = `El nivel ${next} te da`;
 card.gives = [
 { icon: 'oro', label: 'Oro pasivo', value: `+${pct(C.gold)}`, note: `≈ +${formatNumber(passive * C.gold)}/s más` },
 { icon: 'banco', label: 'Banco de tropas', value: `+${fmtTroops(bank(next) - bank(up))}`, note: `cabrán ${fmtTroops(bank(next))} (el ${pct(bankShare(next))} de tu techo)` },
-{ icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: 'antes de sumar lo que guardes en el banco' },
+{ icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: 'una vez vaciado el banco' },
 ];
 const perk = C.perks.find((x) => x.level === next);
 if (perk && up < C.maxLevel) card.gives.push({ icon: 'estrella', label: 'Premio', value: '', note: perk.text });
@@ -13001,7 +13001,69 @@ this.capitals.push(b);
 p.capital = b;
 this._recount(p);
 this._refreshMods(p);
+this._computeCapitalZone(b);
 return b;
+}
+_computeCapitalZone(cap) {
+const map = this.map;
+const { wall: R, outer: O } = this.capitalRadii(cap);
+const n = 2 * O + 1;
+const cx = map.x(cap.tile);
+const cy = map.y(cap.tile);
+let z = cap.zone;
+if (!z || z.n !== n) z = cap.zone = { x0: 0, y0: 0, n, R, O, m: new Uint8Array(n * n), tick: 0, tiles: 0 };
+else z.m.fill(0);
+z.x0 = cx - O;
+z.y0 = cy - O;
+z.R = R;
+z.O = O;
+z.tick = this.ticks;
+z.tiles = 0;
+cap.zoneDirty = false;
+const id = cap.owner;
+const owner = this.owner;
+const W = map.width;
+const H = map.height;
+if (owner[cap.tile] !== id) return z;
+if (!this._zoneQ || this._zoneQ.length < n * n) this._zoneQ = new Int32Array(n * n);
+const q = this._zoneQ;
+const m = z.m;
+const R2 = R * R;
+const O2 = O * O;
+let head = 0;
+let tail = 0;
+const c0 = O * n + O;
+m[c0] = 2;
+q[tail++] = c0;
+z.tiles = 1;
+while (head < tail) {
+const li = q[head++];
+const lx = li % n;
+const ly = (li / n) | 0;
+for (let k = 0; k < 4; k++) {
+const nx = k === 0 ? lx - 1 : k === 1 ? lx + 1 : lx;
+const ny = k === 2 ? ly - 1 : k === 3 ? ly + 1 : ly;
+if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+const l2 = ny * n + nx;
+if (m[l2]) continue;
+const dx = nx - O;
+const dy = ny - O;
+const d2 = dx * dx + dy * dy;
+if (d2 > O2) continue;
+const gx = z.x0 + nx;
+const gy = z.y0 + ny;
+if (gx < 0 || gy < 0 || gx >= W || gy >= H || owner[gy * W + gx] !== id) continue;
+m[l2] = d2 <= R2 ? 2 : 1;
+q[tail++] = l2;
+z.tiles++;
+}
+}
+return z;
+}
+_updateCapitalZones() {
+for (const cap of this.capitals) {
+if (!cap.zone || cap.zoneDirty || (this.ticks + cap.id) % 20 === 0) this._computeCapitalZone(cap);
+}
 }
 capitalRadii(cap) {
 const pk = capitalPerks(cap ? cap.up || 0 : 0);
@@ -13009,20 +13071,13 @@ return { wall: CONFIG.capitalWallRadius + pk.wall * RES, outer: CONFIG.capitalOu
 }
 capitalZone(p, t) {
 const cap = p && p.capital;
-if (!cap) return 0;
+const z = cap && cap.zone;
+if (!z) return 0;
 const map = this.map;
-const dx = map.x(cap.tile) - map.x(t);
-const dy = map.y(cap.tile) - map.y(t);
-const d2 = dx * dx + dy * dy;
-const { wall: R, outer: O } = this.capitalRadii(cap);
-if (d2 <= R * R) return 2;
-return d2 <= O * O ? 1 : 0;
-}
-bankDefense(p) {
-const cap = p && p.capital;
-if (!cap) return 1;
-const C = MECH.capital;
-return 1 + C.bankDefense * Math.min(C.bankDefenseMax, (cap.bank || 0) / Math.max(1, p.maxTroops()));
+const lx = map.x(t) - z.x0;
+const ly = map.y(t) - z.y0;
+if (lx < 0 || ly < 0 || lx >= z.n || ly >= z.n) return 0;
+return z.m[ly * z.n + lx];
 }
 wallMultiplier(p, t) {
 const zone = this.capitalZone(p, t);
@@ -13033,7 +13088,7 @@ wallDefense(p) {
 const cap = p && p.capital;
 if (!cap) return 1;
 const C = MECH.capital;
-return (C.wallMult + C.wallMultPerLevel * cap.up) * capitalPerks(cap.up).wallX * this.bankDefense(p);
+return (C.wallMult + C.wallMultPerLevel * cap.up) * capitalPerks(cap.up).wallX;
 }
 outerDefense(p) {
 const cap = p && p.capital;
@@ -13095,6 +13150,7 @@ b.work = null;
 const p = this.players[b.owner];
 const before = p && p === this.human ? this._econSnap(p) : null;
 b.up = (b.up || 0) + 1;
+b.zoneDirty = true;
 if (!p) return;
 this._refreshMods(p);
 p.stats.finished = (p.stats.finished || 0) + 1;
@@ -13146,6 +13202,28 @@ if (amount < 1) return 0;
 cap.bank -= amount;
 p.troops += amount;
 return amount;
+}
+_siegeBank(atk, target, cap, t) {
+const C = MECH.capital;
+const A = atk.attacker;
+const hit = Math.min(cap.bank, atk.troops, Math.max(C.siegeMin, atk.troops * C.siegeRate * this.profile.pacePvp));
+cap.bank -= hit;
+atk.troops -= hit;
+if (cap.bank < 1) cap.bank = 0;
+const map = this.map;
+if (this.ticks - (atk.siegeFx || 0) >= 4) {
+atk.siegeFx = this.ticks;
+this.effects.push({ kind: 'siege', x: map.x(t) + 0.5, y: map.y(t) + 0.5, owner: A.id, tick: this.ticks });
+}
+if (!atk.siegeSaid) {
+atk.siegeSaid = true;
+if (target === this.human) this._emit(`🏰 ${A.name} asedia tu capital: cada soldado suyo que cae se lleva uno de tu banco (quedan ${fmtTroops(cap.bank)})`, 'danger', { tile: t });
+else if (A === this.human) this._emit(`🏰 Asedias la capital de ${target.name}: para entrar tienes que vaciar antes su banco (${fmtTroops(cap.bank)})`, 'info', { tile: t });
+}
+if (cap.bank === 0) {
+if (target === this.human) this._emit(`🏰 ¡Tu banco se ha vaciado! ${A.name} ya puede entrar en tu capital`, 'danger', { sfx: 'fall', tile: t });
+else if (A === this.human) this._emit(`🏰 Has vaciado el banco de ${target.name}: ya puedes entrar en su capital`, 'good', { tile: t });
+}
 }
 _bankRecruit(p) {
 const cap = p.capital;
@@ -14121,11 +14199,25 @@ atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front
 const owner = this.owner;
 const aid = A.id;
 const heap = atk.heap;
+const cap = target && target.capital && target.capital.bank >= 1 && target.capital.zone ? target.capital : null;
+const held = cap ? (this._heldTmp ??= []) : null;
+if (held) held.length = 0;
+let sieged = false;
 while (heap.size > 0) {
 const t = heap.peek();
 if (owner[t] !== tid || this._countOwnedNeighbors(t, aid) === 0) {
 heap.pop();
 atk.inFrontier.delete(t);
+continue;
+}
+if (cap && cap.bank >= 1 && this.capitalZone(target, t)) {
+held.push(heap.keys[0], t);
+heap.pop();
+if (!sieged) {
+sieged = true;
+this._siegeBank(atk, target, cap, t);
+if (atk.troops < 1) break;
+}
 continue;
 }
 const c = this.conquestCost(t, target, atk.troops, front, A);
@@ -14142,6 +14234,7 @@ if (target) target.troops = Math.max(0, target.troops - c.defLoss);
 this.setOwner(t, aid);
 atk.annexQ.push(t);
 }
+if (held) for (let i = 0; i < held.length; i += 2) heap.push(held[i], held[i + 1]);
 if ((this.ticks + atk.annexPhase) % MECH.annexEvery === 0) this._flushAnnex(atk);
 if (traced) {
 this.trace.push({ t: 'frente', tick: this.ticks, jugador: aid, idFrente: atk.traceId, objetivo: tid, ancho: front, presupuesto: atk.budget, ganadas: A.tiles - traced.tiles, bajas: traced.troops - atk.troops, restantes: atk.troops });
@@ -15666,6 +15759,7 @@ if (p.capital) this._bankRecruit(p);
 if (p.research && this.ticks >= p.research.end) this._finishResearch(p);
 if (p.gold > p.stats.maxGold) p.stats.maxGold = p.gold;
 }
+this._updateCapitalZones();
 this._annexBudget = ANNEX_VISITS_PER_TICK;
 this._atkN = this.attacks.length;
 this._atkFirst = this._atkN ? this.ticks % this._atkN : 0;
@@ -16301,8 +16395,8 @@ id: 'economia',
 name: 'Economía',
 items: [
 ['moneda', 'Oro', 'Ganas 100 de oro por turno pase lo que pase y, además, tu territorio produce: cuanto más grande, más (medio mundo da unas diez veces el oro base). Suman también pueblos, pesqueros, mercantes, trenes, regalos de aliados y el botín de quien elimines.'],
-['corona', 'Tu capital', 'Lo primero es fundar tu capital amurallada: pulsa «Fundar capital» (Economía) y elige dónde, dentro de tu territorio; es gratis y, hasta tenerla, no puedes construir nada más. Dentro de las murallas conquistarte cuesta seis veces más, en las afueras dos veces y media, las bombas no arrasan lo que hay dentro y su escudo derriba los misiles que se acercan. Su muralla se ve en el mapa como una frontera de píxeles del metal de su nivel. Mejorarla es clave pero cuesta oro y tropas, cada vez más (Z, o toca su emblema en el panel): cada nivel da +20 % de oro, mucho más banco y murallas más fuertes, y los niveles 3 a 12 traen premios (escudo, afueras, crecimiento, barcos, techo, comercio). Del 1 al 12 su emblema pasa de piedra a bronce, plata, oro y oro real; el 12, la ciudadela dorada, es muy difícil.'],
-['corona', 'Banco de tropas', 'Guarda soldados en tu capital con el botón Guardar (o X: el 25 % de tus soldados cada vez) y sácalos cuando los necesites (Sacar todo o Mayús + X). Lo guardado no ataca ni frena tu regeneración y, cuantas más tropas guardes, más fuertes son las murallas (y más gruesas en el mapa); con tus tropas al tope, la capital sigue reclutando hacia el banco. Si cae, quien la toma se lleva botín y la mitad del banco, y la refundas con la mitad de las mejoras.'],
+['corona', 'Tu capital', 'Lo primero es fundar tu capital amurallada: pulsa «Fundar capital» (Economía) y elige dónde, dentro de tu territorio; es gratis y, hasta tenerla, no puedes construir nada más. Dentro de las murallas conquistarte cuesta seis veces más, en las afueras dos veces y media, las bombas no arrasan lo que hay dentro y su escudo derriba los misiles que se acercan. Su zona (murallas y afueras) es tu territorio de alrededor unido a ella por tierra: en el mapa, la muralla del metal de su nivel la rodea por donde sigue tu tierra y un tinte dorado la marca por dentro. Junto al nombre de cada nación, un escudo dorado dice el nivel de su capital. Mejorarla es clave pero cuesta oro y tropas, cada vez más (Z, o toca su emblema en el panel): cada nivel da +20 % de oro, mucho más banco y murallas más fuertes, y los niveles 3 a 12 traen premios (escudo, afueras, crecimiento, barcos, techo, comercio). Del 1 al 12 su emblema pasa de piedra a bronce, plata, oro y oro real; el 12, la ciudadela dorada, es muy difícil.'],
+['corona', 'Banco de tropas', 'Guarda soldados en tu capital con el botón Guardar (o X: el 25 % de tus soldados cada vez) y sácalos cuando los necesites (Sacar todo o Mayús + X). Lo guardado no ataca ni frena tu regeneración y es la guarnición de la capital: mientras el banco tenga tropas, nadie puede tomar casillas de su zona; quien la ataque va vaciando el banco (cada soldado suyo que cae se lleva uno guardado) y solo con el banco a 0 empieza a entrar, contra las murallas. La zona es tu territorio alrededor de la capital unido a ella por tierra (se ajusta a la costa, los ríos y las fronteras). Con tus tropas al tope, la capital sigue reclutando hacia el banco. Si cae, quien la toma se lleva botín y la mitad del banco, y la refundas con la mitad de las mejoras.'],
 ['tropas', 'Trabajadores', 'Con la regla «Economía con trabajadores», el deslizador «Reparto» divide tu población entre soldados (atacan y defienden) y trabajadores (dan oro).'],
 ['ciudad', 'Edificios', 'Pueblos (B): baratos, +300 de oro/s y +6 000 de techo por nivel. Ciudades: +25 000 de techo de tropas por nivel. Puertos: pesqueros que vuelven con oro (tantos como su nivel) y mercantes a puertos de otros países que os pagan a los dos. Fábricas: vías a varias estaciones a la vez (o la vía que pisan) y trenes que dan oro en cada estación; cuantas más fábricas, más trenes. Las obras tardan unos segundos.'],
 ['bandera', 'Lugares de interés', 'Los discos dorados del mapa (tesoros, mercenarios, graneros, forjas, ruinas y fortalezas) dan un premio a quien los conquiste: oro o tropas al momento, un bono de unos segundos o una pequeña mejora para siempre. Luego aparece otro en otro sitio.'],
@@ -16321,7 +16415,7 @@ items: [
 ['mapa', 'Ríos', 'Los ríos son fronteras: no se cruzan por tierra. Si llegan al mar se navegan: puedes poner puertos en sus orillas y los barcos pasan por ellos, también para desembarcar en la otra orilla. Pasa el ratón por encima para ver si es navegable.'],
 ['barco', 'Barcos y buques', 'Con al menos un puerto (E), clic en una costa sin frontera por tierra: sale un barco con tropas desde tu costa más cercana (3 a la vez como mucho). Sin puerto no hay barcos. Los buques (T) patrullan la zona del mar que elijas y hunden barcos enemigos.'],
 ['bomba', 'Bombas', 'Con un silo (G) lanzas bombas atómicas (M), bombas H (J) y MIRV (K): arrasan y dejan las casillas libres. Vuelan despacio: se ven venir. Los antimisiles (H) las derriban en el aire: lanzan salvas de 2 proyectiles (+1 por nivel) que persiguen al misil, con un 85 % de acierto cada uno, y recargan en 7 s. Tu capital tiene su propio escudo.'],
-['escudo', 'Defensa', 'Cerca de un puesto defensivo, conquistarte cuesta el triple de tiempo y de bajas; cerca de tu capital, el cuádruple. Las fronteras donde se lucha se ponen rojas (más intenso en tus combates) y, si el borde de la pantalla se pone rojo, te atacan.'],
+['escudo', 'Defensa', 'Cerca de un puesto defensivo, conquistarte cuesta el triple de tiempo y de bajas; en la zona de tu capital, nadie entra mientras su banco tenga tropas y, una vez vaciado, las murallas cuestan seis veces más. Las fronteras donde se lucha se ponen rojas (más intenso en tus combates) y, si el borde de la pantalla se pone rojo, te atacan.'],
 ],
 },
 {
@@ -16548,6 +16642,7 @@ const ARSENAL_CATS = [
 { id: 'ataque', name: 'Ataque', text: 'Desembarcos y bombas', icon: 'missile', items: ['transporte', 'silo', 'missile', 'hbomb', 'mirv'] },
 ];
 const NEWS = [
+{ tag: 'Partida', title: 'Asedio a la capital', text: 'El banco de la capital es su guarnición: mientras tenga tropas, nadie toma su zona, y quien la ataca lo va vaciando soldado a soldado; solo con el banco a 0 empieza a entrar. La zona se ajusta a tu tierra (costas, ríos y fronteras) y se ve mejor, y el nivel de cada capital sale en un escudo junto a su nombre. Además, fronteras nítidas y con textura al acercarte, y jugar con amigos en línea es más fiable: si su servidor no te llega, se usa otro que compartáis.', art: 1 },
 { tag: 'Móvil', title: 'Construir es más fácil', text: 'Arrastra un edificio de la bandeja al mapa y suéltalo donde lo quieras. Si tocas un sitio sin hueco, se coloca en el hueco libre más cercano, y los edificios pueden ir más juntos que antes. Al elegir uno sale una franja pequeña en vez de la ficha entera (la ficha, manteniendo pulsado). Además: menús más compactos, pantallas de carga nuevas y el juego va más fluido en el móvil.', art: 0 },
 { tag: 'Partida', title: 'Emojis en la partida', text: 'Pulsa 😀 arriba (o la tecla Y) y manda un emoji a todos: sale en un globo sobre tu nación, también en línea. Desde la ficha de una nación, solo a ella. La IA también contesta y reacciona: se enfada si la atacas, celebra las alianzas y presume al tomar una capital. Hay 10 de serie, más por nivel y por gestas, y 14 en la tienda (Perfil → Aspecto → Emojis).', art: 1 },
 { tag: 'Mapa', title: 'Puntos de interés, más claros', text: 'Los puntos estratégicos vuelven a Partida rápida (capitales, núcleos industriales, puertos clave y pasos de montaña) y hay el triple. Ahora son medallones del color de su tipo con una etiqueta de lo que dan («+15 % oro», «Defensa ×1,6»), y los lugares de interés brillan con su premio. El Arsenal tiene una sección con todos ellos, y también la capital y los pueblos.', art: 2 },
@@ -19918,7 +20013,9 @@ buscando: 'Buscando sala…',
 llena: 'La sala está llena.',
 empezada: 'La partida ya ha empezado.',
 cerrada: 'La sala no existe, ha caducado o se ha cerrado. Revisa el código o pide un enlace nuevo.',
-version: 'La sala usa otra versión del juego. Recarga la página (y que el anfitrión también) y vuelve a entrar.',
+version: 'La sala usa otra versión del juego. Comprobando si hay una versión nueva…',
+'version-anfitrion': 'Tu amigo tiene una versión anterior del juego: que recargue la página (y cree la escuadra o la sala otra vez) y vuelve a entrar con el enlace.',
+actualizando: 'Hay una versión nueva del juego: actualizando y volviendo a la invitación…',
 sinred: 'No hay conexión con el servidor de salas. Comprueba tu conexión a internet.',
 error: `No se ha podido abrir la sala.${state.detalle ? ` ${state.detalle}` : ''}`,
 };
@@ -19932,16 +20029,17 @@ parts.push(card, chips, el('p', { class: 'entrada-plazas', text: `${state.total 
 }
 if (state.estado === 'lista') {
 parts.push(el('button', { type: 'button', class: 'principal grande', onclick: () => this.h.onEntryJoin?.(), text: 'Unirme' }));
-} else if (state.estado === 'buscando') {
-parts.push(el('p', { class: 'entrada-buscando', text: reasons.buscando }));
+} else if (state.estado === 'buscando' || state.estado === 'actualizando') {
+parts.push(el('p', { class: 'entrada-buscando', text: reasons[state.estado] }));
 } else {
 parts.push(el('p', { class: 'entrada-motivo', text: reasons[state.estado] || 'No se puede entrar en esta sala.' }));
-const again = ['cerrada', 'sinred', 'error', 'llena'].includes(state.estado);
+const again = ['cerrada', 'sinred', 'error', 'llena', 'version-anfitrion'].includes(state.estado);
 parts.push(
 el(
 'div',
 { class: 'entrada-botones' },
 again ? el('button', { type: 'button', class: 'principal', onclick: () => this.h.onEntryRetry?.(), text: 'Reintentar' }) : null,
+state.estado === 'version' ? el('button', { type: 'button', class: 'principal', onclick: () => location.reload(), text: 'Recargar la página' }) : null,
 el('button', { type: 'button', class: 'secundario', onclick: () => this.h.onLeaveRoom?.(), text: '← Volver a Multijugador' }),
 ),
 );
@@ -23518,10 +23616,22 @@ return !!(s && s.clasificatoria && sala.roomInfo().grupo);
 const render = (status = '') => {
 if (state.sala !== sala || sala.started) return;
 if (sala.observer) {
-const entry = sala.entryState();
+let entry = sala.entryState();
 if (auto && entry.estado === 'lista') {
 sala.join().then(() => render());
 return;
+}
+if (entry.estado === 'version') {
+if (state.updateCheck === undefined) {
+state.updateCheck = null;
+checkForUpdate().then((v) => {
+state.updateCheck = v;
+if (v === 'nueva') setTimeout(() => location.reload(), 900);
+render();
+});
+}
+if (state.updateCheck === 'nueva') entry = { ...entry, estado: 'actualizando' };
+else if (state.updateCheck === 'igual') entry = { ...entry, estado: 'version-anfitrion' };
 }
 home.renderEntry(sala, entry);
 } else if (isParty()) {
@@ -23598,7 +23708,20 @@ return;
 }
 render();
 if (!isHost) {
-setTimeout(() => state.sala === sala && !sala.started && render(), 5200);
+setTimeout(() => state.sala === sala && !sala.started && render(), 12200);
+}
+}
+async function checkForUpdate() {
+try {
+const mine = document.querySelector('script[type="module"][src*="main.js?v="]')?.getAttribute('src')?.match(/v=([0-9a-f]+)/)?.[1];
+if (!mine || !/^https?:$/.test(location.protocol)) return null;
+const res = await fetch(`${location.pathname}?actualizar=${Date.now()}`, { cache: 'no-store' });
+if (!res.ok) return null;
+const theirs = (await res.text()).match(/src="\.\/src\/main\.js\?v=([0-9a-f]+)"/)?.[1];
+if (!theirs) return null;
+return theirs === mine ? 'igual' : 'nueva';
+} catch {
+return null;
 }
 }
 function inviteLink(sala) {
@@ -25889,10 +26012,10 @@ const REAL_MAP_DATA = {"mundo":{"name":"Mundo","w":4000,"h":2000,"lon":[-180,180
 return { REAL_MAP_DATA };
 });
 __define('mecanicas', function () {
-const MECH_VERSION = 'doc-2.1';
+const MECH_VERSION = 'doc-2.2';
 const PROFILES = {
-clasico: { id: 'clasico-13', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-trinchera: { id: 'trinchera-11', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+clasico: { id: 'clasico-14', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+trinchera: { id: 'trinchera-12', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 function profileOf(rules) {
 return PROFILES[rules && rules.profile] || PROFILES.trinchera;
@@ -25993,8 +26116,8 @@ buildTicks: 50,
 buildTicksPerLevel: 15,
 wallMult: 6,
 wallMultPerLevel: 0.4,
-bankDefense: 0.6,
-bankDefenseMax: 3,
+siegeRate: 0.02,
+siegeMin: 10,
 outerMult: 2.5,
 outerMultPerLevel: 0.1,
 bankBase: 0.3,
@@ -27310,7 +27433,7 @@ return cleanRoomInfo(h && h.presence.info);
 }
 entryState() {
 const h = this.host();
-if (!h) return { estado: this.openedAt && Date.now() - this.openedAt > 5000 ? 'cerrada' : 'buscando' };
+if (!h) return { estado: this.openedAt && Date.now() - this.openedAt > 12000 ? 'cerrada' : 'buscando' };
 const st = this.status();
 const base = { info: st.info, settings: h.presence.ajustes || null, total: st.total, seats: st.seats };
 if (h.presence.estado === 'jugando') return { ...base, estado: 'empezada' };
@@ -28738,13 +28861,24 @@ return new MqttTransport(client, -1, brokerUrl, pid);
 }
 }
 const order = Number.isInteger(prefer) && BROKERS[prefer] ? [prefer, ...BROKERS.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...BROKERS.keys()];
-const won = await firstByPreference(order.map((i) => () => new MqttClient(BROKERS[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000)));
-if (won) return new MqttTransport(won.value, order[won.index], null, pid);
+const attempts = order.map((i) => new MqttClient(BROKERS[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000));
+const won = await firstByPreference(attempts.map((p) => () => p), { keep: true });
+if (won) {
+const t = new MqttTransport(won.value, order[won.index], null, pid);
+attempts.forEach((p, k) => {
+if (k === won.index) return;
+p.then(
+(c) => t.addClient(c, order[k]),
+() => t.retryLater(order[k]),
+);
+});
+return t;
+}
 }
 if (typeof BroadcastChannel !== 'undefined') return new LocalTransport(pid);
 return null;
 }
-function firstByPreference(starts) {
+function firstByPreference(starts, { keep = false } = {}) {
 return new Promise((resolve) => {
 const n = starts.length;
 const state = new Array(n).fill('wait');
@@ -28756,7 +28890,7 @@ for (let k = 0; k < n; k++) {
 if (state[k] === 'wait') return;
 if (state[k] === 'ok') {
 done = true;
-for (let j = 0; j < n; j++) if (j !== k && state[j] === 'ok') values[j]?.close?.();
+if (!keep) for (let j = 0; j < n; j++) if (j !== k && state[j] === 'ok') values[j]?.close?.();
 resolve({ value: values[k], index: k });
 return;
 }
@@ -28775,7 +28909,7 @@ p.then(
 (v) => {
 values[k] = v;
 state[k] = 'ok';
-if (done) v?.close?.();
+if (done && !keep) v?.close?.();
 settle();
 },
 () => {
@@ -28824,12 +28958,24 @@ this.bc?.close();
 this.bc = null;
 }
 }
+let MSG_SEQ = 0;
+const DEDUPE_KEEP = 4096;
 class MqttBus {
-constructor(client, name) {
-this.client = client;
+constructor(transport, name) {
+this.transport = transport;
 this.topic = `${TOPIC_PREFIX}/c/${name}`;
 this.fn = null;
-this.unsub = client.onMessage((topic, payload) => {
+this.links = [];
+this.seen = new Set();
+this.order = [];
+this.connFns = new Set();
+this.wasOn = false;
+for (const c of transport.clients) this.attach(c.client);
+transport.buses.add(this);
+}
+attach(client) {
+if (this.links.some((l) => l.client === client)) return;
+const unsubMsg = client.onMessage((topic, payload) => {
 if (topic !== this.topic) return;
 let m;
 try {
@@ -28837,26 +28983,50 @@ m = JSON.parse(payload);
 } catch {
 return;
 }
+if (m && typeof m === 'object' && typeof m.peer === 'string' && m.k != null) {
+const key = `${m.peer}|${m.k}`;
+if (this.seen.has(key)) return;
+this.seen.add(key);
+this.order.push(key);
+if (this.order.length > DEDUPE_KEEP) this.seen.delete(this.order.shift());
+}
 this.fn?.(m);
 });
+const unsubState = client.onState(() => this._state());
+this.links.push({ client, unsubMsg, unsubState });
 client.subscribe(this.topic);
+this._state();
 }
 send(m) {
-this.client.publish(this.topic, JSON.stringify(m));
+const data = JSON.stringify({ ...m, k: ++MSG_SEQ });
+for (const l of this.links) if (l.client.isConnected) l.client.publish(this.topic, data);
 }
 onMessage(fn) {
 this.fn = fn;
 }
 connected() {
-return this.client.isConnected;
+return this.links.some((l) => l.client.isConnected);
+}
+_state() {
+const on = this.connected();
+if (on === this.wasOn) return;
+this.wasOn = on;
+for (const fn of [...this.connFns]) fn(on);
 }
 onConnection(fn) {
 queueMicrotask(() => fn(this.connected()));
-return this.client.onState(fn);
+this.connFns.add(fn);
+return () => this.connFns.delete(fn);
 }
 close() {
-this.unsub();
-this.client.unsubscribe(this.topic);
+this.transport.buses.delete(this);
+for (const l of this.links) {
+l.unsubMsg();
+l.unsubState();
+l.client.unsubscribe(this.topic);
+}
+this.links = [];
+this.connFns.clear();
 this.fn = null;
 }
 }
@@ -28877,17 +29047,49 @@ class MqttTransport {
 constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId()) {
 this.kind = 'mqtt';
 this.client = client;
+this.clients = [{ client, index: brokerIndex }];
+this.buses = new Set();
 this.brokerIndex = brokerIndex;
 this.brokerUrl = brokerUrl || BROKERS[brokerIndex];
 this.peerId = peerId;
-this.lobby = new PeerChannel(new MqttBus(client, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+this.closed = false;
+this._retries = new Map();
+this.lobby = new PeerChannel(new MqttBus(this, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+}
+brokers() {
+return this.clients.filter((c) => c.client.isConnected).map((c) => c.index);
+}
+addClient(client, index) {
+if (this.closed || this.clients.some((c) => c.index === index)) {
+client.close();
+return;
+}
+this.clients.push({ client, index });
+for (const bus of this.buses) bus.attach(client);
+}
+retryLater(index) {
+if (this.closed || index < 0 || !BROKERS[index] || this._retries.has(index)) return;
+const timer = setTimeout(() => {
+this._retries.delete(index);
+if (this.closed || this.clients.some((c) => c.index === index)) return;
+new MqttClient(BROKERS[index], { clientId: `trinchera-${this.peerId}-${Math.random().toString(36).slice(2, 6)}` })
+.connect(5000)
+.then(
+(c) => this.addClient(c, index),
+() => this.retryLater(index),
+);
+}, 45000);
+this._retries.set(index, timer);
 }
 async join(name) {
-return new PeerChannel(new MqttBus(this.client, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
+return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
 }
 close() {
+this.closed = true;
+for (const t of this._retries.values()) clearTimeout(t);
+this._retries.clear();
 this.lobby.leave();
-this.client.close();
+for (const c of this.clients) c.client.close();
 }
 }
 class PeerChannel {
@@ -30971,6 +31173,30 @@ const { LUGARES, lugarSpan } = __require('lugares');
 const { POI_TYPES } = __require('estrategia');
 const START_ZONE = startOffsets();
 const TAU = Math.PI * 2;
+function drawCapitalLevelBadge(g, x, y, r, level) {
+g.save();
+g.beginPath();
+g.moveTo(x - r, y - r * 0.85);
+g.lineTo(x + r, y - r * 0.85);
+g.lineTo(x + r, y + r * 0.15);
+g.quadraticCurveTo(x + r * 0.9, y + r * 0.85, x, y + r * 1.15);
+g.quadraticCurveTo(x - r * 0.9, y + r * 0.85, x - r, y + r * 0.15);
+g.closePath();
+const grad = g.createLinearGradient(0, y - r, 0, y + r);
+grad.addColorStop(0, level >= 12 ? '#fff3b0' : '#ffe08a');
+grad.addColorStop(1, level >= 8 ? '#e39a1c' : '#c98a22');
+g.fillStyle = grad;
+g.fill();
+g.lineWidth = Math.max(1.2, r * 0.22);
+g.strokeStyle = 'rgba(40, 24, 0, 0.92)';
+g.stroke();
+g.fillStyle = '#2a1600';
+g.font = `900 ${Math.round(r * (level >= 10 ? 1.15 : 1.35))}px system-ui, sans-serif`;
+g.textAlign = 'center';
+g.textBaseline = 'middle';
+g.fillText(String(level), x, y + r * 0.05);
+g.restore();
+}
 const COLONY_ALPHA = 108;
 const FILL_ALPHA = 142;
 const LABEL_INTERVAL_MS = 500;
@@ -30980,6 +31206,36 @@ const CHUNK = 64;
 const TERRITORY_TS = 2;
 const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const TERRITORY_MAX_PX = COARSE ? 9e6 : 2e7;
+const DET = 4;
+const DET_CH = 32;
+const DET_MIN_Z = COARSE ? 3 : 2.6;
+const DET_MAX = COARSE ? 240 : 360;
+const DET_BANDS = (() => {
+const out = new Uint8Array(256 * DET * DET);
+const M = DET - 1;
+for (let m = 0; m < 256; m++) {
+for (let v = 0; v < DET; v++) {
+for (let u = 0; u < DET; u++) {
+let d = 3;
+if (m & 1) d = Math.min(d, u);
+if (m & 2) d = Math.min(d, M - u);
+if (m & 4) d = Math.min(d, v);
+if (m & 8) d = Math.min(d, M - v);
+if (m & 16) d = Math.min(d, Math.max(u, v));
+if (m & 32) d = Math.min(d, Math.max(M - u, v));
+if (m & 64) d = Math.min(d, Math.max(u, M - v));
+if (m & 128) d = Math.min(d, Math.max(M - u, M - v));
+out[m * DET * DET + v * DET + u] = d;
+}
+}
+}
+return out;
+})();
+const tileGrain = (x, y) => {
+let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1);
+h ^= h >>> 15;
+return Math.imul(h, 0x2c1b3c6d) >>> 30;
+};
 const GLOW_N = 32768;
 const GLOW_MID = [140, 110];
 const GLOW_END = [420, 300];
@@ -31177,6 +31433,7 @@ for (const m of Object.values(this._mips || {})) {
 m.width = 0;
 m.height = 0;
 }
+this._detFreeAll();
 this.territoryCanvas = null;
 this.tctx = null;
 this.image = null;
@@ -31217,6 +31474,7 @@ this._mips = null;
 this.tctx.putImageData(this.image, 0, 0);
 for (const c of this._chunkList) this._chunkDirty[c] = 0;
 this._chunkList.length = 0;
+this._detFreeAll();
 this._spawnMaskCanvas = null;
 this._vignette = null;
 this._youKey = null;
@@ -31244,6 +31502,10 @@ this.allied = new Uint8Array(n);
 this.glowCol = GLOW_MIX.map(() => [new Uint32Array(n), new Uint32Array(n)]);
 this.spawnFill = new Uint32Array(n);
 this.spawnEdge = new Uint32Array(n);
+this.dLine = new Uint32Array(n);
+this.dBand = new Uint32Array(n);
+this.dHalf = new Uint32Array(n);
+this.dFill = new Uint32Array(n * 4);
 const human = this.game.human;
 for (const p of this.game.players) {
 if (!p) continue;
@@ -31256,7 +31518,7 @@ this.inner[p.id] = this.fill[p.id];
 this.patterns[p.id] = PATTERN_FNS[p.pattern] || null;
 const [ar, ag, ab] = ally ? ALLY_STRIPE : shadeRgb(pale, 0.8);
 this.alt[p.id] = pack(ar, ag, ab, ally ? 215 : Math.min(255, FILL_ALPHA + 40));
-const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.12, 0.6, 0.16, 0.46);
+const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.16, 0.55, 0.13, 0.42);
 this.border[p.id] = pack(bc[0], bc[1], bc[2], 255);
 if (p === human) {
 const b2 = vividRgb(p.color, 0.1, 1.12, 0.36, 0.72);
@@ -31267,12 +31529,25 @@ const sf = vividRgb(p.color, 0.06, 1, 0.36, 0.64);
 const se = p === human ? vividRgb(p.color, 0.2, 1.05, 0.3, 0.62) : vividRgb(p.color, 0.12, 0.8, 0.24, 0.52);
 this.spawnFill[p.id] = pack(sf[0], sf[1], sf[2], 150);
 this.spawnEdge[p.id] = pack(se[0], se[1], se[2], 255);
+const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
+const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.2, 0.5, 0.1, 0.34);
+const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.12, 1, 0.3, 0.6);
+const ba = p.weak ? 178 : 228;
+this.dLine[p.id] = pack(line[0], line[1], line[2], 255);
+this.dBand[p.id] = pack(band[0], band[1], band[2], ba);
+const half = [0, 1, 2].map((k) => Math.round(lerp(band[k], pale[k], 0.55)));
+this.dHalf[p.id] = pack(half[0], half[1], half[2], Math.round(lerp(ba, fa, 0.5)));
+[0.94, 0.975, 1, 1.03].forEach((f, k) => {
+const [gr, gg, gb] = shadeRgb(pale, f);
+this.dFill[p.id * 4 + k] = pack(gr, gg, gb, fa);
+});
 GLOW_MIX.forEach((stages, kind) => stages.forEach(([gr, gg, gb, m], st) => {
 this.glowCol[kind][st][p.id] = pack(Math.round(lerp(r, gr, m)), Math.round(lerp(g, gg, m)), Math.round(lerp(b, gb, m)), 235);
 }));
 }
 }
 _setTile(i, color) {
+if (this._detN) this._detTouch(i, color);
 const ts = this.ts;
 const P = this.pixels;
 if (ts === 1) {
@@ -31324,6 +31599,7 @@ const r = x < W - 1 && s[i + 1] === o;
 const u = i >= W && s[i - W] === o;
 const d = i < s.length - W && s[i + W] === o;
 const P = this.pixels;
+if (this._detN) this._detTouch(i, -1);
 if (this.ts === 1) {
 if (!(l && r && u && d)) P[i] = this.border[o];
 else if (this.ring2[o] && (this._isEdge(i - 1, o) || this._isEdge(i + 1, o) || this._isEdge(i - W, o) || this._isEdge(i + W, o))) P[i] = this.border2[o];
@@ -31348,6 +31624,206 @@ if (i < 0 || i >= this.prevOwner.length) return;
 this._paintTile(i);
 const w = this.game.map.width;
 this._markChunk(i % w, (i / w) | 0);
+}
+_detTouch(i, flat) {
+const W = this.game.map.width;
+const x = i % W;
+const y = (i / W) | 0;
+const slot = this._detSlot[((y / DET_CH) | 0) * this._dcw + ((x / DET_CH) | 0)];
+if (slot < 0) return;
+const ch = this._detChunks[slot];
+this._detPaint(ch, i, x, y, flat);
+const lx = x - ch.tx;
+const ly = y - ch.ty;
+if (!ch.dirty) {
+ch.dirty = true;
+ch.dx0 = ch.dx1 = lx;
+ch.dy0 = ch.dy1 = ly;
+this._detDirty.push(ch);
+} else {
+if (lx < ch.dx0) ch.dx0 = lx;
+else if (lx > ch.dx1) ch.dx1 = lx;
+if (ly < ch.dy0) ch.dy0 = ly;
+else if (ly > ch.dy1) ch.dy1 = ly;
+}
+}
+_detPaint(ch, i, x, y, flat) {
+const s = this.prevOwner;
+const o = s[i];
+const px = ch.px;
+const S = ch.w * DET;
+let k = (y - ch.ty) * DET * S + (x - ch.tx) * DET;
+const W = this.game.map.width;
+if (flat < 0) {
+if (!o) flat = 0;
+else {
+const hv = this.hot ? this.hot[i] & 3 : 0;
+if (hv) flat = hv === 2 ? HOT_MINE : HOT_OTHER;
+else if (this._spawnStyle) {
+const inner = x > 0 && x < W - 1 && s[i - 1] === o && s[i + 1] === o && s[i - W] === o && s[i + W] === o;
+flat = inner ? this.spawnFill[o] : this.spawnEdge[o];
+}
+}
+}
+if (flat >= 0) {
+for (let v = 0; v < DET; v++, k += S) for (let u = 0; u < DET; u++) px[k + u] = flat;
+return;
+}
+const l = x > 0 && s[i - 1] === o;
+const r = x < W - 1 && s[i + 1] === o;
+const u = i >= W && s[i - W] === o;
+const d = i < s.length - W && s[i + W] === o;
+const m =
+(l ? 0 : 1) |
+(r ? 0 : 2) |
+(u ? 0 : 4) |
+(d ? 0 : 8) |
+(l && u && s[i - W - 1] === o ? 0 : 16) |
+(r && u && s[i - W + 1] === o ? 0 : 32) |
+(l && d && s[i + W - 1] === o ? 0 : 64) |
+(r && d && s[i + W + 1] === o ? 0 : 128);
+let col;
+if (this.allied[o]) col = (x + y) % 7 < 2 ? this.alt[o] : this.dFill[o * 4 + tileGrain(x, y)];
+else {
+const pattern = this.patterns[o];
+col = pattern && pattern(x, y) ? this.alt[o] : this.dFill[o * 4 + tileGrain(x, y)];
+}
+if (!m) {
+for (let v = 0; v < DET; v++, k += S) for (let q = 0; q < DET; q++) px[k + q] = col;
+return;
+}
+const line = this.dLine[o];
+const band = this.dBand[o];
+const half = this.dHalf[o];
+let b = m * DET * DET;
+for (let v = 0; v < DET; v++, k += S) {
+for (let q = 0; q < DET; q++) {
+const t = DET_BANDS[b++];
+px[k + q] = t === 0 ? line : t === 1 ? band : t === 2 ? half : col;
+}
+}
+}
+_detNew(cx, cy) {
+const map = this.game.map;
+const tx = cx * DET_CH;
+const ty = cy * DET_CH;
+const w = Math.min(DET_CH, map.width - tx);
+const h = Math.min(DET_CH, map.height - ty);
+let ch = null;
+const pool = this._detPool;
+for (let k = pool.length - 1; k >= 0; k--) {
+if (pool[k].w === w && pool[k].h === h) {
+ch = pool[k];
+pool.splice(k, 1);
+break;
+}
+}
+if (!ch) {
+const cv = makeCanvas(w * DET, h * DET);
+const c = cv.getContext('2d');
+const img = c.createImageData(w * DET, h * DET);
+ch = { cv, ctx: c, img, px: new Uint32Array(img.data.buffer), w, h };
+}
+ch.tx = tx;
+ch.ty = ty;
+ch.ci = cy * this._dcw + cx;
+ch.dirty = false;
+const W = map.width;
+for (let y = ty; y < ty + h; y++) for (let x = tx, i = y * W + tx; x < tx + w; x++, i++) this._detPaint(ch, i, x, y, -1);
+ch.ctx.putImageData(ch.img, 0, 0);
+const slot = this._detHoles.length ? this._detHoles.pop() : this._detChunks.length;
+this._detChunks[slot] = ch;
+this._detSlot[ch.ci] = slot;
+this._detN++;
+return slot;
+}
+_detDrop(slot) {
+const ch = this._detChunks[slot];
+if (!ch) return;
+this._detChunks[slot] = null;
+this._detHoles.push(slot);
+this._detSlot[ch.ci] = -1;
+ch.dirty = false;
+this._detN--;
+if (this._detPool.length < 24) this._detPool.push(ch);
+else ch.cv.width = ch.cv.height = 0;
+}
+_detFreeAll() {
+if (!this._detSlot) return;
+for (const ch of this._detChunks) if (ch) ch.cv.width = ch.cv.height = 0;
+for (const ch of this._detPool) ch.cv.width = ch.cv.height = 0;
+this._detSlot = null;
+this._detChunks = this._detHoles = this._detPool = this._detDirty = null;
+this._detN = 0;
+}
+_drawDetail(ctx, z, x0, y0, x1, y1, now) {
+const cx0 = (x0 / DET_CH) | 0;
+const cy0 = (y0 / DET_CH) | 0;
+const cx1 = ((x1 - 1) / DET_CH) | 0;
+const cy1 = ((y1 - 1) / DET_CH) | 0;
+if (this.options.detail === false || z < DET_MIN_Z || (cx1 - cx0 + 1) * (cy1 - cy0 + 1) > DET_MAX) {
+if (this._detN && now - this._detUsedAt > 4000) this._detFreeAll();
+return false;
+}
+const map = this.game.map;
+if (!this._detSlot) {
+this._dcw = Math.ceil(map.width / DET_CH);
+this._detSlot = new Int32Array(this._dcw * Math.ceil(map.height / DET_CH)).fill(-1);
+this._detChunks = [];
+this._detHoles = [];
+this._detPool = [];
+this._detDirty = [];
+this._detN = 0;
+}
+this._detUsedAt = now;
+for (const ch of this._detDirty) {
+if (!ch.dirty) continue;
+ch.dirty = false;
+ch.ctx.putImageData(ch.img, 0, 0, ch.dx0 * DET, ch.dy0 * DET, (ch.dx1 - ch.dx0 + 1) * DET, (ch.dy1 - ch.dy0 + 1) * DET);
+}
+this._detDirty.length = 0;
+const t0 = performance.now();
+const budget = COARSE ? 5 : 4;
+const missing = (this._detMissing ??= []);
+missing.length = 0;
+ctx.imageSmoothingEnabled = z < DET;
+const gen = (this._detGen = (this._detGen || 0) + 1);
+for (let cy = cy0; cy <= cy1; cy++) {
+for (let cx = cx0; cx <= cx1; cx++) {
+const ci = cy * this._dcw + cx;
+let slot = this._detSlot[ci];
+if (slot < 0) {
+if (performance.now() - t0 > budget) {
+missing.push(ci);
+continue;
+}
+slot = this._detNew(cx, cy);
+}
+const ch = this._detChunks[slot];
+ch.gen = gen;
+ctx.drawImage(ch.cv, 0, 0, ch.w * DET, ch.h * DET, ch.tx, ch.ty, ch.w, ch.h);
+}
+}
+if (missing.length) {
+ctx.imageSmoothingEnabled = false;
+const ts = this.ts;
+for (const ci of missing) {
+const tx = (ci % this._dcw) * DET_CH;
+const ty = ((ci / this._dcw) | 0) * DET_CH;
+const w = Math.min(DET_CH, map.width - tx);
+const h = Math.min(DET_CH, map.height - ty);
+ctx.drawImage(this.territoryCanvas, tx * ts, ty * ts, w * ts, h * ts, tx, ty, w, h);
+}
+}
+ctx.imageSmoothingEnabled = false;
+if (this._detN > DET_MAX + 48) {
+const old = [];
+this._detChunks.forEach((ch, slot) => {
+if (ch && ch.gen !== gen) old.push(slot);
+});
+for (let k = 0; k < old.length && this._detN > DET_MAX; k++) this._detDrop(old[k]);
+}
+return true;
 }
 _eliminations() {
 const seen = (this._aliveNations ??= new Set());
@@ -31995,8 +32471,12 @@ const [img, S] = this._baseFor(z);
 const w = x1 - x0;
 const h = y1 - y0;
 ctx.drawImage(img, x0 * S, y0 * S, w * S, h * S, x0, y0, w, h);
+if (!this._drawDetail(ctx, z, x0, y0, x1, y1, now)) {
 const ts = this.ts;
+ctx.imageSmoothingEnabled = z < ts;
 ctx.drawImage(this.territoryCanvas, x0 * ts, y0 * ts, w * ts, h * ts, x0, y0, w, h);
+ctx.imageSmoothingEnabled = false;
+}
 if (game.phase === 'spawn' && game.human) {
 const mask = this._spawnMask();
 if (mask) ctx.drawImage(mask, 0, 0, mask.width, mask.height, 0, 0, mask.width * 2, mask.height * 2);
@@ -32224,64 +32704,108 @@ return c;
 }
 _drawCapitalWalls(b, p, radii) {
 const { ctx, game, camera } = this;
-const map = game.map;
-const R = radii.wall;
-const O = radii.outer;
+const z = b.zone;
+if (!z || !z.tiles) return;
 const tier = capitalTier(b.up || 0);
 const ratio = (b.bank || 0) / Math.max(1, p.maxTroops());
 const thick = 2 + (ratio >= 0.4 ? 1 : 0) + (ratio >= 1.5 ? 1 : 0);
+const empty = (b.bank || 0) < 1;
 this._wallCache ??= new Map();
 let e = this._wallCache.get(b.id);
-const key = `${b.tile}|${R}|${O}|${tier}|${thick}|${p.id}`;
-if (!e || e.key !== key || game.ticks - e.tick >= 10) {
-const n = 2 * O + 3;
+const key = `${z.tick}|${z.x0}|${z.y0}|${z.n}|${tier}|${thick}|${empty ? 1 : 0}|${p.id}`;
+if (!e || e.key !== key) {
+const n = z.n;
 const c = e && e.canvas.width === n ? e.canvas : makeCanvas(n, n);
 const g = c.getContext('2d');
 const img = g.createImageData(n, n);
 const d = img.data;
+const m = z.m;
 const T = CAPITAL_TIERS[tier].metal.map(hexRgb);
 const [pr, pg, pb] = p.color;
-const cx = map.x(b.tile);
-const cy = map.y(b.tile);
-const owner = game.owner;
-const W = map.width;
-for (let j = 0; j < n; j++) {
-const y = cy - O - 1 + j;
-if (y < 0 || y >= map.height) continue;
-for (let i = 0; i < n; i++) {
-const x = cx - O - 1 + i;
-if (x < 0 || x >= W) continue;
-const dx = x - cx;
-const dy = y - cy;
-const r = Math.sqrt(dx * dx + dy * dy);
-let col = null;
-let a = 255;
-if (r <= R && r > R - thick) {
-col = r > R - 1 ? T[0] : T[1];
-} else if (r > R && r <= R + 1) {
-const ang = Math.atan2(dy, dx);
-if (Math.floor(((ang + Math.PI) / TAU) * R * 3.2) % 2 === 0) col = T[2];
-} else if (r > O - 1 && r <= O) {
-const ang = Math.atan2(dy, dx);
-if (Math.floor(((ang + Math.PI) / TAU) * O * 2.2) % 2 === 0) {
-col = [pr, pg, pb];
-a = 170;
+const dist = (this._wallDist && this._wallDist.length >= n * n ? this._wallDist : (this._wallDist = new Uint8Array(n * n)));
+dist.fill(255, 0, n * n);
+const q = (this._wallQ && this._wallQ.length >= n * n ? this._wallQ : (this._wallQ = new Int32Array(n * n)));
+let head = 0;
+let tail = 0;
+const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
+const map = game.map;
+const land = (x, y) => {
+const gx = z.x0 + x;
+const gy = z.y0 + y;
+return map.inBounds(gx, gy) && map.isLand(map.index(gx, gy));
+};
+const outside = (x, y, inner) => {
+const v = at(x, y);
+return v === 0 ? land(x, y) : inner && v === 1;
+};
+for (let y = 0; y < n; y++) {
+for (let x = 0; x < n; x++) {
+const i = y * n + x;
+if (m[i] !== 2) continue;
+if (outside(x - 1, y, true) || outside(x + 1, y, true) || outside(x, y - 1, true) || outside(x, y + 1, true)) {
+dist[i] = 0;
+q[tail++] = i;
 }
 }
-if (!col || owner[y * W + x] !== p.id) continue;
-const k = (j * n + i) * 4;
-d[k] = col[0];
-d[k + 1] = col[1];
-d[k + 2] = col[2];
+}
+while (head < tail) {
+const i = q[head++];
+const nd = dist[i] + 1;
+if (nd >= thick) continue;
+const x = i % n;
+const y = (i / n) | 0;
+for (let k = 0; k < 4; k++) {
+const nx = k === 0 ? x - 1 : k === 1 ? x + 1 : x;
+const ny = k === 2 ? y - 1 : k === 3 ? y + 1 : y;
+if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+const j = ny * n + nx;
+if (m[j] !== 2 || dist[j] <= nd) continue;
+dist[j] = nd;
+q[tail++] = j;
+}
+}
+const put = (i, r, gg, bb, a) => {
+const k = i * 4;
+d[k] = r;
+d[k + 1] = gg;
+d[k + 2] = bb;
 d[k + 3] = a;
+};
+for (let y = 0; y < n; y++) {
+for (let x = 0; x < n; x++) {
+const i = y * n + x;
+const v = m[i];
+if (!v) continue;
+if (v === 2 && dist[i] < thick) {
+const col = dist[i] === 0 ? T[0] : T[1];
+put(i, col[0], col[1], col[2], empty ? 150 : 255);
+continue;
+}
+const edge = outside(x - 1, y, false) || outside(x + 1, y, false) || outside(x, y - 1, false) || outside(x, y + 1, false);
+if (v === 1) {
+const nextToWall = at(x - 1, y) === 2 || at(x + 1, y) === 2 || at(x, y - 1) === 2 || at(x, y + 1) === 2;
+if (nextToWall) {
+if ((x + y) % 2 === 0) put(i, T[2][0], T[2][1], T[2][2], empty ? 140 : 235);
+else put(i, 255, 224, 150, 46);
+continue;
+}
+if (edge) {
+if (((x + y) >> 1) % 2 === 0) put(i, Math.min(255, pr + 110), Math.min(255, pg + 110), Math.min(255, pb + 110), 215);
+else put(i, 255, 236, 190, 70);
+continue;
+}
+put(i, 255, 222, 140, 44);
+continue;
+}
+put(i, 255, 222, 140, 72);
 }
 }
 g.putImageData(img, 0, 0);
-e = { key, tick: game.ticks, canvas: c };
+e = { key, canvas: c };
 this._wallCache.set(b.id, e);
 if (this._wallCache.size > 400) this._wallCache.clear();
 }
-const [x0, y0] = camera.worldToScreen(map.x(b.tile) - O - 1, map.y(b.tile) - O - 1);
+const [x0, y0] = camera.worldToScreen(z.x0, z.y0);
 const sz = e.canvas.width * camera.zoom;
 const smooth = ctx.imageSmoothingEnabled;
 ctx.imageSmoothingEnabled = false;
@@ -32991,6 +33515,11 @@ fx.capture(e.x, e.y, p ? pcss(p) : '#ffd76a');
 if (game.human && e.owner === game.human.id) fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital fundada!', '#ffe3a1', 15, 2.6);
 continue;
 }
+if (e.kind === 'siege') {
+if (!visible) continue;
+fx.skirmish(e.x, e.y, true);
+continue;
+}
 if (e.kind === 'capitalFall') {
 if (!visible) continue;
 const p = game.players[e.owner];
@@ -33571,7 +34100,8 @@ const e = this._labelEntry(p).name;
 const color = me ? this.options.nameColor || '#ffd23f' : '';
 const flag = flagReady() && hasFlag(p.flag);
 const icons = this.options.flags !== false;
-const key = `${p.name}|${size}|${me}|${allied}|${traitor}|${player}|${color}|${flag}|${icons}|${this.dpr}`;
+const lvl = p.capital ? p.capital.up || 0 : -1;
+const key = `${p.name}|${size}|${me}|${allied}|${traitor}|${player}|${color}|${flag}|${icons}|${lvl}|${this.dpr}`;
 if (e.key === key) return e;
 e.key = key;
 e.size = size;
@@ -33614,6 +34144,11 @@ drawPlayerBadge(g, e.tx - w / 2 - size * 0.75, e.ty, size * 1.05, p.color);
 if (!flag || !drawFlag(g, p.flag, e.tx - w / 2 - size * 0.85, e.ty, size * 0.8)) {
 drawEmblem(g, emblemFor(p), e.tx - w / 2 - size * 0.75, e.ty, size * 1.15);
 }
+}
+if (lvl >= 0 && iconW) {
+const bx = e.tx - w / 2 - size * 0.3;
+const by = e.ty - size * 0.42;
+drawCapitalLevelBadge(g, bx, by, Math.max(5.5, size * 0.36), lvl);
 }
 return e;
 }
