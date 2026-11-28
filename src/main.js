@@ -1262,6 +1262,7 @@ const socialUI = new SocialUI(social, {
   onSummary: (sum) => home.setSocialSummary(sum),
   isBusy: () => !!(state.game && !state.demo),
 });
+state.socialUI = socialUI; // (para las pruebas en el navegador)
 state.social = social;
 if (social) {
   // Lo que ven tus amigos: menú, sala o partida

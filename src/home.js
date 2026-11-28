@@ -703,11 +703,11 @@ function emptyState(icon, title, text, ...actions) {
 // ------------------------------------------------------------ navegación
 
 /** Páginas del menú (se abren encima de su sección, con «← Volver»). */
-const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion']);
+const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion', 'clan']);
 /** A dónde vuelve cada página si no hay historial (y qué pestaña se marca mientras tanto). */
-const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo' };
+const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo', clan: 'jugar' };
 /** Dirección de cada sección o página (#/competitivo…; el inicio, sin nada). */
-const SLUG = { jugar: '', logros: 'progreso', perfil: 'perfil', arsenal: 'arsenal', ajustes: 'ajustes', competitivo: 'competitivo', crear: 'crear', multijugador: 'multijugador', clasificacion: 'clasificacion' };
+const SLUG = { jugar: '', logros: 'progreso', perfil: 'perfil', arsenal: 'arsenal', ajustes: 'ajustes', competitivo: 'competitivo', crear: 'crear', multijugador: 'multijugador', clasificacion: 'clasificacion', clan: 'clan' };
 
 /** Sección o página de una dirección (#/competitivo → 'competitivo'), o null. */
 export function viewFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
@@ -1622,7 +1622,14 @@ export class Home {
     $('tp-xp-barra').style.setProperty('--p', Math.max(0, Math.min(1, info.progress)).toFixed(3));
     $('tp-xp').textContent = `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP para el nivel ${info.level + 1}`;
     const winRate = p.stats.partidas ? Math.round((100 * p.stats.victorias) / p.stats.partidas) : 0;
-    $('tp-datos').textContent = `${p.stats.victorias} victorias · ${p.stats.partidas} partidas${p.stats.partidas ? ` · ${winRate} % ganadas` : ''} · mejor ${formatPercent(p.stats.mejorPct || 0)}`;
+    // Cifras del comandante en una cinta (doc-2.5): victorias, partidas, % ganadas y mejor territorio
+    const cifra = (n, label, cls = '') => el('span', { class: `tp-cifra ${cls}` }, el('b', { text: n }), el('small', { text: label }));
+    $('tp-datos').replaceChildren(
+      cifra(formatNumber(p.stats.victorias), 'victorias', 'oro'),
+      cifra(formatNumber(p.stats.partidas), 'partidas'),
+      cifra(p.stats.partidas ? `${winRate} %` : '—', 'ganadas'),
+      cifra(formatPercent(p.stats.mejorPct || 0), 'mejor territorio'),
+    );
     // Liga de la clasificatoria
     const r = p.rango;
     const liga = $('tp-chapas-liga');
@@ -2042,6 +2049,10 @@ export class Home {
     rodar(nav);
     this._moveUnderline(true);
     $('chip-perfil').classList.toggle('activo', view === 'perfil');
+    $('btn-clan')?.classList.toggle('activo', view === 'clan');
+    // Amigos (pestaña del perfil) y clan (su página) se pintan al verse (social-ui.js)
+    if (view === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: 'clan' }));
+    else if (prev === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: view === 'perfil' ? this.profileTab : null }));
     // Lo que hay que rehacer de la página que entra (lienzos de rangos, tabla…).
     // Se hace mientras sale la vista anterior (esa animación la mueve la
     // gráfica sola), no en el clic: así la salida empieza al instante
@@ -3204,8 +3215,13 @@ export class Home {
     }
   }
 
-  /** Sub-pestaña del perfil: 'resumen', 'amigos', 'clan' o 'aspecto'. */
+  /** Sub-pestaña del perfil: 'resumen', 'amigos' o 'aspecto' (el clan es una página aparte). */
   _profileTab(tab, anim = true) {
+    // El clan tiene su propia página (doc-2.5)
+    if (tab === 'clan') {
+      this.go('clan');
+      return;
+    }
     if (!$(`perfil-${tab}`)) tab = 'resumen';
     this.profileTab = tab;
     for (const b of document.querySelectorAll('#perfil-pestanas [data-perfil]')) b.setAttribute('aria-selected', String(b.dataset.perfil === tab));
@@ -3232,7 +3248,9 @@ export class Home {
       return;
     }
     const chips = [];
-    if (sum.clan) chips.push(el('span', { class: 'tp-chapa chapa-clan', title: sum.clan.nombre }, el('b', { text: `[${sum.clan.tag}]` }), ` ${sum.clan.nombre}`));
+    // El clan, como atajo a su página (doc-2.5)
+    if (sum.clan) chips.push(el('button', { type: 'button', class: 'tp-chapa chapa-clan', title: `Ir a tu clan: ${sum.clan.nombre}`, onclick: () => this.go('clan') }, el('b', { text: `[${sum.clan.tag}]` }), ` ${sum.clan.nombre}`));
+    else chips.push(el('button', { type: 'button', class: 'tp-chapa chapa-clan sin-clan', onclick: () => this.go('clan') }, 'Sin clan · buscar uno ›'));
     chips.push(el('span', { class: 'tp-chapa chapa-amigos', title: 'Amigos en línea / amigos' }, el('i', { class: sum.enLinea ? 'punto-linea' : 'punto-fuera' }), `${sum.enLinea ? `${sum.enLinea} en línea · ` : ''}${sum.amigos} ${sum.amigos === 1 ? 'amigo' : 'amigos'}`));
     box.replaceChildren(...chips);
   }

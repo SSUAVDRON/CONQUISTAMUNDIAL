@@ -5141,7 +5141,7 @@ body.con-tutorial #despliegue { display: none !important; }
   overflow: hidden;
 }
 .fc-icono > canvas, .fc-icono > span { max-width: 38px; max-height: 38px; }
-.fc-textos { display: flex; flex-direction: column; min-width: 0; }
+.fc-textos { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .fc-textos small { font-size: 10px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--texto-3); }
 .fc-textos strong { font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #000; }
 .fc-centro { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; text-align: center; }
@@ -6775,6 +6775,133 @@ body #hud.hud3 #pj-banco.ayto .ayto-chip { padding: 0 6px; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #pj-banco.ayto .ac-tramos i.sig { animation: none; }
+}
+
+/* ===================================================================
+   Clan (doc-2.5): botón en la cabecera y página propia con estandarte,
+   cifras y la tabla de miembros, al estilo de los juegos de clanes
+   =================================================================== */
+.btn-clan { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 40px; min-height: 0; margin: 0 8px 0 auto; padding: 0 12px 0 6px; border-radius: 12px; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.02em; color: var(--oro-200, #e3c27a); background: linear-gradient(180deg, rgba(60, 44, 16, 0.85), rgba(20, 18, 14, 0.9)); border: 1px solid rgba(214, 168, 72, 0.55); box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.12), 0 4px 12px rgba(0, 0, 0, 0.35); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 0.15s, filter 0.15s; }
+.btn-clan:hover { filter: brightness(1.12); }
+.btn-clan:active { transform: scale(0.96); }
+.btn-clan.activo { border-color: #ffe08a; box-shadow: 0 0 0 2px rgba(255, 224, 138, 0.25), 0 4px 12px rgba(0, 0, 0, 0.35); }
+.btn-clan .bc-ins { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); }
+.btn-clan .bc-ins svg { width: 18px; height: 18px; }
+.btn-clan .bc-ins img { width: 26px; height: 26px; }
+.btn-clan.con-clan .bc-txt { color: #fff; }
+.btn-clan .bc-n { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; font-size: 11px; font-weight: 900; color: #fff; background: #e0483d; border: 2px solid #10151f; }
+.btn-clan .bc-n[hidden] { display: none; }
+#inicio .btn-clan { flex: none; }
+#inicio .btn-clan + .chip-perfil { margin-left: 0; }
+@media (max-width: 720px) {
+  .btn-clan { height: 36px; padding: 0 9px 0 4px; margin-right: 6px; font-size: 12px; gap: 5px; }
+  .btn-clan .bc-ins { width: 26px; height: 26px; }
+}
+@media (max-width: 420px) {
+  .btn-clan:not(.con-clan) .bc-txt { display: none; }
+  .btn-clan:not(.con-clan) { padding: 0 4px; }
+}
+
+.clan-pagina { display: flex; flex-direction: column; gap: 14px; max-width: 960px; margin: 0 auto; }
+.clan-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.07); align-self: flex-start; }
+.clan-tabs button { height: 34px; min-height: 0; padding: 0 16px; border: 0; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 800; color: var(--texto-2, #b9c0cf); background: none; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.clan-tabs button:hover { color: #fff; }
+.clan-tabs button[aria-selected="true"] { color: #1d1304; background: linear-gradient(180deg, #ffd87a, #e8a52f); box-shadow: 0 2px 8px rgba(242, 179, 61, 0.3); }
+
+/* Estandarte del clan */
+.clan-heroe { --clan-color: #8a1c1c; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ins txt" "cif cif" "bot bot"; gap: 14px 18px; padding: 20px; border-radius: 20px; overflow: hidden; isolation: isolate; border: 1px solid rgba(214, 168, 72, 0.5); background: linear-gradient(165deg, color-mix(in srgb, var(--clan-color) 55%, #0b0f19) 0%, #121624 55%, #0b0f19 100%); box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.15), 0 16px 40px rgba(0, 0, 0, 0.45); }
+.clan-heroe-luz { position: absolute; inset: -40% -10% auto auto; width: 70%; height: 140%; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--clan-color) 60%, transparent), transparent); opacity: 0.6; pointer-events: none; }
+.clan-heroe::after { content: ''; position: absolute; inset: 0; z-index: -1; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 12px); pointer-events: none; }
+.clan-heroe .clan-insignia.grande { grid-area: ins; width: 116px; height: 116px; border-radius: 28px; background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.35)); border: 2px solid rgba(255, 214, 120, 0.55); box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.35), 0 0 26px color-mix(in srgb, var(--clan-color) 70%, transparent); animation: clanInsignia 0.6s cubic-bezier(0.2, 1.2, 0.4, 1); }
+.clan-heroe .clan-insignia.grande .soc-emblema { width: 104px; height: 104px; }
+@keyframes clanInsignia { from { transform: scale(0.7) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.clan-heroe .clan-textos { grid-area: txt; align-self: center; gap: 6px; }
+.clan-etiquetas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.clan-tipo { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.clan-tipo.abierto { color: #8fe0b0; background: rgba(95, 211, 141, 0.12); border: 1px solid rgba(95, 211, 141, 0.35); }
+.clan-tipo.cerrado { color: #ffd27a; background: rgba(255, 210, 122, 0.1); border: 1px solid rgba(255, 210, 122, 0.35); }
+.clan-heroe .clan-nombre { font-size: 30px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5); }
+.clan-heroe .clan-desc { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.06); color: var(--texto-1, #e6e8ee); font-size: 13px; line-height: 1.4; }
+.clan-cifras { grid-area: cif; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.clan-cifra { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; padding: 6px; border-radius: 12px; background: rgba(0, 0, 0, 0.32); border: 1px solid rgba(255, 255, 255, 0.08); }
+.clan-cifra b { font-size: 20px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.clan-cifra.oro b { color: #ffd27a; }
+.clan-cifra small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-3, #8c94a6); }
+.clan-cifra.rol .soc-ic svg { width: 22px; height: 22px; }
+.clan-cifra.rol-lider { color: #ffd27a; border-color: rgba(255, 210, 122, 0.4); }
+.clan-cifra.rol-oficial { color: #cfe3ff; border-color: rgba(160, 200, 255, 0.35); }
+.clan-heroe .clan-botones { grid-area: bot; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.clan-heroe .clan-botones > * { flex: 0 0 auto; width: auto; min-width: 120px; }
+
+/* Tabla de miembros */
+.clan-miembros { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.clan-miembro { display: grid; grid-template-columns: 30px 44px minmax(0, 1fr) 96px 54px 66px; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border-radius: 12px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.07); animation: clanFila 0.3s ease both; }
+.clan-miembros.con-acciones .clan-miembro { grid-template-columns: 30px 44px minmax(0, 1fr) 96px 54px 66px 216px; }
+.clan-miembro:nth-child(n+2) { animation-delay: 0.03s; }
+@keyframes clanFila { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.clan-miembro.yo { border-color: rgba(255, 214, 120, 0.55); background: linear-gradient(90deg, rgba(255, 214, 120, 0.14), rgba(255, 214, 120, 0.03)); }
+.cm-pos { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-weight: 900; font-size: 13px; color: var(--texto-2, #b9c0cf); background: rgba(0, 0, 0, 0.3); }
+.clan-miembro.top1 .cm-pos { color: #2a1a02; background: linear-gradient(180deg, #ffe08a, #d9982b); }
+.clan-miembro.top2 .cm-pos { color: #1c2230; background: linear-gradient(180deg, #f1f4f8, #a9b3c2); }
+.clan-miembro.top3 .cm-pos { color: #2a1406; background: linear-gradient(180deg, #f2b07a, #b5672c); }
+.clan-miembro .soc-emb { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.clan-miembro .soc-emb .soc-emblema { width: 40px; height: 40px; }
+.cm-textos { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.cm-nombre { font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-rol { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; color: var(--texto-3, #8c94a6); text-transform: uppercase; letter-spacing: 0.04em; }
+.cm-rol .soc-ic svg { width: 12px; height: 12px; }
+.cm-rol.rol-lider { color: #ffd27a; }
+.cm-rol.rol-oficial { color: #a9cbff; }
+.cm-liga, .cm-dato { display: flex; flex-direction: column; align-items: center; line-height: 1.1; text-align: center; }
+.cm-liga b { font-size: 12px; font-weight: 800; color: #e7d7ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.cm-liga b.sin { color: var(--texto-3, #8c94a6); }
+.cm-liga small, .cm-dato small { font-size: 10px; font-weight: 700; color: var(--texto-3, #8c94a6); text-transform: uppercase; letter-spacing: 0.04em; }
+.cm-dato b { font-size: 15px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.cm-acciones { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.cm-acciones .btn-mini { height: 26px; min-height: 0; padding: 0 8px; font-size: 11px; }
+
+/* Ranking de clanes */
+.clan-fila.top1 { border-color: rgba(255, 214, 120, 0.45); background: linear-gradient(90deg, rgba(255, 214, 120, 0.12), rgba(255, 255, 255, 0.02)); }
+.clan-fila-v { display: flex; flex-direction: column; align-items: center; margin-left: auto; padding: 0 6px; line-height: 1.1; }
+.clan-fila-v b { font-size: 15px; font-weight: 900; color: #ffd27a; }
+.clan-fila-v small { font-size: 10px; font-weight: 700; color: var(--texto-3, #8c94a6); text-transform: uppercase; }
+
+@media (max-width: 720px) {
+  .clan-tabs { align-self: stretch; }
+  .clan-tabs button { flex: 1; }
+  .clan-heroe { grid-template-columns: auto minmax(0, 1fr); padding: 14px; gap: 12px; }
+  .clan-heroe .clan-insignia.grande { width: 84px; height: 84px; border-radius: 22px; }
+  .clan-heroe .clan-insignia.grande .soc-emblema { width: 74px; height: 74px; }
+  .clan-heroe .clan-nombre { font-size: 22px; }
+  .clan-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clan-heroe .clan-botones { justify-content: stretch; }
+  .clan-heroe .clan-botones > * { flex: 1; }
+  .clan-miembro, .clan-miembros.con-acciones .clan-miembro { grid-template-columns: 26px 40px minmax(0, 1fr) 46px 56px; gap: 7px; }
+  .clan-miembro .cm-liga { display: none; }
+  .clan-miembro .cm-acciones { grid-column: 1 / -1; justify-content: flex-start; }
+  .clan-miembro .cm-acciones:empty { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clan-heroe .clan-insignia.grande, .clan-miembro { animation: none; }
+}
+
+/* ===================================================================
+   Perfil (doc-2.5): ficha más compacta, cinta de cifras y atajo al clan
+   =================================================================== */
+@media (min-width: 861px) { #inicio .ficha-cmd { grid-template-columns: minmax(0, 210px) minmax(0, 1fr) minmax(0, 210px); gap: 14px; padding: 18px; } }
+#inicio .ficha-cmd { background: radial-gradient(80% 90% at 50% 20%, rgba(255, 214, 120, 0.1), transparent 70%), var(--rpg-fondo, linear-gradient(180deg, rgba(40, 32, 20, 0.9), rgba(14, 14, 20, 0.95))); }
+#inicio .ficha-cmd .fc-centro { gap: 10px; }
+#inicio .ficha-cmd .tp-datos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: min(460px, 100%); margin-top: 2px; }
+.tp-cifra { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; padding: 5px 4px; border-radius: 11px; background: rgba(0, 0, 0, 0.32); border: 1px solid rgba(255, 255, 255, 0.08); }
+.tp-cifra b { font-size: 17px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.tp-cifra.oro b { color: #ffd27a; }
+.tp-cifra small { font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto-3, #8c94a6); white-space: nowrap; }
+button.tp-chapa { font: inherit; cursor: pointer; transition: filter 0.15s, transform 0.12s; }
+button.tp-chapa:hover { filter: brightness(1.15); }
+button.tp-chapa:active { transform: scale(0.97); }
+.tp-chapa.chapa-clan.sin-clan { color: var(--oro-200, #e3c27a); background: rgba(227, 194, 122, 0.08); border: 1px dashed rgba(227, 194, 122, 0.45); }
+@media (max-width: 720px) {
+  #inicio .ficha-cmd .tp-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ===================================================================

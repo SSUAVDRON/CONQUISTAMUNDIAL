@@ -1,5 +1,6 @@
-// Interfaz de Amigos y Clan (pestañas del perfil) y avisos de invitación a
-// sala. Los datos y las acciones están en social.js; aquí solo se pintan.
+// Interfaz de Amigos (pestaña del perfil), del Clan (su propia página, con
+// botón en la cabecera; doc-2.5) y avisos de invitación a sala. Los datos y
+// las acciones están en social.js; aquí solo se pintan.
 //
 // Sin cuenta: invita a crearla. En el enlace de Claude (sin API): explica que
 // amigos y clanes están en la web con cuenta.
@@ -91,7 +92,9 @@ export class SocialUI {
     this.onSummary = onSummary;
     this.available = false; // ¿hay API en este sitio?
     this.tab = null;
-    this.clanView = null; // detalle del clan (el tuyo o el que miras)
+    this.clanView = null; // detalle de tu clan (miembros y solicitudes)
+    this.otherView = null; // el clan que miras desde el buscador
+    this.clanTab = null; // pestaña de la página del clan
     this.clanList = null;
     this.results = null;
     this.searchText = '';
@@ -476,36 +479,109 @@ export class SocialUI {
     return emblemImg(ins, null, size);
   }
 
+  /**
+   * Página del clan (doc-2.5): pestañas «Mi clan» / «Buscar clanes» (o
+   * «Buscar» / «Fundar» sin clan), estandarte grande con la insignia y las
+   * cifras del clan, y la lista de miembros ordenada como una tabla de clan.
+   */
   _renderClan() {
     const box = $('perfil-clan');
     if (!box || this._gate(box, 'Los clanes')) return;
     const d = this.social.data;
     const now = (d.ahora || Date.now() / 1000) * 1000;
-    const parts = d.clan ? this._myClan(d, now) : this._noClan(d, now);
+    const mine = !!d.clan;
+    const tabs = mine ? [['mio', 'Mi clan'], ['buscar', 'Buscar clanes']] : [['buscar', 'Buscar clanes'], ['fundar', 'Fundar clan']];
+    if (!tabs.some(([id]) => id === this.clanTab)) this.clanTab = tabs[0][0];
+    const bar = el(
+      'div',
+      { class: 'clan-tabs', role: 'tablist', 'aria-label': 'Clan' },
+      ...tabs.map(([id, name]) =>
+        el('button', { type: 'button', role: 'tab', 'aria-selected': String(this.clanTab === id), onclick: () => {
+          this.clanTab = id;
+          this.otherView = null;
+          this.editing = false;
+          this.render();
+        } }, name),
+      ),
+    );
+    let parts;
+    if (this.otherView && this.clanTab === 'buscar') parts = this._otherClan(d, now);
+    else if (this.clanTab === 'mio' && mine) parts = this._myClan(d, now);
+    else if (this.clanTab === 'fundar' && !mine) parts = [this._clanIntro(), this._clanForm(false)];
+    else parts = [mine ? null : this._clanIntro(), this._clanFinder(d)];
     const msg = box.querySelector('.soc-mensaje');
-    box.replaceChildren(...(msg ? [msg] : []), ...parts);
+    box.replaceChildren(...(msg ? [msg] : []), bar, ...parts.filter(Boolean));
   }
 
-  _clanHead(c, extra = []) {
+  _clanIntro() {
     return el(
       'div',
-      { class: 'clan-cab' },
-      el('span', { class: 'clan-insignia' }, this._insignia(c.insignia, 72)),
+      { class: 'clan-intro' },
+      el('span', { class: 'soc-vacio-ic' }, icon('clan')),
+      el('div', {}, el('h3', { text: 'Únete a un clan o funda el tuyo' }), el('p', { text: `Un clan reúne hasta ${CLAN_MAX} jugadores bajo una insignia y una etiqueta, como [TAG], junto a vuestro nombre. Las victorias de todos suman para el ranking de clanes.` })),
+    );
+  }
+
+  /** Estandarte del clan: insignia grande sobre su color, nombre, etiqueta, tipo, descripción y cifras. */
+  _clanHead(c, extra = [], rol = null) {
+    const bg = (c.insignia && c.insignia.bg) || '#8a1c1c';
+    const stat = (n, label, cls = '') => el('span', { class: `clan-cifra ${cls}` }, el('b', { text: String(n) }), el('small', { text: label }));
+    return el(
+      'div',
+      { class: 'clan-heroe', style: `--clan-color:${bg}` },
+      el('span', { class: 'clan-heroe-luz', 'aria-hidden': 'true' }),
+      el('span', { class: 'clan-insignia grande' }, this._insignia(c.insignia, 104)),
       el(
         'div',
         { class: 'clan-textos' },
-        el('small', { class: 'clan-etq', text: c.abierto ? 'Clan abierto' : 'Clan con solicitud' }),
-        el('h2', { class: 'clan-nombre' }, el('span', { class: 'soc-tag grande', text: `[${c.tag}]` }), el('span', { text: c.nombre })),
+        el('span', { class: 'clan-etiquetas' }, el('span', { class: 'soc-tag grande', text: `[${c.tag}]` }), el('span', { class: `clan-tipo ${c.abierto ? 'abierto' : 'cerrado'}`, text: c.abierto ? 'Abierto' : 'Con solicitud' })),
+        el('h2', { class: 'clan-nombre', text: c.nombre }),
         c.descripcion ? el('p', { class: 'clan-desc', text: c.descripcion }) : null,
-        el(
-          'div',
-          { class: 'clan-datos' },
-          el('span', {}, el('b', { text: `${c.miembros}/${CLAN_MAX}` }), ' miembros'),
-          el('span', {}, el('b', { text: String(c.victorias) }), ' victorias'),
-          el('span', {}, el('b', { text: String(c.nivel) }), ' niveles'),
-        ),
+      ),
+      el(
+        'div',
+        { class: 'clan-cifras' },
+        stat(`${c.miembros}/${CLAN_MAX}`, 'miembros'),
+        stat(c.victorias, 'victorias', 'oro'),
+        stat(c.nivel, 'niveles'),
+        rol ? el('span', { class: `clan-cifra rol rol-${rol}` }, rol === 'lider' ? icon('corona') : rol === 'oficial' ? icon('estrella') : icon('clan'), el('small', { text: ROLES[rol] })) : null,
       ),
       extra.length ? el('div', { class: 'clan-botones' }, ...extra) : null,
+    );
+  }
+
+  /**
+   * Miembros como en la tabla de un clan: puesto (por nivel y victorias),
+   * emblema, nombre con su rango, liga, nivel y victorias, y las acciones
+   * del líder u oficial.
+   */
+  _memberTable(list, { now, me = null, rol = null, actions = null } = {}) {
+    const order = { lider: 0, oficial: 1, miembro: 2 };
+    const rows = [...list].sort((a, b) => (b.ficha?.liga?.pl || 0) - (a.ficha?.liga?.pl || 0) || (b.ficha?.nivel || 1) - (a.ficha?.nivel || 1) || (b.ficha?.victorias || 0) - (a.ficha?.victorias || 0) || order[a.rol] - order[b.rol]);
+    return el(
+      'ol',
+      { class: `clan-miembros${actions ? ' con-acciones' : ''}` },
+      ...rows.map((m, i) => {
+        const f = m.ficha || {};
+        const pres = presence(m, now);
+        const acts = actions ? actions(m) : [];
+        return el(
+          'li',
+          { class: `clan-miembro${m.id === me ? ' yo' : ''}${i < 3 ? ` top${i + 1}` : ''}` },
+          el('span', { class: 'cm-pos', text: String(i + 1) }),
+          el('span', { class: 'soc-emb' }, emblemImg(f.emblema, f.marco, 40), el('span', { class: `soc-punto ${pres.cls}`, title: pres.text })),
+          el(
+            'span',
+            { class: 'cm-textos' },
+            el('strong', { class: 'cm-nombre', style: `color:${nameColor(f)}`, text: m.nombre }),
+            el('small', { class: `cm-rol rol-${m.rol}` }, m.rol === 'lider' ? icon('corona') : m.rol === 'oficial' ? icon('estrella') : null, ROLES[m.rol] || ''),
+          ),
+          el('span', { class: 'cm-liga', title: f.liga ? `${f.liga.nombre} · ${f.liga.pl} PL` : 'Sin liga todavía' }, f.liga ? el('b', { text: f.liga.nombre }) : el('b', { class: 'sin', text: '—' }), f.liga ? el('small', { text: `${f.liga.pl} PL` }) : null),
+          el('span', { class: 'cm-dato' }, el('b', { text: String(f.nivel || 1) }), el('small', { text: 'nivel' })),
+          el('span', { class: 'cm-dato' }, el('b', { text: String(f.victorias || 0) }), el('small', { text: 'victorias' })),
+          actions ? el('span', { class: 'cm-acciones' }, ...acts) : null,
+        );
+      }),
     );
   }
 
@@ -520,7 +596,6 @@ export class SocialUI {
     } else {
       parts.push(
         this._clanHead(c, [
-          el('span', { class: `soc-rol rol-${rol} grande` }, rol === 'lider' ? icon('corona') : rol === 'oficial' ? icon('estrella') : null, `Eres ${ROLES[rol].toLowerCase()}`),
           boss ? this._btn('Editar', 'btn-sec', async () => {
             this.editing = true;
             this.draft = { ...this.draft, descripcion: c.descripcion, abierto: c.abierto, insignia: { ...c.insignia } };
@@ -532,7 +607,7 @@ export class SocialUI {
             this._flash('Has salido del clan.');
             this._loadClans();
           }, { confirm: rol === 'lider' && c.miembros > 1 ? '¿Salir? El liderazgo pasa a otro' : c.miembros === 1 ? '¿Salir? El clan se disuelve' : '¿Seguro?' }),
-        ].filter(Boolean)),
+        ].filter(Boolean), rol),
       );
     }
     if (!v) {
@@ -549,30 +624,20 @@ export class SocialUI {
       );
     }
     const me = d.yo.id;
-    parts.push(
-      this._section(
-        'Miembros',
-        `${v.miembros.filter((m) => m.estado !== 'fuera').length} en línea · ${v.miembros.length}`,
-        el(
-          'div',
-          { class: 'soc-lista' },
-          ...v.miembros.map((m) => {
-            const acts = [];
-            if (m.id !== me) {
-              if (rol === 'lider') {
-                if (m.rol === 'miembro') acts.push(this._btn('Ascender', 'btn-sec', () => this.social.setRole(m.id, 'oficial').then(() => this._reloadClan()), { title: 'Hacerle oficial: acepta solicitudes, edita el clan y expulsa miembros' }));
-                if (m.rol === 'oficial') acts.push(this._btn('Degradar', 'btn-sec', () => this.social.setRole(m.id, 'miembro').then(() => this._reloadClan())));
-                acts.push(this._btn('Líder', 'btn-sec', () => this.social.setRole(m.id, 'lider').then(() => this._reloadClan()), { confirm: '¿Pasarle el clan?', title: 'Pasarle el liderazgo (tú quedas como oficial)' }));
-              }
-              if ((rol === 'lider' && m.rol !== 'lider') || (rol === 'oficial' && m.rol === 'miembro')) {
-                acts.push(this._btn('Expulsar', 'btn-sec btn-peligro', () => this.social.kick(m.id).then(() => this._reloadClan()), { confirm: '¿Expulsar?' }));
-              }
-            }
-            return this._player(m, { now, rol: m.rol, actions: acts });
-          }),
-        ),
-      ),
-    );
+    const actions = (m) => {
+      const acts = [];
+      if (m.id === me) return acts;
+      if (rol === 'lider') {
+        if (m.rol === 'miembro') acts.push(this._btn('Ascender', 'btn-sec btn-mini', () => this.social.setRole(m.id, 'oficial').then(() => this._reloadClan()), { title: 'Hacerle oficial: acepta solicitudes, edita el clan y expulsa miembros' }));
+        if (m.rol === 'oficial') acts.push(this._btn('Degradar', 'btn-sec btn-mini', () => this.social.setRole(m.id, 'miembro').then(() => this._reloadClan())));
+        acts.push(this._btn('Líder', 'btn-sec btn-mini', () => this.social.setRole(m.id, 'lider').then(() => this._reloadClan()), { confirm: '¿Pasarle el clan?', title: 'Pasarle el liderazgo (tú quedas como oficial)' }));
+      }
+      if ((rol === 'lider' && m.rol !== 'lider') || (rol === 'oficial' && m.rol === 'miembro')) {
+        acts.push(this._btn('Expulsar', 'btn-sec btn-mini btn-peligro', () => this.social.kick(m.id).then(() => this._reloadClan()), { confirm: '¿Expulsar?' }));
+      }
+      return acts;
+    };
+    parts.push(this._section('Miembros', `${v.miembros.filter((m) => m.estado && m.estado !== 'fuera').length} en línea · ${v.miembros.length}/${CLAN_MAX}`, this._memberTable(v.miembros, { now, me, rol, actions })));
     return parts;
   }
 
@@ -581,34 +646,18 @@ export class SocialUI {
     if (id) await this._loadClan(id);
   }
 
-  _noClan(d, now) {
-    const parts = [];
-    // Detalle de un clan que estás mirando
-    if (this.clanView && !d.clan) {
-      const v = this.clanView;
-      const pedido = d.pedidos.includes(v.clan.id);
-      parts.push(
-        el('button', { type: 'button', class: 'enlace-ini soc-volver', text: '‹ Todos los clanes', onclick: () => {
-          this.clanView = null;
-          this.render();
-        } }),
-        this._clanHead(v.clan, [this._joinButton(v.clan, pedido)]),
-        this._section('Miembros', `${v.miembros.length}/${CLAN_MAX}`, el('div', { class: 'soc-lista' }, ...v.miembros.map((m) => this._player(m, { now, rol: m.rol })))),
-      );
-      return parts;
-    }
-    parts.push(
-      el(
-        'div',
-        { class: 'clan-intro' },
-        el('span', { class: 'soc-vacio-ic' }, icon('clan')),
-        el('div', {}, el('h3', { text: 'Únete a un clan o funda el tuyo' }), el('p', { text: `Un clan reúne hasta ${CLAN_MAX} jugadores con su etiqueta, como [TAG], junto a vuestro nombre. Sus victorias suman para el ranking de clanes.` })),
-      ),
-    );
-    const grid = el('div', { class: 'clan-rejilla' });
-    grid.append(this._clanForm(false), this._clanFinder(d));
-    parts.push(grid);
-    return parts;
+  /** Un clan que miras desde el buscador. */
+  _otherClan(d, now) {
+    const v = this.otherView;
+    const pedido = d.pedidos.includes(v.clan.id);
+    return [
+      el('button', { type: 'button', class: 'enlace-ini soc-volver', text: '‹ Todos los clanes', onclick: () => {
+        this.otherView = null;
+        this.render();
+      } }),
+      this._clanHead(v.clan, d.clan ? [] : [this._joinButton(v.clan, pedido)]),
+      this._section('Miembros', `${v.miembros.length}/${CLAN_MAX}`, this._memberTable(v.miembros, { now })),
+    ];
   }
 
   _joinButton(c, pedido) {
@@ -617,7 +666,8 @@ export class SocialUI {
     return this._btn(c.abierto ? 'Unirme' : 'Pedir entrar', 'principal', async () => {
       const r = await this.social.joinClan(c.id);
       if (r.estado === 'dentro') {
-        this.clanView = null;
+        this.otherView = null;
+        this.clanTab = 'mio';
         this._flash(`¡Ya eres de [${c.tag}] ${c.nombre}!`);
         this._loadClan(c.id);
       } else this._flash('Solicitud enviada: el líder o un oficial te aceptará.');
@@ -648,20 +698,21 @@ export class SocialUI {
             ...list.map((c, i) =>
               el(
                 'li',
-                { class: 'clan-fila' },
+                { class: `clan-fila${!this.clanSearch && i < 3 ? ` top${i + 1}` : ''}` },
                 el('span', { class: 'clan-pos', text: this.clanSearch ? '' : String(i + 1) }),
                 el('button', { type: 'button', class: 'clan-fila-btn', onclick: async () => {
                   try {
-                    this.clanView = await this.social.clan(c.id);
+                    this.otherView = await this.social.clan(c.id);
                   } catch (err) {
                     this._flash(err.message, 'error');
                   }
                   this.render();
                 } },
-                  this._insignia(c.insignia, 36),
-                  el('span', { class: 'clan-fila-t' }, el('strong', {}, el('span', { class: 'soc-tag', text: `[${c.tag}]` }), ' ', c.nombre), el('small', { text: `${c.miembros}/${CLAN_MAX} · ${c.victorias} victorias${c.abierto ? ' · abierto' : ''}` })),
+                  this._insignia(c.insignia, 40),
+                  el('span', { class: 'clan-fila-t' }, el('strong', {}, el('span', { class: 'soc-tag', text: `[${c.tag}]` }), ' ', c.nombre), el('small', { text: `${c.miembros}/${CLAN_MAX} miembros${c.abierto ? ' · abierto' : ' · con solicitud'}` })),
+                  el('span', { class: 'clan-fila-v' }, el('b', { text: String(c.victorias) }), el('small', { text: 'victorias' })),
                 ),
-                this._joinButton(c, d.pedidos.includes(c.id)),
+                d.clan ? null : this._joinButton(c, d.pedidos.includes(c.id)),
               ),
             ),
           ),
@@ -723,6 +774,7 @@ export class SocialUI {
       : [this._btn('Fundar el clan', 'principal', async () => {
           const r = await this.social.createClan({ nombre: dr.nombre, tag: dr.tag, descripcion: dr.descripcion, insignia: dr.insignia, abierto: dr.abierto });
           this._flash(`¡Has fundado [${r.clan.tag}] ${r.clan.nombre}!`);
+          this.clanTab = 'mio';
           this._loadClan(r.clan.id);
         })];
     return el(
@@ -742,7 +794,18 @@ export class SocialUI {
   _badges(d) {
     const nA = d ? d.recibidas.length + d.invitaciones.length : 0;
     const nC = d?.clan?.solicitudes || 0;
-    for (const [id, n] of [['pp-amigos-n', nA], ['pp-clan-n', nC]]) {
+    // Botón del clan en la cabecera (doc-2.5): su insignia y su etiqueta
+    const clan = d?.clan || null;
+    const key = clan ? JSON.stringify([clan.tag, clan.insignia]) : '';
+    if (this._headKey !== key && $('bc-ins')) {
+      this._headKey = key;
+      $('bc-txt').textContent = clan ? `[${clan.tag}]` : 'Clan';
+      $('btn-clan').classList.toggle('con-clan', !!clan);
+      $('btn-clan').setAttribute('aria-label', clan ? `Tu clan: [${clan.tag}] ${clan.nombre}` : 'Clanes');
+      if (clan) $('bc-ins').replaceChildren(this._insignia(clan.insignia, 26));
+      else if (!$('bc-ins').querySelector('svg')) $('bc-ins').innerHTML = SVG.clan;
+    }
+    for (const [id, n] of [['pp-amigos-n', nA], ['bc-n', nC]]) {
       const b = $(id);
       if (!b) continue;
       b.hidden = !n;
@@ -750,8 +813,8 @@ export class SocialUI {
     }
     const total = $('tab-perfil-n');
     if (total) {
-      total.hidden = !(nA + nC);
-      total.textContent = String(Math.min(9, nA + nC));
+      total.hidden = !nA;
+      total.textContent = String(Math.min(9, nA));
     }
   }
 

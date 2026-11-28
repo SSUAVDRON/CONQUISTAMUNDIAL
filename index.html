@@ -40,7 +40,7 @@
       "./src/game.js": "./src/game.js?v=c2b9bc3ce6",
       "./src/guia.js": "./src/guia.js?v=e57b3a6b7c",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=2319d42ff3",
+      "./src/home.js": "./src/home.js?v=978359e762",
       "./src/icons.js": "./src/icons.js?v=ac9692b149",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
@@ -48,7 +48,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cd1bc1beef",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=6ec4b86255",
+      "./src/main.js": "./src/main.js?v=9184be83cf",
       "./src/map.js": "./src/map.js?v=3ed7498ca2",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=e7f298c37c",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=87bade7d81",
@@ -76,7 +76,7 @@
       "./src/rpg.js": "./src/rpg.js?v=6d8bbfee1b",
       "./src/salida.js": "./src/salida.js?v=e58982c21b",
       "./src/skins.js": "./src/skins.js?v=db3be1034f",
-      "./src/social-ui.js": "./src/social-ui.js?v=c32781a4a4",
+      "./src/social-ui.js": "./src/social-ui.js?v=43beba55b0",
       "./src/social.js": "./src/social.js?v=3ff812027b",
       "./src/sonido.js": "./src/sonido.js?v=96350cb517",
       "./src/suelo.js": "./src/suelo.js?v=c4aa746fa4",
@@ -89,7 +89,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=b3ec5f53e9">
+  <link rel="stylesheet" href="css/estilo.css?v=b0caa3ff29">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -204,6 +204,12 @@
         <button type="button" id="btn-cuenta" class="btn-cuenta" title="Entrar o crear una cuenta" aria-label="Entrar o crear una cuenta" hidden>
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.2" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.8 14 c0.6 -3 2.6 -4.4 5.2 -4.4 s4.6 1.4 5.2 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           <span>Entrar</span>
+        </button>
+        <!-- Tu clan: su propia página (doc-2.5), con su insignia y sus avisos -->
+        <button type="button" id="btn-clan" class="btn-clan" data-ir="clan" aria-label="Tu clan">
+          <span class="bc-ins" id="bc-ins" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.8 13.5 4v4c0 3.2-2.4 5.3-5.5 6.4C4.9 13.3 2.5 11.2 2.5 8V4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M5.5 7.5 8 5l2.5 2.5M8 5v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="bc-txt" id="bc-txt">Clan</span>
+          <span class="bc-n" id="bc-n" hidden></span>
         </button>
         <button type="button" id="chip-perfil" class="chip-perfil" data-ir="perfil" aria-label="Abrir tu perfil">
           <span class="chip-avatar"><canvas id="chip-emblema" width="80" height="80"></canvas><span class="chip-rango" id="chip-rango"></span><span class="chip-nube" id="chip-nube" title="Progreso guardado en tu cuenta" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 12.5 h7.2 a2.8 2.8 0 0 0 0.3 -5.6 a4 4 0 0 0 -7.6 -0.6 a3.1 3.1 0 0 0 0.1 6.2 z" fill="currentColor"/><path d="M6 9.2 l1.4 1.4 l2.8 -2.8" fill="none" stroke="#0b1426" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span>
@@ -493,7 +499,6 @@
         <div class="sub-pestanas" id="perfil-pestanas" role="tablist" aria-label="Perfil">
           <button type="button" role="tab" id="pp-resumen" data-perfil="resumen" aria-selected="true" aria-controls="perfil-resumen">Resumen</button>
           <button type="button" role="tab" id="pp-amigos" data-perfil="amigos" aria-selected="false" aria-controls="perfil-amigos">Amigos <span id="pp-amigos-n" class="pp-n" hidden></span></button>
-          <button type="button" role="tab" id="pp-clan" data-perfil="clan" aria-selected="false" aria-controls="perfil-clan">Clan <span id="pp-clan-n" class="pp-n" hidden></span></button>
           <button type="button" role="tab" id="pp-aspecto" data-perfil="aspecto" aria-selected="false" aria-controls="perfil-aspecto">Aspecto</button>
         </div>
         <div id="perfil-resumen" class="perfil-panel" role="tabpanel" aria-labelledby="pp-resumen">
@@ -560,7 +565,6 @@
         </div>
         <!-- Amigos y clan (en la web, con cuenta): los pinta social-ui.js -->
         <div id="perfil-amigos" class="perfil-panel perfil-social" role="tabpanel" aria-labelledby="pp-amigos" hidden></div>
-        <div id="perfil-clan" class="perfil-panel perfil-social" role="tabpanel" aria-labelledby="pp-clan" hidden></div>
         <div id="perfil-aspecto" class="perfil-panel" role="tabpanel" aria-labelledby="pp-aspecto" hidden>
           <div class="bolsa col-cab">
             <span class="bolsa-monedas" id="bolsa-monedas"></span>
@@ -686,6 +690,15 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- Clan: página propia (doc-2.5); la pinta social-ui.js -->
+      <section class="vista pagina vista-clan" data-vista="clan" aria-labelledby="pg-clan-h1" hidden>
+        <header class="pagina-cab">
+          <button type="button" class="volver" data-volver><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Volver</span></button>
+          <div class="pagina-titulos"><small>Juntos, más fuertes</small><h1 id="pg-clan-h1">Clan</h1></div>
+        </header>
+        <div id="perfil-clan" class="perfil-social clan-pagina"></div>
       </section>
 
       <!-- Clasificación -->
@@ -1401,6 +1414,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=6ec4b86255"></script>
+  <script type="module" src="./src/main.js?v=9184be83cf"></script>
 </body>
 </html>
