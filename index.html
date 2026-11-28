@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="66f34fe 2026-11-28 00:53 UTC">
+<meta name="trinchera-build" content="e2b6ef2 2026-11-28 01:48 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -7856,7 +7856,7 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "66f34fe 2026-11-28 00:53 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "e2b6ef2 2026-11-28 01:48 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = "mapas-6c16c49b00a7.json";</script>
 <script>
 (function () {
@@ -9562,7 +9562,7 @@ function deltaE(a, b) {
 return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 function territoryRgb(rgb) {
-return mutedRgb(rgb, 0.46, 0.5, 0.72);
+return mutedRgb(rgb, 0.6, 0.45, 0.66);
 }
 const NATION_PALETTE = (() => {
 const out = [];
@@ -16649,6 +16649,7 @@ const ARSENAL_CATS = [
 { id: 'ataque', name: 'Ataque', text: 'Desembarcos y bombas', icon: 'missile', items: ['transporte', 'silo', 'missile', 'hbomb', 'mirv'] },
 ];
 const NEWS = [
+{ tag: 'Mapa', title: 'Colores vivos y más fluidez', text: 'Las naciones tienen ahora colores intensos y cada frontera lleva una línea oscura y una franja del color de la nación: se distinguen de un vistazo a cualquier zoom. Y la partida va más suelta: lo que cambia lejos de tu pantalla se pinta cuando llegas, y las cifras de ataque cuestan mucho menos de dibujar.', art: 2 },
 { tag: 'En línea', title: 'Jugar con amigos, sin fallos de conexión', text: 'Si tu wifi o tu operador bloquea los servidores públicos de salas, el juego ahora usa también un servidor propio de Trinchera en la misma web: si la página carga, podéis encontraros en la cola en línea y entrar por código. En Multijugador ves a qué servidores llegas.', art: 0 },
 { tag: 'Partida', title: 'Asedio a la capital', text: 'El banco de la capital es su guarnición: mientras tenga tropas, nadie toma su zona, y quien la ataca lo va vaciando soldado a soldado; solo con el banco a 0 empieza a entrar. La zona se ajusta a tu tierra (costas, ríos y fronteras) y se ve mejor, y el nivel de cada capital sale en un escudo junto a su nombre. Además, fronteras nítidas y con textura al acercarte, y jugar con amigos en línea es más fiable: si su servidor no te llega, se usa otro que compartáis.', art: 1 },
 { tag: 'Móvil', title: 'Construir es más fácil', text: 'Arrastra un edificio de la bandeja al mapa y suéltalo donde lo quieras. Si tocas un sitio sin hueco, se coloca en el hueco libre más cercano, y los edificios pueden ir más juntos que antes. Al elegir uno sale una franja pequeña en vez de la ficha entera (la ficha, manteniendo pulsado). Además: menús más compactos, pantallas de carga nuevas y el juego va más fluido en el móvil.', art: 0 },
@@ -31464,8 +31465,8 @@ g.textBaseline = 'middle';
 g.fillText(String(level), x, y + r * 0.05);
 g.restore();
 }
-const COLONY_ALPHA = 108;
-const FILL_ALPHA = 142;
+const COLONY_ALPHA = 124;
+const FILL_ALPHA = 176;
 const LABEL_INTERVAL_MS = 500;
 const FLASH_N = 16384;
 const FLASH_DRAW_MAX = 3000;
@@ -31614,6 +31615,8 @@ this.prevOwner = Uint16Array.from(game.owner);
 this._cw = Math.ceil(width / CHUNK);
 this._chunkDirty = new Uint8Array(this._cw * Math.ceil(height / CHUNK));
 this._chunkList = [];
+this._stale = new Uint8Array(this._chunkDirty.length);
+this._staleList = [];
 this._allySig = this._allySignature();
 this._spawnStyle = game.phase === 'spawn';
 this._paintAllTerritory();
@@ -31715,6 +31718,8 @@ this._sprites?.clear();
 this._labelSprites?.clear();
 this._ensigns?.clear();
 this._digitFonts?.clear();
+this._badgeSprites?.clear();
+this._badgeDigitFonts?.clear();
 this.labels = [];
 this.labelById.clear();
 this.exclaves = [];
@@ -31749,6 +31754,8 @@ this._sprites?.clear();
 this._labelSprites?.clear();
 this._ensigns?.clear();
 this._digitFonts?.clear();
+this._badgeSprites?.clear();
+this._badgeDigitFonts?.clear();
 resetFxSprites();
 this.restores++;
 this.onRestored?.();
@@ -31785,21 +31792,17 @@ this.inner[p.id] = this.fill[p.id];
 this.patterns[p.id] = PATTERN_FNS[p.pattern] || null;
 const [ar, ag, ab] = ally ? ALLY_STRIPE : shadeRgb(pale, 0.8);
 this.alt[p.id] = pack(ar, ag, ab, ally ? 215 : Math.min(255, FILL_ALPHA + 40));
-const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.16, 0.55, 0.13, 0.42);
-this.border[p.id] = pack(bc[0], bc[1], bc[2], 255);
-if (p === human) {
-const b2 = vividRgb(p.color, 0.1, 1.12, 0.36, 0.72);
-this.border2[p.id] = pack(b2[0], b2[1], b2[2], 210);
+const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
+const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.22, 0.48, 0.08, 0.3);
+const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.14, 1, 0.32, 0.58);
+const ba = p.weak ? 178 : 228;
+this.border[p.id] = pack(line[0], line[1], line[2], 255);
+this.border2[p.id] = pack(band[0], band[1], band[2], ba);
 this.ring2[p.id] = 1;
-}
 const sf = vividRgb(p.color, 0.06, 1, 0.36, 0.64);
 const se = p === human ? vividRgb(p.color, 0.2, 1.05, 0.3, 0.62) : vividRgb(p.color, 0.12, 0.8, 0.24, 0.52);
 this.spawnFill[p.id] = pack(sf[0], sf[1], sf[2], 150);
 this.spawnEdge[p.id] = pack(se[0], se[1], se[2], 255);
-const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
-const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.2, 0.5, 0.1, 0.34);
-const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.12, 1, 0.3, 0.6);
-const ba = p.weak ? 178 : 228;
 this.dLine[p.id] = pack(line[0], line[1], line[2], 255);
 this.dBand[p.id] = pack(band[0], band[1], band[2], ba);
 const half = [0, 1, 2].map((k) => Math.round(lerp(band[k], pale[k], 0.55)));
@@ -31835,6 +31838,12 @@ const W = this.game.map.width;
 const x = i % W;
 return x === 0 || x === W - 1 || i < W || i >= s.length - W || s[i - 1] !== o || s[i + 1] !== o || s[i - W] !== o || s[i + W] !== o;
 }
+_nearEdge(i, o, x, y) {
+const s = this.prevOwner;
+const W = this.game.map.width;
+if (x < 2 || y < 2 || x > W - 3 || i >= s.length - 2 * W) return true;
+return s[i - 2] !== o || s[i + 2] !== o || s[i - 2 * W] !== o || s[i + 2 * W] !== o || s[i - W - 1] !== o || s[i - W + 1] !== o || s[i + W - 1] !== o || s[i + W + 1] !== o;
+}
 _paintTile(i) {
 const s = this.prevOwner;
 const o = s[i];
@@ -31869,7 +31878,7 @@ const P = this.pixels;
 if (this._detN) this._detTouch(i, -1);
 if (this.ts === 1) {
 if (!(l && r && u && d)) P[i] = this.border[o];
-else if (this.ring2[o] && (this._isEdge(i - 1, o) || this._isEdge(i + 1, o) || this._isEdge(i - W, o) || this._isEdge(i + W, o))) P[i] = this.border2[o];
+else if (this.ring2[o] && this._nearEdge(i, o, x, y)) P[i] = this.border2[o];
 else P[i] = col;
 return;
 }
@@ -31885,6 +31894,57 @@ P[k] = ul ? inside : edge;
 P[k + 1] = ur ? inside : edge;
 P[k + PW] = dl ? inside : edge;
 P[k + PW + 1] = dr ? inside : edge;
+}
+_nearRange() {
+const v = this.view;
+const r = (this._nearR ??= { cx0: 0, cy0: 0, cx1: 0, cy1: 0 });
+r.cx0 = Math.floor(v.x0 / CHUNK) - 1;
+r.cy0 = Math.floor(v.y0 / CHUNK) - 1;
+r.cx1 = Math.floor(v.x1 / CHUNK) + 1;
+r.cy1 = Math.floor(v.y1 / CHUNK) + 1;
+return r;
+}
+_paintOrDefer(i, W, r) {
+const x = i % W;
+const y = (i / W) | 0;
+const cx = (x / CHUNK) | 0;
+const cy = (y / CHUNK) | 0;
+const c = cy * this._cw + cx;
+if (this._stale[c]) return;
+if (cx < r.cx0 || cx > r.cx1 || cy < r.cy0 || cy > r.cy1) {
+this._stale[c] = 1;
+this._staleList.push(c);
+return;
+}
+this._paintTile(i);
+this._markChunk(x, y);
+}
+_refreshStale() {
+const list = this._staleList;
+if (!list.length) return;
+const r = this._nearRange();
+const W = this.game.map.width;
+const H = this.game.map.height;
+const t0 = performance.now();
+const budget = COARSE ? 6 : 5;
+let keep = 0;
+for (let k = 0; k < list.length; k++) {
+const c = list[k];
+const cx = c % this._cw;
+const cy = (c / this._cw) | 0;
+if (cx < r.cx0 || cx > r.cx1 || cy < r.cy0 || cy > r.cy1 || performance.now() - t0 > budget) {
+list[keep++] = c;
+continue;
+}
+this._stale[c] = 0;
+const x0 = cx * CHUNK;
+const y0 = cy * CHUNK;
+const x1 = Math.min(W, x0 + CHUNK);
+const y1 = Math.min(H, y0 + CHUNK);
+for (let y = y0; y < y1; y++) for (let i = y * W + x0, e = y * W + x1; i < e; i++) this._paintTile(i);
+this._markChunk(x0, y0);
+}
+list.length = keep;
 }
 _repaint(i) {
 if (i < 0 || i >= this.prevOwner.length) return;
@@ -32188,6 +32248,8 @@ this._markChunk(i % W, (i / W) | 0);
 _paintAllTerritory() {
 const N = this.prevOwner.length;
 for (let i = 0; i < N; i++) this._paintTile(i);
+this._stale.fill(0);
+this._staleList.length = 0;
 this.tctx.putImageData(this.image, 0, 0);
 }
 _inView(x, y, margin = 0) {
@@ -32227,10 +32289,29 @@ this._runD = new Int32Array(64);
 let n = 0;
 let runs = 0;
 let lastOwner = -1;
+const W = this.game.map.width;
+const near = this._nearRange();
 for (let k = 0; k < dirty.length; k++) {
 const t = dirty[k];
 const o = owner[t];
 if (o === shown[t] || this._queued[t]) continue;
+const fx = t % W;
+const fy = (t / W) | 0;
+const bx = (fx / CHUNK) | 0;
+const by = (fy / CHUNK) | 0;
+if (bx < near.cx0 || bx > near.cx1 || by < near.cy0 || by > near.cy1) {
+const lx = fx - bx * CHUNK;
+const ly = fy - by * CHUNK;
+if (lx >= 2 && ly >= 2 && lx < CHUNK - 2 && ly < CHUNK - 2) {
+shown[t] = o;
+const c = by * this._cw + bx;
+if (!this._stale[c]) {
+this._stale[c] = 1;
+this._staleList.push(c);
+}
+continue;
+}
+}
 this._queued[t] = 1;
 if (n >= this._q.length) {
 const q = new Int32Array(this._q.length * 2);
@@ -32260,6 +32341,7 @@ this._qN = n;
 _reveal(f, now) {
 const runs = this._runN;
 if (!runs) return;
+const near = this._nearRange();
 const owner = this.game.owner;
 const shown = this.prevOwner;
 const W = this.game.map.width;
@@ -32306,6 +32388,22 @@ const o = owner[t];
 const was = shown[t];
 if (o === was) continue;
 shown[t] = o;
+const fx = t % W;
+const fy = (t / W) | 0;
+const bx = (fx / CHUNK) | 0;
+const by = (fy / CHUNK) | 0;
+if (bx < near.cx0 || bx > near.cx1 || by < near.cy0 || by > near.cy1) {
+const lx = fx - bx * CHUNK;
+const ly = fy - by * CHUNK;
+if (lx >= 2 && ly >= 2 && lx < CHUNK - 2 && ly < CHUNK - 2) {
+const c = by * this._cw + bx;
+if (!this._stale[c]) {
+this._stale[c] = 1;
+this._staleList.push(c);
+}
+continue;
+}
+}
 add(t);
 add(t - 1);
 add(t + 1);
@@ -32334,11 +32432,7 @@ pending += len - this._runD[r];
 }
 if (!pending) this._runN = 0;
 const list = this._rpList;
-for (let j = 0; j < rpN; j++) {
-const i = list[j];
-this._paintTile(i);
-this._markChunk(i % W, (i / W) | 0);
-}
+for (let j = 0; j < rpN; j++) this._paintOrDefer(list[j], W, near);
 const g = this._glow;
 for (let j = glowFrom; j !== g.head; j = (j + 1) % GLOW_N) {
 const t = g.t[j];
@@ -32699,6 +32793,7 @@ if (this._needRestore && !this._lost) this.restoreCanvases();
 if (this._spawnStyle && game.phase !== 'spawn') this._endSpawnStyle();
 this._flushDirty(now);
 if (this._hotTick === undefined || game.ticks - this._hotTick >= 3 || game.ticks < this._hotTick) this._updateHot();
+this._refreshStale();
 this._updateGlowsAndUpload(now);
 const me = game.human;
 if (game.phase === 'spawn' && me && me.spawnTile !== this._mySpawn) {
@@ -32815,10 +32910,8 @@ if (t + W < H && owner[t + W] === a) mark(t + W, v);
 }
 }
 }
-const repaint = (t) => {
-this._paintTile(t);
-this._markChunk(t % W, (t / W) | 0);
-};
+const near = this._nearRange();
+const repaint = (t) => this._paintOrDefer(t, W, near);
 for (const t of old) {
 if (!(hot[t] >> 2) && hot[t] & 3) {
 hot[t] = 0;
@@ -34560,6 +34653,18 @@ f.ang = f.ang === null ? a : turn(f.ang, a, Math.min(1, this._dt * 1.5));
 }
 return f;
 }
+_humanAttacks() {
+const game = this.game;
+const human = game.human;
+const list = (this._myAtks ??= []);
+if (this._myAtksTick === game.ticks && this._myAtksN === game.attacks.length) return list;
+this._myAtksTick = game.ticks;
+this._myAtksN = game.attacks.length;
+list.length = 0;
+if (!human) return list;
+for (const atk of game.attacks) if (!atk.done && (atk.attacker === human || atk.targetId === human.id)) list.push(atk);
+return list;
+}
 _drawAttackArrows(now) {
 const { ctx, game, camera } = this;
 if (!game.attacks.length) return;
@@ -34567,7 +34672,7 @@ const human = game.human;
 const phase = this.anim ? (now / 650) % 1 : 0.5;
 ctx.lineCap = 'round';
 ctx.lineJoin = 'round';
-for (const atk of game.attacks) {
+for (const atk of camera.zoom * RES < 2.5 ? this._humanAttacks() : game.attacks) {
 if (atk.done || atk.troops < 1 || !atk.targetId || !atk.inFrontier.size) continue;
 const incoming = human && atk.targetId === human.id;
 const mine = human && atk.attacker === human;
@@ -34610,7 +34715,7 @@ const h = fs + 5;
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
 ctx.font = `700 ${fs}px system-ui, sans-serif`;
-for (const atk of game.attacks) {
+for (const atk of this._humanAttacks()) {
 if (atk.done || atk.troops < 1) continue;
 const incoming = atk.targetId === human.id;
 if (!incoming && atk.attacker !== human) continue;
@@ -34624,20 +34729,98 @@ x -= Math.cos(f.ang) * (h + 4);
 y -= Math.sin(f.ang) * (h + 4);
 }
 if (x < -60 || y < -30 || x > camera.viewW + 60 || y > camera.viewH + 30) continue;
-const text = `${incoming ? '🛡' : expansion ? '➜' : '⚔'} ${formatTroops(this._smoothed(atk, atk.troops))}`;
-const w = Math.max(fs * 4, Math.ceil((ctx.measureText(text).width + 10) / 8) * 8);
-ctx.beginPath();
-ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
-ctx.fillStyle = incoming ? 'rgba(170, 36, 36, 0.8)' : expansion ? 'rgba(30, 78, 140, 0.72)' : 'rgba(20, 120, 68, 0.78)';
-ctx.fill();
-ctx.lineWidth = incoming ? 2 : 1;
-if (expansion) ctx.setLineDash([3, 2]);
-ctx.strokeStyle = incoming ? 'rgba(255, 179, 179, 0.95)' : expansion ? 'rgba(170, 210, 255, 0.85)' : 'rgba(168, 245, 198, 0.85)';
-ctx.stroke();
-if (expansion) ctx.setLineDash([]);
-ctx.fillStyle = '#ffffff';
-ctx.fillText(text, x, y + 0.5);
+const kind = incoming ? 0 : expansion ? 2 : 1;
+const num = formatTroops(this._smoothed(atk, atk.troops));
+const dg = this._badgeDigits(fs);
+let nw = 0;
+for (let i = 0; i < num.length; i++) nw += dg.widths[num[i]] || 0;
+const sp = this._badgeSprite(kind, fs, h, nw);
+const left = x - sp.w / 2;
+ctx.drawImage(sp.cv, left, y - sp.h / 2, sp.w, sp.h);
+let cx = left + sp.numX + (sp.numW - nw) / 2;
+const dpr = this.dpr;
+const ch = Math.round(dg.cellH * dpr);
+const cy = Math.round((y - dg.cellH / 2) * dpr) / dpr;
+for (let i = 0; i < num.length; i++) {
+const c = num[i];
+const cw = dg.widths[c];
+if (cw === undefined) continue;
+const sw = Math.round((cw + 2) * dpr);
+ctx.drawImage(dg.canvas, Math.round(dg.xs[c] * dpr), 0, sw, ch, Math.round((cx - 1) * dpr) / dpr, cy, sw / dpr, ch / dpr);
+cx += cw;
 }
+}
+}
+_badgeDigits(fs) {
+const key = `${fs}|${this.dpr}`;
+const cache = (this._badgeDigitFonts ??= new Map());
+let f = cache.get(key);
+if (f) return f;
+const chars = '0123456789.kM';
+const font = `700 ${fs}px system-ui, sans-serif`;
+const mc = this.ctx;
+mc.font = font;
+const widths = {};
+const xs = {};
+let x = 0;
+for (const c of chars) {
+widths[c] = mc.measureText(c).width;
+xs[c] = x;
+x += Math.ceil(widths[c] + 2) + 2;
+}
+const cellH = Math.ceil(fs * 1.4 + 2);
+const g = this._spriteCanvas(null, x, cellH);
+g.font = font;
+g.textAlign = 'left';
+g.textBaseline = 'middle';
+g.fillStyle = '#ffffff';
+for (const c of chars) g.fillText(c, xs[c] + 1, cellH / 2 + 0.5);
+f = { canvas: g.canvas, widths, xs, cellH };
+cache.set(key, f);
+return f;
+}
+_badgeSprite(kind, fs, h, nw) {
+const dpr = this.dpr;
+const m = this.ctx;
+const icon = kind === 0 ? '🛡' : kind === 2 ? '➜' : '⚔';
+m.font = `700 ${fs}px system-ui, sans-serif`;
+const iw = (this._badgeIconW ??= new Map());
+const ik = `${icon}|${fs}`;
+let iconW = iw.get(ik);
+if (iconW === undefined) iw.set(ik, (iconW = m.measureText(`${icon} `).width));
+const w = Math.max(fs * 4, Math.ceil((iconW + nw + 10) / 8) * 8);
+const key = `${kind}|${fs}|${dpr}|${w}`;
+const cache = (this._badgeSprites ??= new Map());
+let sp = cache.get(key);
+if (sp) return sp;
+const pad = 2;
+const cv = makeCanvas(Math.ceil((w + pad * 2) * dpr), Math.ceil((h + pad * 2) * dpr));
+const g = cv.getContext('2d');
+g.scale(dpr, dpr);
+g.translate(pad, pad);
+g.beginPath();
+g.roundRect(0, 0, w, h, h / 2);
+g.fillStyle = kind === 0 ? 'rgba(170, 36, 36, 0.8)' : kind === 2 ? 'rgba(30, 78, 140, 0.72)' : 'rgba(20, 120, 68, 0.78)';
+g.fill();
+g.lineWidth = kind === 0 ? 2 : 1;
+if (kind === 2) g.setLineDash([3, 2]);
+g.strokeStyle = kind === 0 ? 'rgba(255, 179, 179, 0.95)' : kind === 2 ? 'rgba(170, 210, 255, 0.85)' : 'rgba(168, 245, 198, 0.85)';
+g.stroke();
+const start = (w - (iconW + nw)) / 2;
+g.font = `700 ${fs}px system-ui, sans-serif`;
+g.textAlign = 'left';
+g.textBaseline = 'middle';
+g.fillStyle = '#ffffff';
+g.fillText(icon, start, h / 2 + 0.5);
+sp = { cv, w: w + pad * 2, h: h + pad * 2, numX: pad + start + iconW, numW: nw };
+cache.set(key, sp);
+if (cache.size > 48) {
+const first = cache.keys().next().value;
+const old = cache.get(first);
+old.cv.width = old.cv.height = 0;
+cache.delete(first);
+}
+return sp;
 }
 _drawEmojis() {
 const { ctx, game, camera } = this;
