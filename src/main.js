@@ -405,8 +405,6 @@ function enterGame(game) {
         ui.flyCoins(sx, sy, evt.weak);
         setTimeout(() => sound.play('coins', 0.9, 0), 850);
       }
-      // Mejora automática pagada: «−oro ⚙️» junto a tu oro, para que se vea en qué se va
-      if (evt.autoUp && !state.demo && evt.tick >= game.ticks - 2) ui.goldSpent(evt.autoUp);
       if (evt.kind === 'request') ui.addRequest(game, evt);
       else ui.pushEvent(evt);
     } catch (err) {
@@ -602,7 +600,6 @@ function applySettings() {
     muteBtn.classList.toggle('silencio', !!a.silencio);
   }
   state.pointerOn = a.puntero !== false;
-  syncAutoUpgrade();
   if (state.renderer) {
     // Modo ligero en pantallas táctiles: sin viñeta y nombres recolocados con menos frecuencia
     state.renderer.lite = TOUCH;
@@ -2135,8 +2132,8 @@ function coopGroups(n, coop) {
 
 /** Con roles en el cooperativo: qué decide cada uno (para evitar compras o ataques por accidente). */
 const ROLE_TYPES = {
-  militar: new Set(['action', 'cancelAttack', 'bank', 'autoUpgrade']),
-  economia: new Set(['autoUpgrade', 'activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
+  militar: new Set(['action', 'cancelAttack', 'bank']),
+  economia: new Set(['activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
 };
 const MILITARY_BUILDS = new Set(['fort', 'warship', 'missile', 'hbomb', 'mirv', 'silo', 'sam']);
 const ROLE_NAMES = { militar: 'mando militar', economia: 'economía y diplomacia' };
@@ -2164,23 +2161,6 @@ function humanIntent(intent) {
     return;
   }
   game.queueIntent({ ...intent, playerId: human.id });
-}
-
-/**
- * Ajuste «Mejoras automáticas» (doc-2.4): la simulación lo sabe por una
- * orden (así vale en línea y en las repeticiones). Se manda al empezar cada
- * partida si está apagado y cada vez que se cambia.
- */
-function syncAutoUpgrade() {
-  const { game, human } = state;
-  if (!game || !human || state.demo || game.phase === 'ended') return;
-  const on = profile.ajustes.mejorasAuto !== false;
-  if (state.autoSync === game && state.autoSyncOn === on) return;
-  const first = state.autoSync !== game;
-  state.autoSync = game;
-  state.autoSyncOn = on;
-  if (first && on) return; // por defecto ya están activas
-  humanIntent({ type: 'autoUpgrade', all: true, on });
 }
 
 /** Banco de tropas de la capital: 'in' guarda el 25 % de tus soldados (doc-1.8); 'out' lo saca todo. */
@@ -2435,7 +2415,6 @@ ui.on({
   // Desarrollo y diplomacia ampliada
   onSpec: (spec) => humanIntent({ type: 'spec', spec }),
   onActivate: (what, id) => humanIntent({ type: 'activate', what, id }),
-  onAutoUpgrade: (b) => humanIntent({ type: 'autoUpgrade', tile: b.tile, on: !!b.autoOff }),
   onUpgradeBuilding: (b) => {
     const { game, human } = state;
     if (!game || !human) return;
@@ -2520,7 +2499,6 @@ const NET_SLICE = { ms: SIM_SLICE_MS, behindMs: SIM_SLICE_BEHIND_MS, catchupMs: 
  * errores.js) y la partida sigue; antes, un solo fallo la dejaba congelada.
  */
 function frame(now) {
-  if (state.game && state.autoSync !== state.game) syncAutoUpgrade();
   requestAnimationFrame(frame);
   // Ajuste «Límite de fotogramas»: los que sobran se saltan enteros (con 3 ms
   // de margen, para no perder uno por el temblor del reloj). En el móvil,

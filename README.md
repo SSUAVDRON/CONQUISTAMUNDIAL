@@ -684,7 +684,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.4` (`doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejoras automáticas desde el nivel 2; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.4` (`doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -886,10 +886,7 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 - **Pueblos:** su precio sube hasta 1M (antes 400k).
 - **Mejoras:** tocar un edificio tuyo (no en modo construir) abre su ficha
   (`ownedCard`): su nivel, lo que gana con el siguiente (el antimisiles:
-  alcance, disparos, acierto y recarga) y «Mejorar». Desde el nivel 2, los
-  edificios de los jugadores **suben solos** al siguiente en cuanto tienen el
-  oro (`_autoUpgrades`, cada 2 s, el más barato primero); cada uno se puede
-  pausar (orden `autoUpgrade`). Tocar junto a un edificio con el mismo tipo
+  alcance, disparos, acierto y recarga) y «Mejorar». Tocar junto a un edificio con el mismo tipo
   elegido mejora el tuyo más cercano de ese tipo (antes, el primero de
   cualquier tipo que hubiera cerca).
 - **Vías y trenes:** vías finas (balasto tenue, dos carriles y, de cerca,
@@ -899,11 +896,10 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 - **Oro en pantalla sin amontonarse:** los «+oro» de trenes y pesqueros se
   suman con el que haya cerca (como mucho 5 a la vez, `fx.goldLabel`), y los
   mercantes ya no ponen un aviso cada uno: uno por minuto con el total.
-- **Mejoras automáticas sin sorpresas:** solo con oro de sobra (al menos el
-  doble del precio: nunca más de la mitad de lo que tienes); cada pago sale bajo
-  tu oro («−3M ⚙️ Ciudad nv 3», evento `autoUp`) y se apagan del todo en
-  Ajustes › Partida › Mejoras automáticas (orden `autoUpgrade` con `all`). Antes
-  gastaban en cuanto llegaban al precio y parecía que el oro bajaba solo.
+- **Sin mejoras automáticas:** los edificios solo suben de nivel cuando lo
+  pide el jugador (tocándolo y «Mejorar», o con el mismo edificio elegido
+  sobre él). Hubo unas horas en que desde el nivel 2 se pagaban solos y
+  parecía que el oro bajaba sin motivo: se quitaron del todo.
 - **Rendimiento al final de la partida** (medido con 15 naciones, ~800
   edificios, ~150 mercantes y ~60 buques, minuto 14 del mundo): la simulación
   pasa de 5,4 a ~3 ms por turno (los buques miran la distancia antes que si es

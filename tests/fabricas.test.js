@@ -1,10 +1,11 @@
 // doc-2.4: fábricas con 3 conexiones, trenes con rendimiento decreciente,
-// oro de las capitales decreciente y mejora del edificio más cercano de su tipo.
+// oro de las capitales decreciente, mejora del edificio más cercano de su tipo
+// y nada de mejoras automáticas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
-import { buildNow, terminarObras, DOC } from './ayuda.js';
+import { buildNow, DOC } from './ayuda.js';
 import { CONFIG, RES } from '../src/config.js';
 import { MECH } from '../src/mecanicas.js';
 import { POI } from '../src/estrategia.js';
@@ -136,59 +137,19 @@ test('tocar junto a tu antimisiles lo mejora aunque haya otro edificio más cerc
   assert.equal(game.samShots(sam), CONFIG.samShots + CONFIG.samShotsPerLevel);
 });
 
-test('desde el nivel 2 los edificios del jugador suben solos al tener el oro (y se pueden pausar)', () => {
-  const { game, a, b, ta } = setup();
-  assert.ok(buildNow(game, a, 'city', ta));
-  const city = game.buildingAt.get(ta);
-  a.gold = 1e10;
-  for (let i = 0; i < 60; i++) game.tick();
-  assert.equal(city.level, 1, 'el 1 → 2 no es automático');
-  assert.ok(buildNow(game, a, 'city', ta), 'a nivel 2 a mano');
-  assert.equal(city.level, 2);
-  for (let i = 0; i < 25; i++) game.tick();
-  assert.equal(city.target, 3, 'a los pocos turnos empieza solo el 2 → 3');
-  terminarObras(game);
-  assert.equal(city.level, 3);
-  // Pausada: no sube
-  game.queueIntent({ type: 'autoUpgrade', tile: ta, on: false, playerId: a.id });
-  for (let i = 0; i < 45; i++) game.tick();
-  assert.equal(city.autoOff, true);
-  assert.equal(city.target, 0, 'en pausa no sube');
-  game.queueIntent({ type: 'autoUpgrade', tile: ta, on: true, playerId: a.id });
-  for (let i = 0; i < 45; i++) game.tick();
-  assert.equal(city.target, 4, 'al reanudar, sigue');
-  // Sin oro, nada
-  terminarObras(game);
-  a.gold = 0;
-  for (let i = 0; i < 45; i++) game.tick();
-  assert.equal(city.target, 0);
-  assert.equal(city.level, 4);
-  // Los bots no (tienen su propia lógica)
-  assert.equal(b.isHuman, false);
-});
-
-test('las mejoras automáticas solo usan oro de sobra y se apagan todas con el ajuste', () => {
+test('los edificios no se mejoran solos: solo cuando lo pide el jugador', () => {
   const { game, a, ta } = setup();
   a.gold = 1e10;
   assert.ok(buildNow(game, a, 'city', ta));
   assert.ok(buildNow(game, a, 'city', ta), 'nivel 2 a mano');
   const city = game.buildingAt.get(ta);
-  const cost = game.upgradeCost(a, city);
-  // Le llega para pagarla pero no le sobra: no la paga sola
-  a.gold = cost * 1.5;
-  for (let i = 0; i < 25; i++) game.tick();
-  assert.equal(city.target, 0, 'con menos del doble del precio, no gasta');
-  // Todas apagadas: tampoco con mucho oro
-  game.queueIntent({ type: 'autoUpgrade', all: true, on: false, playerId: a.id });
-  a.gold = 1e10;
-  for (let i = 0; i < 45; i++) game.tick();
-  assert.equal(a.autoUpgrade, false);
-  assert.equal(city.target, 0, 'apagadas: no sube sola');
-  game.queueIntent({ type: 'autoUpgrade', all: true, on: true, playerId: a.id });
-  const events = [];
-  game.onEvent = (e) => events.push(e);
-  for (let i = 0; i < 45; i++) game.tick();
-  assert.equal(city.target, 3, 'encendidas otra vez: sube');
-  const ev = events.find((e) => e.autoUp);
-  assert.ok(ev && ev.autoUp.kind === 'city' && ev.autoUp.level === 3 && ev.autoUp.price > 0, 'el aviso lleva lo pagado (para enseñarlo junto al oro)');
+  const gold = a.gold;
+  for (let i = 0; i < 200; i++) game.tick();
+  assert.equal(city.level, 2);
+  assert.equal(city.target, 0, 'sin pedirlo, no sube');
+  assert.ok(a.gold >= gold, 'y no gasta oro');
+  // A mano, sí
+  game.queueIntent({ type: 'build', kind: 'city', tile: ta, playerId: a.id });
+  game.tick();
+  assert.equal(city.target, 3);
 });

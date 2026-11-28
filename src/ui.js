@@ -421,7 +421,6 @@ export class UI {
       onCancel: (k) => k && this.handlers.onBuildMode?.(k),
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
       onUpgradeOwned: (b) => this.handlers.onUpgradeBuilding?.(b),
-      onAutoUpgrade: (b) => this.handlers.onAutoUpgrade?.(b),
     });
     // Tocar fuera cierra la ficha que se abrió al mantener pulsado o al tocar un bono
     document.addEventListener('pointerdown', (e) => {
@@ -1075,23 +1074,6 @@ export class UI {
    * Botín: monedas que salen de (sx, sy) en pantalla, se abren un poco y
    * vuelan hasta tu contador de oro, que da un golpe al recibirlas.
    */
-  /**
-   * Oro gastado por una mejora automática (doc-2.4): sale «−3M ⚙️ Ciudad
-   * nv 3» bajo tu oro y se desvanece, para que se sepa en qué se ha ido.
-   */
-  goldSpent({ kind, level, price }) {
-    const target = $('pj-oro');
-    if (!target || target.closest('[hidden]')) return;
-    const r = target.getBoundingClientRect();
-    const el = document.createElement('div');
-    el.className = 'oro-gastado';
-    el.textContent = `−${formatNumber(price)} ⚙️ ${BUILDINGS[kind]?.name || ''} nv ${level}`;
-    el.style.left = `${Math.round(r.left + 6)}px`;
-    el.style.top = `${Math.round(r.bottom + 4)}px`;
-    document.body.append(el);
-    setTimeout(() => el.remove(), 2600);
-  }
-
   flyCoins(sx, sy, small = false) {
     const target = $('pj-oro');
     if (!target || target.closest('[hidden]')) return;

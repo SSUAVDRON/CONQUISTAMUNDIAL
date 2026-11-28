@@ -4659,11 +4659,6 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .ficha-obras { position: relative; display: grid; place-items: center; height: 32px; margin-top: 10px; border-radius: 11px; overflow: hidden; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); }
 .ficha-obras span { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(242, 179, 61, 0.28), rgba(242, 179, 61, 0.55)); transition: width 0.3s linear; }
 .ficha-obras b { position: relative; font-size: 12.5px; color: #ffe3a1; }
-.ficha-auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 9px; background: rgba(155, 227, 143, 0.08); border: 1px solid rgba(155, 227, 143, 0.22); font-size: 11.5px; color: #cfe9c9; line-height: 1.3; }
-.ficha-auto span { flex: 1; }
-.ficha-auto.pausa { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); color: #c9d0db; }
-.ficha-auto button { flex: none; min-height: 0; padding: 4px 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 11px/1.2 system-ui, sans-serif; cursor: pointer; }
-.ficha-auto button:hover { background: rgba(255, 255, 255, 0.16); }
 .ficha.ficha-hoja .ficha-pips { margin-top: 10px; }
 
 /* =========================================================== Perfil renovado (con amigos y clan) */
@@ -6833,10 +6828,6 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
   #hud .subida-nivel .sn-rayos, #hud .subida-nivel .sn-lista li { animation: none; opacity: 1; }
 }
 
-/* (doc-2.4) Oro que se lleva una mejora automática, bajo tu oro */
-.oro-gastado { position: fixed; z-index: 80; padding: 3px 8px; border-radius: 8px; background: rgba(40, 14, 12, 0.88); border: 1px solid rgba(255, 140, 120, 0.45); color: #ffb4a6; font: 800 12px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); animation: oroGastado 2.6s ease forwards; }
-@keyframes oroGastado { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .oro-gastado { animation: none; } }
 
 /* ===================================================================
    (doc-2.4) Marcos con el diseño de la liga: en el competitivo, tu tarjeta,

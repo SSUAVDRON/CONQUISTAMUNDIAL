@@ -351,8 +351,7 @@ export function ownedCard(game, p, b) {
   const L = b.level || 0;
   const max = CONFIG.maxLevel;
   const next = Math.min(max, L + 1);
-  // (doc-2.4) Desde el nivel 2 sube solo en cuanto tienes el oro (se puede pausar)
-  const card = { kind: b.kind, name: def.name, level: L, max, upgrading: !!b.target, progress: b.target ? game.buildProgress(b) : 1, rows: [], cost: 0, ok: false, reason: '', time: 0, auto: L >= 2 && L < max, autoOn: !b.autoOff };
+  const card = { kind: b.kind, name: def.name, level: L, max, upgrading: !!b.target, progress: b.target ? game.buildProgress(b) : 1, rows: [], cost: 0, ok: false, reason: '', time: 0 };
   if (b.kind === 'sam') {
     const hit = (lvl) => Math.min(CONFIG.samHitMax, CONFIG.samHitChance + CONFIG.samHitPerLevel * (lvl - 1) + (p.mods.samHit || 0));
     const shots = (lvl) => CONFIG.samShots + CONFIG.samShotsPerLevel * (lvl - 1);

@@ -64,11 +64,6 @@ const COLONY_TONES = [
 /** Edificios a los que llegan las vías de las fábricas (estaciones). */
 const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'village', 'capital']);
 
-/** Edificios que suben solos de nivel desde el 2 (doc-2.4) y cada cuántos turnos se mira. */
-const AUTO_UPGRADE = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
-const AUTO_EVERY = 20;
-const AUTO_RESERVE = 2; // solo si tienes al menos el doble de lo que cuesta
-
 export class Game {
   constructor({ map, seed = 1, rules = null }) {
     this.map = map;
@@ -1684,9 +1679,6 @@ export class Game {
         const check = this.canBuild(p, it.kind, tile);
         if (check.ok) this.build(p, it.kind, tile);
         else this._notify(p, check.reason, 'warn');
-      } else if (it.type === 'autoUpgrade') {
-        if (it.all) this.setAutoUpgradeAll(p, !!it.on);
-        else this.setAutoUpgrade(p, it.tile, !!it.on);
       } else if (it.type === 'activate') {
         this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
       } else if (it.type === 'cancelAttack') {
@@ -2953,50 +2945,7 @@ export class Game {
     return true;
   }
 
-  /**
-   * Mejoras automáticas (doc-2.4): los edificios de los jugadores que ya
-   * están a nivel 2 o más suben solos al siguiente en cuanto su dueño tiene
-   * el oro (uno cada AUTO_EVERY turnos, el más barato primero). El 1 → 2 se
-   * paga a mano; cada edificio se puede pausar (b.autoOff, orden
-   * 'autoUpgrade'). Los bots se mejoran con su propia lógica.
-   */
-  _autoUpgrades() {
-    for (let i = 1; i < this.players.length; i++) {
-      const p = this.players[i];
-      if (!p || !p.alive || !p.isHuman || p.weak || p.autoUpgrade === false) continue;
-      let best = null;
-      let bestCost = Infinity;
-      for (const b of this.buildings) {
-        if (b.owner !== p.id || !AUTO_UPGRADE.has(b.kind) || b.level < 2 || b.level >= CONFIG.maxLevel || b.target || b.autoOff) continue;
-        const cost = this.upgradeCost(p, b);
-        if (cost < bestCost || (cost === bestCost && b.id < best.id)) {
-          best = b;
-          bestCost = cost;
-        }
-      }
-      // Solo con oro de sobra: nunca más de la mitad de lo que tienes (antes
-      // gastaba en cuanto llegaba al precio y parecía que el oro bajaba solo)
-      if (!best || p.gold < bestCost * AUTO_RESERVE) continue;
-      const check = this.canBuild(p, best.kind, best.tile);
-      if (check.ok && check.upgrade === best) this._startUpgrade(p, best, true);
-    }
-  }
-
-  /** Activa o apaga todas las mejoras automáticas de `p` (ajuste «Mejoras automáticas»). */
-  setAutoUpgradeAll(p, on) {
-    p.autoUpgrade = !!on;
-    return true;
-  }
-
-  /** Pausa (on = false) o reanuda la mejora automática de un edificio propio. */
-  setAutoUpgrade(p, tile, on) {
-    const b = this.buildingAt.get(tile);
-    if (!b || b.owner !== p.id || !AUTO_UPGRADE.has(b.kind)) return false;
-    b.autoOff = !on;
-    return true;
-  }
-
-  _startUpgrade(p, b, auto = false) {
+  _startUpgrade(p, b) {
     const def = BUILDINGS[b.kind];
     const price = this.upgradeCost(p, b);
     p.gold -= price;
@@ -3008,7 +2957,7 @@ export class Game {
     b.buildTime = time;
     this.sites.push(b);
     this._recount(p); // el nivel en obras ya cuenta para los precios
-    if (p === this.human) this._emit(`${auto ? '⚙️ Mejora automática: ' : 'Mejorando '}${def.name.toLowerCase()} a nivel ${b.target} (${auto ? `${formatNumber(price)} de oro, ` : ''}${Math.round(time / 10)} s)${auto ? '. Se apaga en Ajustes › Partida' : ''}`, 'info', auto ? { autoUp: { kind: b.kind, level: b.target, price, tile: b.tile } } : null);
+    if (p === this.human) this._emit(`Mejorando ${def.name.toLowerCase()} a nivel ${b.target} (${Math.round(time / 10)} s)`, 'info');
     return true;
   }
 
@@ -4401,7 +4350,6 @@ export class Game {
     // después, obras, barcos, comercio, misiles y trenes (oro de eventos)
     if (this.ticks % 10 === 0) this._updateNationAverage();
     if (this.ticks % 600 === 0) this._flushTradeNote();
-    if (this.ticks % AUTO_EVERY === 0) this._autoUpgrades();
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
       if (!p.alive) continue;

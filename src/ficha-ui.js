@@ -52,7 +52,7 @@ export class FichaUI {
    * @param iconFor  kind → url de su icono (los de la barra)
    * @param onCancel al pulsar «Cancelar» en la tarjeta del móvil mientras colocas
    */
-  constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned, onAutoUpgrade }) {
+  constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned }) {
     const el = document.createElement('div');
     el.className = 'ficha';
     el.setAttribute('role', 'tooltip');
@@ -76,11 +76,6 @@ export class FichaUI {
         return;
       }
       // Mejorar un edificio tuyo tocado en el mapa (doc-2.4): la ficha sigue abierta («En obras»)
-      if (e.target.closest('[data-auto]')) {
-        if (this.cur?.type === 'propio') onAutoUpgrade?.(this.cur.b);
-        this._at = 0;
-        return;
-      }
       if (e.target.closest('[data-mejorar-obra]')) {
         if (this.cur?.type === 'propio') onUpgradeOwned?.(this.cur.b);
         this._at = 0;
@@ -146,16 +141,7 @@ export class FichaUI {
     let btn;
     if (maxed) btn = '<div class="ficha-tienes"><i class="fi">' + ICONS.tienes + '</i><span>Nivel máximo</span></div>';
     else if (c.upgrading) btn = `<div class="ficha-obras"><span style="width:${Math.round(c.progress * 100)}%"></span><b>En obras · ${Math.round(c.progress * 100)} %</b></div>`;
-    else btn = `<button type="button" class="ficha-mejorar" data-mejorar-obra ${c.ok ? '' : 'disabled'}>${c.auto && c.autoOn ? 'Mejorar ya' : 'Mejorar'} a nivel ${c.level + 1}<small>${c.ok ? `${formatNumber(c.cost)} de oro · ${seconds(c.time)}` : esc(c.reason)}</small></button>`;
-    // (doc-2.4) Mejora automática desde el nivel 2: qué hará y un botón para pausarla
-    let auto = '';
-    if (!maxed && c.level >= 1) {
-      if (c.level < 2) auto = '<div class="ficha-auto"><span>⚙️ Desde el nivel 2 sube sola en cuanto tengas el oro</span></div>';
-      else {
-        const what = c.upgrading ? 'Seguirá subiendo sola' : c.autoOn ? `Sube sola al nivel ${c.level + 1} cuando tengas ${formatNumber(c.cost)} de oro` : 'Mejora automática en pausa';
-        auto = `<div class="ficha-auto${c.autoOn ? '' : ' pausa'}"><span>⚙️ ${esc(what)}</span><button type="button" data-auto>${c.autoOn ? 'Pausar' : 'Reanudar'}</button></div>`;
-      }
-    }
+    else btn = `<button type="button" class="ficha-mejorar" data-mejorar-obra ${c.ok ? '' : 'disabled'}>Mejorar a nivel ${c.level + 1}<small>${c.ok ? `${formatNumber(c.cost)} de oro · ${seconds(c.time)}` : esc(c.reason)}</small></button>`;
     return `
       <div class="ficha-cab">
         <span class="ficha-icono">${icon ? `<img src="${icon}" alt="">` : ''}</span>
@@ -163,8 +149,7 @@ export class FichaUI {
       </div>
       ${pips}
       ${rows}
-      ${btn}
-      ${auto}`;
+      ${btn}`;
   }
 
   showBonus(bonus, anchor) {
