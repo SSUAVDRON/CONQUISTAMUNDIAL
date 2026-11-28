@@ -601,14 +601,27 @@ export function rulesSummary(r) {
   return parts.join(' · ');
 }
 
-/** Pestañas del selector de banderas del emblema (los grupos del catálogo; «org» va con los países). */
+/**
+ * Pestañas del selector de banderas del emblema (los grupos del catálogo;
+ * «org» va con los países). Los países del mundo, primero y por continentes.
+ */
 const FLAG_GROUPS = [
-  ['es', 'Comunidades'],
+  ['pais', 'Países del mundo'],
+  ['es', 'España'],
   ['eus', 'Euskal Herria'],
   ['his', 'Históricas'],
   ['reg', 'Regiones'],
-  ['pais', 'Países'],
 ];
+const CONTINENTS = [
+  ['', 'Todos'],
+  ['europa', 'Europa', 'ax al de ad at by be ba bg cz cy hr dk sk si es ee fi fr gi gr gg hu ie im is fo it je xk lv li lt lu mk mt md mc me no nl pl pt gb ro ru sm rs se ch ua va eu'],
+  ['america', 'América', 'ai ag ar aw bs bb bz bm bo br bq ca cl co cr cu cw dm ec sv us gd gl gp gt gf gy ht hn jm ky fk tc vg vi mq mx ms ni pa py pe pr do bl kn mf pm vc lc sx sr tt uy ve gs'],
+  ['asia', 'Asia', 'af sa am az bd bh bn bt kh qa cn kp kr ae ge ph hk in id iq ir il jp jo kz kg kw la lb mo my mv mn mm np om pk ps sg sy lk tw tj th tl tr tm uz vn ye cx cc'],
+  ['africa', 'África', 'ao dz bj bw bf bi cv cm td km cg ci eg er sz et ga gm gh gn gq gw ke ls lr ly mg mw ml ma mu mr yt mz na ne ng cd cf re rw eh sh st sn sc sl so za sd ss tz tg tn ug dj zm zw'],
+  ['oceania', 'Oceanía', 'au fj gu nf ck mp mh pn sb ki fm nr nu nc nz pw pg pf ws as tk to tv vu wf aq'],
+];
+/** Continente de cada país (para filtrar la rejilla). */
+const CONTINENT_OF = new Map(CONTINENTS.flatMap(([id, , list]) => (list ? list.split(' ').map((c) => [c, id]) : [])));
 
 /** Máximo de bots en un mapa real: uno por país disponible. */
 /** Máximo de naciones rivales en cualquier mapa (en los reales, las que pasen de los países son inventadas). */
@@ -2963,9 +2976,11 @@ export class Home {
     const cur = this.profile.emblema.flag || '';
     const groups = FLAG_GROUPS;
     if (!this._flagGroup) {
-      // Se abre por el grupo de la bandera que llevas (o por las comunidades)
-      const g = (FLAG_CATALOG.find(([id]) => id === cur) || [])[2] || 'es';
+      // Se abre por el grupo de la bandera que llevas (o por los países del mundo,
+      // en el continente de la tuya)
+      const g = (FLAG_CATALOG.find(([id]) => id === cur) || [])[2] || 'pais';
       this._flagGroup = g === 'org' ? 'pais' : g;
+      this._flagCont = CONTINENT_OF.get(cur) || '';
     }
     const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const q = fold($('in-bandera-buscar').value.trim());
@@ -2985,7 +3000,24 @@ export class Home {
     }
     for (const b of tabs.children) b.setAttribute('aria-selected', String(!q && b.dataset.grupo === this._flagGroup));
     tabs.classList.toggle('buscando', !!q);
-    const list = FLAG_CATALOG.filter(([id, name, g]) => (q ? fold(name).includes(q) || id === q : g === this._flagGroup || (this._flagGroup === 'pais' && g === 'org')));
+    // Continentes (solo en los países del mundo)
+    let conts = $('bandera-continentes');
+    if (!conts) {
+      conts = el('div', { id: 'bandera-continentes', class: 'bandera-continentes', role: 'radiogroup', 'aria-label': 'Continente' });
+      tabs.after(conts);
+      conts.replaceChildren(
+        ...CONTINENTS.map(([id, name]) =>
+          el('button', { type: 'button', role: 'radio', 'data-cont': id, text: name, onclick: () => {
+            this._flagCont = id;
+            this._renderFlagPicker();
+          } }),
+        ),
+      );
+    }
+    conts.hidden = !!q || this._flagGroup !== 'pais';
+    for (const b of conts.children) b.setAttribute('aria-checked', String(b.dataset.cont === (this._flagCont || '')));
+    const cont = this._flagGroup === 'pais' ? this._flagCont || '' : '';
+    const list = FLAG_CATALOG.filter(([id, name, g]) => (q ? fold(name).includes(q) || id === q : (g === this._flagGroup || (this._flagGroup === 'pais' && g === 'org')) && (!cont || CONTINENT_OF.get(id) === cont)));
     const pick = (id) => {
       this.profile.emblema.flag = id;
       this._profileChanged();

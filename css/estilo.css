@@ -6370,6 +6370,12 @@ body.sin-animaciones :is(.insignias li.activo .ins-medalla::before, .insignias l
 .bandera-buscar { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--panel-borde); background: rgba(0, 0, 0, 0.3); color: var(--texto-1); font: inherit; }
 .bandera-grupos { flex-wrap: wrap; }
 .bandera-grupos.buscando { opacity: 0.55; }
+/* Continentes de los países del mundo: fichas pequeñas bajo las pestañas */
+.bandera-continentes { display: flex; flex-wrap: wrap; gap: 5px; margin: 2px 0 6px; }
+.bandera-continentes[hidden] { display: none; }
+.bandera-continentes button { height: 26px; min-height: 0; padding: 0 11px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 700; color: var(--texto-2, #b9c0cf); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+.bandera-continentes button:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.bandera-continentes button[aria-checked="true"] { color: #1d1304; background: linear-gradient(180deg, #ffd87a, #e8a52f); border-color: #ffe3a1; }
 .bandera-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 2px; }
 #inicio .bandera-opcion { position: relative; display: grid; place-items: center; height: 46px; min-height: 0; padding: 0; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); box-shadow: none; cursor: pointer; transition: transform var(--dur-2) var(--ease-spring), border-color var(--dur-2), background var(--dur-2); }
 #inicio .bandera-opcion:hover { transform: translateY(-2px) scale(1.06); border-color: rgba(233, 185, 85, 0.6); background: rgba(233, 185, 85, 0.08); }
