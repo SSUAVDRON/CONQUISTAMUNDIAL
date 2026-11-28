@@ -10,7 +10,7 @@
 // fuera de ella.
 import { ACHIEVEMENTS, achievementProgress, dayKey, hasAchievement, isUnlocked, levelInfo, recordGame, saveProfile, weekKey } from './profile.js';
 import {
-  BONUS_DIARIO, BONUS_SEMANAL, COFRES, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
+  BONUS_DIARIO, BONUS_SEMANAL, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
   categoriaGesta, monedasGesta, monedasPartida, partidaValida, premioNivel, premioTemporada, rangoDe, temporadaEn,
 } from './catalogo.js';
 import { catalogoTienda, objetoPorClave, precioDe } from './tienda.js';
@@ -37,11 +37,27 @@ export function usarCarteraRemota(r) {
 }
 export const carteraRemota = () => remota;
 
+const oyentes = new Set();
+/** Avisa a `fn` cuando cambia el saldo del servidor (al confirmar una reclamación). */
+export function alCambiarSaldo(fn) {
+  oyentes.add(fn);
+  return () => oyentes.delete(fn);
+}
+export function saldoCambiado() {
+  for (const fn of oyentes) {
+    try {
+      fn();
+    } catch {
+      /* que un oyente roto no pare a los demás */
+    }
+  }
+}
+
 function avisar(ref, importe, motivo, objeto) {
   if (!remota) return;
   try {
     const p = remota.reclamar({ ref, importe, motivo: String(motivo || '').slice(0, 80), objeto: objeto || undefined });
-    if (p && p.catch) p.catch(() => {});
+    if (p && p.then) p.then(saldoCambiado, () => {});
   } catch {
     /* sin servidor: queda en la cola o se pierde el aviso; el saldo local sigue */
   }
@@ -50,7 +66,7 @@ function avisar(ref, importe, motivo, objeto) {
 /** Monedas que se muestran: las del servidor con cuenta (si ya respondió), si no las del perfil. */
 export function monedas(profile) {
   const u = remota && remota.ultimo;
-  if (u && Number.isFinite(u.saldo)) return Math.max(0, u.saldo + (typeof remota.pendiente === 'function' ? remota.pendiente() : 0));
+  if (u && Number.isFinite(u.saldo)) return Math.max(0, u.saldo + (remota.importePendiente || 0));
   return saldo(profile);
 }
 
@@ -371,7 +387,10 @@ function marcaSuministros(v, t) {
 /** Cofre de suministros: gratis cada 4 horas (no acumula: si no lo abres, espera lleno). */
 export function estadoSuministros(profile, t = ahora()) {
   const cada = COFRES.suministros.cadaMs;
-  const last = marcaSuministros(profile.cofre, t);
+  let last = marcaSuministros(profile.cofre, t);
+  // Con cuenta manda el servidor: si se abrió en otro dispositivo, cuenta desde entonces
+  const srv = remota && remota.ultimo && remota.ultimo.cofre;
+  if (srv && Number(srv.ultimo) > last) last = Math.min(t, Number(srv.ultimo));
   if ((Number(profile.cofre) || 0) > t) profile.cofre = last;
   const pasado = t - last;
   const fill = last ? Math.max(0, Math.min(1, pasado / cada)) : 1;
@@ -400,8 +419,11 @@ export function impulsoActivo(profile, t = ahora()) {
   return best;
 }
 
+/** ¿Se puede comprar más de una vez? (impulsos y cofres) */
+export const consumible = (key) => key.startsWith('impulso:') || key.startsWith('cofre:');
+
 function aplicarCompra(profile, key, precio, t, forzar) {
-  const ref = key.startsWith('impulso:') ? `compra:${key}:${t.toString(36)}` : `compra:${key}`;
+  const ref = consumible(key) ? `compra:${key}:${t.toString(36)}` : `compra:${key}`;
   if (!gastar(profile, ref, precio, t)) {
     if (!forzar) return false;
     // El servidor ya lo ha cobrado: se anota aunque la copia local diga otra cosa
@@ -416,7 +438,8 @@ function aplicarCompra(profile, key, precio, t, forzar) {
     if (same) same.hasta += def.ms;
     else act.push({ id: def.id, hasta: t + def.ms });
     profile.impulsos = act;
-  } else profile.comprados[key] = t;
+  } else if (key.startsWith('cofre:')) guardarCofre(profile, `tienda:${key.slice(6)}:${t.toString(36)}`, key.slice(6), t);
+  else profile.comprados[key] = t;
   saveProfile(profile);
   return true;
 }
@@ -427,6 +450,7 @@ export function precioClave(key) {
     const def = IMPULSOS.find((d) => `impulso:${d.id}` === key);
     return def ? def.precio : 0;
   }
+  if (String(key).startsWith('cofre:')) return COFRES_VENTA[key.slice(6)] || 0;
   const item = objetoPorClave(key);
   return item ? precioDe(item) : 0;
 }
@@ -438,7 +462,7 @@ export function precioClave(key) {
 export async function comprar(profile, key, t = ahora()) {
   const precio = precioClave(key);
   if (!precio) return { ok: false, motivo: 'No está a la venta.' };
-  const item = key.startsWith('impulso:') ? null : objetoPorClave(key);
+  const item = consumible(key) ? null : objetoPorClave(key);
   if (item && isUnlocked(profile, item)) return { ok: false, motivo: 'Ya lo tienes.' };
   if (remota && remota.disponible) {
     if (monedas(profile) < precio) return { ok: false, motivo: 'No tienes monedas suficientes.', falta: precio - monedas(profile) };

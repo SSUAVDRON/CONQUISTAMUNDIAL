@@ -7,7 +7,6 @@ import { DEFAULT_RULES, cleanFlag, migrateRules } from './config.js';
 import { normalizeConfig } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS } from './skins.js';
 import { newRank, normalizeRank, splitRanks } from './rangos.js';
-import { Rng, hashString } from './rng.js';
 import { EMOJI_ITEMS } from './emojis.js';
 import { COFRES, IMPULSOS, NIVEL_MAX, xpParaNivel } from './catalogo.js';
 import { gastar, normalizarCartera, saldo, unirCarteras } from './cartera.js';
@@ -259,42 +258,6 @@ export const ACHIEVEMENTS = [
   { id: 'coleccionista', icon: '🛍️', name: 'Coleccionista', desc: 'Compra 5 objetos en la tienda', coins: 200, meta: { stat: 'comprados', n: 5 }, check: (r, p) => Object.keys(p.comprados || {}).length >= 5 },
 ];
 
-/**
- * Retos diarios: cada día, 3 de esta lista (los mismos para todo el día).
- * `need`: cuánto hay que acumular; `step(r)`: cuánto suma una partida.
- */
-export const DAILY = [
-  { id: 'jugar2', icon: '🎮', name: 'Juega 2 partidas', need: 2, coins: 80, step: () => 1 },
-  { id: 'ganar', icon: '🏆', name: 'Gana una partida', need: 1, coins: 200, step: (r) => (r.won || r.alliedWin ? 1 : 0) },
-  { id: 'eliminar6', icon: '⚔️', name: 'Elimina 6 naciones o colonias', need: 6, coins: 120, step: (r) => r.kills },
-  { id: 'construir8', icon: '🏗️', name: 'Construye 8 edificios', need: 8, coins: 100, step: (r) => r.built },
-  { id: 'territorio20', icon: '🗺️', name: 'Llega al 20 % de la tierra en una partida', need: 1, coins: 150, step: (r) => (r.maxShare >= 0.2 ? 1 : 0) },
-  // `perfil`: solo se puede cumplir con ese perfil de reglas (en Clásico no hay tecnologías ni puntos estratégicos; DEV08)
-  { id: 'investigar3', icon: '🔬', name: 'Investiga 3 tecnologías', need: 3, coins: 120, perfil: 'trinchera', step: (r) => r.techs || 0 },
-  { id: 'puntos3', icon: '🧭', name: 'Toma 3 puntos estratégicos', need: 3, coins: 120, perfil: 'trinchera', step: (r) => r.pointsTaken || 0 },
-  { id: 'capital', icon: '👑', name: 'Conquista una capital', need: 1, coins: 150, step: (r) => r.capitalsTaken || 0 },
-  { id: 'pacto', icon: '📜', name: 'Firma un pacto o una paz', need: 1, coins: 100, step: (r) => r.pacts || 0 },
-  { id: 'desembarcos2', icon: '⚓', name: 'Desembarca 2 veces', need: 2, coins: 100, step: (r) => r.landings },
-  { id: 'misil', icon: '🚀', name: 'Lanza un misil', need: 1, coins: 120, step: (r) => r.missiles || 0 },
-  { id: 'alianza', icon: '🤝', name: 'Firma una alianza', need: 1, coins: 80, step: (r) => r.alliances },
-  { id: 'sobrevivir10', icon: '🛡️', name: 'Sigue en pie a los 10 minutos', need: 1, coins: 120, step: (r) => (r.survivedSeconds >= 600 ? 1 : 0) },
-  { id: 'oro1m', icon: '💰', name: 'Reúne 1 millón de oro en una partida', need: 1, coins: 120, step: (r) => (r.maxGold >= 1000000 ? 1 : 0) },
-];
-export const DAILY_BONUS = 150; // por completar los tres del día
-
-/** Retos semanales: 3 por semana (de lunes a domingo), más largos y mejor pagados. */
-export const WEEKLY = [
-  { id: 'w_partidas', icon: '🎮', name: 'Juega 10 partidas', need: 10, coins: 300, step: () => 1 },
-  { id: 'w_victorias', icon: '🏆', name: 'Gana 3 partidas', need: 3, coins: 500, step: (r) => (r.won || r.alliedWin ? 1 : 0) },
-  { id: 'w_eliminar', icon: '⚔️', name: 'Elimina 40 naciones o colonias', need: 40, coins: 350, step: (r) => r.kills },
-  { id: 'w_construir', icon: '🏗️', name: 'Construye 60 edificios', need: 60, coins: 300, step: (r) => r.built },
-  { id: 'w_clasif', icon: '🏅', name: 'Juega 5 clasificatorias', need: 5, coins: 400, step: (r) => (r.ranked ? 1 : 0) },
-  { id: 'w_podio', icon: '🥉', name: 'Termina 3 veces entre los 3 primeros', need: 3, coins: 450, step: (r) => (r.place > 0 && r.place <= 3 && r.of >= 10 ? 1 : 0) },
-  { id: 'w_online', icon: '👥', name: 'Juega 3 partidas online', need: 3, coins: 350, step: (r) => (r.online ? 1 : 0) },
-  { id: 'w_territorio', icon: '🗺️', name: 'Llega al 30 % del mapa en una partida', need: 1, coins: 300, step: (r) => (r.maxShare >= 0.3 ? 1 : 0) },
-];
-export const WEEKLY_BONUS = 400; // por completar los tres de la semana
-
 /** Semana «AAAA-Snn» (lunes a domingo, numeración ISO). */
 export function weekKey(d = new Date()) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -305,42 +268,10 @@ export function weekKey(d = new Date()) {
   return `${y}-S${String(week).padStart(2, '0')}`;
 }
 
-/** Los 3 retos de una semana: siempre los mismos esa semana. */
-export function weeklyFor(week) {
-  const rng = new Rng(hashString(`trinchera-semana-${week}`));
-  const pool = WEEKLY.map((d) => d.id);
-  const out = [];
-  while (out.length < 3) out.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
-  return out;
-}
-
-/** Los retos de esta semana en el perfil (si cambió la semana, empiezan de cero). */
-export function ensureWeekly(profile, week = weekKey()) {
-  const w = profile.semanales;
-  if (!w || w.semana !== week) profile.semanales = { semana: week, retos: weeklyFor(week), progreso: {}, hechos: {}, bonus: false };
-  return profile.semanales;
-}
-
 /** Día local «AAAA-MM-DD» (los retos cambian a medianoche). */
 export function dayKey(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-/** Los 3 retos de un día: siempre los mismos ese día. */
-export function dailyFor(day) {
-  const rng = new Rng(hashString(`trinchera-${day}`));
-  const pool = DAILY.map((d) => d.id);
-  const out = [];
-  while (out.length < 3) out.push(pool.splice(rng.int(0, pool.length - 1), 1)[0]);
-  return out;
-}
-
-/** Los retos de hoy en el perfil (si cambió el día, empiezan de cero). */
-export function ensureDaily(profile, day = dayKey()) {
-  const d = profile.diarios;
-  if (!d || d.dia !== day) profile.diarios = { dia: day, retos: dailyFor(day), progreso: {}, hechos: {}, bonus: false };
-  return profile.diarios;
 }
 
 /** Compra un objeto de la tienda con monedas. Devuelve true si se compró. */
@@ -737,48 +668,10 @@ export function grantAchievement(profile, id) {
   return ach;
 }
 
-// ---------------------------------------------------- cofre de monedas
-
-/**
- * Cofre de monedas: se llena solo en CHEST_MS y, lleno, se recoge con
- * CHEST_COINS (lo que da un reto diario sencillo). No acumula más de un
- * cofre: si no lo recoges, espera lleno.
- */
-export const CHEST_MS = 4 * 3600 * 1000;
-export const CHEST_COINS = 80;
-
-/** Fecha válida del cofre: un número entre 0 y ahora (una del futuro, de un reloj adelantado, cuenta desde ahora). */
+/** Fecha válida del cofre de suministros (economia.js): un número entre 0 y ahora. */
 function chestStamp(v, now = Date.now()) {
   const t = Math.floor(Number(v));
   return Number.isFinite(t) && t > 0 ? Math.min(t, now) : 0;
-}
-
-/**
- * Estado del cofre en `now`: cuánto lleva (`fill`, 0 a 1), si está lleno,
- * cuánto falta (ms) y cuándo se llenará. Si la fecha guardada es del futuro
- * (se adelantó el reloj para recogerlo y luego se atrasó), se trae a ahora:
- * vuelve a tardar lo de siempre.
- */
-export function chestState(profile, now = Date.now()) {
-  const last = chestStamp(profile.cofre, now);
-  if ((Number(profile.cofre) || 0) > now) profile.cofre = last;
-  const elapsed = now - last;
-  const fill = last ? Math.max(0, Math.min(1, elapsed / CHEST_MS)) : 1;
-  return { fill, full: fill >= 1, msLeft: last ? Math.max(0, CHEST_MS - elapsed) : 0, readyAt: last + CHEST_MS, coins: CHEST_COINS };
-}
-
-/**
- * Recoge el cofre si está lleno: suma sus monedas a lo ganado (como los
- * retos y las gestas: así una copia en la nube no las pierde ni las duplica)
- * y empieza a llenarse otra vez. Devuelve las monedas (0 si aún no estaba lleno).
- */
-export function collectChest(profile, now = Date.now()) {
-  if (!chestState(profile, now).full) return 0;
-  profile.cofre = now;
-  profile.monedas = (profile.monedas || 0) + CHEST_COINS;
-  profile.stats.monedasGanadas = (profile.stats.monedasGanadas || 0) + CHEST_COINS;
-  saveProfile(profile);
-  return CHEST_COINS;
 }
 
 /** Los emojis de partida que tienes (de serie, por nivel o gestas, o comprados). */

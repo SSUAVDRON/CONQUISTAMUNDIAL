@@ -18,7 +18,7 @@
 //              409 { error, espera_ms } si el cofre de suministros («cofre:suministros:…») no está lleno
 //   comprar  { ref, objeto, motivo? }           → { ok, saldo, ahora }  ({ ok, repetida, saldo } si esa ref ya estaba)
 //              ref «tipo:…» con un tipo que no sea de reclamación (p. ej. «compra:…»)
-//              400 si no se vende; 409 si ya lo tienes (los «impulso:…» se repiten);
+//              400 si no se vende; 409 si ya lo tienes (los «impulso:…» y los «cofre:…» se repiten);
 //              402 { error, saldo } si no te llega
 //
 // Las cifras (límites, precios, objetos y el cofre) salen de economia.json,
@@ -254,7 +254,7 @@ switch ($accion) {
         if ($objeto === '' || !array_key_exists($objeto, $eco['precios'])) responder(400, ['error' => 'Eso no está a la venta.']);
         $precio = max(0, $eco['precios'][$objeto]);
         // Los impulsos se gastan: se pueden comprar otra vez y no van al inventario
-        $consumible = str_starts_with($objeto, 'impulso:');
+        $consumible = str_starts_with($objeto, 'impulso:') || str_starts_with($objeto, 'cofre:');
         $motivo = texto($cuerpo['motivo'] ?? '', 80) ?: 'Compra';
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
         asegurar_cartera($pdo, $yo);

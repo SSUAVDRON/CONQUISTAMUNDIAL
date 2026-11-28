@@ -7,7 +7,7 @@
 /** Rarezas, de la más común a la más difícil de conseguir. */
 export const RARITIES = {
   comun: { id: 'comun', name: 'Común', color: '#c9cdd3', order: 0 },
-  poco: { id: 'poco', name: 'Poco común', color: '#3fd65a', order: 1 },
+  poco: { id: 'poco', name: 'Especial', color: '#3fd65a', order: 1 },
   raro: { id: 'raro', name: 'Raro', color: '#3d9cff', order: 2 },
   epico: { id: 'epico', name: 'Épico', color: '#b866ff', order: 3 },
   legendario: { id: 'legendario', name: 'Legendario', color: '#ff9d2e', order: 4 },

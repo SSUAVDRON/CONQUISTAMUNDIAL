@@ -202,6 +202,9 @@ export const COFRES = {
   comandante: { id: 'comandante', nombre: 'Cofre de comandante', desc: 'En los niveles redondos (5, 10, 15…)', monedas: [200, 300], probObjeto: 1, probabilidades: { raro: 0.7, epico: 0.25, legendario: 0.05 }, color: '#b866ff' },
   temporada: { id: 'temporada', nombre: 'Cofre de temporada', desc: 'En el camino de la temporada', monedas: [250, 400], probObjeto: 1, probabilidades: { raro: 0.5, epico: 0.4, legendario: 0.1 }, color: '#ff9d2e' },
 };
+/** Cofres que se compran con monedas en la tienda (el de suministros es gratis cada 4 horas). */
+export const COFRES_VENTA = { campana: 300, comandante: 700 };
+
 /** Monedas que da un objeto repetido según su rareza. */
 export const COMPENSACION_REPETIDO = { comun: 40, poco: 80, raro: 150, epico: 300, legendario: 600 };
 

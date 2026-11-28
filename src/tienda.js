@@ -5,7 +5,7 @@
 import { BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, itemKey } from './profile.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf } from './skins.js';
 import { EMOJI_ITEMS } from './emojis.js';
-import { IMPULSOS, PRECIOS, PRECIOS_OBJETO } from './catalogo.js';
+import { COFRES_VENTA, IMPULSOS, PRECIOS, PRECIOS_OBJETO } from './catalogo.js';
 
 /** Categorías de la tienda, en el orden en que se muestran. */
 export const CATEGORIAS_TIENDA = [
@@ -64,6 +64,7 @@ export function preciosTienda() {
   const out = {};
   for (const e of catalogoTienda()) out[e.key] = e.precio;
   for (const imp of IMPULSOS) out[`impulso:${imp.id}`] = imp.precio;
+  for (const [tipo, precio] of Object.entries(COFRES_VENTA)) out[`cofre:${tipo}`] = precio;
   return out;
 }
 

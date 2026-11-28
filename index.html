@@ -662,42 +662,18 @@
         </div>
       </section>
 
-      <!-- Progreso (doc-2.5): tu nivel, el cofre de monedas, los retos, el camino de recompensas y las gestas -->
+      <!-- Progreso (doc-2.5): recompensas, misiones, gestas y temporada; lo pinta progreso-ui.js -->
       <section class="vista vista-progreso" data-vista="logros" role="tabpanel" aria-labelledby="tab-logros" hidden>
-        <!-- Cabecera: nivel, experiencia y monedas -->
-        <div class="prg-cab rpg-marco" id="prg-cab"></div>
-        <div class="prg-fila">
-          <!-- Cofre de monedas: se llena solo con el tiempo y se recoge lleno -->
-          <section class="bloque rpg-panel prg-cofre" id="prg-cofre" aria-labelledby="prg-cofre-h"></section>
-          <!-- Retos de hoy y de la semana -->
-          <section class="bloque rpg-panel prg-retos" aria-labelledby="prg-retos-h">
-            <div class="prg-bloque-cab">
-              <h2 id="prg-retos-h">Retos</h2>
-              <div id="prg-retos-modo" class="segmentos prg-modo" role="radiogroup" aria-label="Retos de"></div>
-            </div>
-            <p class="prg-reloj" id="prg-retos-reloj"></p>
-            <ul id="prg-retos-lista" class="prg-retos-lista"></ul>
-            <div id="prg-retos-bonus" class="prg-bonus"></div>
-          </section>
-        </div>
-        <!-- Camino de recompensas: lo próximo que se gana subiendo de nivel -->
-        <section class="bloque rpg-panel prg-camino-bloque" aria-labelledby="prg-camino-h">
-          <div class="prg-bloque-cab">
-            <h2 id="prg-camino-h">Camino de recompensas</h2>
-            <small class="prg-cab-nota" id="prg-camino-nota"></small>
-          </div>
-          <ol id="prg-camino" class="prg-camino"></ol>
-        </section>
-        <!-- Gestas: categorías, filtro, «casi lo tienes» y la rejilla -->
-        <section class="bloque rpg-panel prg-gestas" aria-labelledby="prg-gestas-h">
-          <div class="prg-bloque-cab">
-            <h2 id="prg-gestas-h">Gestas <small class="prg-cab-nota" id="logros-resumen"></small></h2>
-            <div id="gestas-filtro" class="segmentos prg-filtro" role="radiogroup" aria-label="Mostrar"></div>
-          </div>
-          <nav id="gestas-cats" class="prg-cats" aria-label="Categorías de gestas"></nav>
-          <div id="prg-casi" class="prg-casi"></div>
-          <ul id="lista-logros" class="prg-rejilla"></ul>
-        </section>
+        <div id="pz" class="pz"></div>
+      </section>
+
+      <!-- Tienda (doc-2.5): comprar con monedas (cofres, impulsos y aspecto); la pinta progreso-ui.js -->
+      <section class="vista pagina vista-tienda" data-vista="tienda" aria-labelledby="pg-tienda-h1" hidden>
+        <header class="pagina-cab">
+          <button type="button" class="volver" data-volver><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Volver</span></button>
+          <div class="pagina-titulos"><small>Cofres, impulsos y aspecto</small><h1 id="pg-tienda-h1">Tienda</h1></div>
+        </header>
+        <div id="tienda" class="pz pz-tienda"></div>
       </section>
 
       <!-- Clan: página propia (doc-2.5); la pinta social-ui.js -->

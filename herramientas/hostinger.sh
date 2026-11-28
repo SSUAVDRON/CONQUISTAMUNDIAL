@@ -42,7 +42,7 @@ if [ "$DESTINO" = prueba ]; then
   cp dist/web/index.html dist/web/mapas-*.json "$SRC/"
   # API en PHP (rangos, cuentas y lo común); su configuración va fuera de public_html
   mkdir -p "$SRC/api"
-  cp api/*.php api/.htaccess "$SRC/api/"
+  cp api/*.php api/*.json api/.htaccess "$SRC/api/"
 else
   # Producción: el mismo archivo que se validó en prueba, byte a byte
   fetch_rama hostinger-prueba

@@ -73,6 +73,14 @@ export class CarteraRemota {
     return this._leerCola().filter((x) => x.cuenta === cuenta).length;
   }
 
+  /** Monedas de las reclamaciones de esta cuenta que esperan en la cola (para enseñar el saldo al momento). */
+  get importePendiente() {
+    const { cuenta } = this._sesion();
+    return this._leerCola()
+      .filter((x) => x.cuenta === cuenta)
+      .reduce((s, x) => s + Math.max(0, Math.floor(Number(x.importe) || 0)), 0);
+  }
+
   /** Hora del servidor (la de aquí corregida con el desfase). */
   ahoraServidor() {
     return Date.now() + (this.desfase || 0);

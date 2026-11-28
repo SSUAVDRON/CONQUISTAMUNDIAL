@@ -14,7 +14,9 @@ import { hashString } from './rng.js';
 import { fmtTroops, formatNumber, formatPercent, formatTime } from './format.js';
 
 import { grantAchievement, levelInfo, loadProfile, mergeProfiles, ownedEmojis, saveProfile, titleName, nameColorOf } from './profile.js';
-import { ingresoExterno, registrarPartida } from './economia.js';
+import { ajustarReloj, ingresoExterno, registrarPartida, saldoCambiado, usarCarteraRemota } from './economia.js';
+import { CarteraRemota } from './cartera-remota.js';
+import { saldo } from './cartera.js';
 import { bootLoader, withLoading } from './loading.js';
 import { loadMapData } from './mapas-carga.js';
 import { paintTerrain } from './terreno.js';
@@ -1270,8 +1272,47 @@ if (social) {
   social.estadoFn = () => (state.game && !state.demo ? 'partida' : state.sala && !state.sala.started ? 'sala' : 'menu');
 }
 let socialSignedIn = false;
+// Monedero de la cuenta en el servidor (doc-2.5, api/progreso.php): con
+// sesión, el saldo, las reclamaciones y las compras las decide el servidor
+const cartera = account ? new CarteraRemota(account) : null;
+state.cartera = cartera;
+let walletSignedIn = false;
+async function syncWallet() {
+  if (!cartera || !account.signedIn) return;
+  try {
+    let st = await cartera.estado();
+    // La primera vez, las monedas y los objetos de este dispositivo pasan a la cuenta
+    if (!st.migrado) st = await cartera.migrar(saldo(profile), Object.keys(profile.comprados || {}));
+    ajustarReloj(cartera.desfase);
+    // Lo que la cuenta tiene (de otro dispositivo) también es tuyo aquí
+    let nuevos = 0;
+    for (const k of st.inventario || []) {
+      if (typeof k === 'string' && !k.startsWith('impulso:') && !Object.hasOwn(profile.comprados, k)) {
+        profile.comprados[k] = Date.now();
+        nuevos++;
+      }
+    }
+    if (nuevos) saveProfile(profile);
+    await cartera.vaciarCola();
+    saldoCambiado();
+  } catch (err) {
+    if (err && err.status !== 0 && err.status !== 404) reportError(err, 'cartera');
+  }
+}
+function onWalletChange(st) {
+  if (!cartera || st.signedIn === walletSignedIn) return;
+  walletSignedIn = st.signedIn;
+  usarCarteraRemota(st.signedIn ? cartera : null);
+  if (st.signedIn) syncWallet();
+  else {
+    ajustarReloj(0);
+    saldoCambiado();
+  }
+}
+if (cartera && typeof addEventListener === 'function') addEventListener('online', () => cartera.vaciarCola().then(saldoCambiado, () => {}));
 /** Al entrar o salir de la cuenta: amigos y clan aparecen o se van. */
 function onAccountChange(st) {
+  onWalletChange(st);
   if (!social || st.signedIn === socialSignedIn) return;
   socialSignedIn = st.signedIn;
   social.forgetCard(); // otra cuenta: su ficha pública se manda de nuevo
