@@ -1160,7 +1160,13 @@ export class Renderer {
     for (let k = 0; k < dirty.length; k++) {
       const t = dirty[k];
       const o = owner[t];
-      if (o === shown[t] || this._queued[t]) continue;
+      if (o === shown[t]) {
+        // Mismo dueño: tierra libre que queda arrasada por una bomba (doc-2.5),
+        // solo cambia su color
+        if (!o && !this._queued[t]) this._paintOrDefer(t, W, near);
+        continue;
+      }
+      if (this._queued[t]) continue;
       // Lejos de la pantalla y dentro de su bloque: se da por mostrada ya y el
       // bloque se repinta entero al verse (sin cola ni avance poco a poco)
       const fx = t % W;
