@@ -132,11 +132,11 @@ export class SettingsUI {
     teclasGrupo(this.nav);
     const mas = this.body.querySelector('[data-sec="mas"]');
     for (const s of SECTIONS) {
-      if (s.id === 'mas') {
-        if (mas) {
-          mas.id = `aj-sec-mas`;
-          mas.setAttribute('aria-labelledby', 'aj-tab-mas');
-        }
+      // Las secciones que ya están en el HTML (Cuenta y Más) solo se enlazan con su pestaña
+      const fixed = this.body.querySelector(`[data-sec="${s.id}"]`);
+      if (fixed) {
+        fixed.id = `aj-sec-${s.id}`;
+        fixed.setAttribute('aria-labelledby', `aj-tab-${s.id}`);
         continue;
       }
       const sec = el('section', { class: 'aj-seccion', id: `aj-sec-${s.id}`, 'data-sec': s.id, role: 'tabpanel', 'aria-labelledby': `aj-tab-${s.id}`, hidden: true });
@@ -297,7 +297,7 @@ export class SettingsUI {
     this.current = id;
     for (const b of this.nav.querySelectorAll('[data-sec]')) b.setAttribute('aria-selected', String(b.dataset.sec === id));
     rodar(this.nav);
-    for (const s of this.body.querySelectorAll('.aj-seccion, [data-sec="mas"]')) s.hidden = s.dataset.sec !== id;
+    for (const s of this.body.querySelectorAll('.aj-seccion, [data-sec]')) s.hidden = s.dataset.sec !== id;
     try {
       localStorage.setItem(STORE, id);
     } catch {

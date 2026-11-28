@@ -129,6 +129,20 @@ export class Account {
     if (token) await this._post('salir', { token }).catch(() => {});
   }
 
+  /**
+   * Borra la cuenta del servidor (pide otra vez la contraseña): su perfil
+   * guardado, sus sesiones, sus amigos y su sitio en el clan. Lo de este
+   * dispositivo se queda. Cierra la sesión.
+   */
+  async deleteAccount(password) {
+    if (!this.signedIn) throw new AccountError('No has entrado en ninguna cuenta.');
+    await this._post('borrar_cuenta', { token: this.session.token, password: String(password || '') });
+    this.session = null;
+    this.error = '';
+    this._save();
+    this._emit();
+  }
+
   /** ¿Responde la API de cuentas en este servidor? (en uno estático, sin PHP, no) */
   async probe() {
     try {

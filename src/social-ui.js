@@ -83,8 +83,9 @@ export class SocialUI {
    * `getRoom()`: tu sala abierta ({ code, red }) o null (para invitar).
    * `onJoinInvite(inv)`: entrar en la sala de una invitación.
    */
-  constructor(social, { accountUI = null, getRoom = () => null, onJoinInvite = () => {}, onSummary = () => {}, isBusy = () => false } = {}) {
+  constructor(social, { accountUI = null, getRoom = () => null, onJoinInvite = () => {}, onSummary = () => {}, onOpenProfile = null, isBusy = () => false } = {}) {
     this.social = social;
+    this.onOpenProfile = onOpenProfile; // abre el perfil público de un jugador por su código
     this.isBusy = isBusy;
     this.accountUI = accountUI;
     this.getRoom = getRoom;
@@ -205,7 +206,7 @@ export class SocialUI {
   update(data) {
     this._badges(data);
     this._invites(data);
-    this.onSummary(data ? { clan: data.clan, amigos: data.amigos.length, enLinea: data.amigos.filter((a) => a.estado !== 'fuera').length } : null);
+    this.onSummary(data ? { clan: data.clan, amigos: data.amigos.length, enLinea: data.amigos.filter((a) => a.estado !== 'fuera').length, codigo: data.yo?.codigo || '' } : null);
     // Con la pestaña del clan a la vista, sus miembros y solicitudes se recargan en cada sondeo
     if (this.tab === 'clan' && data?.clan && !this._clanLoading) this._loadClan(data.clan.id);
     this._softRender();
@@ -269,7 +270,7 @@ export class SocialUI {
           'strong',
           { class: 'soc-nombre' },
           p.clan ? el('span', { class: 'soc-tag', text: `[${p.clan.tag}]` }) : null,
-          el('span', { class: 'soc-nombre-t', text: p.nombre, style: `color:${nameColor(f)}` }),
+          this._nameLink(p, 'soc-nombre-t', nameColor(f)),
           rol ? el('span', { class: `soc-rol rol-${rol}` }, rol === 'lider' ? icon('corona') : rol === 'oficial' ? icon('estrella') : null, ROLES[rol]) : null,
         ),
         el('small', { class: 'soc-sub', text: sub || title }),
@@ -277,6 +278,12 @@ export class SocialUI {
       ),
       actions.length ? el('div', { class: 'soc-acciones' }, ...actions) : null,
     );
+  }
+
+  /** El nombre de un jugador; con su código, un enlace a su perfil público. */
+  _nameLink(p, cls, color) {
+    if (!p.codigo || !this.onOpenProfile) return el('span', { class: cls, text: p.nombre, style: `color:${color}` });
+    return el('button', { type: 'button', class: `${cls} soc-enlace-perfil`, text: p.nombre, style: `color:${color}`, title: `Ver el perfil de ${p.nombre}`, onclick: () => this.onOpenProfile(p.codigo) });
   }
 
   _btn(text, cls, fn, opts = {}) {
@@ -381,28 +388,34 @@ export class SocialUI {
         ),
       );
     }
-    // Amigos
-    parts.push(
-      this._section(
-        'Amigos',
-        d.amigos.length ? `${online} en línea · ${d.amigos.length}` : null,
-        d.amigos.length
-          ? el(
-              'div',
-              { class: 'soc-lista' },
-              ...d.amigos.map((p) => {
-                const acts = [];
-                if (room && p.estado !== 'fuera') {
-                  acts.push(this._btn('Invitar', 'principal', () => this.social.invite(p.id, room.code, room.red).then(() => this._flash(`Invitación enviada a ${p.nombre}.`)), { title: `Invitar a ${p.nombre} a tu sala ${room.code.toUpperCase()}` }));
-                }
-                acts.push(this._btn('Quitar', 'btn-sec btn-peligro', () => this.social.removeFriend(p.id), { confirm: '¿Quitar?' }));
-                return this._player(p, { now, actions: acts });
-              }),
-            )
-          : this._empty('amigos', 'Aún no tienes amigos', 'Busca a alguien por el nombre de su nación o pásale tu código. Cuando acepte, verás si está en línea y podrás invitarle a tu sala.'),
-      ),
-    );
-    if (!room && d.amigos.some((a) => a.estado !== 'fuera')) parts.push(el('p', { class: 'nota', text: 'Crea una sala en Multijugador para invitar a tus amigos en línea.' }));
+    // Amigos: primero los conectados (en línea, en una sala o jugando), luego el resto
+    const friendCard = (p) => {
+      const acts = [];
+      if (room && p.estado !== 'fuera') {
+        acts.push(this._btn('Invitar', 'principal', () => this.social.invite(p.id, room.code, room.red).then(() => this._flash(`Invitación enviada a ${p.nombre}.`)), { title: `Invitar a ${p.nombre} a tu sala ${room.code.toUpperCase()}` }));
+      }
+      acts.push(this._btn('Quitar', 'btn-sec btn-peligro', () => this.social.removeFriend(p.id), { confirm: '¿Quitar?' }));
+      return this._player(p, { now, actions: acts });
+    };
+    const on = d.amigos.filter((a) => a.estado !== 'fuera');
+    const off = d.amigos.filter((a) => a.estado === 'fuera');
+    if (!d.amigos.length) {
+      parts.push(this._section('Amigos', null, this._empty('amigos', 'Aún no tienes amigos', 'Busca a alguien por el nombre de su nación o pásale tu código. Cuando acepte, verás si está conectado y podrás invitarle a tu sala.')));
+    } else {
+      const counts = { menu: 0, sala: 0, partida: 0 };
+      for (const a of on) counts[a.estado] = (counts[a.estado] || 0) + 1;
+      const detail = [counts.partida ? `${counts.partida} jugando` : '', counts.sala ? `${counts.sala} en una sala` : '', counts.menu ? `${counts.menu} en el menú` : ''].filter(Boolean).join(' · ');
+      parts.push(
+        el(
+          'section',
+          { class: 'soc-seccion soc-conectados' },
+          el('h3', { class: 'soc-h' }, el('span', {}, el('i', { class: `soc-punto-h${on.length ? ' on' : ''}`, 'aria-hidden': 'true' }), `Conectados · ${on.length}`), detail ? el('small', { text: detail }) : null),
+          on.length ? el('div', { class: 'soc-lista' }, ...on.map(friendCard)) : el('p', { class: 'soc-nada', text: 'Ninguno de tus amigos está conectado ahora mismo.' }),
+        ),
+      );
+      if (off.length) parts.push(this._section('Desconectados', String(off.length), el('div', { class: 'soc-lista' }, ...off.map(friendCard))));
+    }
+    if (!room && d.amigos.some((a) => a.estado !== 'fuera')) parts.push(el('p', { class: 'nota', text: 'Crea una sala en Multijugador para invitar a tus amigos conectados.' }));
     // Enviadas
     if (d.enviadas.length) {
       parts.push(this._section('Solicitudes enviadas', String(d.enviadas.length), el('div', { class: 'soc-lista' }, ...d.enviadas.map((p) => this._player(p, { now, sub: `Enviada ${timeAgo(p.desde * 1000, now)}`, actions: [this._btn('Cancelar', 'btn-sec', () => this.social.removeFriend(p.id))] })))));
@@ -573,7 +586,7 @@ export class SocialUI {
           el(
             'span',
             { class: 'cm-textos' },
-            el('strong', { class: 'cm-nombre', style: `color:${nameColor(f)}`, text: m.nombre }),
+            el('strong', { class: 'cm-nombre' }, this._nameLink(m, 'cm-nombre-t', nameColor(f))),
             el('small', { class: `cm-rol rol-${m.rol}` }, m.rol === 'lider' ? icon('corona') : m.rol === 'oficial' ? icon('estrella') : null, ROLES[m.rol] || ''),
           ),
           el('span', { class: 'cm-liga', title: f.liga ? `${f.liga.nombre} · ${f.liga.pl} PL` : 'Sin liga todavía' }, f.liga ? el('b', { text: f.liga.nombre }) : el('b', { class: 'sin', text: '—' }), f.liga ? el('small', { text: `${f.liga.pl} PL` }) : null),

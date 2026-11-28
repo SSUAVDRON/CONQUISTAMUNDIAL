@@ -99,6 +99,8 @@ export function normalizeSettingsExtra(a) {
  * `live`: se nota en la partida al momento (todas, salvo que se diga).
  */
 export const SECTIONS = [
+  // Cuenta: sesión, sincronización y perfil público (su sección está en el HTML; la pinta cuenta-ui.js)
+  { id: 'cuenta', nav: 'Sesión y perfil público', title: 'Cuenta', icon: '☁', desc: 'Tu sesión, dónde se guarda tu progreso y tu perfil público.', items: [] },
   {
     id: 'graficos',
     nav: 'Calidad y fluidez',

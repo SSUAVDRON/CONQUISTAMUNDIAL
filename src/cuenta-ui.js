@@ -1,10 +1,13 @@
 // Interfaz de la cuenta: botón «Entrar» de la cabecera, diálogo con las
-// pestañas Entrar y Crear cuenta, bloque «Cuenta» del perfil y la tarjeta que
-// invita a los nuevos a guardar su progreso. La lógica está en cuenta.js.
+// pestañas Entrar y Crear cuenta, la sección Ajustes → Cuenta (sesión,
+// sincronizar, perfil público y borrar la cuenta), el aviso discreto del
+// perfil para los invitados y la tarjeta que invita a los nuevos a guardar su
+// progreso. La lógica está en cuenta.js.
 import { abrirDialogo, cerrarDialogo, sinMovimiento } from './movimiento.js';
 
 const $ = (id) => document.getElementById(id);
 const DISMISS_KEY = 'trinchera.cuenta.aviso';
+const PROFILE_NOTE_KEY = 'trinchera.cuenta.avisoPerfil';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Fuerza de una contraseña: { score 0-4, label }. */
@@ -35,10 +38,11 @@ export class AccountUI {
    * `account`: la de cuenta.js (o null si este sitio no tiene cuentas).
    * `onSynced()`: el perfil ha cambiado con lo de la cuenta (repintar).
    */
-  constructor(account, { profile, onSynced = () => {} } = {}) {
+  constructor(account, { profile, onSynced = () => {}, onPublicChange = () => {} } = {}) {
     this.account = account;
     this.profile = profile;
     this.onSynced = onSynced;
+    this.onPublicChange = onPublicChange;
     this.available = false;
     this.mode = 'entrar';
     this.busy = false;
@@ -47,6 +51,22 @@ export class AccountUI {
     $('tcu-crear').addEventListener('click', () => this.open('crear'));
     $('tcu-entrar').addEventListener('click', () => this.open('entrar'));
     $('tcu-cerrar').addEventListener('click', () => this._dismissCard());
+    // Aviso del perfil para los invitados: crear la cuenta o quitarlo
+    $('pf-aviso-crear')?.addEventListener('click', () => this.open('crear'));
+    $('pf-aviso-cerrar')?.addEventListener('click', () => this._dismissProfileNote());
+    // Ajustes → Cuenta: perfil público y borrar la cuenta
+    $('aj-perfil-publico')?.addEventListener('change', (e) => {
+      if (!this.profile) return;
+      this.profile.ajustes.perfilPublico = e.target.checked;
+      this.onPublicChange(e.target.checked);
+      this.render();
+    });
+    $('aj-borrar')?.addEventListener('click', () => this._deleteForm(true));
+    $('aj-borrar-no')?.addEventListener('click', () => this._deleteForm(false));
+    $('aj-borrar-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this._deleteAccount();
+    });
     for (const tab of document.querySelectorAll('.cu-pestanas [role="tab"]')) tab.addEventListener('click', () => this.setMode(tab.dataset.modo));
     $('cu-ver').addEventListener('click', () => {
       const input = $('cu-password');
@@ -143,7 +163,25 @@ export class AccountUI {
     const played = (this.profile?.stats?.partidas || 0) > 0;
     const showCard = on && !signedIn && played && !this._dismissed();
     if (card.hidden === showCard) card.hidden = !showCard;
-    const block = $('perfil-cuenta');
+    // Perfil: un aviso de una línea para quien aún juega como invitado
+    const note = $('pf-aviso-cuenta');
+    if (note) note.hidden = !(on && !signedIn && !this._profileNoteDismissed());
+    // Ajustes → Cuenta: perfil público (solo con cuenta) y borrar la cuenta
+    const pub = $('aj-perfil-publico');
+    if ($('aj-cuenta-lista')) $('aj-cuenta-lista').hidden = !on;
+    if (pub) {
+      pub.checked = !this.profile || this.profile.ajustes.perfilPublico !== false;
+      pub.disabled = !signedIn;
+      $('aj-fila-publico').classList.toggle('apagada', !signedIn);
+      $('aj-perfil-publico-d').textContent = signedIn
+        ? 'Cualquiera con tu enlace ve tu trayectoria: nivel, estadísticas, medallas, rangos y últimas partidas. Nunca tu correo.'
+        : 'Con una cuenta tienes un perfil público para compartir tu trayectoria con un enlace.';
+    }
+    if ($('aj-fila-borrar')) {
+      $('aj-fila-borrar').hidden = !signedIn;
+      if (!signedIn) this._deleteForm(false);
+    }
+    const block = $('aj-cuenta-bloque');
     block.hidden = !on;
     if (!on) return;
     block.classList.toggle('con-sesion', signedIn);
@@ -179,6 +217,57 @@ export class AccountUI {
           : [mk('Crear cuenta', 'principal', () => this.open('crear')), mk('Entrar', 'btn-sec', () => this.open('entrar'))]),
       );
     }
+  }
+
+  /** Enseña (o pliega) la confirmación de «Borrar cuenta», con la contraseña. */
+  _deleteForm(open) {
+    const form = $('aj-borrar-form');
+    if (!form) return;
+    form.hidden = !open;
+    $('aj-borrar').hidden = open;
+    $('aj-borrar-error').textContent = '';
+    $('aj-borrar-clave').value = '';
+    if (open) $('aj-borrar-clave').focus({ preventScroll: true });
+  }
+
+  async _deleteAccount() {
+    const pw = $('aj-borrar-clave').value;
+    if (!pw) {
+      $('aj-borrar-error').textContent = 'Escribe tu contraseña.';
+      return;
+    }
+    $('aj-borrar-si').disabled = true;
+    try {
+      await this.account.deleteAccount(pw);
+      this._deleteForm(false);
+      this.onSynced();
+    } catch (err) {
+      $('aj-borrar-error').textContent = err.message || 'No se ha podido borrar la cuenta.';
+    } finally {
+      $('aj-borrar-si').disabled = false;
+    }
+  }
+
+  _profileNoteDismissed() {
+    try {
+      return localStorage.getItem(PROFILE_NOTE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  _dismissProfileNote() {
+    try {
+      localStorage.setItem(PROFILE_NOTE_KEY, '1');
+    } catch {
+      /* sin almacenamiento: vuelve a salir la próxima vez */
+    }
+    const note = $('pf-aviso-cuenta');
+    const hide = () => {
+      note.hidden = true;
+    };
+    if (note.animate && !sinMovimiento()) note.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 180, easing: 'ease-in' }).finished.then(hide, hide);
+    else hide();
   }
 
   _done() {

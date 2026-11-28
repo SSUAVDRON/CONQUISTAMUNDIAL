@@ -605,7 +605,6 @@ button:disabled, button.principal:disabled { opacity: 0.55; cursor: default; fil
 .bloque h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bloque h3 { margin: 6px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--texto-suave); }
 .nota-inline { font-size: 13px; font-weight: 400; color: var(--texto-suave); }
-.perfil-rejilla { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
 
 .campo { display: flex; flex-direction: column; gap: 4px; color: var(--texto-suave); font-size: 13px; min-width: 0; }
 .campo strong { color: var(--texto); }
@@ -712,7 +711,6 @@ select option:checked { background-color: #2a3550; color: #fff; }
 body.sin-animaciones .fin-logro { animation: none; }
 
 @media (max-width: 760px) {
-  .perfil-rejilla { grid-template-columns: 1fr; }
   .chip-barra { width: 90px; }
   .identidad canvas { width: 76px; height: 76px; }
 }
@@ -3062,17 +3060,6 @@ body.sin-animaciones .sala-esqueleto span { animation: none; }
 /* ===================================================== Perfil */
 .perfil-panel { display: flex; flex-direction: column; gap: 14px; }
 .perfil-panel[hidden] { display: none; }
-#ir-aspecto { align-self: flex-start; margin: var(--e2) 0 0; padding-left: 0; }
-.perfil-rejilla .bloque { display: flex; flex-direction: column; gap: var(--e3); }
-.historial-corto { list-style: none; margin: 0 0 var(--e3); padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.historial-corto li { display: grid; grid-template-columns: 86px minmax(0, 1fr) 64px 64px; align-items: center; gap: var(--e3); padding: 8px 12px; border-radius: var(--r-s); background: rgba(255, 255, 255, 0.035); border: 1px solid var(--borde-1); }
-.hc-resultado { justify-self: start; padding: 2px 9px; border-radius: var(--r-pildora); font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #ffd6d6; background: rgba(224, 72, 63, 0.22); }
-.hc-resultado.gana { color: #102a1b; background: var(--ok); }
-.hc-mapa { display: flex; flex-direction: column; min-width: 0; }
-.hc-mapa strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hc-mapa small { color: var(--texto-3); font-size: 11px; }
-.hc-dato { text-align: right; font-variant-numeric: tabular-nums; color: var(--texto-2); }
-@media (max-width: 480px) { .historial-corto li { grid-template-columns: 74px minmax(0, 1fr) 54px; } .historial-corto li .hc-dato:last-child { display: none; } }
 
 /* Aspecto: vista previa fija a la izquierda y opciones a la derecha */
 .aspecto-rejilla { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -3277,8 +3264,6 @@ body.sin-animaciones .fin-rango.fr-ascenso { animation: none; }
 .crear-clasif { margin: 0; padding: var(--e3) var(--e4); border-radius: var(--r-m); background: rgba(196, 126, 255, 0.1); border: 1px solid rgba(196, 126, 255, 0.35); color: var(--texto-1); font-size: 14px; line-height: 1.45; }
 .crear-clasif[hidden], #crear-mapas[hidden], #crear-avanzadas[hidden] { display: none; }
 .chip-sala.chip-clasif { border-color: rgba(196, 126, 255, 0.55); color: #e3d0ff; }
-.perfil-clasif .pc-cab { display: flex; align-items: center; gap: var(--e3); }
-.perfil-clasif canvas.fin-grafica { margin-top: var(--e2); }
 .fila-boton { cursor: pointer; transition: background var(--dur-1); }
 .fila-boton:hover { background: rgba(255, 255, 255, 0.06) !important; }
 .fila-boton:focus-visible { outline: 2px solid var(--oro-200); outline-offset: -2px; }
@@ -3786,8 +3771,8 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
   .tcu-botones button { flex: 1; }
 }
 
-/* Bloque «Cuenta» del perfil */
-.perfil-cuenta {
+/* Bloque «Cuenta» (Ajustes → Cuenta) */
+.aj-cuenta-bloque {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -3798,11 +3783,11 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--borde-1);
 }
-.perfil-cuenta[hidden] { display: none; }
+.aj-cuenta-bloque[hidden] { display: none; }
 .pc-icono { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: var(--texto-3); transition: color 0.3s, background 0.3s; }
 .pc-icono svg { width: 20px; height: 20px; }
-.perfil-cuenta.con-sesion .pc-icono { color: #5fd38d; background: rgba(95, 211, 141, 0.12); }
-.perfil-cuenta.sincronizando .pc-icono svg { animation: nubeFlota 1s ease-in-out infinite; }
+.aj-cuenta-bloque.con-sesion .pc-icono { color: #5fd38d; background: rgba(95, 211, 141, 0.12); }
+.aj-cuenta-bloque.sincronizando .pc-icono svg { animation: nubeFlota 1s ease-in-out infinite; }
 .pc-textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pc-textos strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-textos small { color: var(--texto-2); }
@@ -4586,38 +4571,6 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .ficha.ficha-hoja .ficha-pips { margin-top: 10px; }
 
 /* =========================================================== Perfil renovado (con amigos y clan) */
-/* Cabecera: estandarte, emblema, nombre, chapas (clan, amigos, liga) y anillo de nivel */
-.tp-titulo { color: var(--oro-200, #ffe3a1); }
-.tp-nombre { font-size: 34px; }
-.tp-chapas { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 1px; }
-.tp-chapas:has(.tp-chapas-g:empty + .tp-chapas-g:empty) { display: none; }
-.tp-chapas-g { display: contents; }
-.tp-chapa { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(4px); white-space: nowrap; }
-.tp-chapa b { color: var(--oro-200, #ffe3a1); font-weight: 900; letter-spacing: 0.03em; }
-.tp-chapa canvas { width: 16px !important; height: 16px !important; filter: none !important; }
-.chapa-liga { border-color: color-mix(in srgb, var(--liga, #fff) 55%, transparent); color: color-mix(in srgb, var(--liga, #fff) 70%, #fff); }
-.chapa-amigos i { width: 7px; height: 7px; border-radius: 50%; background: #6b7587; }
-.chapa-amigos i.punto-linea { background: #5fd38d; box-shadow: 0 0 0 3px rgba(95, 211, 141, 0.2); }
-.tp-datos { color: rgba(255, 255, 255, 0.86); }
-.tp-xp { position: absolute; bottom: 19px; font-size: 9.5px; font-weight: 700; color: rgba(255, 255, 255, 0.7); font-variant-numeric: tabular-nums; }
-@media (max-width: 560px) {
-  .tp-nombre { font-size: 23px; }
-  .tp-xp { bottom: 12px; font-size: 8px; }
-  .tp-datos { font-size: 12px; }
-}
-
-/* Estadísticas en fichas con icono */
-.est-fichas { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
-.est-ficha { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 9px; align-items: center; padding: 10px 11px; border-radius: 12px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.07); min-width: 0; }
-.est-ficha.grande { background: linear-gradient(180deg, rgba(242, 179, 61, 0.14), rgba(242, 179, 61, 0.03)); border-color: rgba(242, 179, 61, 0.28); }
-.ef-icono { grid-row: 1 / 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); color: var(--oro-200, #ffe3a1); }
-.est-ficha.grande .ef-icono { background: rgba(242, 179, 61, 0.2); color: #ffd27a; }
-.ef-icono svg { width: 17px; height: 17px; }
-.ef-valor { font-size: 18px; font-weight: 800; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ef-etq { font-size: 11px; line-height: 1.2; color: var(--texto-2, #9aa6b8); overflow: hidden; text-overflow: ellipsis; }
-.bloque-estad .nivel { margin-bottom: 4px; }
-@media (max-width: 560px) { .est-fichas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-
 /* Números de aviso en las pestañas (solicitudes, invitaciones) */
 .pp-n, #tab-perfil-n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 900; line-height: 1; color: #1b1205; background: linear-gradient(180deg, #ffd87a, #e8a52f); vertical-align: 1px; animation: ppN 2s ease-in-out infinite; }
 .pp-n[hidden], #tab-perfil-n[hidden] { display: none; }
@@ -4760,8 +4713,6 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 .clan-form textarea:focus { outline: none; border-color: rgba(242, 179, 61, 0.55); box-shadow: 0 0 0 3px rgba(242, 179, 61, 0.15); }
 .clan-formas button { width: 40px; height: 40px; }
 .clan-formas .soc-emblema { width: 30px; height: 30px; }
-.est-fichas { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); }
-.ef-icono { width: 30px; height: 30px; }
 
 /* ---------- Diseño y movimiento (pulido general) ---------- */
 /* Arsenal: Economía y Defensa lado a lado, Ataque a lo ancho; las tarjetas llenan la fila */
@@ -5010,102 +4961,6 @@ body.con-tutorial #despliegue { display: none !important; }
 .rt-linea.oro { color: #fff; }
 .rt-sabor { margin: 6px 0 0; color: #ffd76a; font-style: italic; }
 
-/* ---------- Ficha del comandante (Perfil → Resumen) ---------- */
-#inicio .ficha-cmd {
-  display: grid;
-  grid-template-columns: minmax(0, 230px) minmax(0, 1fr) minmax(0, 230px);
-  gap: 18px;
-  align-items: center;
-  padding: 20px 22px;
-  border-radius: 14px;
-  margin-bottom: 16px;
-}
-.fc-slots { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.fc-hueco {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 5px 8px 5px 5px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15));
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur-1), background var(--dur-1), transform var(--dur-1);
-}
-.fc-hueco:hover, .fc-hueco:focus-visible { border-color: color-mix(in srgb, var(--rar) 60%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--rar) 16%, rgba(0, 0, 0, 0.45)), rgba(0, 0, 0, 0.15)); transform: translateX(2px); }
-.fc-der .fc-hueco { flex-direction: row-reverse; text-align: right; padding: 5px 5px 5px 8px; background: linear-gradient(270deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15)); }
-.fc-der .fc-hueco:hover, .fc-der .fc-hueco:focus-visible { transform: translateX(-2px); background: linear-gradient(270deg, color-mix(in srgb, var(--rar) 16%, rgba(0, 0, 0, 0.45)), rgba(0, 0, 0, 0.15)); }
-.fc-icono {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 6px;
-  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.6));
-  border: 2px solid var(--rar, #888);
-  box-shadow: inset 0 0 10px color-mix(in srgb, var(--rar) 45%, transparent), 0 0 0 1px #000;
-  overflow: hidden;
-}
-.fc-icono > canvas, .fc-icono > span { max-width: 38px; max-height: 38px; }
-.fc-textos { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.fc-textos small { font-size: 10px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--texto-3); }
-.fc-textos strong { font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #000; }
-.fc-centro { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; text-align: center; }
-.fc-estandarte {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 150px;
-  height: 172px;
-  clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
-  box-shadow: inset 0 0 0 3px rgba(227, 194, 122, 0.55);
-}
-.fc-estandarte::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 40%, rgba(0, 0, 0, 0.35)); pointer-events: none; }
-.fc-estandarte canvas { position: relative; z-index: 1; width: 124px; height: 124px; margin-top: -14px; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55)); }
-.fc-nombre-caja { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
-#inicio .ficha-cmd .tp-nombre { font-family: var(--serif); font-size: 26px; font-weight: 900; line-height: 1.1; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); overflow-wrap: anywhere; }
-#inicio .ficha-cmd .tp-titulo { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--oro-500); }
-#inicio .ficha-cmd .tp-chapas { justify-content: center; }
-.fc-nivel { display: flex; align-items: center; gap: 10px; width: min(100%, 340px); }
-.fc-nivel-num {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  font-family: var(--serif);
-  font-size: 18px;
-  font-weight: 900;
-  color: #2a1a02;
-  background: radial-gradient(circle at 35% 30%, #fff1c2, #e9b955 55%, #8a5d14);
-  box-shadow: 0 0 0 2px #2a1d08, 0 0 0 3px rgba(227, 194, 122, 0.6), 0 4px 10px rgba(0, 0, 0, 0.5);
-}
-.fc-xp { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
-.fc-xp small { font-size: 11px; color: var(--texto-2); }
-.fc-xp-barra, .pg-xp { position: relative; height: 10px; border-radius: 3px; background: rgba(0, 0, 0, 0.6); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(227, 194, 122, 0.35); overflow: hidden; }
-.fc-xp-barra span, .pg-xp-relleno { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--p, 0)); background: linear-gradient(180deg, #b48cff, #6a3fd0 55%, #4b2a9e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); transition: transform 0.6s var(--ease-out); }
-.fc-pedestal { width: 100%; display: flex; justify-content: center; }
-.fc-escena { max-width: 100%; height: auto !important; border-radius: 8px; border: 1px solid rgba(227, 194, 122, 0.35); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
-#inicio .ficha-cmd .tp-datos { font-size: 12px; color: var(--texto-2); }
-@media (max-width: 860px) {
-  #inicio .ficha-cmd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 14px; }
-  .fc-centro { grid-column: 1 / -1; order: -1; }
-  .fc-der .fc-hueco { flex-direction: row; text-align: left; padding: 5px 8px 5px 5px; background: linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.15)); }
-  .fc-estandarte { width: 116px; height: 134px; }
-  .fc-estandarte canvas { width: 96px; height: 96px; margin-top: -10px; }
-  #inicio .ficha-cmd .tp-nombre { font-size: 21px; }
-}
-@media (max-width: 420px) {
-  .fc-icono { width: 38px; height: 38px; }
-  .fc-icono > canvas, .fc-icono > span { max-width: 32px; max-height: 32px; }
-  .fc-textos strong { font-size: 12px; }
-}
-
 /* Iconos de objeto */
 .est-icono { display: block; border-radius: 4px; }
 .patron-icono { border-radius: 4px; }
@@ -5144,8 +4999,6 @@ body.con-tutorial #despliegue { display: none !important; }
 .compra-skin { display: grid; place-items: center; width: 120px; height: 120px; margin: 0 auto; border-radius: 12px; border: 2px solid var(--rar); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.5)); box-shadow: inset 0 0 18px color-mix(in srgb, var(--rar) 40%, transparent); }
 .compra-skin canvas { width: 96px; height: 96px; }
 
-/* ---------- Icono de la cuenta (Perfil): conserva las medidas que tenía junto al Progreso de antes ---------- */
-.pc-icono { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 6px; border: 2px solid var(--rar); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.55)); box-shadow: inset 0 0 10px color-mix(in srgb, var(--rar) 40%, transparent); overflow: hidden; }
 
 /* ---------- Fichas de información en partida: el mismo marco ornamentado ---------- */
 .ficha {
@@ -6121,7 +5974,7 @@ body.sin-animaciones :is(.insignias li.activo .ins-medalla::before, .insignias l
 /* Perfil: tu nombre (se escribe aquí mismo) y el color de tu territorio, en la cabecera */
 .tp-nombre-fila { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; }
 .tp-nombre-campo { display: block; min-width: 0; }
-#inicio .ficha-cmd input.tp-nombre {
+#inicio .pf-carta input.tp-nombre {
   display: block;
   width: auto;
   min-width: 6ch;
@@ -6143,14 +5996,14 @@ body.sin-animaciones :is(.insignias li.activo .ins-medalla::before, .insignias l
   cursor: text;
   transition: border-color var(--dur-2), background var(--dur-2);
 }
-#inicio .ficha-cmd input.tp-nombre::placeholder { color: rgba(255, 255, 255, 0.4); font-style: italic; font-weight: 700; }
-#inicio .ficha-cmd input.tp-nombre:hover { border-bottom-color: rgba(233, 185, 85, 0.5); }
-#inicio .ficha-cmd input.tp-nombre:focus { outline: none; border-bottom-color: var(--oro-500, #e9b955); background: rgba(0, 0, 0, 0.3); }
+#inicio .pf-carta input.tp-nombre::placeholder { color: rgba(255, 255, 255, 0.4); font-style: italic; font-weight: 700; }
+#inicio .pf-carta input.tp-nombre:hover { border-bottom-color: rgba(233, 185, 85, 0.5); }
+#inicio .pf-carta input.tp-nombre:focus { outline: none; border-bottom-color: var(--oro-500, #e9b955); background: rgba(0, 0, 0, 0.3); }
 .tp-lapiz { width: 15px; height: 15px; flex: none; color: rgba(233, 185, 85, 0.75); pointer-events: none; transition: opacity var(--dur-2); }
 .tp-nombre-fila:focus-within .tp-lapiz { opacity: 0; }
 /* El punto de color: tu territorio en el mapa */
-#inicio .ficha-cmd .tp-color { flex: none; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(0, 0, 0, 0.35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); cursor: pointer; transition: transform var(--dur-2) var(--ease-spring); }
-#inicio .ficha-cmd .tp-color:hover, #inicio .ficha-cmd .tp-color[aria-expanded="true"] { transform: scale(1.12); border-color: #fff; }
+#inicio .pf-carta .tp-color { flex: none; display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.75); background: rgba(0, 0, 0, 0.35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); cursor: pointer; transition: transform var(--dur-2) var(--ease-spring); }
+#inicio .pf-carta .tp-color:hover, #inicio .pf-carta .tp-color[aria-expanded="true"] { transform: scale(1.12); border-color: #fff; }
 .tp-color-punto { width: 20px; height: 20px; border-radius: 50%; background: var(--c, #2f7dff); box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.3), inset 0 2px 4px rgba(255, 255, 255, 0.35); }
 .tp-colores { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(8, 10, 20, 0.92); border: 1px solid rgba(233, 185, 85, 0.4); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: tpColores 0.18s ease-out both; }
 .tp-colores small { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); }
@@ -6158,7 +6011,6 @@ body.sin-animaciones :is(.insignias li.activo .ins-medalla::before, .insignias l
 .tp-color-otro { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--texto-2); }
 .tp-color-otro input[type="color"] { width: 36px; height: 26px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 6px; background: transparent; cursor: pointer; }
 @keyframes tpColores { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@media (max-width: 720px) { #inicio .ficha-cmd input.tp-nombre { font-size: 21px; } }
 
 /* Bandera como emblema: rejilla de banderas por grupos, con buscador */
 .campo-banderas { display: flex; flex-direction: column; gap: 8px; }
@@ -7286,4 +7138,410 @@ body.sin-animaciones :is(.pz *, .pz-abrir, .pz-abrir *) { animation: none !impor
 @media (max-width: 860px) {
   .pz-seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
   .pz-seg button { white-space: nowrap; }
+}
+
+/* ===== Perfil (rediseño) =====
+   Pestañas Resumen · Estadísticas · Historial · Aspecto · Amigos (perfil-ui.js).
+   Azul marino y dorado, pocas piezas a la vez y aire entre ellas: ancho máximo
+   1280 px, 24 px entre bloques, tarjetas de 16-24 px de relleno y botones de
+   44 px como mínimo. En el móvil (≤ 860 px), una columna. */
+#inicio :is(.vista-perfil, .vista-jugador):not([hidden]) { width: 100%; max-width: 1280px; margin: 0 auto; }
+#inicio .vista-perfil:not([hidden]) { display: flex; flex-direction: column; }
+#inicio .vista-perfil .perfil-panel { gap: 24px; }
+#inicio .vista-perfil #perfil-aspecto { gap: 14px; }
+#inicio .pf-pestanas { margin-bottom: 24px; }
+#inicio .pf-pestanas button { min-height: 44px; padding: 10px 18px; font-size: 15px; }
+
+/* Aviso para invitados (una línea) */
+#inicio .pf-aviso-cuenta { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 8px 8px 8px 14px; border-radius: 12px; background: rgba(233, 185, 85, 0.07); border: 1px solid rgba(233, 185, 85, 0.26); font-size: 14px; color: var(--texto-2); }
+#inicio .pf-aviso-cuenta[hidden] { display: none; }
+.pf-aviso-ic { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; color: var(--oro-200); background: rgba(233, 185, 85, 0.14); }
+.pf-aviso-ic svg { width: 17px; height: 17px; }
+.pf-aviso-txt { flex: 1; min-width: 0; }
+.pf-aviso-txt strong { color: var(--texto-1); }
+#inicio .pf-aviso-cuenta .principal { flex: none; min-height: 40px; padding: 8px 16px; }
+#inicio .pf-aviso-cerrar { flex: none; width: 40px; height: 40px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--texto-3); font-size: 15px; }
+#inicio .pf-aviso-cerrar:hover { color: var(--texto-1); background: rgba(255, 255, 255, 0.06); }
+
+/* ---------- Carta de jugador: estandarte de fondo, emblema, identidad y territorio ---------- */
+#inicio .pf-carta {
+  position: relative; isolation: isolate;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, 340px); align-items: center; gap: 24px;
+  padding: 24px; border-radius: 18px;
+  border: 1px solid rgba(233, 185, 85, 0.4);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+/* Un velo sobre el estandarte para que el texto se lea siempre */
+#inicio .pf-carta::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, rgba(7, 11, 22, 0.72) 0%, rgba(7, 11, 22, 0.42) 46%, rgba(7, 11, 22, 0.62) 100%), linear-gradient(180deg, rgba(7, 11, 22, 0) 40%, rgba(7, 11, 22, 0.5)); pointer-events: none; }
+.pf-carta-emblema { position: relative; display: grid; place-items: center; width: 156px; height: 156px; }
+.pf-carta-emblema::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 227, 161, 0.22), transparent 68%); }
+.pf-carta-emblema canvas { position: relative; width: 148px !important; height: 148px !important; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6)); }
+.pf-carta-info { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.pf-carta-titulo { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--oro-400); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
+.pf-carta-titulo[hidden] { display: none; }
+.pf-carta .tp-nombre-fila { justify-content: flex-start; max-width: 100%; }
+#inicio .pf-carta input.tp-nombre { font-size: 32px; text-align: left; max-width: min(420px, 60vw); padding: 0 6px 2px; margin-left: -6px; }
+.pf-carta-nombre { margin: 0; font-family: var(--serif); font-size: 32px; font-weight: 900; line-height: 1.12; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75); overflow-wrap: anywhere; }
+.pf-carta .tp-colores { align-items: flex-start; }
+.pf-carta-chapas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pf-chapas-g { display: contents; }
+.pf-chapa { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.42); border: 1px solid rgba(255, 255, 255, 0.18); white-space: nowrap; }
+#inicio button.pf-chapa { min-height: 0; padding: 0 12px; background: rgba(0, 0, 0, 0.42); box-shadow: none; }
+#inicio button.pf-chapa:hover { border-color: rgba(233, 185, 85, 0.6); background: rgba(0, 0, 0, 0.55); }
+/* Más fácil de tocar que lo que se ve */
+#inicio button.pf-chapa::after { content: ""; position: absolute; inset: -7px -2px; }
+.pf-chapa b { color: var(--oro-200); font-weight: 900; letter-spacing: 0.03em; }
+.pf-chapa.sin-clan { color: var(--texto-2); font-weight: 600; }
+.chapa-amigos i { width: 8px; height: 8px; border-radius: 50%; background: #6b7587; }
+.chapa-amigos i.punto-linea { background: var(--ok); box-shadow: 0 0 0 3px rgba(95, 211, 141, 0.2); }
+/* Rango militar (por nivel; perfil-ui.js rankChip): su color y un galón */
+.pf-rango-mil { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--rango) 16%, rgba(0, 0, 0, 0.5)); border: 1px solid color-mix(in srgb, var(--rango) 62%, transparent); color: var(--rango); font-size: 12.5px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.pf-rango-mil.compacto { height: 24px; font-size: 11px; padding: 0 9px 0 7px; }
+.pf-galon { display: block; width: 20px; height: 20px; flex: none; }
+.pf-rango-mil:not(.compacto) .pf-galon { width: 24px; height: 24px; }
+/* Nivel y experiencia */
+.pf-xp { display: flex; align-items: center; gap: 12px; width: min(100%, 460px); }
+.pf-xp-nivel { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%; color: #2a1a02; background: radial-gradient(circle at 35% 30%, #fff1c2, #e9b955 55%, #8a5d14); box-shadow: 0 0 0 2px #2a1d08, 0 0 0 3px rgba(227, 194, 122, 0.6), 0 4px 10px rgba(0, 0, 0, 0.5); }
+.pf-xp-nivel small { font-size: 8.5px; font-weight: 900; letter-spacing: 0.12em; text-transform: uppercase; line-height: 1; opacity: 0.8; }
+.pf-xp-nivel b { font-family: var(--serif); font-size: 20px; font-weight: 900; line-height: 1.05; }
+.pf-xp-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pf-xp-cuerpo small { font-size: 12.5px; color: rgba(233, 238, 247, 0.78); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.pf-xp-barra { position: relative; height: 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(227, 194, 122, 0.32); overflow: hidden; }
+.pf-xp-barra span { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--p, 0)); border-radius: inherit; background: linear-gradient(180deg, #c3a0ff, #7b4fe0 55%, #4b2a9e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); transition: transform 0.6s var(--ease-out); }
+.pf-carta-acciones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 2px; }
+#inicio .pf-carta-acciones button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 700; background: rgba(0, 0, 0, 0.42); border: 1px solid rgba(255, 255, 255, 0.2); }
+#inicio .pf-carta-acciones button:hover { border-color: rgba(233, 185, 85, 0.6); background: rgba(0, 0, 0, 0.55); }
+#inicio .pf-carta-acciones button[hidden] { display: none; }
+.pf-carta-acciones svg { width: 16px; height: 16px; color: var(--oro-200); }
+.pf-carta-territorio { align-self: stretch; display: flex; align-items: center; min-width: 0; }
+.pf-carta-territorio canvas { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5); touch-action: manipulation; }
+
+/* ---------- Bloques y rejilla del Resumen ---------- */
+#inicio .pf-rejilla { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+.pf-rejilla > .pf-medallas { grid-column: span 7; }
+.pf-rejilla > .pf-rangos { grid-column: span 5; }
+.pf-rejilla > .pf-cifras { grid-column: 1 / -1; }
+.pf-rejilla > .pf-ultimas { grid-column: span 8; }
+.pf-rejilla > .pf-estilo { grid-column: span 4; }
+#inicio .pf-bloque { display: flex; flex-direction: column; gap: 16px; min-width: 0; margin: 0; padding: 20px 22px; border-radius: 16px; background: var(--panel-v2); border: 1px solid rgba(233, 185, 85, 0.2); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35); }
+.pf-bloque-cab { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.pf-bloque-titulos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#inicio .pf-bloque-titulos h2 { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.2; color: var(--oro-200); }
+.pf-bloque-titulos small { font-size: 13px; color: var(--texto-3); }
+#inicio .pf-enlace { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--oro-400); font-size: 14px; font-weight: 700; }
+#inicio .pf-enlace:hover { color: var(--oro-200); background: rgba(233, 185, 85, 0.08); }
+.pf-nota { margin: 0; font-size: 13px; line-height: 1.45; color: var(--texto-3); }
+/* Entrada escalonada (suave) de los bloques */
+:is(.pf-rejilla, .pf-estadisticas, .pf-publico) > * { animation: cascada 0.42s var(--ease-out) both; animation-delay: calc(var(--k, 0) * 50ms + 30ms); }
+:is(.pf-rejilla, .pf-estadisticas, .pf-publico) > :nth-child(2) { --k: 1; }
+:is(.pf-rejilla, .pf-estadisticas, .pf-publico) > :nth-child(3) { --k: 2; }
+:is(.pf-rejilla, .pf-estadisticas, .pf-publico) > :nth-child(4) { --k: 3; }
+:is(.pf-rejilla, .pf-estadisticas, .pf-publico) > :nth-child(n + 5) { --k: 4; }
+
+/* Barras (progreso de liga, estilo, modos, territorio) */
+.pf-barra { position: relative; display: block; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.pf-barra.fina { height: 5px; }
+.pf-barra > span { position: absolute; inset: 0; border-radius: inherit; transform-origin: 0 50%; transform: scaleX(var(--p, 0)); background: linear-gradient(90deg, var(--oro-700), var(--oro-400)); animation: pfBarra 0.8s var(--ease-out) both; }
+@keyframes pfBarra { from { transform: scaleX(0); } }
+
+/* Vacío */
+.pf-vacio { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; padding: 16px; border-radius: 12px; border: 1.5px dashed rgba(233, 185, 85, 0.28); background: rgba(233, 185, 85, 0.035); }
+.pf-vacio-ic { font-size: 26px; line-height: 1; }
+.pf-vacio-txt { display: flex; flex-direction: column; gap: 2px; flex: 1 1 200px; min-width: 0; }
+.pf-vacio-txt strong { font-size: 15px; color: var(--texto-1); }
+.pf-vacio-txt small { font-size: 13px; color: var(--texto-3); }
+.pf-vacio-botones { display: flex; gap: 8px; }
+#inicio .pf-vacio-botones button, .dialogo .pf-vacio-botones button { min-height: 44px; padding: 0 18px; width: auto; }
+
+/* ---------- Medallas destacadas ---------- */
+.pf-medallas-fila { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1; }
+#inicio .pf-medalla { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; min-height: 160px; padding: 18px 10px 14px; border-radius: 14px; text-align: center; color: var(--texto-1); background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--medalla, #e9b955) 15%, transparent), transparent 70%), rgba(255, 255, 255, 0.025); border: 1px solid color-mix(in srgb, var(--medalla, #e9b955) 34%, transparent); box-shadow: none; transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2); }
+#inicio button.pf-medalla:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--medalla, #e9b955) 70%, transparent); background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--medalla, #e9b955) 22%, transparent), transparent 70%), rgba(255, 255, 255, 0.04); }
+.pf-medalla-disco { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 4px; border-radius: 50%; font-size: 30px; line-height: 1; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medalla, #e9b955) 40%, #26252c), #0f1320 78%); box-shadow: 0 0 0 2px var(--medalla, #e9b955), 0 0 0 5px rgba(0, 0, 0, 0.55), 0 0 0 6px color-mix(in srgb, var(--medalla, #e9b955) 45%, transparent), 0 8px 18px rgba(0, 0, 0, 0.5); }
+.pf-medalla-nombre { font-size: 14.5px; font-weight: 800; line-height: 1.25; }
+.pf-medalla-cat { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: color-mix(in srgb, var(--medalla, #e9b955) 75%, #fff); }
+#inicio .pf-medalla.vacia { --medalla: #7f8ba1; border-style: dashed; background: rgba(255, 255, 255, 0.015); }
+.pf-medalla.vacia .pf-medalla-disco { background: rgba(255, 255, 255, 0.03); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14); color: var(--oro-400); font-size: 28px; font-weight: 300; }
+.pf-medalla.vacia .pf-medalla-nombre { color: var(--texto-2); }
+.pf-medalla.vacia .pf-medalla-cat { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--texto-3); }
+.pf-medalla.solo-ver .pf-medalla-disco { color: var(--texto-3); }
+
+/* ---------- Rango competitivo (las dos colas) ---------- */
+.pf-colas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; }
+.pf-cola { --liga: var(--oro-400); display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--borde-1); }
+.pf-cola-nombre { font-size: 11.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); }
+.pf-cola-cuerpo { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pf-cola-cuerpo .insignia { flex: none; }
+.pf-cola-txt { display: flex; flex-direction: column; min-width: 0; }
+.pf-cola-txt strong { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.pf-cola-txt span { font-size: 13px; color: var(--texto-2); }
+.pf-cola-txt span b { font-size: 15px; color: var(--texto-1); font-variant-numeric: tabular-nums; }
+.pf-cola .pf-barra > span { background: var(--liga); }
+.pf-cola-pie { font-size: 12.5px; line-height: 1.35; color: var(--texto-3); }
+.pf-cola-pie:first-of-type { color: var(--texto-2); }
+.pf-cola-puntos { display: flex; gap: 6px; }
+.pf-cola-puntos i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255, 255, 255, 0.12); }
+.pf-cola-puntos i.hecha { background: var(--oro-400); box-shadow: 0 0 6px rgba(242, 179, 61, 0.6); }
+
+/* ---------- Cifras ---------- */
+.pf-cifras-rejilla { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.pf-rendimiento .pf-cifras-rejilla { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.pf-cifra { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--borde-1); }
+.pf-cifra.oro { background: linear-gradient(180deg, rgba(242, 179, 61, 0.1), rgba(242, 179, 61, 0.02)); border-color: rgba(242, 179, 61, 0.26); }
+.pf-cifra-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: var(--oro-200); background: rgba(233, 185, 85, 0.1); }
+.pf-cifra.oro .pf-cifra-ic { background: rgba(242, 179, 61, 0.2); color: #ffd27a; }
+.pf-cifra-ic svg { width: 18px; height: 18px; }
+.pf-cifra-txt { display: flex; flex-direction: column; min-width: 0; }
+.pf-cifra-valor { font-size: 21px; font-weight: 800; line-height: 1.15; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-cifra-txt small { font-size: 12.5px; line-height: 1.25; color: var(--texto-3); }
+
+/* ---------- Estilo de juego ---------- */
+.pf-estilo-cuerpo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pf-radar { width: 100%; max-width: 284px; height: auto; overflow: visible; }
+.pf-radar-red { fill: rgba(255, 255, 255, 0.015); stroke: rgba(255, 255, 255, 0.14); stroke-width: 1; }
+.pf-radar-eje { stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
+.pf-radar-forma { fill: rgba(242, 179, 61, 0.2); stroke: var(--oro-400); stroke-width: 2; stroke-linejoin: round; }
+.pf-radar-punto { fill: var(--oro-200); stroke: #111a2e; stroke-width: 2; }
+.pf-radar-etq { fill: var(--texto-2); font-size: 12.5px; font-weight: 700; }
+.pf-estilo-txt { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: center; }
+.pf-estilo-etq { font-family: var(--serif); font-size: 24px; font-weight: 900; letter-spacing: 0.03em; color: var(--oro-200); }
+.pf-estilo-txt p { margin: 0; font-size: 13.5px; color: var(--texto-2); }
+.pf-estilo-barras { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.pf-estilo-fila { display: grid; grid-template-columns: 84px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--texto-3); text-align: left; }
+.pf-estilo-fila b { text-align: right; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.pf-estilo-fila.destaca { color: var(--texto-1); }
+.pf-estilo-fila:not(.destaca) .pf-barra > span { background: rgba(233, 238, 247, 0.4); }
+
+/* ---------- Partidas (Resumen, Historial y perfil público) ---------- */
+.pf-partidas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pf-partida {
+  --tono: #7f8ba1;
+  display: grid; grid-template-columns: 112px minmax(0, 1fr) 132px 64px 96px 64px 72px; align-items: center; gap: 12px;
+  width: 100%; min-height: 58px; margin: 0; padding: 8px 14px 8px 12px; border-radius: 12px; text-align: left; font: inherit; color: var(--texto-1);
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--borde-1); border-left: 3px solid var(--tono);
+}
+.pf-partida.victoria { --tono: var(--oro-400); }
+.pf-partida.derrota { --tono: #d0584f; }
+#inicio button.pf-partida { cursor: pointer; box-shadow: none; transition: background var(--dur-1), border-color var(--dur-1); }
+#inicio button.pf-partida:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.16); border-left-color: var(--tono); }
+.pf-res-etq { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; color: #ffd6d2; background: rgba(208, 88, 79, 0.2); }
+.pf-partida.victoria .pf-res-etq { color: #241703; background: var(--oro-400); }
+.pf-partida.neutra .pf-res-etq { color: var(--texto-2); background: rgba(255, 255, 255, 0.08); }
+.pf-partida-mapa { display: flex; flex-direction: column; min-width: 0; }
+.pf-partida-mapa strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-partida-mapa small { font-size: 12.5px; color: var(--texto-3); white-space: nowrap; }
+.pf-modo { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--texto-2); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--borde-1); }
+.pf-modo .pf-corto { display: none; }
+.pf-modo.online { color: #bcd2ff; border-color: rgba(91, 135, 236, 0.4); background: rgba(91, 135, 236, 0.12); }
+.pf-modo.clasif { color: #e3d0ff; border-color: rgba(196, 126, 255, 0.45); background: rgba(196, 126, 255, 0.12); }
+.pf-partida-dato { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pf-partida-dato b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pf-partida-dato small { font-size: 11.5px; color: var(--texto-3); }
+.pf-partida-pl { display: flex; justify-content: flex-end; }
+.pf-pl { padding: 3px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--texto-2); background: rgba(255, 255, 255, 0.06); }
+.pf-pl.sube { color: #8ff0b4; background: rgba(95, 211, 141, 0.14); }
+.pf-pl.baja { color: #ffb0a8; background: rgba(255, 107, 107, 0.13); }
+/* En el Resumen, sin la duración (cabe en dos tercios) */
+.pf-partidas.compacta .pf-partida { grid-template-columns: 104px minmax(0, 1fr) 128px 60px 84px 68px; }
+.pf-partidas.compacta .pf-partida-dur { display: none; }
+
+/* Filtros del historial */
+.pf-filtros { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; padding-bottom: 4px; }
+.pf-filtro { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pf-filtro > small { font-size: 11.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-3); }
+#inicio .pf-seg button { min-height: 44px; padding: 0 14px; white-space: nowrap; }
+.pf-select { min-height: 50px; min-width: 200px; padding: 0 36px 0 12px; border-radius: 10px; border: 1px solid var(--borde-2); background: rgba(0, 0, 0, 0.3) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23e9b955' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 14px; color: var(--texto-1); font: inherit; font-size: 14px; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.pf-select:focus-visible { outline: 2px solid var(--oro-200); outline-offset: 2px; }
+.pf-select option { background: #111a2e; }
+
+/* ---------- Estadísticas: gráficas y récords ---------- */
+.pf-estadisticas:not([hidden]) { display: flex; flex-direction: column; gap: 24px; }
+.pf-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.pf-graf { display: flex; flex-direction: column; gap: 8px; }
+.pf-graf-area { position: relative; height: 210px; }
+.pf-graf-svg, .pf-graf-puntos { position: absolute; top: 0; bottom: 0; left: 52px; right: 0; width: calc(100% - 52px); height: 100%; overflow: visible; }
+.pf-graf-rejilla line { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pf-graf-linea { fill: none; stroke: #5b87ec; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pf-graf-linea.ultima { stroke: #c9921f; stroke-width: 2.6; }
+.pf-graf-linea.fina { stroke: rgba(91, 135, 236, 0.55); stroke-width: 1.5; }
+.pf-graf-tendencia { fill: none; stroke: rgba(233, 238, 247, 0.6); stroke-width: 2; stroke-dasharray: 5 4; }
+.pf-graf-y { position: absolute; top: 0; bottom: 0; left: 0; width: 48px; }
+.pf-graf-y span { position: absolute; right: 0; transform: translateY(-50%); font-size: 11.5px; color: var(--texto-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-graf-x { display: flex; justify-content: space-between; padding-left: 52px; font-size: 11.5px; color: var(--texto-3); }
+#inicio .pf-graf-punto { position: absolute; width: 12px; height: 12px; min-height: 0; margin: -6px 0 0 -6px; padding: 0; border-radius: 50%; border: 2px solid #111a2e; background: #5b87ec; box-shadow: none; cursor: pointer; transition: transform var(--dur-1); }
+#inicio .pf-graf-punto.gana { background: #c9921f; }
+#inicio .pf-graf-punto::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+#inicio .pf-graf-punto:hover, #inicio .pf-graf-punto:focus-visible { transform: scale(1.35); background: var(--oro-200); }
+.pf-leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--texto-2); }
+.pf-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.pf-leyenda i { width: 14px; height: 3px; border-radius: 2px; }
+.pf-leyenda i.punto { width: 10px; height: 10px; border-radius: 50%; }
+.pf-leyenda i.raya { width: 16px; height: 0; border-top: 2px dashed rgba(233, 238, 247, 0.6); }
+.pf-modos { display: flex; flex-direction: column; gap: 14px; }
+.pf-modo-fila { display: grid; grid-template-columns: 124px minmax(0, 1fr) 48px 84px; align-items: center; gap: 12px; }
+.pf-modo-etq { font-size: 14px; font-weight: 700; color: var(--texto-1); }
+.pf-modo-fila .pf-barra { height: 12px; }
+.pf-modo-fila b { text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
+.pf-modo-fila small { font-size: 12.5px; color: var(--texto-3); }
+.pf-temporada-graf { width: 100%; }
+.pf-records-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.pf-record { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 76px; margin: 0; padding: 12px 14px; border-radius: 12px; text-align: left; font: inherit; color: var(--texto-1); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--borde-1); }
+#inicio button.pf-record { cursor: pointer; box-shadow: none; }
+#inicio button.pf-record:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(233, 185, 85, 0.4); }
+.pf-record-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 22px; background: rgba(233, 185, 85, 0.1); border: 1px solid rgba(233, 185, 85, 0.2); }
+.pf-record-txt { display: flex; flex-direction: column; min-width: 0; }
+.pf-record-txt small { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--texto-3); }
+.pf-record-txt strong { font-size: 19px; font-weight: 800; line-height: 1.2; color: var(--oro-200); font-variant-numeric: tabular-nums; }
+.pf-record-det { font-size: 12.5px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Aspecto: la vista previa del territorio, animada ---------- */
+.vp-mapa canvas#vp-territorio { display: block; width: 100%; aspect-ratio: 2 / 1; height: auto; image-rendering: auto; touch-action: manipulation; }
+
+/* ---------- Perfil público (#/jugador/<código>) ---------- */
+.pf-publico { display: flex; flex-direction: column; gap: 24px; width: 100%; }
+.pf-carta.solo-ver .pf-carta-info { gap: 12px; }
+.pf-propio { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 10px 10px 10px 16px; border-radius: 12px; font-size: 14px; color: var(--texto-2); background: rgba(91, 135, 236, 0.1); border: 1px solid rgba(91, 135, 236, 0.32); }
+#inicio .pf-propio button { min-height: 44px; padding: 0 16px; }
+.pf-cargando { display: flex; align-items: center; gap: 12px; padding: 32px; color: var(--texto-2); font-size: 15px; }
+.pf-cargando-punto { width: 12px; height: 12px; border-radius: 50%; background: var(--oro-400); animation: pfLate 1s ease-in-out infinite; }
+@keyframes pfLate { 50% { opacity: 0.25; transform: scale(0.7); } }
+.fj-perfil { margin-top: 12px; width: 100%; min-height: 44px; }
+
+/* ---------- Medallas: el selector ---------- */
+.dialogo-medallas { width: min(760px, 100%); }
+.dm-cuenta { margin: 8px 0; font-size: 13.5px; font-weight: 700; color: var(--oro-200); }
+.dm-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-height: min(56vh, 520px); overflow: auto; padding: 2px; }
+.dm-gesta { --medalla: #e9b955; display: grid; grid-template-columns: 40px minmax(0, 1fr) 24px; align-items: center; gap: 10px; min-height: 58px; padding: 8px 10px; border-radius: 12px; text-align: left; color: var(--texto-1); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--borde-2); cursor: pointer; transition: border-color var(--dur-1), background var(--dur-1), opacity var(--dur-1); }
+.dm-gesta:hover { border-color: color-mix(in srgb, var(--medalla) 60%, transparent); }
+.dm-gesta[aria-pressed="true"] { border-color: var(--medalla); background: color-mix(in srgb, var(--medalla) 14%, rgba(0, 0, 0, 0.2)); box-shadow: 0 0 0 1px var(--medalla) inset; }
+.dm-gesta.lleno { opacity: 0.5; }
+.dm-icono { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--medalla) 35%, #26252c), #0f1320 80%); box-shadow: 0 0 0 2px color-mix(in srgb, var(--medalla) 70%, transparent); }
+.dm-txt { display: flex; flex-direction: column; min-width: 0; }
+.dm-txt strong { font-size: 14px; }
+.dm-txt small { font-size: 12px; line-height: 1.3; color: var(--texto-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dm-orden { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 900; color: #241703; }
+.dm-gesta[aria-pressed="true"] .dm-orden { background: var(--oro-400); }
+
+/* ---------- Ajustes → Cuenta ---------- */
+.aj-cuenta .aj-cuenta-bloque { margin-top: 0; padding: 16px; }
+.aj-cuenta .pc-botones button { min-height: 44px; padding: 0 18px; }
+.aj-nota-nube { margin: 0; }
+.aj-nota-nube:empty { display: none; }
+.aj-fila.apagada { opacity: 0.6; }
+.aj-borrar-form { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.aj-borrar-form[hidden] { display: none; }
+.aj-borrar-form input { min-height: 44px; }
+.aj-borrar-error { margin: 0; font-size: 13px; color: var(--peligro); }
+.aj-borrar-error:empty { display: none; }
+.aj-borrar-botones { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.aj-borrar-botones button, #aj-borrar { min-height: 44px; }
+
+/* ---------- Amigos: conectados y enlaces a los perfiles ---------- */
+.soc-conectados .soc-h > span { display: inline-flex; align-items: center; gap: 8px; }
+.soc-punto-h { width: 9px; height: 9px; border-radius: 50%; background: #6b7587; }
+.soc-punto-h.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(95, 211, 141, 0.18); }
+#inicio .soc-enlace-perfil { min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; text-decoration: underline transparent 1px; text-underline-offset: 3px; transition: text-decoration-color var(--dur-1); }
+#inicio .soc-enlace-perfil:hover, #inicio .soc-enlace-perfil:focus-visible { background: none; text-decoration-color: currentColor; }
+
+/* ---------- Pantallas medianas ---------- */
+@media (max-width: 1180px) {
+  #inicio .pf-carta { grid-template-columns: auto minmax(0, 1fr) minmax(200px, 280px); }
+  .pf-cifras-rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pf-rejilla > .pf-medallas, .pf-rejilla > .pf-rangos { grid-column: span 6; }
+  .pf-rejilla > .pf-ultimas { grid-column: 1 / -1; }
+  .pf-rejilla > .pf-estilo { grid-column: 1 / -1; }
+  .pf-estilo-cuerpo { flex-direction: row; align-items: center; gap: 24px; }
+  .pf-estilo-txt { text-align: left; }
+  .pf-radar { max-width: 210px; flex: none; }
+  .pf-partidas.compacta .pf-partida { grid-template-columns: 104px minmax(0, 1fr) 128px 60px 84px 64px 72px; }
+  .pf-partidas.compacta .pf-partida-dur { display: flex; }
+}
+
+/* ---------- Móvil (≤ 860 px): una columna; la carta, compacta ---------- */
+@media (max-width: 860px) {
+  #inicio .pf-pestanas { margin-bottom: 16px; }
+  #inicio .pf-pestanas button { padding: 10px 14px; }
+  #inicio .vista-perfil .perfil-panel, .pf-publico, .pf-estadisticas:not([hidden]) { gap: 16px; }
+  #inicio .pf-carta { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 16px; border-radius: 16px; }
+  .pf-carta-emblema { width: 84px; height: 84px; align-self: start; }
+  .pf-carta-emblema canvas { width: 84px !important; height: 84px !important; }
+  .pf-carta-territorio { display: none; }
+  #inicio .pf-carta input.tp-nombre, .pf-carta-nombre { font-size: 23px; max-width: 100%; }
+  /* El campo del nombre ocupa la fila (con field-sizing se quedaba corto en el móvil) */
+  .pf-carta .tp-nombre-fila { width: 100%; }
+  .pf-carta .tp-nombre-campo { flex: 1 1 auto; }
+  #inicio .pf-carta input.tp-nombre { field-sizing: fixed; width: 100%; }
+  .pf-carta-info { gap: 8px; }
+  .pf-carta-info .pf-carta-acciones { margin-left: -98px; width: calc(100% + 98px); }
+  #inicio .pf-carta-acciones button { flex: 1 1 140px; justify-content: center; }
+  .pf-xp-nivel { width: 44px; height: 44px; }
+  .pf-xp-nivel b { font-size: 17px; }
+  #inicio .pf-rejilla { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pf-rejilla > * { grid-column: 1 / -1 !important; }
+  #inicio .pf-bloque { padding: 16px; gap: 14px; }
+  #inicio .pf-bloque-titulos h2 { font-size: 20px; }
+  .pf-cifras-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pf-rendimiento .pf-cifras-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-cifra { padding: 12px; gap: 10px; }
+  .pf-cifra-ic { width: 32px; height: 32px; }
+  .pf-cifra-valor { font-size: 18px; }
+  .pf-dos { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pf-medallas-fila { gap: 8px; }
+  #inicio .pf-medalla { min-height: 136px; padding: 14px 6px 12px; }
+  .pf-medalla-disco { width: 52px; height: 52px; font-size: 25px; }
+  .pf-medalla-nombre { font-size: 13px; }
+  .pf-medalla-cat { font-size: 10.5px; }
+  .pf-estilo-cuerpo { flex-direction: column; gap: 10px; }
+  .pf-estilo-txt { text-align: center; }
+  /* Cada partida, en dos líneas: mapa y puesto; luego resultado, modo, territorio, duración y PL */
+  .pf-partida, .pf-partidas.compacta .pf-partida { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; }
+  .pf-partida-mapa { order: 1; flex: 1 1 0; }
+  .pf-partida-pl { order: 2; }
+  .pf-partida-puesto { order: 3; flex: 0 0 auto; align-items: flex-end; }
+  /* Salto de línea: debajo, resultado, modo, territorio y duración */
+  .pf-partida::after { content: ""; order: 4; flex-basis: 100%; height: 0; }
+  .pf-partida-res { order: 5; }
+  .pf-partida-modo { order: 6; }
+  .pf-partida-pct { order: 7; flex-direction: row; align-items: center; gap: 6px; }
+  .pf-partida-pct .pf-barra { width: 28px; }
+  .pf-partida-dur, .pf-partidas.compacta .pf-partida-dur { order: 8; display: flex; flex-direction: row; align-items: baseline; gap: 4px; margin-left: auto; }
+  .pf-partida-dur small { display: none; }
+  .pf-partida-pl:empty { display: none; }
+  .pf-partida-dato b { font-size: 14px; }
+  .pf-filtros { gap: 12px; }
+  .pf-filtro { width: 100%; }
+  .pf-filtro .pf-seg { display: flex; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pf-filtro .pf-seg::-webkit-scrollbar { display: none; }
+  #inicio .pf-filtro .pf-seg button { flex: 1 0 auto; }
+  .pf-select { width: 100%; }
+  .pf-graf-area { height: 180px; }
+  .pf-modo-fila { grid-template-columns: 100px minmax(0, 1fr) 44px; }
+  .pf-modo-fila small { display: none; }
+  .pf-records-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pf-record { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+  .pf-record-ic { width: 36px; height: 36px; font-size: 18px; border-radius: 10px; }
+  .pf-record-txt strong { font-size: 17px; }
+  .pf-modo .pf-largo { display: none; }
+  .pf-modo .pf-corto { display: inline; }
+  #inicio .pf-aviso-cuenta { flex-wrap: wrap; }
+  .pf-aviso-txt { flex: 1 1 calc(100% - 90px); }
+  #inicio .pf-aviso-cuenta .principal { order: 3; flex: 1; }
+}
+@media (max-width: 420px) {
+  .pf-colas { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Sin animaciones (Ajustes o el sistema): todo quieto */
+body.sin-animaciones :is(.pf-rejilla, .pf-estadisticas, .pf-publico) > *, body.sin-animaciones .pf-barra > span, body.sin-animaciones .pf-cargando-punto { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.pf-rejilla, .pf-estadisticas, .pf-publico) > *, .pf-barra > span, .pf-cargando-punto { animation: none; }
+  #inicio button.pf-medalla:hover { transform: none; }
+}
+/* Cabecera del ordenador con el botón del clan con su etiqueta y avisos: las
+   pestañas se aprietan un poco antes de tener que desplazarse */
+@media (min-width: 861px) and (max-width: 1520px) {
+  #inicio .ini-pestanas button { padding-left: 9px; padding-right: 9px; gap: 5px; }
+}
+@media (min-width: 861px) and (max-width: 1180px) {
+  #inicio .ini-pestanas .tab-icono { display: none; }
 }

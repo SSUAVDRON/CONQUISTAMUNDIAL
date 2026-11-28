@@ -3,8 +3,45 @@
 // social-ui.js. Sin cuenta, o en el enlace de Claude (sin API), no hace nada.
 import { levelInfo, titleName } from './profile.js';
 import { rankOf, inPlacement } from './rangos.js';
+import { publicSummary } from './perfil-datos.js';
 
 const API = 'api/social.php';
+
+/** ¿Enseñas tu perfil público? (Ajustes → Cuenta; sí, salvo que lo quites) */
+export function publicOn(profile) {
+  return !profile.ajustes || profile.ajustes.perfilPublico !== false;
+}
+
+/** Enlace a tu perfil público (#/jugador/<código>) desde la dirección de esta página. */
+export function profileLink(codigo, loc = typeof location !== 'undefined' ? location : null) {
+  if (!codigo || !loc) return '';
+  return `${loc.origin}${loc.pathname}#/jugador/${codigo}`;
+}
+
+/**
+ * Perfil público de otro jugador por su código (no hace falta sesión):
+ * { codigo, perfil, clan, actualizado }. Error con status 404 si no existe o
+ * es privado.
+ */
+export async function fetchPublicProfile(codigo, { fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '' } = {}) {
+  if (!fetchFn) throw new SocialError('Sin conexión.');
+  let res;
+  try {
+    res = await fetchFn(`${base}${API}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'ficha', codigo }), cache: 'no-store' });
+  } catch {
+    throw new SocialError('No hay conexión con el servidor. Inténtalo de nuevo.');
+  }
+  let body = {};
+  try {
+    body = await res.json();
+  } catch {
+    /* respuesta vacía (un servidor sin la API) */
+  }
+  // Sin la API (un servidor estático o el enlace de Claude): no hay perfiles públicos aquí
+  if (!body.perfil && !body.error) throw new SocialError('Los perfiles públicos se ven en la web de Trinchera.', 0, body);
+  if (!res.ok || !body.perfil) throw new SocialError(body.error || 'Algo ha fallado. Inténtalo de nuevo.', res.status, body);
+  return body;
+}
 
 export class SocialError extends Error {
   constructor(message, status = 0, body = {}) {
@@ -135,15 +172,27 @@ export class Social {
     this._cardJson = '';
   }
 
-  /** Manda tu ficha pública si ha cambiado. */
+  /** Tu código de amigo (el de tu perfil público), cuando ya ha llegado. */
+  get code() {
+    return this.data?.yo?.codigo || this._code || '';
+  }
+
+  /**
+   * Manda tu ficha (lo que ven tus amigos y tu clan) y tu perfil público
+   * (perfil-datos.js; o solo que está oculto, si lo has quitado) si han cambiado.
+   */
   async saveCard(profile) {
     if (!this.ready) return;
     const card = cardOf(profile);
-    const json = JSON.stringify(card);
+    const publico = publicOn(profile);
+    const data = { ficha: card, publico };
+    if (publico) data.perfil = publicSummary(profile);
+    const json = JSON.stringify(data);
     if (json === this._cardJson) return;
     this._cardJson = json;
     try {
-      await this.call('ficha_guardar', { ficha: card });
+      const out = await this.call('ficha_guardar', data);
+      if (out && out.codigo) this._code = out.codigo;
     } catch {
       this._cardJson = '';
     }

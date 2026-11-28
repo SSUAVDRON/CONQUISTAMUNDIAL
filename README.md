@@ -202,14 +202,27 @@ Jugar les invita a guardar su progreso (se puede descartar). Google y Apple:
 la API ya tiene la tabla de proveedores y dirá cuáles están activos. En el
 enlace de Claude no hay cuentas: sigue la nube de Claude.
 
-**Perfil renovado, amigos y clanes.** El perfil tiene cuatro pestañas:
-**Resumen**, **Amigos**, **Clan** y **Aspecto**.
+**Perfil renovado, amigos y clanes.** El perfil tiene cinco pestañas:
+**Resumen**, **Estadísticas**, **Historial**, **Aspecto** y **Amigos** (el clan
+tiene su propia página). La cuenta (crear, entrar, sincronizar, cerrar sesión,
+perfil público y borrar la cuenta) está en **Ajustes → Cuenta**; en el perfil,
+un invitado solo ve un aviso de una línea.
 
-- **Resumen:** una cabecera con tu estandarte de fondo, el emblema con su marco, el
-  título y el nombre; chapas con tu clan (`[TAG] Nombre`), tus amigos en línea y
-  tu liga; tus cifras (victorias, partidas, % ganadas, mejor territorio) y un
-  anillo dorado con tu nivel y la experiencia que te falta. Las estadísticas van
-  en fichas con icono (las importantes, doradas) en vez de una lista.
+- **Resumen** (`src/perfil-ui.js`): la **carta de jugador** (tu estandarte de
+  fondo, el emblema con su marco, el nombre, el título, tu **rango militar** por
+  nivel —Recluta… Leyenda—, tu clan y tu nivel, y tu territorio en miniatura, que
+  se mueve un poco); tus **medallas destacadas** (hasta tres gestas); el **rango
+  competitivo** de las dos colas (insignia, PL y lo que falta para la siguiente
+  división), aparte del nivel; tus cifras; las últimas partidas y tu **estilo de
+  juego** (Conquistador, Estratega, Diplomático o Equilibrado).
+- **Estadísticas:** rendimiento, el territorio de tus últimas partidas, la
+  tendencia de tu puesto, victorias por modo, tu temporada clasificatoria y tus
+  **récords personales**.
+- **Historial:** tus últimas 20 partidas (puesto, mapa, duración, territorio,
+  modo y PL de las clasificatorias) con filtros por resultado, modo y mapa.
+- **Perfil público** (`#/jugador/<código>`): con cuenta, «Compartir perfil» copia
+  el enlace a tu trayectoria; lo ve cualquiera, también sin cuenta. Se puede
+  ocultar en Ajustes → Cuenta.
 - **Amigos** (con cuenta, en la web; `api/social.php`): tu **código de amigo**
   (8 letras y números, como `KWWE-9355`, con «Copiar»); un buscador por nombre
   de nación (desde 2 letras) o por código; las solicitudes recibidas (Aceptar o
@@ -712,7 +725,14 @@ internas (`api/sesion.php` y `api/social-comun.php`) no se sirven. Tablas:
 - `clan_miembros`: con su rango.
 - `clan_solicitudes`.
 
-Acciones: `ficha_guardar`, `social` (todo de una vez, y te marca en línea con
+- `perfiles_publicos`: el **perfil público** (`#/jugador/<código>`): nivel,
+  rango militar, aspecto, cifras, medallas, las dos ligas, estilo de juego y las
+  últimas 10 partidas (solo puesto, mapa, duración, territorio, modo y PL); como
+  mucho 16 KB, limpiado campo a campo. `visible` 0 si el jugador lo oculta.
+
+Acciones: `ficha` (sin sesión: el perfil público de un código; 404 igual si no
+existe que si es privado; límite por IP), `ficha_guardar` (la ficha y, con
+`perfil` y `publico`, el perfil público), `social` (todo de una vez, y te marca en línea con
 «menú», «sala» o «partida»), `buscar`, `amigo_solicitar` (por código),
 `amigo_responder`, `amigo_quitar`, `invitar`, `invitacion_borrar`, `clanes`,
 `clan_ver`, `clan_crear`, `clan_unirse`, `clan_cancelar`, `clan_responder`,
@@ -1169,9 +1189,11 @@ CONQUISTAMUNDIAL/
 │   ├── rangos.js       Ligas, PL, MMR, colocación, escudo, temporadas e insignias
 │   ├── ladder.js       Tabla global de rangos (base de datos de Claude o api/rangos.php)
 │   ├── cuenta.js       Cuenta en la web: sesión, entrar, crear cuenta y sincronizar el perfil
-│   ├── cuenta-ui.js    Interfaz de la cuenta: botón Entrar, diálogo, bloque del perfil y tarjeta
+│   ├── cuenta-ui.js    Interfaz de la cuenta: botón Entrar, diálogo, Ajustes → Cuenta, aviso del perfil y tarjeta
 │   ├── social.js       Amigos, invitaciones y clanes: cliente de api/social.php y ficha pública
-│   ├── social-ui.js    Pestañas Amigos y Clan del perfil y aviso de invitación a sala
+│   ├── social-ui.js    Pestaña Amigos (conectados primero) y página del Clan, y aviso de invitación a sala
+│   ├── perfil-ui.js    Perfil: carta de jugador, Resumen, Estadísticas, Historial, territorio animado y perfil público
+│   ├── perfil-datos.js Cuentas del perfil (sin DOM): filtros, récords, estilo de juego y ficha del perfil público
 │   ├── identidad.js    Identidad firmada (ECDSA P-256) para las salas clasificatorias
 │   ├── reto.js         Retos por enlace («Supera mi partida»)
 │   ├── portada.js      Portada animada del inicio

@@ -1253,7 +1253,17 @@ const account = Account.available()
       },
     })
   : null;
-const accountUI = new AccountUI(account, { profile, onSynced: afterAccountSync });
+const accountUI = new AccountUI(account, {
+  profile,
+  onSynced: afterAccountSync,
+  // Ajustes → Cuenta → Perfil público: se guarda y se avisa al servidor al momento
+  onPublicChange: () => {
+    saveProfile(profile);
+    scheduleAccountSync();
+    social?.saveCard(profile);
+    home.renderCard();
+  },
+});
 state.account = account; // para pruebas automáticas
 
 // Amigos, invitaciones a sala y clanes (en la web, con cuenta)
@@ -1263,6 +1273,7 @@ const socialUI = new SocialUI(social, {
   getRoom: roomForInvite,
   onJoinInvite: joinInvite,
   onSummary: (sum) => home.setSocialSummary(sum),
+  onOpenProfile: (code) => home.openPlayer(code),
   isBusy: () => !!(state.game && !state.demo),
 });
 state.socialUI = socialUI; // (para las pruebas en el navegador)
@@ -1761,6 +1772,10 @@ const home = new Home(profile, {
     copyText(text, () => home.partyCopied(true), () => home.partyCopied(false, link || code));
   },
   onSearchRivals: () => searchRivals(),
+  /** «Compartir perfil»: el enlace a tu perfil público, al portapapeles (como las invitaciones). */
+  onShareProfile(link) {
+    copyText(link, () => home.flash('Enlace a tu perfil copiado: compártelo con quien quieras.', true), () => home.flash(`Copia este enlace: ${link}`));
+  },
   onInvitePicker: (box) => socialUI.renderInvitePicker(box),
   /** «Jugar clasificatoria» (contra la IA) o «Sala clasificatoria» (multijugador). */
   onRanked(kind) {

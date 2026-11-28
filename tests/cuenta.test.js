@@ -33,6 +33,7 @@ function fakeServer({ perfil = null, version = 0, race = null } = {}) {
       srv.version++;
       return reply(200, { ok: true, version: srv.version });
     }
+    if (body.accion === 'borrar_cuenta') return body.password === 'trinchera123' ? reply(200, { ok: true }) : reply(401, { error: 'La contraseña no es correcta.', campo: 'password' });
     return reply(400, { error: '?' });
   };
   return srv;
@@ -66,6 +67,20 @@ test('si otro dispositivo guarda a la vez (409), se vuelve a unir y a guardar', 
   assert.equal(srv.perfil.xp, 9999);
   assert.ok(srv.calls.filter((c) => c === 'perfil_guardar').length >= 2);
   assert.equal(acc.state.error, '');
+});
+
+test('borrar la cuenta pide la contraseña y cierra la sesión (lo de este dispositivo se queda)', async () => {
+  const srv = fakeServer({ perfil: null, version: 0 });
+  const storage = memoryStorage();
+  const acc = new Account({ fetchFn: srv.fetch, storage });
+  const local = normalizeProfile({ xp: 1200 });
+  await acc.signIn({ email: 'x@y.es', password: 'trinchera123' }, local);
+  await assert.rejects(acc.deleteAccount('mala'), (err) => err.status === 401 && err.field === 'password');
+  assert.ok(acc.signedIn, 'con la contraseña mal no pasa nada');
+  await acc.deleteAccount('trinchera123');
+  assert.ok(!acc.signedIn);
+  assert.ok(!new Account({ fetchFn: srv.fetch, storage }).signedIn, 'la sesión se olvida');
+  assert.equal(local.xp, 1200);
 });
 
 test('fuerza de la contraseña y «hace…»', () => {
