@@ -31,12 +31,13 @@ import {
   CHEST_COINS, CHEST_MS, chestState, collectChest,
 } from './profile.js';
 import { coopSlots, seatsSummary, settingsDiff } from './configurador.js';
-import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf, skinLook } from './skins.js';
+import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf } from './skins.js';
 import { ACH_CATEGORIES, achCategory, achPoints, attachTip, esc, hideTip, itemTipHtml } from './rpg.js';
 import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
+import { ProfileView } from './perfil-ui.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
 const COLLECTION = [
@@ -138,26 +139,6 @@ const DIFFICULTY = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imp
 const VICTORY_NAMES = { dominio: 'Dominación', capitales: 'Capitales', economia: 'Economía', supervivencia: 'Supervivencia' };
 /** Naciones de la IA en una partida online (más cargan demasiado el lockstep). */
 const ONLINE_MAX_BOTS = MAX_ONLINE_BOTS;
-
-/** Iconos de las fichas de estadísticas del perfil (16×16, trazo). */
-const statIcon = (d, fill = false) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"'}/></svg>`;
-const STAT_ICONS = {
-  bandera: statIcon('M4 14.5V2M4 2.5h8l-2 3 2 3H4'),
-  copa: statIcon('M5 2.5h6v3.2a3 3 0 0 1-6 0zM5 3.5H2.8a2.2 2.2 0 0 0 2.4 3M11 3.5h2.2a2.2 2.2 0 0 1-2.4 3M8 8.7v3M5.5 13.5h5'),
-  diana: statIcon('M8 14A6 6 0 1 1 8 2a6 6 0 0 1 0 12M8 10.8a2.8 2.8 0 1 1 0-5.6 2.8 2.8 0 0 1 0 5.6M8 8.2v-.4'),
-  espadas: statIcon('M3 13 11 5M5 14l8-8M10.5 3.5l3-1-1 3M2 11.5l2.5 2.5'),
-  mapa: statIcon('M1.8 4 6 2.3l4 1.6 4.2-1.6v9.7L10 13.7l-4-1.6-4.2 1.6zM6 2.3v9.8M10 3.9v9.8'),
-  rayo: statIcon('M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z'),
-  reloj: statIcon('M8 14A6 6 0 1 1 8 2a6 6 0 0 1 0 12M8 4.8V8l2.3 1.5'),
-  castillo: statIcon('M2.5 14V6.5h2v1.8h1.6V6.5h3.8v1.8h1.6V6.5h2V14zM6.5 14v-2.5a1.5 1.5 0 0 1 3 0V14'),
-  manos: statIcon('M1.5 7.5 4 5l3 1.5 2.5-1.5 5 2.5M4 5v4l3 3 1.5-1M7 6.5 5.5 8.5l2 1.5M14.5 7.5 12 10l-2 1.5'),
-  globo: statIcon('M8 14A6 6 0 1 1 8 2a6 6 0 0 1 0 12M2 8h12M8 2c-2 2-2.6 4-2.6 6S6 12 8 14c2-2 2.6-4 2.6-6S10 4 8 2'),
-  podio: statIcon('M1.5 14h13M2.5 14V9.5h3.6V14M6.1 14V6h3.8v8M9.9 14v-6h3.6v6'),
-  medalla: statIcon('M5.5 1.5 8 6l2.5-4.5M8 15a4 4 0 1 1 0-8 4 4 0 0 1 0 8M8 9.4v2.2'),
-  escudo: statIcon('M8 1.8 13.5 4v4c0 3.2-2.4 5.3-5.5 6.4C4.9 13.3 2.5 11.2 2.5 8V4z'),
-  check: statIcon('M8 14A6 6 0 1 1 8 2a6 6 0 0 1 0 12M5.3 8.2l1.9 1.9 3.6-3.8'),
-  moneda: statIcon('M8 14.2A6.2 6.2 0 1 1 8 1.8a6.2 6.2 0 0 1 0 12.4M8 4.5v7M10 5.8c-.5-.6-1.2-.9-2-.9-1.2 0-2 .6-2 1.5 0 2 4 1 4 3.1 0 .9-.9 1.6-2.1 1.6-.9 0-1.7-.4-2.1-1'),
-};
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -697,11 +678,11 @@ function emptyState(icon, title, text, ...actions) {
 // ------------------------------------------------------------ navegación
 
 /** Páginas del menú (se abren encima de su sección, con «← Volver»). */
-const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion', 'clan']);
+const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion', 'clan', 'jugador']);
 /** A dónde vuelve cada página si no hay historial (y qué pestaña se marca mientras tanto). */
-const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo', clan: 'jugar' };
-/** Dirección de cada sección o página (#/competitivo…; el inicio, sin nada). */
-const SLUG = { jugar: '', logros: 'progreso', perfil: 'perfil', arsenal: 'arsenal', ajustes: 'ajustes', competitivo: 'competitivo', crear: 'crear', multijugador: 'multijugador', clasificacion: 'clasificacion', clan: 'clan' };
+const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo', clan: 'jugar', jugador: 'jugar' };
+/** Dirección de cada sección o página (#/competitivo…; el inicio, sin nada). El perfil público lleva además el código: #/jugador/ABCD2345. */
+const SLUG = { jugar: '', logros: 'progreso', perfil: 'perfil', arsenal: 'arsenal', ajustes: 'ajustes', competitivo: 'competitivo', crear: 'crear', multijugador: 'multijugador', clasificacion: 'clasificacion', clan: 'clan', jugador: 'jugador' };
 
 /** Sección o página de una dirección (#/competitivo → 'competitivo'), o null. */
 export function viewFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
@@ -709,6 +690,14 @@ export function viewFromHash(hash = typeof location !== 'undefined' ? location.h
   if (!slug) return null;
   for (const [view, sl] of Object.entries(SLUG)) if (sl === slug) return view;
   return null;
+}
+
+/** Código del perfil público de la dirección (#/jugador/ABCD2345 → «ABCD2345»), o ''. */
+export function playerFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
+  const [slug, code] = String(hash || '').replace(/^#\/?/, '').split('/');
+  if (slug !== 'jugador' || !code) return '';
+  const c = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  return /^[A-Z0-9]{8}$/.test(c) ? c : '';
 }
 
 /** Entrada del historial del navegador; si no se puede cambiar la dirección (marcos aislados), sin ella. */
@@ -772,7 +761,8 @@ export class Home {
     // Dirección de entrada (#/competitivo…): esa página; la entrada actual del historial es la base
     const first = viewFromHash();
     if (first && first !== 'jugar') this.view = first;
-    histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, SLUG[this.view] ?? '');
+    this.playerCode = playerFromHash();
+    histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, this._slug(this.view) ?? '');
 
     // Tarjetas de modo
     for (const card of document.querySelectorAll('.modo[data-modo]')) {
@@ -965,11 +955,20 @@ export class Home {
       this._profileChanged();
     });
 
-    // Perfil: sub-pestañas Resumen y Aspecto
+    // Perfil (perfil-ui.js): sub-pestañas Resumen, Estadísticas, Historial, Aspecto y Amigos
     this.profileTab = 'resumen';
+    this.pf = new ProfileView(this.profile, {
+      openGame: (g) => this.openGameCard(g),
+      openAspect: () => this._profileTab('aspecto'),
+      tab: (t) => this._profileTab(t),
+      go: (v) => this.go(v),
+      changed: () => this._profileChanged(),
+      flash: (text, good) => this.flash(text, good),
+      quickPlay: () => this._mode('rapida'),
+      share: (link) => this.h.onShareProfile?.(link),
+    });
     for (const b of document.querySelectorAll('#perfil-pestanas [data-perfil]')) b.addEventListener('click', () => this._profileTab(b.dataset.perfil));
     teclasGrupo($('perfil-pestanas'), '[role="tab"]');
-    $('ir-aspecto').addEventListener('click', () => this._profileTab('aspecto'));
     $('dc-comprar').addEventListener('click', () => this._confirmBuy());
 
     // Clasificación
@@ -1061,8 +1060,21 @@ export class Home {
     const cur = history.state && history.state.trinchera ? history.state : null;
     const same = !replace && cur && cur.vista === view && !cur.capa;
     const n = cur ? cur.n || 0 : 0;
-    histOp(replace || same ? 'replaceState' : 'pushState', { trinchera: true, vista: view, n: replace || same ? n : n + 1 }, SLUG[view]);
+    histOp(replace || same ? 'replaceState' : 'pushState', { trinchera: true, vista: view, n: replace || same ? n : n + 1 }, this._slug(view));
     this.setView(view);
+  }
+
+  /** Dirección de una sección o página (el perfil público, con su código). */
+  _slug(view) {
+    return view === 'jugador' && this.playerCode ? `jugador/${this.playerCode}` : SLUG[view];
+  }
+
+  /** Abre el perfil público de un jugador por su código (#/jugador/<código>). */
+  openPlayer(code) {
+    const c = String(code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    if (!c) return;
+    this.playerCode = c;
+    this.go('jugador');
   }
 
   /** «← Volver»: atrás en el historial si se llegó desde otra pantalla; si no, a la sección de la que cuelga. */
@@ -1086,7 +1098,7 @@ export class Home {
     const cur = history.state;
     if (!cur || cur.capa !== capa) return;
     if (cur.n > 0) history.back();
-    else histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, SLUG[this.view]);
+    else histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, this._slug(this.view));
   }
 
   /**
@@ -1598,55 +1610,9 @@ export class Home {
     $('tp-color').setAttribute('aria-expanded', String(open));
   }
 
-  /** Tarjeta de perfil: estandarte, emblema con marco, nombre, título y nivel. */
+  /** Tu carta de jugador (Perfil → Resumen; perfil-ui.js). */
   renderCard() {
-    const p = this.profile;
-    $('fc-estandarte').className = `fc-estandarte est-${p.estandarte}`;
-    const c = $('tarjeta-emblema');
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, c.width, c.height);
-    drawEmblem(ctx, p.emblema, c.width / 2, c.height / 2, c.width * 0.62);
-    drawFrame(ctx, p.marco, c.width / 2, c.height / 2, c.width * 0.62);
-    if (document.activeElement !== $('in-nombre')) $('in-nombre').value = p.nombre || '';
-    $('in-nombre').style.color = nameColorOf(p);
-    $('tp-color').style.setProperty('--c', p.color);
-    $('tp-titulo').textContent = titleName(p) || 'Recluta';
-    const info = levelInfo(p.xp);
-    $('tp-nivel').textContent = String(info.level);
-    $('tp-xp-barra').style.setProperty('--p', Math.max(0, Math.min(1, info.progress)).toFixed(3));
-    $('tp-xp').textContent = `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP para el nivel ${info.level + 1}`;
-    const winRate = p.stats.partidas ? Math.round((100 * p.stats.victorias) / p.stats.partidas) : 0;
-    // Cifras del comandante en una cinta (doc-2.5): victorias, partidas, % ganadas y mejor territorio
-    const cifra = (n, label, cls = '') => el('span', { class: `tp-cifra ${cls}` }, el('b', { text: n }), el('small', { text: label }));
-    $('tp-datos').replaceChildren(
-      cifra(formatNumber(p.stats.victorias), 'victorias', 'oro'),
-      cifra(formatNumber(p.stats.partidas), 'partidas'),
-      cifra(p.stats.partidas ? `${winRate} %` : '—', 'ganadas'),
-      cifra(formatPercent(p.stats.mejorPct || 0), 'mejor territorio'),
-    );
-    // Liga de la clasificatoria
-    const r = p.rango;
-    const liga = $('tp-chapas-liga');
-    if (liga) {
-      if (r && r.partidas > 0 && !inPlacement(r)) {
-        const k = rankOf(r.puntos);
-        liga.replaceChildren(el('span', { class: 'tp-chapa chapa-liga', style: `--liga: rgb(${k.league.color.join(',')})` }, badgeCanvas(r, 16), k.label));
-      } else liga.replaceChildren();
-    }
-    // Huecos del equipo: lo que llevas puesto en cada uno (clic: su parte de la colección)
-    const slot = (cat) => {
-      const C = CATALOG.get(cat);
-      const item = C.list.find((x) => x.id === this._equippedId(cat)) || C.list[0];
-      const rar = rarityOf(item);
-      const btn = el('button', { type: 'button', class: 'fc-hueco', style: `--rar:${rar.color}`, 'aria-label': `${C.name}: ${item.name}. Abrir la colección`, onclick: () => this.openCollection(C.col) },
-        el('span', { class: 'fc-icono' }, this._itemIcon(item, 38)),
-        el('span', { class: 'fc-textos' }, el('small', { text: C.name }), el('strong', { text: item.name, style: `color:${rar.color}` })));
-      attachTip(btn, () => this._itemTip(item, { slot: true }));
-      return btn;
-    };
-    $('fc-izq').replaceChildren(...['forma', 'simbolo', 'marco', 'estandarte', 'patron'].map(slot));
-    $('fc-der').replaceChildren(...['color', 'titulo', 'edificios', 'barcos', 'bombas'].map(slot));
-    $('fc-pedestal').replaceChildren(this._skinScene(320, 96));
+    this.pf.renderCard();
   }
 
   /** Lo que llevas puesto de un catálogo. */
@@ -1707,40 +1673,6 @@ export class Home {
       default:
         return el('span');
     }
-  }
-
-  /** Escena pequeña con tus aspectos: costa con dos edificios, un buque, un barco y una bomba en el aire. */
-  _skinScene(w = 320, h = 96) {
-    const p = this.profile;
-    const c = el('canvas', { width: w * 2, height: h * 2, class: 'fc-escena', 'aria-hidden': 'true' });
-    c.style.width = `${w}px`;
-    c.style.height = `${h}px`;
-    const g = c.getContext('2d');
-    g.scale(2, 2);
-    // Tierra y mar
-    g.fillStyle = '#1b4a75';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#7e9a62';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(w * 0.52, 0);
-    g.bezierCurveTo(w * 0.46, h * 0.35, w * 0.6, h * 0.6, w * 0.5, h);
-    g.lineTo(0, h);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    g.lineWidth = 1.5;
-    g.stroke();
-    const ring = p.color;
-    const bLook = skinLook('edificio', p.skinEdificios);
-    drawBuildingReal(g, 'city', w * 0.14, h * 0.55, 30, { ring, outline: true, skin: bLook });
-    drawBuildingReal(g, 'factory', w * 0.3, h * 0.32, 26, { ring, outline: true, skin: bLook });
-    drawBuildingReal(g, 'sam', w * 0.34, h * 0.76, 26, { ring, outline: true, skin: bLook });
-    const sLook = skinLook('barco', p.skinBarcos);
-    drawWarship(g, w * 0.66, h * 0.66, -0.3, 13, p.color, true, null, 1, { look: sLook });
-    drawTransport(g, w * 0.86, h * 0.32, 2.6, 26, p.color, true, 1, sLook);
-    drawMissileSprite(g, w * 0.72, h * 0.2, -0.25, 30, p.color, 0.4, skinLook('bomba', p.skinBombas));
-    return c;
   }
 
   /** Ficha emergente de un objeto: rareza, tipo, para qué sirve y cómo se consigue. */
@@ -2056,6 +1988,10 @@ export class Home {
       prepared = true;
       if (view === 'clasificacion') this.renderTable();
       if (view === 'competitivo') this.renderCompetitive();
+      if (view === 'jugador') {
+        this.playerCode = playerFromHash() || this.playerCode;
+        this.pf.renderPublic(this.playerCode, { own: this.pf.social?.codigo || '' });
+      }
     };
     this._renderPill();
     // El mapa animado de la portada solo corre mientras se ve «Jugar»
@@ -2073,7 +2009,7 @@ export class Home {
       for (const sec of secs) if (sec !== next && !sec._salida) sec.hidden = true;
       $('inicio').scrollTo?.({ top: 0 });
       mostrar(next, dir ? { x: dir * 30, y: 0, scale: 1, ms: 280, diferir: true } : { y: 10, scale: 1, ms: 240, diferir: true });
-      if (view === 'perfil' && this.profileTab === 'resumen') this.renderProgress(true);
+      if (view === 'perfil') this.renderProgress(true);
       for (const nav of next.querySelectorAll('.sub-pestanas')) underline(nav, false);
       llenarAlVer(next);
     };
@@ -2120,11 +2056,16 @@ export class Home {
     this.renderProgress();
     this.renderPatterns();
     this.renderPreview();
-    this.renderHistoryShort();
     this.renderAchievements();
     this.renderTable();
     this.renderRooms();
     this.renderLastError();
+    // La dirección de entrada (#/perfil, #/jugador/<código>…): su sección, la primera vez
+    if (!this._routed) {
+      this._routed = true;
+      const sec = document.querySelector(`.vista[data-vista="${this.view}"]`);
+      if (sec && sec.hidden) this.setView(this.view);
+    }
   }
 
   /** Ajustes → Más: el último fallo registrado (para copiarlo y enviarlo). */
@@ -3087,71 +3028,12 @@ export class Home {
     );
   }
 
-  /** Nivel, XP y estadísticas; con `count`, las cifras suben desde cero. */
+  /**
+   * La pestaña del perfil que se ve (Resumen, Estadísticas o Historial;
+   * perfil-ui.js); con `count`, las cifras suben desde cero.
+   */
   renderProgress(count = false) {
-    const p = this.profile;
-    const s = p.stats;
-    const int = (n) => formatNumber(Math.round(n));
-    // [etiqueta, valor, formato, icono, destacada]
-    const rows = [
-      ['Partidas', s.partidas, int, 'bandera'],
-      ['Victorias', s.victorias, int, 'copa', true],
-      ['De cada 100, ganadas', s.partidas ? (100 * s.victorias) / s.partidas : 0, (n) => `${Math.round(n)} %`, 'diana'],
-      ['Naciones eliminadas', s.eliminaciones, int, 'espadas'],
-      ['Mayor territorio', s.mejorPct || 0, formatPercent, 'mapa', true],
-      ['Victoria más rápida', s.mejorTiempo, (n) => (n == null ? '—' : formatTime(n)), 'rayo'],
-      ['Tiempo jugado', s.tiempoJugado || 0, (n) => formatTime(Math.round(n)), 'reloj'],
-      ['Edificios construidos', s.edificios, int, 'castillo'],
-      ['Alianzas firmadas', s.alianzas, int, 'manos'],
-      ['Partidas online', s.online, int, 'globo'],
-    ];
-    // Puesto medio y mejor puesto (de las partidas del historial que lo guardaron)
-    const placed = p.historial.filter((g) => g.puesto > 0 && g.de > 1);
-    if (placed.length) {
-      rows.push(['Puesto medio', placed.reduce((a, g) => a + g.puesto, 0) / placed.length, (n) => `${Math.round(n)}.º`, 'podio']);
-      rows.push(['Mejor puesto', Math.min(...placed.map((g) => g.puesto)), (n) => `${Math.round(n)}.º`, 'medalla']);
-    }
-    rows.push(['Clasificatorias', s.clasificatorias || 0, int, 'escudo']);
-    rows.push(['Retos completados', (s.retosDiarios || 0) + (s.retosSemanales || 0), int, 'check']);
-    rows.push(['Monedas ganadas', s.monedasGanadas || 0, int, 'moneda']);
-    $('estadisticas').replaceChildren(
-      ...rows.map(([k, v, fmt, ic, big]) => {
-        const val = el('strong', { class: 'ef-valor', text: fmt(v) });
-        if (count && typeof v === 'number' && v > 0) contar(val, v, { de: 0, ms: 800, formato: fmt });
-        const icono = el('span', { class: 'ef-icono' });
-        icono.innerHTML = STAT_ICONS[ic] || '';
-        return el('div', { class: `est-ficha${big ? ' grande' : ''}` }, icono, val, el('small', { class: 'ef-etq', text: k }));
-      }),
-    );
-    llenarAlVer($('perfil-resumen'));
-    this.renderProfileRank();
-  }
-
-  /** Bloque «Clasificatoria» del perfil: rango, cifras y la gráfica de tus PL. */
-  renderProfileRank() {
-    const r = this.profile.rango;
-    if (!r || !$('pc-cab')) return;
-    const placing = inPlacement(r);
-    const k = rankOf(r.puntos);
-    $('pc-cab').replaceChildren(
-      badgeCanvas(r, 40),
-      el('div', { class: 'ry-textos' },
-        el('strong', { text: placing ? `Colocación ${r.colocacion}/${PLACEMENT_GAMES}` : k.label, style: placing ? '' : `color: rgb(${k.league.color.join(',')})` }),
-        el('span', { text: placing ? 'Sin liga todavía' : `${k.pl} PL · mejor esta temporada: ${rankOf(Math.max(r.mejor, r.puntos)).label}` })),
-    );
-    const hist = [...r.historial].reverse();
-    const c = $('perfil-graf-pl');
-    c.hidden = hist.length < 2;
-    $('pc-nota').textContent = hist.length < 2 ? 'Juega clasificatorias para ver aquí cómo evolucionan tus puntos.' : `${r.victorias} victorias en ${r.partidas} partidas esta temporada${r.anteriores.length ? ` · temporada anterior: ${r.anteriores[0].liga}` : ''}.`;
-    if (hist.length >= 2 && !$('perfil-resumen').hidden && this.view === 'perfil') {
-      requestAnimationFrame(() => drawChart(c, [{ me: true, stroke: '#d6b8ff', points: hist.map((h, i) => [i + 1, h.puntos]) }], {
-        format: (v) => String(Math.round(v)),
-        xFormat: (v) => `${Math.round(v)}`,
-        fitX: true,
-        fitY: true,
-        fillColor: 'rgba(196, 126, 255, 0.25)',
-      }));
-    }
+    this.pf.render(this.profileTab, { count });
   }
 
   // ------------------------------------------------------------ fichas
@@ -3176,7 +3058,13 @@ export class Home {
       if (row.rank) facts.push(['Rango', row.rank]);
     }
     $('dj-titulo').textContent = kind === 'sala' ? 'Jugador de la sala' : 'Ficha de jugador';
-    $('dj-cuerpo').replaceChildren(head, el('dl', { class: 'estadisticas fj-datos' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
+    // Con su código (jugadores con cuenta), su perfil público
+    const code = row.codigo || row.code || '';
+    const more = code ? el('button', { type: 'button', class: 'btn-sec fj-perfil', text: 'Ver su perfil', onclick: () => {
+      cerrarDialogo($('dialogo-jugador'));
+      this.openPlayer(code);
+    } }) : null;
+    $('dj-cuerpo').replaceChildren(head, el('dl', { class: 'estadisticas fj-datos' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])), more);
     abrirDialogo($('dialogo-jugador'));
   }
 
@@ -3209,7 +3097,7 @@ export class Home {
     }
   }
 
-  /** Sub-pestaña del perfil: 'resumen', 'amigos' o 'aspecto' (el clan es una página aparte). */
+  /** Sub-pestaña del perfil: 'resumen', 'estadisticas', 'historial', 'aspecto' o 'amigos' (el clan es una página aparte). */
   _profileTab(tab, anim = true) {
     // El clan tiene su propia página (doc-2.5)
     if (tab === 'clan') {
@@ -3222,34 +3110,25 @@ export class Home {
     rodar($('perfil-pestanas'));
     const on = $(`perfil-${tab}`);
     for (const pnl of document.querySelectorAll('#perfil-pestanas ~ .perfil-panel')) if (pnl !== on) pnl.hidden = true;
+    if (this.view === 'perfil') this.pf.render(tab, { count: anim });
     if (anim && this.view === 'perfil') mostrar(on, { y: 8, scale: 1, ms: 220 });
     else on.hidden = false;
     underline($('perfil-pestanas'), anim);
-    if (tab === 'resumen' && this.view === 'perfil') this.renderProgress(true);
+    // La pestaña elegida, a la vista (en el móvil la barra se desplaza)
+    $('perfil-pestanas').querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     // Amigos y clan (social-ui.js) se pintan al verse
     $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: tab }));
   }
 
   /**
-   * Chapas sociales de la tarjeta del perfil: tu clan y tus amigos (las pone
-   * social-ui.js cuando llegan los datos; null sin cuenta).
+   * Tu clan y tus amigos en la carta del perfil (los pone social-ui.js
+   * cuando llegan los datos, con tu código para compartir el perfil; null sin cuenta).
    */
   setSocialSummary(sum) {
-    const box = $('tp-chapas-social');
-    if (!box) return;
-    if (!sum) {
-      box.replaceChildren();
-      return;
-    }
-    const chips = [];
-    // El clan, como atajo a su página (doc-2.5)
-    if (sum.clan) chips.push(el('button', { type: 'button', class: 'tp-chapa chapa-clan', title: `Ir a tu clan: ${sum.clan.nombre}`, onclick: () => this.go('clan') }, el('b', { text: `[${sum.clan.tag}]` }), ` ${sum.clan.nombre}`));
-    else chips.push(el('button', { type: 'button', class: 'tp-chapa chapa-clan sin-clan', onclick: () => this.go('clan') }, 'Sin clan · buscar uno ›'));
-    chips.push(el('span', { class: 'tp-chapa chapa-amigos', title: 'Amigos en línea / amigos' }, el('i', { class: sum.enLinea ? 'punto-linea' : 'punto-fuera' }), `${sum.enLinea ? `${sum.enLinea} en línea · ` : ''}${sum.amigos} ${sum.amigos === 1 ? 'amigo' : 'amigos'}`));
-    box.replaceChildren(...chips);
+    this.pf.setSocial(sum);
   }
 
-  /** Vista previa fija de tu nación en «Aspecto»: estandarte, emblema con marco, nombre, título y patrón. */
+  /** Vista previa fija de tu nación en «Aspecto»: estandarte, emblema con marco, nombre, título y tu territorio (animado). */
   renderPreview() {
     const p = this.profile;
     $('vp-estandarte').className = `vp-estandarte est-${p.estandarte}`;
@@ -3261,57 +3140,7 @@ export class Home {
     $('vp-nombre').textContent = p.nombre || 'Mi nación';
     $('vp-nombre').style.color = nameColorOf(p);
     $('vp-titulo').textContent = titleName(p) || 'Sin título';
-    // El patrón sobre tu color, con un trozo de costa, como se ve en el mapa
-    const pc = $('vp-patron');
-    const src = patternCanvas(p.patron, p.color, pc.width, pc.height);
-    const g = pc.getContext('2d');
-    g.fillStyle = '#16365f';
-    g.fillRect(0, 0, pc.width, pc.height);
-    g.save();
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(pc.width * 0.78, 0);
-    g.bezierCurveTo(pc.width * 0.7, pc.height * 0.3, pc.width * 0.86, pc.height * 0.62, pc.width * 0.74, pc.height);
-    g.lineTo(0, pc.height);
-    g.closePath();
-    g.clip();
-    g.drawImage(src, 0, 0);
-    g.restore();
-    g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(pc.width * 0.78, 0);
-    g.bezierCurveTo(pc.width * 0.7, pc.height * 0.3, pc.width * 0.86, pc.height * 0.62, pc.width * 0.74, pc.height);
-    g.stroke();
-    $('vp-etiqueta').textContent = p.nombre || 'Mi nación';
-    $('vp-etiqueta').style.color = nameColorOf(p);
-    $('vp-escena')?.replaceChildren(this._skinScene(320, 96));
-  }
-
-  /** Últimas partidas en el resumen del perfil (el historial entero, en Clasificación). */
-  renderHistoryShort() {
-    const h = this.profile.historial;
-    const box = $('perfil-historial');
-    const all = el('button', { type: 'button', class: 'enlace-ini', onclick: () => {
-      this.table = 'historial';
-      this.setView('clasificacion');
-    } }, 'Ver todo el historial ', el('span', { 'aria-hidden': 'true', text: '›' }));
-    if (!h.length) {
-      box.replaceChildren(emptyState('📜', 'Aún no hay partidas', 'Juega una y aquí verás cómo te fue.', el('button', { type: 'button', class: 'principal', onclick: () => this._mode('rapida'), text: 'Partida rápida' })));
-      return;
-    }
-    box.replaceChildren(
-      el('ul', { class: 'historial-corto' },
-        ...h.slice(0, 5).map((g) => {
-          const win = g.resultado.startsWith('victoria');
-          return el('li', { class: 'fila-boton', tabindex: '0', title: 'Ver la partida', onclick: () => this.openGameCard(g), onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), this.openGameCard(g)) },
-            el('span', { class: `hc-resultado${win ? ' gana' : ''}`, text: win ? 'Victoria' : 'Derrota' }),
-            el('span', { class: 'hc-mapa' }, el('strong', { text: mapLabel(g.mapa) }), el('small', { text: `${new Date(g.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}${placeText(g) ? ` · ${placeText(g)}` : ''}${g.online ? ' · online' : ''}` })),
-            el('span', { class: 'hc-dato', text: formatPercent(g.pct) }),
-            el('span', { class: 'hc-dato', text: formatTime(g.duracion) }));
-        })),
-      all,
-    );
+    this.pf.renderAspectPreview();
   }
 
   /** «Restablecer ajustes»: todas las opciones como venían (el perfil, las monedas y el rango no cambian). */

@@ -239,6 +239,80 @@ test('búsqueda, nombre público y límite de clanes', { skip }, async () => {
   assert.equal((await c.s('clan_crear', { nombre: `Legión ${tag}`, tag: `${tag}X`.slice(0, 5) })).status, 200);
 });
 
+test('perfil público: se publica con la ficha, se ve sin sesión por su código y se puede ocultar', { skip }, async () => {
+  const a = await jugador('Numidia', 23);
+  const b = await jugador('Ostrogodia');
+  const perfil = {
+    v: 1,
+    nombre: 'Numidia',
+    nivel: 23,
+    rangoMilitar: 'teniente',
+    titulo: 'el Conquistador',
+    emblema: { shape: 'escudo', symbol: 'aguila', bg: '#1f5f8b', fg: '#ffe3a1', flag: 'es' },
+    marco: 'laurel',
+    estandarte: 'oro_negro',
+    colorNombre: 'oro',
+    color: '#2f9e6f',
+    stats: { partidas: 87, victorias: 31, eliminaciones: 412, edificios: 1630, alianzas: 58, online: 22, clasificatorias: 24, mejorPct: 0.62, mejorTiempo: 642, tiempoJugado: 127020 },
+    gestas: 25,
+    medallas: ['primera_victoria', 'medio_mundo', 'tormenta', 'cuarta_de_mas', 'Mal <b>'],
+    rango: { puntos: 1345, colocacion: 5, partidas: 18, victorias: 6, mejor: 1410, mmr: 1370, aplicadas: ['secreto'] },
+    rangoOnline: { puntos: 905, colocacion: 5, partidas: 9, victorias: 2, mejor: 960 },
+    estilo: { conquista: 0.74, economia: 0.66, diplomacia: 0.29, clave: 'conquista' },
+    partidas: Array.from({ length: 14 }, (_, i) => ({ f: 1795878000000 - i * 1e7, r: i % 3 ? 'd' : 'v', p: 1 + i, de: 91, m: 'mundo', d: 600 + i, pct: 0.5, t: i % 2 ? 'ia' : 'clasif', pl: i % 2 ? undefined : 12, config: { secreto: 1 } })),
+    // Nada de esto se guarda
+    email: 'numidia@ejemplo.com',
+    monedas: 9999,
+    apiRango: { id: 'f'.repeat(32), secreto: 'e'.repeat(64) },
+    ajustes: { musica: false },
+  };
+  const g = await a.s('ficha_guardar', { ficha: { nombre: 'Numidia', nivel: 23 }, perfil });
+  assert.equal(g.status, 200, g.text);
+  assert.equal(g.body.publico, true, 'público por defecto');
+  // Su clan sale en el perfil (lo pone el servidor)
+  const tag = `N${String(Date.now()).slice(-3)}`;
+  assert.equal((await a.s('clan_crear', { nombre: `Numidas ${tag}`, tag, abierto: true })).status, 200);
+  // Cualquiera lo ve con su código, sin sesión (y con guion o en minúsculas)
+  const code = a.yo.codigo;
+  const r = await post('social.php', 'ficha', { codigo: `${code.slice(0, 4).toLowerCase()}-${code.slice(4)}` });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.body.codigo, code);
+  assert.deepEqual(r.body.clan, { tag, nombre: `Numidas ${tag}` });
+  const p = r.body.perfil;
+  assert.equal(p.nombre, 'Numidia');
+  assert.equal(p.nivel, 23);
+  assert.equal(p.estandarte, 'oro_negro');
+  assert.equal(p.stats.victorias, 31);
+  assert.deepEqual(p.medallas, ['primera_victoria', 'medio_mundo', 'tormenta'], 'tres como mucho y solo ids válidos');
+  assert.equal(p.partidas.length, 10, 'las últimas 10 partidas');
+  assert.equal(p.partidas[0].pl, 12);
+  assert.ok(!('pl' in p.partidas[1]));
+  assert.deepEqual(Object.keys(p.rango).sort(), ['colocacion', 'mejor', 'partidas', 'puntos', 'victorias']);
+  // Nada privado
+  const txt = JSON.stringify(r.body);
+  for (const k of ['@', 'email', 'monedas', 'apiRango', 'secreto', 'ajustes', 'mmr', 'aplicadas', 'token', 'config']) assert.ok(!txt.includes(k), `sin «${k}»`);
+  // Lo que ve otro jugador con sesión es lo mismo (el token no cambia nada)
+  assert.deepEqual((await b.s('ficha', { codigo: code })).body, r.body);
+  // Códigos que no existen o mal escritos: 404, igual que uno privado
+  assert.equal((await post('social.php', 'ficha', { codigo: 'ZZZZ-ZZZZ' })).status, 404);
+  assert.equal((await post('social.php', 'ficha', { codigo: '<script>' })).status, 404);
+  // Sin perfil publicado todavía (solo la ficha corta): 404
+  assert.equal((await post('social.php', 'ficha', { codigo: b.yo.codigo })).status, 404);
+  // Lo oculta: 404 con el mismo mensaje; lo vuelve a enseñar
+  assert.equal((await a.s('ficha_guardar', { ficha: { nombre: 'Numidia' }, publico: false })).body.publico, false);
+  const off = await post('social.php', 'ficha', { codigo: code });
+  assert.equal(off.status, 404);
+  assert.equal(off.body.error, (await post('social.php', 'ficha', { codigo: 'ZZZZ-ZZZZ' })).body.error, 'no se distingue de uno que no existe');
+  assert.equal((await a.s('ficha_guardar', { ficha: { nombre: 'Numidia' }, perfil, publico: true })).status, 200);
+  assert.equal((await post('social.php', 'ficha', { codigo: code })).status, 200);
+  // Tamaño: un perfil enorme no pasa (ni la petición)
+  const big = await a.s('ficha_guardar', { ficha: { nombre: 'Numidia' }, perfil: { ...perfil, relleno: 'x'.repeat(40000) } });
+  assert.equal(big.status, 413);
+  // Al borrar la cuenta, su perfil público desaparece
+  assert.equal((await post('cuentas.php', 'borrar_cuenta', { token: a.token, password: 'trinchera123' })).status, 200);
+  assert.equal((await post('social.php', 'ficha', { codigo: code })).status, 404);
+});
+
 test('la API interna no se sirve sola', { skip }, async () => {
   // Con php -S no hay .htaccess, pero las piezas internas no responden nada útil
   for (const f of ['sesion.php', 'social-comun.php']) {

@@ -10,8 +10,8 @@
   <script type="importmap">
   {
     "imports": {
-      "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=48a4c39e1c",
-      "./src/ajustes.js": "./src/ajustes.js?v=fb21a9a802",
+      "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=125ba0761f",
+      "./src/ajustes.js": "./src/ajustes.js?v=99c0835745",
       "./src/attack.js": "./src/attack.js?v=43652095f7",
       "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=bffe80c2c8",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
@@ -26,8 +26,8 @@
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=000a65c2c4",
       "./src/config.js": "./src/config.js?v=8a5a2f6697",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
-      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=c42820ffba",
-      "./src/cuenta.js": "./src/cuenta.js?v=23ae310e71",
+      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=1bbdc916f8",
+      "./src/cuenta.js": "./src/cuenta.js?v=01bf2e33a2",
       "./src/diagnostico.js": "./src/diagnostico.js?v=e5a8fdb869",
       "./src/emojis.js": "./src/emojis.js?v=ef56f6a09b",
       "./src/emparejamiento.js": "./src/emparejamiento.js?v=af4606d81b",
@@ -41,7 +41,7 @@
       "./src/game.js": "./src/game.js?v=c2b9bc3ce6",
       "./src/guia.js": "./src/guia.js?v=0f6c88de0d",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=f82d846edb",
+      "./src/home.js": "./src/home.js?v=f65596f5d5",
       "./src/icons.js": "./src/icons.js?v=ac9692b149",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
@@ -49,7 +49,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cd1bc1beef",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=9184be83cf",
+      "./src/main.js": "./src/main.js?v=4ffd6117b9",
       "./src/map.js": "./src/map.js?v=3ed7498ca2",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=e7f298c37c",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=87bade7d81",
@@ -62,6 +62,8 @@
       "./src/names.js": "./src/names.js?v=a3419d11bb",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
       "./src/noise.js": "./src/noise.js?v=142ffe2f2b",
+      "./src/perfil-datos.js": "./src/perfil-datos.js?v=280cd59d2b",
+      "./src/perfil-ui.js": "./src/perfil-ui.js?v=b500ee0910",
       "./src/player.js": "./src/player.js?v=55b0d20ccf",
       "./src/portada.js": "./src/portada.js?v=92e46a1eb5",
       "./src/presentacion.js": "./src/presentacion.js?v=c8fb35cdb1",
@@ -77,8 +79,8 @@
       "./src/rpg.js": "./src/rpg.js?v=6d8bbfee1b",
       "./src/salida.js": "./src/salida.js?v=e58982c21b",
       "./src/skins.js": "./src/skins.js?v=db3be1034f",
-      "./src/social-ui.js": "./src/social-ui.js?v=43beba55b0",
-      "./src/social.js": "./src/social.js?v=3ff812027b",
+      "./src/social-ui.js": "./src/social-ui.js?v=cd1bd35444",
+      "./src/social.js": "./src/social.js?v=449ef7c63d",
       "./src/sonido.js": "./src/sonido.js?v=96350cb517",
       "./src/suelo.js": "./src/suelo.js?v=6d53cfac87",
       "./src/tecnologias.js": "./src/tecnologias.js?v=e5f4d0a332",
@@ -91,7 +93,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=8ef82ee7b5">
+  <link rel="stylesheet" href="css/estilo.css?v=14e61b8e3f">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -496,75 +498,58 @@
         <div id="arsenal" class="arsenal-vista"></div>
       </section>
 
-      <!-- Perfil: resumen (tarjeta, nombre, estadísticas, últimas partidas) y aspecto (todo lo que se ve de tu nación) -->
-      <section class="vista" data-vista="perfil" role="tabpanel" aria-labelledby="tab-perfil" hidden>
-        <div class="sub-pestanas" id="perfil-pestanas" role="tablist" aria-label="Perfil">
+      <!-- Perfil: Resumen (tu carta, medallas, rangos, cifras, estilo y últimas partidas), Estadísticas,
+           Historial, Aspecto (todo lo que se ve de tu nación) y Amigos. Lo pinta perfil-ui.js -->
+      <section class="vista vista-perfil" data-vista="perfil" role="tabpanel" aria-labelledby="tab-perfil" hidden>
+        <!-- Invitado sin cuenta: un aviso discreto (la cuenta está en Ajustes → Cuenta) -->
+        <div class="pf-aviso-cuenta" id="pf-aviso-cuenta" role="note" hidden>
+          <span class="pf-aviso-ic" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 12.5 h7.2 a2.8 2.8 0 0 0 0.3 -5.6 a4 4 0 0 0 -7.6 -0.6 a3.1 3.1 0 0 0 0.1 6.2 z" fill="currentColor"/></svg></span>
+          <span class="pf-aviso-txt"><strong>Juegas como invitado:</strong> tu progreso solo está en este dispositivo.</span>
+          <button type="button" class="principal" id="pf-aviso-crear">Crear cuenta</button>
+          <button type="button" class="pf-aviso-cerrar" id="pf-aviso-cerrar" aria-label="Ocultar el aviso">✕</button>
+        </div>
+        <div class="sub-pestanas pf-pestanas" id="perfil-pestanas" role="tablist" aria-label="Perfil">
           <button type="button" role="tab" id="pp-resumen" data-perfil="resumen" aria-selected="true" aria-controls="perfil-resumen">Resumen</button>
-          <button type="button" role="tab" id="pp-amigos" data-perfil="amigos" aria-selected="false" aria-controls="perfil-amigos">Amigos <span id="pp-amigos-n" class="pp-n" hidden></span></button>
+          <button type="button" role="tab" id="pp-estadisticas" data-perfil="estadisticas" aria-selected="false" aria-controls="perfil-estadisticas">Estadísticas</button>
+          <button type="button" role="tab" id="pp-historial" data-perfil="historial" aria-selected="false" aria-controls="perfil-historial">Historial</button>
           <button type="button" role="tab" id="pp-aspecto" data-perfil="aspecto" aria-selected="false" aria-controls="perfil-aspecto">Aspecto</button>
+          <button type="button" role="tab" id="pp-amigos" data-perfil="amigos" aria-selected="false" aria-controls="perfil-amigos">Amigos <span id="pp-amigos-n" class="pp-n" hidden></span></button>
         </div>
-        <div id="perfil-resumen" class="perfil-panel" role="tabpanel" aria-labelledby="pp-resumen">
-          <!-- Ficha del comandante: tu equipo alrededor de tu estandarte (cada hueco abre su parte de la colección) -->
-          <div id="ficha-cmd" class="ficha-cmd rpg-marco">
-            <div class="fc-slots fc-izq" id="fc-izq" aria-label="Tu emblema y tu territorio"></div>
-            <div class="fc-centro">
-              <div class="fc-estandarte est-noche" id="fc-estandarte">
-                <canvas id="tarjeta-emblema" width="260" height="260" aria-hidden="true"></canvas>
-              </div>
-              <div class="fc-nombre-caja">
-                <span class="tp-titulo" id="tp-titulo"></span>
-                <!-- Tu nombre y el color de tu territorio se cambian aquí mismo -->
-                <div class="tp-nombre-fila">
-                  <button type="button" class="tp-color" id="tp-color" aria-expanded="false" aria-controls="tp-colores" title="Color de tu territorio"><span class="tp-color-punto" aria-hidden="true"></span><span class="sr-only">Color de tu territorio</span></button>
-                  <label class="tp-nombre-campo"><span class="sr-only">Tu nombre</span><input class="tp-nombre" id="in-nombre" maxlength="18" placeholder="Escribe tu nombre" spellcheck="false" autocomplete="off" enterkeyhint="done"></label>
-                  <svg class="tp-lapiz" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6 13.4 5.2 5.6 13 2.6 13.4 3 10.4zM9.5 3.9l2.6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-                </div>
-                <div class="tp-colores" id="tp-colores" hidden>
-                  <small>Color de tu territorio</small>
-                  <div class="muestras" id="mu-color" data-campo="in-color" role="group" aria-label="Colores rápidos"></div>
-                  <label class="tp-color-otro"><input id="in-color" type="color" value="#2f7dff"><span>Otro color…</span></label>
-                </div>
-                <div class="tp-chapas"><span id="tp-chapas-social" class="tp-chapas-g"></span><span id="tp-chapas-liga" class="tp-chapas-g"></span></div>
-              </div>
-              <div class="fc-nivel" title="Nivel y experiencia">
-                <span class="fc-nivel-num" id="tp-nivel">1</span>
-                <div class="fc-xp"><div class="fc-xp-barra"><span id="tp-xp-barra"></span></div><small id="tp-xp"></small></div>
-              </div>
-              <div class="fc-pedestal" id="fc-pedestal" aria-label="Tus edificios, barcos y bombas tal como se ven en el mapa"></div>
-              <span class="tp-datos" id="tp-datos"></span>
+        <div id="perfil-resumen" class="perfil-panel pf-resumen" role="tabpanel" aria-labelledby="pp-resumen">
+          <!-- Carta de jugador: tu estandarte de fondo, emblema, nombre (se escribe aquí mismo), rango militar, clan y título -->
+          <article class="pf-carta est-noche" id="pf-carta" aria-label="Tu carta de jugador">
+            <div class="pf-carta-emblema">
+              <canvas id="tarjeta-emblema" width="264" height="264" aria-hidden="true"></canvas>
             </div>
-            <div class="fc-slots fc-der" id="fc-der" aria-label="Lo que pones en el mapa"></div>
-          </div>
-          <div class="perfil-rejilla">
-            <div class="bloque rpg-panel bloque-estad">
-              <h2>Atributos</h2>
-              <div id="estadisticas" class="est-fichas"></div>
-            </div>
-            <div class="bloque rpg-panel">
-              <h2>Cuenta</h2>
-              <p id="nota-nube" class="nota"></p>
-              <div id="perfil-cuenta" class="perfil-cuenta" hidden>
-                <span class="pc-icono" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 12.5 h7.2 a2.8 2.8 0 0 0 0.3 -5.6 a4 4 0 0 0 -7.6 -0.6 a3.1 3.1 0 0 0 0.1 6.2 z" fill="currentColor"/></svg></span>
-                <div class="pc-textos">
-                  <strong id="pc-titulo">Cuenta</strong>
-                  <small id="pc-estado"></small>
-                </div>
-                <div class="pc-botones" id="pc-botones"></div>
+            <div class="pf-carta-info">
+              <span class="pf-carta-titulo" id="tp-titulo"></span>
+              <div class="tp-nombre-fila">
+                <button type="button" class="tp-color" id="tp-color" aria-expanded="false" aria-controls="tp-colores" title="Color de tu territorio"><span class="tp-color-punto" aria-hidden="true"></span><span class="sr-only">Color de tu territorio</span></button>
+                <label class="tp-nombre-campo"><span class="sr-only">Tu nombre</span><input class="tp-nombre" id="in-nombre" maxlength="18" placeholder="Escribe tu nombre" spellcheck="false" autocomplete="off" enterkeyhint="done"></label>
+                <svg class="tp-lapiz" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6 13.4 5.2 5.6 13 2.6 13.4 3 10.4zM9.5 3.9l2.6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
               </div>
-              <button type="button" class="enlace-ini" id="ir-aspecto">Emblema, bandera, marco, estandarte y más en «Aspecto» <span aria-hidden="true">›</span></button>
+              <div class="tp-colores" id="tp-colores" hidden>
+                <small>Color de tu territorio</small>
+                <div class="muestras" id="mu-color" data-campo="in-color" role="group" aria-label="Colores rápidos"></div>
+                <label class="tp-color-otro"><input id="in-color" type="color" value="#2f7dff"><span>Otro color…</span></label>
+              </div>
+              <div class="pf-carta-chapas" id="pf-carta-chapas"><span id="pf-rango-mil" class="pf-chapas-g"></span><span id="tp-chapas-social" class="pf-chapas-g"></span></div>
+              <div class="pf-xp" title="Nivel y experiencia">
+                <span class="pf-xp-nivel"><small>Nivel</small><b id="tp-nivel">1</b></span>
+                <div class="pf-xp-cuerpo"><div class="pf-xp-barra"><span id="tp-xp-barra"></span></div><small id="tp-xp"></small></div>
+              </div>
+              <div class="pf-carta-acciones">
+                <button type="button" class="btn-sec pf-personalizar" id="pf-personalizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6 13.4 5.2 5.6 13 2.6 13.4 3 10.4zM9.5 3.9l2.6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>Personalizar</button>
+                <button type="button" class="btn-sec pf-compartir" id="pf-compartir" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M7 4.6l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L10.7 8.3M9 11.4l-1.3 1.3A2.6 2.6 0 0 1 4 9l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Compartir perfil</button>
+              </div>
             </div>
-          </div>
-          <div class="bloque rpg-panel perfil-clasif">
-            <h2>Clasificatoria</h2>
-            <div class="pc-cab" id="pc-cab"></div>
-            <canvas class="fin-grafica baja" id="perfil-graf-pl" aria-label="Tus puntos de liga en las últimas clasificatorias"></canvas>
-            <p class="nota" id="pc-nota"></p>
-          </div>
-          <div class="bloque rpg-panel">
-            <h2>Últimas partidas</h2>
-            <div id="perfil-historial"></div>
-          </div>
+            <!-- Tu territorio en miniatura: patrón, edificios y barcos (se mueve un poco; ver perfil-ui.js) -->
+            <div class="pf-carta-territorio"><canvas id="pf-territorio" aria-label="Tu territorio: patrón, edificios y barcos" role="img"></canvas></div>
+          </article>
+          <div class="pf-rejilla" id="pf-resumen-rejilla"></div>
         </div>
+        <div id="perfil-estadisticas" class="perfil-panel pf-estadisticas" role="tabpanel" aria-labelledby="pp-estadisticas" hidden></div>
+        <div id="perfil-historial" class="perfil-panel pf-historial" role="tabpanel" aria-labelledby="pp-historial" hidden></div>
         <!-- Amigos y clan (en la web, con cuenta): los pinta social-ui.js -->
         <div id="perfil-amigos" class="perfil-panel perfil-social" role="tabpanel" aria-labelledby="pp-amigos" hidden></div>
         <div id="perfil-aspecto" class="perfil-panel" role="tabpanel" aria-labelledby="pp-aspecto" hidden>
@@ -584,9 +569,9 @@
                 <strong id="vp-nombre" class="vp-nombre"></strong>
                 <span id="vp-titulo" class="vp-titulo"></span>
               </div>
-              <div class="vp-mapa"><canvas id="vp-patron" width="320" height="120" aria-hidden="true"></canvas><span class="vp-etiqueta" id="vp-etiqueta"></span></div>
-              <div class="vp-escena" id="vp-escena" aria-label="Tus edificios, barcos y bombas en el mapa"></div>
-              <p class="nota">Así te ven los demás en el menú, en las salas y en el mapa.</p>
+              <!-- Tu territorio como se ve en el mapa: patrón, edificios, barcos y bombas (se mueve un poco) -->
+              <div class="vp-mapa"><canvas id="vp-territorio" role="img" aria-label="Tu territorio en el mapa: patrón, edificios, barcos y bombas"></canvas></div>
+              <p class="nota">Así te ven los demás en el menú, en las salas y en el mapa. Pasa por encima de un edificio o un barco para verlo.</p>
             </aside>
             <div class="aspecto-opciones">
               <div class="bloque rpg-panel col-bloque" data-col="emblema">
@@ -706,6 +691,16 @@
         <div id="perfil-clan" class="perfil-social clan-pagina"></div>
       </section>
 
+      <!-- Perfil público de un jugador (#/jugador/<código>): su carta, medallas, rangos, cifras,
+           estilo y últimas partidas, solo para ver. Lo pinta perfil-ui.js -->
+      <section class="vista pagina vista-jugador" data-vista="jugador" aria-labelledby="pg-jugador-h1" hidden>
+        <header class="pagina-cab">
+          <button type="button" class="volver" data-volver><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Volver</span></button>
+          <div class="pagina-titulos"><small>Perfil público</small><h1 id="pg-jugador-h1">Jugador</h1></div>
+        </header>
+        <div id="jugador-cuerpo" class="pf-publico" aria-live="polite"></div>
+      </section>
+
       <!-- Clasificación -->
       <section class="vista pagina" data-vista="clasificacion" aria-labelledby="pg-clas-h1" hidden>
         <header class="pagina-cab">
@@ -728,6 +723,34 @@
         <div class="aj-pagina">
           <nav class="aj-nav" id="aj-nav" role="tablist" aria-label="Secciones de los ajustes"></nav>
           <div class="aj-contenido" id="aj-contenido">
+            <!-- Cuenta: sesión, sincronización, perfil público y borrar la cuenta (cuenta-ui.js) -->
+            <section class="aj-seccion aj-cuenta" data-sec="cuenta" role="tabpanel" hidden>
+              <header class="aj-cab"><div><h2><span class="aj-icono" aria-hidden="true">☁</span>Cuenta</h2><p>Tu sesión, dónde se guarda tu progreso y tu perfil público.</p></div></header>
+              <div id="aj-cuenta-bloque" class="aj-cuenta-bloque" hidden>
+                <span class="pc-icono" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 12.5 h7.2 a2.8 2.8 0 0 0 0.3 -5.6 a4 4 0 0 0 -7.6 -0.6 a3.1 3.1 0 0 0 0.1 6.2 z" fill="currentColor"/></svg></span>
+                <div class="pc-textos">
+                  <strong id="pc-titulo">Cuenta</strong>
+                  <small id="pc-estado"></small>
+                </div>
+                <div class="pc-botones" id="pc-botones"></div>
+              </div>
+              <p id="nota-nube" class="nota aj-nota-nube"></p>
+              <div class="aj-lista" id="aj-cuenta-lista" hidden>
+                <label class="aj-fila" for="aj-perfil-publico" id="aj-fila-publico">
+                  <div class="aj-texto"><span class="aj-titulo" id="aj-perfil-publico-t">Perfil público</span><span class="aj-desc" id="aj-perfil-publico-d">Cualquiera con tu enlace ve tu trayectoria: nivel, estadísticas, medallas, rangos y últimas partidas. Nunca tu correo.</span></div>
+                  <span class="aj-control interruptor"><input type="checkbox" id="aj-perfil-publico" role="switch" checked></span>
+                </label>
+                <div class="aj-fila" id="aj-fila-borrar" hidden>
+                  <div class="aj-texto"><span class="aj-titulo">Borrar la cuenta</span><span class="aj-desc">Se borran tu cuenta, tu progreso guardado en ella, tus amigos y tu sitio en el clan. Tu progreso de este dispositivo se queda aquí.</span></div>
+                  <div class="aj-control"><button type="button" id="aj-borrar" class="btn-peligro">Borrar cuenta…</button></div>
+                  <form class="aj-borrar-form" id="aj-borrar-form" hidden>
+                    <label class="campo"><span>Escribe tu contraseña para confirmar</span><input type="password" id="aj-borrar-clave" autocomplete="current-password" maxlength="200"></label>
+                    <p class="aj-borrar-error" id="aj-borrar-error" role="alert"></p>
+                    <div class="aj-borrar-botones"><button type="button" class="btn-sec" id="aj-borrar-no">Cancelar</button><button type="submit" class="btn-peligro" id="aj-borrar-si">Borrar para siempre</button></div>
+                  </form>
+                </div>
+              </div>
+            </section>
             <section class="aj-seccion" data-sec="mas" role="tabpanel" hidden>
               <header class="aj-cab"><div><h2><span class="aj-icono" aria-hidden="true">…</span>Más</h2><p>Ayuda, restablecer y créditos.</p></div></header>
               <div class="aj-lista">
@@ -1378,6 +1401,15 @@
     </div>
   </div>
 
+  <!-- Medallas destacadas: elegir hasta tres de tus gestas (perfil-ui.js) -->
+  <div id="dialogo-medallas" class="pantalla dialogo" aria-labelledby="dm-titulo" hidden>
+    <div class="dialogo-caja dialogo-medallas">
+      <header class="dialogo-cab"><h2 id="dm-titulo">Medallas destacadas</h2><button type="button" class="dialogo-cerrar" data-cerrar aria-label="Cerrar">✕</button></header>
+      <div class="dialogo-cuerpo" id="dm-cuerpo"></div>
+      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>Cancelar</button><button type="button" id="dm-guardar" class="principal">Guardar</button></div>
+    </div>
+  </div>
+
   <!-- Ficha de una partida del historial -->
   <div id="dialogo-partida" class="pantalla dialogo" aria-labelledby="dp-titulo" hidden>
     <div class="dialogo-caja">
@@ -1419,6 +1451,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=9184be83cf"></script>
+  <script type="module" src="./src/main.js?v=4ffd6117b9"></script>
 </body>
 </html>
