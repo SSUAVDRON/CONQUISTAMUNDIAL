@@ -13,9 +13,9 @@
 //   perfil_guardar { token, perfil, version }       → { ok, version }
 //                  409 { perfil, version } si otro dispositivo guardó antes
 //   proveedores    {}                               → { proveedores: [] }
-//   borrar_cuenta  { token, password }              → { ok }  (todo lo de la cuenta, también amigos y clan)
+//   borrar_cuenta  { token, password }              → { ok }  (todo lo de la cuenta, también amigos, clan y cartera)
 //
-// Amigos y clanes: social.php.
+// Amigos y clanes: social.php. Monedas y objetos de la cuenta: progreso.php.
 //
 // Seguridad: contraseñas con password_hash (bcrypt) y de 8 caracteres como
 // mínimo; el token de sesión es aleatorio (32 bytes) y se guarda solo su
@@ -32,6 +32,7 @@ declare(strict_types=1);
 require __DIR__ . '/comun.php';
 require __DIR__ . '/sesion.php';
 require __DIR__ . '/social-comun.php';
+require __DIR__ . '/progreso-comun.php';
 
 const PERFIL_MAX = 65536;              // bytes del perfil en JSON
 define('REGISTROS_IP_HORA', max(1, (int) (getenv('TRINCHERA_REGISTROS_HORA') ?: 10)));
@@ -166,13 +167,17 @@ switch ($accion) {
         $st->execute([$cuenta['id']]);
         $f = una($st);
         if (!$f || !password_verify($password, $f['hash'])) responder(401, ['error' => 'La contraseña no es correcta.', 'campo' => 'password']);
-        // Las tablas sociales se crean fuera de la transacción: en MySQL un
-        // CREATE TABLE la confirma por su cuenta y el commit fallaría
+        // Las tablas sociales y las de la cartera se crean fuera de la
+        // transacción: en MySQL un CREATE TABLE la confirma por su cuenta y el
+        // commit fallaría
         preparar_social($pdo);
+        preparar_progreso($pdo);
         $pdo->beginTransaction();
         foreach (['perfiles', 'sesiones', 'cuenta_proveedores'] as $tabla) $pdo->prepare("DELETE FROM $tabla WHERE cuenta_id = ?")->execute([$cuenta['id']]);
         // Y lo social: amigos, invitaciones, su ficha y su clan (que pasa a otro o se disuelve)
         borrar_social($pdo, $cuenta['id']);
+        // Y su cartera: monedas, movimientos y objetos
+        borrar_progreso($pdo, $cuenta['id']);
         $pdo->prepare('DELETE FROM cuentas WHERE id = ?')->execute([$cuenta['id']]);
         $pdo->commit();
         responder(200, ['ok' => true]);
