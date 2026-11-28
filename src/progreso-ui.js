@@ -5,13 +5,14 @@
 // propia), que compra con vista previa. La lógica está en economia.js: aquí
 // solo se pinta y se llama.
 import { ACHIEVEMENTS, isUnlocked, levelInfo, nameColorOf } from './profile.js';
-import { CATEGORIAS_GESTAS, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, NIVEL_MAX, TEMPORADA, premioNivel, rangoDe, siguienteRango, temporadaEn } from './catalogo.js';
-import * as eco from './economia.js';
+import { CATEGORIAS_GESTAS, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, NIVEL_MAX, TEMPORADA, premioNivel, rangoDe, siguienteRango, temporadaEn, xpParaNivel as xpParaNivelUI } from './catalogo.js';
+import {
+  abrirCofre, abrirSuministros, ahora, alCambiarSaldo, cofresPendientes, comprar as comprarEco, cuantasDisponibles, disponibles, estadoSuministros, gestasCercanas, impulsoActivo, monedas as monedasDe, pasosTemporada, reclamar, reclamarTodo, recompensasDiarias, recompensasGestas, recompensasNivel, recompensasSemanales, recompensasTemporada, temporadaDe,
+} from './economia.js';
 import { CATEGORIAS_TIENDA, catalogoTienda, objetoPorClave } from './tienda.js';
 import { RARITIES } from './skins.js';
 import { drawRankBadge, drawReward, drawTrincheraBackdrop, rewardImage } from './arte-progreso.js';
 import { contar, mostrar, sinMovimiento } from './movimiento.js';
-import { formatNumber } from './format.js';
 
 const $ = (id) => document.getElementById(id);
 const DIA = 86400000;
@@ -40,7 +41,7 @@ function img(kind, size, opts = {}, cls = 'pz-img') {
   return el('img', { class: cls, src, width: size, height: size, alt: '', draggable: 'false', decoding: 'async' });
 }
 
-const num = (n) => formatNumber(Math.round(n));
+const num = (n) => Math.max(0, Math.round(n)).toLocaleString('es-ES');
 const moneda = (n, cls = 'pz-pildora') => el('span', { class: cls }, img('moneda', 16, {}, 'pz-moneda-ico'), el('b', { text: num(n) }));
 
 /** «5 h 12 min», «2 d 3 h», «45 s». */
@@ -100,7 +101,7 @@ export class ProgresoUI {
     this.ocultarTuyos = false;
     this._timer = null;
     this._fondo = null;
-    eco.alCambiarSaldo(() => this.monedasCambiadas());
+    alCambiarSaldo(() => this.monedasCambiadas());
   }
 
   get p() {
@@ -133,6 +134,8 @@ export class ProgresoUI {
     if (!$('pz')) return;
     const cab = $('pz-cab');
     if (cab) cab.replaceWith(this._cabecera());
+    const tabs = document.querySelector('#pz .pz-pestanas');
+    if (tabs) tabs.replaceWith(this._pestanas());
     this._pintarFondo();
     this._panel();
     this.actualizarAvisos();
@@ -140,7 +143,7 @@ export class ProgresoUI {
 
   /** La insignia de la pestaña «Progreso» y del botón Reclamar. */
   actualizarAvisos() {
-    const n = eco.cuantasDisponibles(this.p);
+    const n = cuantasDisponibles(this.p);
     const tab = $('cuenta-logros');
     if (tab) {
       tab.textContent = n ? String(n) : '';
@@ -153,9 +156,9 @@ export class ProgresoUI {
   /** El saldo del servidor cambió (se confirmó una reclamación): contador y tienda. */
   monedasCambiadas() {
     const n = $('pz-monedas-n');
-    if (n) contar(n, eco.monedas(this.p), { formato: num });
+    if (n) contar(n, monedasDe(this.p), { formato: num });
     this.home.renderChip?.();
-    if ($('tienda-saldo')) contar($('tienda-saldo'), eco.monedas(this.p), { formato: num });
+    if ($('tienda-saldo')) contar($('tienda-saldo'), monedasDe(this.p), { formato: num });
   }
 
   _cabecera() {
@@ -164,7 +167,7 @@ export class ProgresoUI {
     const rango = rangoDe(info.level);
     const sig = siguienteRango(info.level);
     const k = Math.max(0, Math.min(1, info.progress));
-    const n = eco.cuantasDisponibles(p);
+    const n = cuantasDisponibles(p);
     const ring = el('div', { class: 'pz-anillo', role: 'img', 'aria-label': `Nivel ${info.level}` });
     ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="pz-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset="0.5" stop-color="#f2b33d"/><stop offset="1" stop-color="#a8721a"/></linearGradient></defs><circle class="pz-anillo-fondo" cx="60" cy="60" r="52"/><circle class="pz-anillo-arco" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${(k * 100).toFixed(2)} 100" transform="rotate(-90 60 60)"/></svg>`;
     ring.append(el('span', { class: 'pz-anillo-txt' }, el('small', { text: 'Nivel' }), el('strong', { text: String(info.level) })));
@@ -184,8 +187,8 @@ export class ProgresoUI {
     const monedas = el('strong', { id: 'pz-monedas-n', class: 'pz-monedas-n' });
     const prev = $('pz-monedas-n')?._cifra;
     monedas._cifra = prev;
-    contar(monedas, eco.monedas(p), { formato: num });
-    const imp = eco.impulsoActivo(p);
+    contar(monedas, monedasDe(p), { formato: num });
+    const imp = impulsoActivo(p);
     const cab = el('header', { id: 'pz-cab', class: 'pz-cab' },
       el('canvas', { id: 'pz-fondo', class: 'pz-fondo', 'aria-hidden': 'true' }),
       el('div', { class: 'pz-cab-izq' },
@@ -201,7 +204,7 @@ export class ProgresoUI {
             el('span', { style: `--p:${k.toFixed(3)}` })),
           el('div', { class: 'pz-xp-pie' },
             el('b', { text: xpTxt }), el('span', { text: falta }),
-            imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - eco.ahora())}`) : null),
+            imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - ahora())}`) : null),
           proximo ? el('button', { type: 'button', class: 'pz-proximo', onclick: () => this.ir('recompensas') }, img(proximo.icono, 22, {}, 'pz-ico22'), el('span', {}, el('small', { text: 'Siguiente recompensa' }), el('b', { text: `${proximo.titulo} · ${proximo.detalle}` }))) : null)),
       el('div', { class: 'pz-cab-der' },
         el('button', { type: 'button', class: 'pz-bolsa', title: 'Tus monedas: ábrelas en la tienda', onclick: () => this.home.go?.('tienda') },
@@ -216,7 +219,7 @@ export class ProgresoUI {
   _proximaRecompensa() {
     const lvl = levelInfo(this.p.xp).level;
     if (lvl >= NIVEL_MAX) return null;
-    return eco.recompensasNivel(this.p, lvl + 1, lvl + 1)[0] || this._nivelFuturo(lvl + 1);
+    return recompensasNivel(this.p, lvl + 1, lvl + 1)[0] || this._nivelFuturo(lvl + 1);
   }
 
   _nivelFuturo(n) {
@@ -243,7 +246,7 @@ export class ProgresoUI {
   }
 
   _cuantasEn(tab) {
-    const disp = eco.disponibles(this.p);
+    const disp = disponibles(this.p);
     if (tab === 'misiones') return disp.filter((x) => x.grupo === 'diaria' || x.grupo === 'semanal' || x.grupo === 'especial').length;
     if (tab === 'gestas') return disp.filter((x) => x.grupo === 'gesta').length;
     if (tab === 'temporada') return disp.filter((x) => x.grupo === 'temporada').length;
@@ -271,7 +274,7 @@ export class ProgresoUI {
   _recompensas() {
     const p = this.p;
     const out = [];
-    const disp = eco.disponibles(p);
+    const disp = disponibles(p);
     if (disp.length) out.push(this._disponibles(disp));
     out.push(el('div', { class: 'pz-rejilla' },
       this._objetivos(),
@@ -319,7 +322,7 @@ export class ProgresoUI {
   /** Columna «Objetivos del día»: las tres misiones de hoy y su bonus. */
   _objetivos() {
     const p = this.p;
-    const lista = eco.recompensasDiarias(p).filter((x) => x.enCurso);
+    const lista = recompensasDiarias(p).filter((x) => x.enCurso);
     const misiones = lista.filter((x) => !x.bonus);
     const bonus = lista.find((x) => x.bonus);
     const fin = misiones[0] ? misiones[0].fin : Date.now() + DIA;
@@ -328,7 +331,7 @@ export class ProgresoUI {
     return el('section', { class: 'pz-bloque pz-col pz-objetivos', 'aria-labelledby': 'pz-obj-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('h2', { id: 'pz-obj-h', text: 'Objetivos del día' }),
-        el('small', { class: 'pz-reloj', 'data-fin': String(fin), text: `Cambian en ${plazo(fin - eco.ahora())}` })),
+        el('small', { class: 'pz-reloj', 'data-fin': String(fin), text: `Cambian en ${plazo(fin - ahora())}` })),
       ul,
       bonus ? this._filaBonus(bonus) : null,
       el('button', { type: 'button', class: 'pz-enlace', onclick: () => this.ir('misiones') }, 'Ver todas las misiones ›'));
@@ -345,7 +348,7 @@ export class ProgresoUI {
       el('div', { class: 'pz-mision-txt' },
         el('strong', { text: m.titulo }),
         el('div', { class: 'pz-barra', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(m.progreso.need), 'aria-valuenow': String(m.progreso.have) }, el('span', { style: `--p:${k.toFixed(3)}` })),
-        el('small', { class: 'pz-mision-num', text: `${num(m.progreso.have)} / ${num(m.progreso.need)}${m.caduca && !m.enCurso ? ` · caduca en ${plazo(m.caduca - eco.ahora())}` : ''}` })),
+        el('small', { class: 'pz-mision-num', text: `${num(m.progreso.have)} / ${num(m.progreso.need)}${m.caduca && !m.enCurso ? ` · caduca en ${plazo(m.caduca - ahora())}` : ''}` })),
       accion);
   }
 
@@ -365,14 +368,14 @@ export class ProgresoUI {
     const lvl = levelInfo(this.p.xp).level;
     const desde = Math.max(2, lvl - 2);
     const hasta = Math.min(NIVEL_MAX, Math.max(lvl + 6, desde + 7));
-    const hechas = eco.recompensasNivel(this.p, desde, lvl);
+    const hechas = recompensasNivel(this.p, desde, lvl);
     const items = [...hechas];
     for (let n = Math.max(desde, lvl + 1); n <= hasta; n++) items.push(this._nivelFuturo(n));
     const sig = items.find((x) => x.estado === 'disponible') || items.find((x) => x.nivel === lvl + 1);
     const lista = el('ol', { class: 'pz-camino', 'data-centrar': sig ? sig.ref : '' });
     for (const r of items) {
       const nodo = el('span', { class: `pz-nodo${r.nivel <= lvl ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(r.nivel) });
-      lista.append(el('li', {}, this._tarjeta(r, { siguiente: r === sig && r.estado === 'bloqueada' }), nodo));
+      lista.append(el('li', {}, this._tarjeta(r, { siguiente: r === sig && r.estado === 'bloqueada', tam: 88 }), nodo));
     }
     return el('section', { class: 'pz-bloque pz-col pz-camino-bloque', 'aria-labelledby': 'pz-cam-h' },
       el('div', { class: 'pz-bloque-cab' },
@@ -381,7 +384,28 @@ export class ProgresoUI {
       el('div', { class: 'pz-carril' },
         el('button', { type: 'button', class: 'pz-flecha izq', 'aria-label': 'Anteriores', onclick: (e) => e.currentTarget.parentElement.querySelector('.pz-camino').scrollBy({ left: -240, behavior: 'smooth' }) }),
         lista,
-        el('button', { type: 'button', class: 'pz-flecha der', 'aria-label': 'Siguientes', onclick: (e) => e.currentTarget.parentElement.querySelector('.pz-camino').scrollBy({ left: 240, behavior: 'smooth' }) })));
+        el('button', { type: 'button', class: 'pz-flecha der', 'aria-label': 'Siguientes', onclick: (e) => e.currentTarget.parentElement.querySelector('.pz-camino').scrollBy({ left: 240, behavior: 'smooth' }) })),
+      this._siguienteRango(lvl));
+  }
+
+  /** Bajo el camino: el próximo rango militar, su insignia y lo que falta. */
+  _siguienteRango(lvl) {
+    const sig = siguienteRango(lvl);
+    if (!sig) return el('p', { class: 'pz-nota', text: '¡Has llegado al rango más alto!' });
+    const c = el('canvas', { class: 'pz-rc-insignia', width: 112, height: 112, 'aria-hidden': 'true' });
+    try {
+      drawRankBadge(c.getContext('2d'), 56, 56, 100, RANGOS_INDEX(sig), sig.color);
+    } catch {
+      /* sin arte */
+    }
+    const falta = Math.max(0, xpParaNivelUI(sig.desde) - this.p.xp);
+    return el('div', { class: 'pz-rango-camino', style: `--rc:${sig.color}` },
+      c,
+      el('div', {},
+        el('small', { text: 'Próximo rango' }),
+        el('strong', { text: sig.nombre }),
+        el('span', { text: `Nivel ${sig.desde} · faltan ${num(falta)} XP` })),
+      moneda(premioNivel(sig.desde).monedas));
   }
 
   /** Lleva cada camino a su tarjeta «siguiente» (sin animación). */
@@ -422,8 +446,8 @@ export class ProgresoUI {
   /** Cofres: el de suministros (cada 4 horas) y los que tienes por abrir. */
   _cofres() {
     const p = this.p;
-    const st = eco.estadoSuministros(p);
-    const pend = eco.cofresPendientes(p);
+    const st = estadoSuministros(p);
+    const pend = cofresPendientes(p);
     const sum = el('div', { class: `pz-cofre${st.full ? ' lleno' : ''}`, id: 'pz-sum' },
       el('div', { class: 'pz-cofre-arte' }, img('cofre-suministros', 96, { brillo: st.full ? 1 : 0 })),
       el('div', { class: 'pz-cofre-info' },
@@ -460,7 +484,7 @@ export class ProgresoUI {
   /** Las 3 gestas más cercanas. */
   _gestasCercanas() {
     const ul = el('ul', { class: 'pz-gestas-cerca' });
-    for (const g of eco.gestasCercanas(this.p)) ul.append(this._filaGesta(g));
+    for (const g of gestasCercanas(this.p)) ul.append(this._filaGesta(g));
     return el('section', { class: 'pz-bloque pz-gestas-bloque', 'aria-labelledby': 'pz-gc-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('h2', { id: 'pz-gc-h', text: 'Próximas gestas' }),
@@ -497,7 +521,7 @@ export class ProgresoUI {
     const p = this.p;
     const out = this._consumibles();
     const items = catalogoTienda().filter((e) => !isUnlocked(p, e.item) && e.cat !== 'emoji');
-    const dia = Math.floor(eco.ahora() / DIA);
+    const dia = Math.floor(ahora() / DIA);
     for (let i = 0; i < Math.min(4, items.length); i++) out.push(this._fichaObjeto(items[(dia * 7 + i * 11) % items.length]));
     return out;
   }
@@ -529,7 +553,7 @@ export class ProgresoUI {
         arte.append(img('marco', mini ? 64 : 96));
       }
     } else arte.append(img(x.kind, mini ? 64 : 96));
-    const caro = eco.monedas(p) < x.precio;
+    const caro = monedasDe(p) < x.precio;
     return el('article', { class: `pz-ficha-tienda${mini ? ' mini' : ''}${tuyo ? ' tuya' : ''}`, style: `--rar:${rar.color}`, 'data-k': x.key },
       el('span', { class: 'pz-rareza', text: rar.name }),
       el('button', { type: 'button', class: 'pz-ft-vista', 'aria-label': `Ver ${x.nombre}`, onclick: () => this.vistaPrevia(x) }, arte),
@@ -547,29 +571,31 @@ export class ProgresoUI {
     for (const [id, name] of [['diarias', 'Del día'], ['semanales', 'De la semana'], ['especiales', 'De temporada']]) {
       seg.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.misTab === id), onclick: () => { this.misTab = id; this._panel(); } }, name));
     }
-    const t = eco.ahora();
+    const t = ahora();
     let lista = [];
     let titulo = '';
     let reloj = '';
     if (this.misTab === 'diarias') {
-      lista = eco.recompensasDiarias(this.p, t);
+      lista = recompensasDiarias(this.p, t);
       const hoy = lista.find((x) => x.enCurso);
       titulo = 'Tres misiones nuevas cada día';
       reloj = hoy ? `Cambian en ${plazo(hoy.fin - t)}` : '';
     } else if (this.misTab === 'semanales') {
-      lista = eco.recompensasSemanales(this.p, t);
+      lista = recompensasSemanales(this.p, t);
       const act = lista.find((x) => x.enCurso);
       titulo = 'Cinco misiones cada semana; completarlas da un cofre de campaña';
       reloj = act ? `Cambian en ${plazo(act.fin - t)}` : '';
     } else {
-      lista = eco.recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial');
+      lista = recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial');
       const tp = temporadaEn(t);
       titulo = `Misiones especiales de la temporada ${tp.n}`;
       reloj = `Termina en ${plazo(tp.fin - t)}`;
     }
     const ul = el('ul', { class: 'pz-misiones pz-misiones-grande' });
     const orden = { disponible: 0, bloqueada: 1, recogida: 2 };
-    for (const m of [...lista].sort((a, b) => (a.enCurso === b.enCurso ? 0 : a.enCurso ? 1 : -1) || orden[a.estado] - orden[b.estado])) ul.append(m.bonus ? el('li', { class: 'pz-mision-bonus' }, this._filaBonus(m)) : this._filaMision(m));
+    // Primero lo que se puede recoger (también de días anteriores), luego en curso y lo recogido; el bonus al final de su día
+    const peso = (m) => (m.bonus ? 3 : orden[m.estado]) + (m.enCurso ? 0 : -10);
+    for (const m of [...lista].sort((a, b) => peso(a) - peso(b))) ul.append(m.bonus ? el('li', { class: 'pz-mision-bonus' }, this._filaBonus(m)) : this._filaMision(m));
     return [
       el('section', { class: 'pz-bloque pz-misiones-tab' },
         el('div', { class: 'pz-bloque-cab' }, seg, el('small', { class: 'pz-reloj', text: reloj })),
@@ -581,7 +607,7 @@ export class ProgresoUI {
   // ---------------------------------------------------------------- gestas
 
   _gestas() {
-    const todas = eco.recompensasGestas(this.p);
+    const todas = recompensasGestas(this.p);
     const hechas = todas.filter((g) => g.estado !== 'bloqueada').length;
     const porRecoger = todas.filter((g) => g.estado === 'disponible').length;
     const cats = el('nav', { class: 'pz-cats', 'aria-label': 'Categorías' });
@@ -626,17 +652,17 @@ export class ProgresoUI {
   // ------------------------------------------------------------- temporada
 
   _temporada() {
-    const t = eco.ahora();
-    const tp = eco.temporadaDe(this.p, t);
+    const t = ahora();
+    const tp = temporadaDe(this.p, t);
     const info = temporadaEn(t);
-    const pasos = eco.pasosTemporada(tp.xp);
-    const lista = eco.recompensasTemporada(this.p, t);
+    const pasos = pasosTemporada(tp.xp);
+    const lista = recompensasTemporada(this.p, t);
     const camino = lista.filter((x) => x.grupo === 'temporada' && x.temporada === tp.id);
     const anteriores = lista.filter((x) => x.grupo === 'temporada' && x.temporada !== tp.id);
     const sig = camino.find((x) => x.estado === 'disponible') || camino.find((x) => x.estado === 'bloqueada');
     const ol = el('ol', { class: 'pz-camino pz-camino-temp', 'data-centrar': sig ? sig.ref : '' });
     for (const r of camino) {
-      ol.append(el('li', {}, this._tarjeta(r, { siguiente: r === sig && r.estado === 'bloqueada', tam: 64 }), el('span', { class: `pz-nodo${r.paso <= pasos ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(r.paso) })));
+      ol.append(el('li', {}, this._tarjeta({ ...r, detalle: `Paso ${r.paso}` }, { siguiente: r === sig && r.estado === 'bloqueada', tam: 64 }), el('span', { class: `pz-nodo${r.paso <= pasos ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(r.paso) })));
     }
     const enPaso = tp.xp - pasos * TEMPORADA.xpPorPaso;
     const k = pasos >= TEMPORADA.pasos ? 1 : enPaso / TEMPORADA.xpPorPaso;
@@ -670,8 +696,8 @@ export class ProgresoUI {
   /** Recoge una recompensa y lleva sus monedas volando al contador. */
   reclamarUna(ref, desde = null) {
     const p = this.p;
-    const antes = eco.monedas(p);
-    const r = eco.reclamar(p, ref);
+    const antes = monedasDe(p);
+    const r = reclamar(p, ref);
     if (!r) {
       this._sound('bloqueado');
       this.refrescar();
@@ -684,7 +710,7 @@ export class ProgresoUI {
       this.refrescar();
       if (r.rango) this.ascenso(r.rango);
       else if (r.cofre) {
-        const c = eco.cofresPendientes(p).find((x) => x.ref === r.ref);
+        const c = cofresPendientes(p).find((x) => x.ref === r.ref);
         if (c) this.abrirCofre(c.ref);
       }
     };
@@ -694,13 +720,13 @@ export class ProgresoUI {
   /** «Recoger todo» (o el botón Reclamar de la cabecera). */
   reclamarTodo(desde = null) {
     const p = this.p;
-    const antes = eco.monedas(p);
-    const got = eco.reclamarTodo(p);
-    const st = eco.estadoSuministros(p);
+    const antes = monedasDe(p);
+    const got = reclamarTodo(p);
+    const st = estadoSuministros(p);
     if (!got.recogidas.length) {
       // Nada de la lista: el cofre de suministros o los cofres por abrir
       if (st.full) return this.abrirSuministros(desde);
-      const [c] = eco.cofresPendientes(p);
+      const [c] = cofresPendientes(p);
       if (c) return this.abrirCofre(c.ref);
       this._sound('bloqueado');
       this.home._flash?.('No hay nada por recoger ahora. ¡Juega para completar misiones!');
@@ -720,7 +746,7 @@ export class ProgresoUI {
 
   abrirSuministros(desde = null) {
     const p = this.p;
-    const res = eco.abrirSuministros(p);
+    const res = abrirSuministros(p);
     if (!res) {
       this._sound('bloqueado');
       return;
@@ -730,9 +756,9 @@ export class ProgresoUI {
   }
 
   abrirCofre(origen) {
-    const c = eco.cofresPendientes(this.p).find((x) => x.ref === origen);
+    const c = cofresPendientes(this.p).find((x) => x.ref === origen);
     if (!c) return;
-    const res = eco.abrirCofre(this.p, origen);
+    const res = abrirCofre(this.p, origen);
     if (!res) return;
     this._guardar();
     this._abrirAnimacion(c.tipo, res);
@@ -745,7 +771,7 @@ export class ProgresoUI {
   _volar(desde, cuantas, antes) {
     const dest = $('pz-monedas-n') || $('chip-monedas');
     const fin = () => {
-      if (dest) contar(dest, eco.monedas(this.p), { de: antes, ms: 650, formato: dest.id === 'pz-monedas-n' ? num : (n) => `🪙 ${num(n)}` });
+      if (dest) contar(dest, monedasDe(this.p), { de: antes, ms: 650, formato: dest.id === 'pz-monedas-n' ? num : (n) => `🪙 ${num(n)}` });
     };
     if (!cuantas || sinMovimiento() || !desde || !dest || !desde.getBoundingClientRect || !document.body.animate) {
       fin();
@@ -814,7 +840,7 @@ export class ProgresoUI {
       lienzo, premios, botones, saltar);
     document.body.append(capa);
     const ctx = lienzo.getContext('2d');
-    const antes = eco.monedas(this.p) - res.total;
+    const antes = monedasDe(this.p) - res.total;
     const t0 = performance.now();
     const DUR = sinMovimiento() ? 0 : 1300;
     let abierto = false;
@@ -881,7 +907,7 @@ export class ProgresoUI {
       this.home.renderChip?.();
       this.refrescar();
       const n = $('pz-monedas-n');
-      if (n) contar(n, eco.monedas(this.p), { de: antes, ms: 600, formato: num });
+      if (n) contar(n, monedasDe(this.p), { de: antes, ms: 600, formato: num });
     };
     const tecla = (e) => {
       if (e.key === 'Escape') {
@@ -957,7 +983,7 @@ export class ProgresoUI {
     const saldo = el('strong', { id: 'tienda-saldo', class: 'pz-monedas-n' });
     const prev = $('tienda-saldo')?._cifra;
     saldo._cifra = prev;
-    contar(saldo, eco.monedas(p), { formato: num });
+    contar(saldo, monedasDe(p), { formato: num });
     const grupos = el('nav', { class: 'pz-cats', 'aria-label': 'Categorías' });
     for (const g of GRUPOS_TIENDA) grupos.append(el('button', { type: 'button', class: 'pz-cat', 'aria-pressed': String(this.tiendaGrupo === g.id), onclick: () => { this.tiendaGrupo = g.id; this.renderTienda(); } }, el('span', { text: g.nombre })));
     const rar = el('div', { class: 'pz-seg', role: 'radiogroup', 'aria-label': 'Rareza' });
@@ -1008,7 +1034,7 @@ export class ProgresoUI {
         muestra.append(img('marco', 120));
       }
     } else muestra.append(img(x.kind, 140));
-    const saldo = eco.monedas(p);
+    const saldo = monedasDe(p);
     const llega = saldo >= x.precio;
     const msg = el('p', { class: 'pz-vista-msg', 'aria-live': 'polite' });
     const comprar = el('button', { type: 'button', class: 'pz-boton-oro', disabled: tuyo || !llega }, tuyo ? 'Ya es tuyo' : llega ? `Comprar por ${num(x.precio)}` : `Te faltan ${num(x.precio - saldo)}`);
@@ -1031,7 +1057,7 @@ export class ProgresoUI {
     comprar.addEventListener('click', async () => {
       comprar.disabled = true;
       comprar.textContent = 'Comprando…';
-      const r = await eco.comprar(p, x.key);
+      const r = await comprarEco(p, x.key);
       if (!r.ok) {
         this._sound('bloqueado');
         msg.textContent = r.motivo;
@@ -1044,7 +1070,7 @@ export class ProgresoUI {
       cerrar();
       this.home.renderChip?.();
       if (x.key.startsWith('cofre:')) {
-        const c = eco.cofresPendientes(p).filter((y) => y.tipo === x.key.slice(6)).pop();
+        const c = cofresPendientes(p).filter((y) => y.tipo === x.key.slice(6)).pop();
         if (c) this.abrirCofre(c.ref);
       } else if (x.item) {
         this.home._flash?.(`¡«${x.nombre}» ya es tuyo! Equípalo en Perfil › Aspecto.`, true);
@@ -1069,7 +1095,7 @@ export class ProgresoUI {
     if (c.width !== W) c.width = W;
     if (c.height !== H) c.height = H;
     try {
-      drawTrincheraBackdrop(c.getContext('2d'), W, H, (eco.ahora() / 1000) % 1000);
+      drawTrincheraBackdrop(c.getContext('2d'), W, H, (ahora() / 1000) % 1000);
     } catch {
       /* sin arte: queda el degradado del CSS */
     }
@@ -1082,12 +1108,12 @@ export class ProgresoUI {
     this._timer = setInterval(() => {
       if (document.hidden || !$('pz') || !$('pz').offsetParent) return;
       tick++;
-      const t = eco.ahora();
+      const t = ahora();
       for (const n of document.querySelectorAll('#pz .pz-reloj[data-fin]')) {
         const txt = `Cambian en ${plazo(Number(n.dataset.fin) - t)}`;
         if (n.textContent !== txt) n.textContent = txt;
       }
-      const st = eco.estadoSuministros(this.p);
+      const st = estadoSuministros(this.p);
       const box = $('pz-sum');
       if (box && st.full !== box.classList.contains('lleno')) {
         this.refrescar();

@@ -167,9 +167,11 @@ export function recompensasNivel(profile, desde = 2, hasta = levelInfo(profile.x
   return out;
 }
 
+const DETALLE = { diaria: 'Misión del día', semanal: 'Misión de la semana', especial: 'Misión de temporada' };
+
 function misionRec(profile, grupo, clave, m, have, fin, t) {
   return rec(profile, `${grupo}:${clave}:${m.id}`, {
-    grupo, mision: m.id, hecho: have >= m.need, monedas: m.coins, titulo: m.name, icono: m.icon,
+    grupo, mision: m.id, hecho: have >= m.need, monedas: m.coins, titulo: m.name, icono: m.icon, detalle: DETALLE[grupo],
     progreso: { have: Math.min(have, m.need), need: m.need }, caduca: fin + GRACIA, fin, enCurso: t < fin,
   });
 }
@@ -185,7 +187,7 @@ export function recompensasDiarias(profile, t = ahora()) {
     const items = d.retos.map((id) => MISIONES_DIARIAS.find((m) => m.id === id)).filter(Boolean).map((m) => misionRec(profile, 'diaria', dia, m, d.p[m.id] || 0, d.fin, t));
     const todas = items.length > 0 && items.every((x) => x.estado !== 'bloqueada');
     const bonus = rec(profile, `diaria-bonus:${dia}`, {
-      grupo: 'diaria', bonus: true, hecho: todas, monedas: BONUS_DIARIO, titulo: 'Completa las tres misiones del día', icono: 'cofre-suministros',
+      grupo: 'diaria', bonus: true, hecho: todas, monedas: BONUS_DIARIO, titulo: 'Completa las tres misiones del día', detalle: 'Bonus del día', icono: 'cofre-suministros',
       progreso: { have: items.filter((x) => x.estado !== 'bloqueada').length, need: items.length }, caduca: d.fin + GRACIA, fin: d.fin, enCurso: hoy,
     });
     // De días pasados solo quedan las que se pueden recoger
@@ -204,7 +206,7 @@ export function recompensasSemanales(profile, t = ahora()) {
     const items = MISIONES_SEMANALES.map((m) => misionRec(profile, 'semanal', sem, m, w.p[m.id] || 0, w.fin, t));
     const todas = items.every((x) => x.estado !== 'bloqueada');
     const bonus = rec(profile, `semanal-bonus:${sem}`, {
-      grupo: 'semanal', bonus: true, hecho: todas, monedas: BONUS_SEMANAL, cofre: 'campana', titulo: 'Completa las misiones de la semana', icono: 'cofre-campana',
+      grupo: 'semanal', bonus: true, hecho: todas, monedas: BONUS_SEMANAL, cofre: 'campana', titulo: 'Completa las misiones de la semana', detalle: 'Bonus de la semana', icono: 'cofre-campana',
       progreso: { have: items.filter((x) => x.estado !== 'bloqueada').length, need: items.length }, caduca: w.fin + GRACIA, fin: w.fin, enCurso: actual,
     });
     for (const x of [...items, bonus]) if (actual || x.estado === 'disponible') out.push({ ...x, semana: sem });
@@ -227,7 +229,7 @@ export function recompensasTemporada(profile, t = ahora()) {
       const pr = premioTemporada(k);
       const x = rec(profile, `temporada:${tp.id}:${k}`, {
         grupo: 'temporada', paso: k, hecho: k <= pasos, monedas: pr.monedas, cofre: pr.cofre, temporada: tp.id,
-        titulo: pr.cofre ? COFRES[pr.cofre].nombre : `${pr.monedas} monedas`, detalle: `Paso ${k}`, icono: pr.cofre ? `cofre-${pr.cofre}` : 'monedas',
+        titulo: pr.cofre ? COFRES[pr.cofre].nombre : `${pr.monedas} monedas`, detalle: `Temporada · paso ${k}`, icono: pr.cofre ? `cofre-${pr.cofre}` : 'monedas',
         progreso: { have: Math.min(TEMPORADA.xpPorPaso, Math.max(0, tp.xp - (k - 1) * TEMPORADA.xpPorPaso)), need: TEMPORADA.xpPorPaso }, caduca: tp.fin + GRACIA, orden: k,
       });
       if (actual || x.estado === 'disponible') out.push(x);

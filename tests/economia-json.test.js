@@ -21,9 +21,9 @@ test('api/economia.json lleva los límites, los precios, los objetos y el cofre 
   assert.deepEqual(e.precios, preciosTienda());
   assert.deepEqual(e.objetos, [...new Set(objetosConocidos())]);
   assert.equal(e.cofres.suministros.cadaMs, COFRES.suministros.cadaMs);
-  // Todo lo que se vende es un objeto conocido o un impulso (que se gasta)
+  // Todo lo que se vende es un objeto conocido, un impulso o un cofre (que se gastan)
   for (const [k, precio] of Object.entries(e.precios)) {
-    assert.ok(k.startsWith('impulso:') || e.objetos.includes(k), `${k} no es un objeto conocido`);
+    assert.ok(k.startsWith('impulso:') || k.startsWith('cofre:') || e.objetos.includes(k), `${k} no es un objeto conocido`);
     assert.ok(Number.isInteger(precio) && precio > 0, `${k}: precio ${precio}`);
   }
   // Los límites son enteros (el servidor los compara con importes enteros)

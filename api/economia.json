@@ -1,5 +1,5 @@
 {
-  "version": "8e0f807131",
+  "version": "b50f62e290",
   "limites": {
     "partida": 70,
     "nivel": 1050,
@@ -74,7 +74,9 @@
     "bombas:carmesi": 1000,
     "bombas:plasma": 3500,
     "impulso:xp2_1h": 300,
-    "impulso:xp15_24h": 600
+    "impulso:xp15_24h": 600,
+    "cofre:campana": 300,
+    "cofre:comandante": 700
   },
   "objetos": [
     "emoji:bien",
