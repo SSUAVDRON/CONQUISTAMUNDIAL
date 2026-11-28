@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="751161c 2026-11-28 03:59 UTC">
+<meta name="trinchera-build" content="39edba7 2026-11-28 04:22 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -4668,11 +4668,6 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .ficha-obras { position: relative; display: grid; place-items: center; height: 32px; margin-top: 10px; border-radius: 11px; overflow: hidden; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); }
 .ficha-obras span { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(242, 179, 61, 0.28), rgba(242, 179, 61, 0.55)); transition: width 0.3s linear; }
 .ficha-obras b { position: relative; font-size: 12.5px; color: #ffe3a1; }
-.ficha-auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 9px; background: rgba(155, 227, 143, 0.08); border: 1px solid rgba(155, 227, 143, 0.22); font-size: 11.5px; color: #cfe9c9; line-height: 1.3; }
-.ficha-auto span { flex: 1; }
-.ficha-auto.pausa { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); color: #c9d0db; }
-.ficha-auto button { flex: none; min-height: 0; padding: 4px 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 11px/1.2 system-ui, sans-serif; cursor: pointer; }
-.ficha-auto button:hover { background: rgba(255, 255, 255, 0.16); }
 .ficha.ficha-hoja .ficha-pips { margin-top: 10px; }
 
 /* =========================================================== Perfil renovado (con amigos y clan) */
@@ -6842,10 +6837,6 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
   #hud .subida-nivel .sn-rayos, #hud .subida-nivel .sn-lista li { animation: none; opacity: 1; }
 }
 
-/* (doc-2.4) Oro que se lleva una mejora automática, bajo tu oro */
-.oro-gastado { position: fixed; z-index: 80; padding: 3px 8px; border-radius: 8px; background: rgba(40, 14, 12, 0.88); border: 1px solid rgba(255, 140, 120, 0.45); color: #ffb4a6; font: 800 12px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); animation: oroGastado 2.6s ease forwards; }
-@keyframes oroGastado { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .oro-gastado { animation: none; } }
 
 /* ===================================================================
    (doc-2.4) Marcos con el diseño de la liga: en el competitivo, tu tarjeta,
@@ -8196,7 +8187,7 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "751161c 2026-11-28 03:59 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "39edba7 2026-11-28 04:22 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = "mapas-6c16c49b00a7.json";</script>
 <script>
 (function () {
@@ -8509,7 +8500,6 @@ contadorFps: false,
 nombres: 'todos',
 banderas: true,
 infoAvanzada: false,
-mejorasAuto: true,
 minimapa: true,
 escalaUI: 1,
 volGeneral: 1,
@@ -8554,7 +8544,7 @@ pick('nombres', ['todos', 'grandes', 'jugadores']);
 pick('escalaUI', [0.9, 1, 1.1, 1.25]);
 pick('velCamara', [0.6, 1, 1.6]);
 pick('zoomRueda', [0.6, 1, 1.6]);
-for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'invertirRueda', 'mejorasAuto']) {
+for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'invertirRueda']) {
 if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
 }
 const v = Number(a.volGeneral);
@@ -8603,7 +8593,6 @@ desc: 'Ayudas e información durante la partida.',
 items: [
 { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
 { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
-{ key: 'mejorasAuto', type: 'toggle', label: 'Mejoras automáticas', desc: 'Tus edificios desde el nivel 2 suben solos al siguiente con el oro que te sobra (nunca más de la mitad del que tienes). Cada pago sale junto a tu oro. Apagado, solo mejoras tú.' },
 { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
 ],
 },
@@ -11597,7 +11586,7 @@ const s = Math.round((ticks * TICK_MS) / 100) / 10;
 return `${String(s).replace('.', ',')} s`;
 };
 class FichaUI {
-constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned, onAutoUpgrade }) {
+constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned }) {
 const el = document.createElement('div');
 el.className = 'ficha';
 el.setAttribute('role', 'tooltip');
@@ -11615,11 +11604,6 @@ el.addEventListener('click', (e) => {
 if (e.target.closest('[data-detalles]')) {
 this._avBtn = !document.documentElement.classList.contains('info-avanzada');
 setAdvanced(this._avBtn);
-return;
-}
-if (e.target.closest('[data-auto]')) {
-if (this.cur?.type === 'propio') onAutoUpgrade?.(this.cur.b);
-this._at = 0;
 return;
 }
 if (e.target.closest('[data-mejorar-obra]')) {
@@ -11676,15 +11660,7 @@ const rows = !maxed && c.rows.length
 let btn;
 if (maxed) btn = '<div class="ficha-tienes"><i class="fi">' + ICONS.tienes + '</i><span>Nivel máximo</span></div>';
 else if (c.upgrading) btn = `<div class="ficha-obras"><span style="width:${Math.round(c.progress * 100)}%"></span><b>En obras · ${Math.round(c.progress * 100)} %</b></div>`;
-else btn = `<button type="button" class="ficha-mejorar" data-mejorar-obra ${c.ok ? '' : 'disabled'}>${c.auto && c.autoOn ? 'Mejorar ya' : 'Mejorar'} a nivel ${c.level + 1}<small>${c.ok ? `${formatNumber(c.cost)} de oro · ${seconds(c.time)}` : esc(c.reason)}</small></button>`;
-let auto = '';
-if (!maxed && c.level >= 1) {
-if (c.level < 2) auto = '<div class="ficha-auto"><span>⚙️ Desde el nivel 2 sube sola en cuanto tengas el oro</span></div>';
-else {
-const what = c.upgrading ? 'Seguirá subiendo sola' : c.autoOn ? `Sube sola al nivel ${c.level + 1} cuando tengas ${formatNumber(c.cost)} de oro` : 'Mejora automática en pausa';
-auto = `<div class="ficha-auto${c.autoOn ? '' : ' pausa'}"><span>⚙️ ${esc(what)}</span><button type="button" data-auto>${c.autoOn ? 'Pausar' : 'Reanudar'}</button></div>`;
-}
-}
+else btn = `<button type="button" class="ficha-mejorar" data-mejorar-obra ${c.ok ? '' : 'disabled'}>Mejorar a nivel ${c.level + 1}<small>${c.ok ? `${formatNumber(c.cost)} de oro · ${seconds(c.time)}` : esc(c.reason)}</small></button>`;
 return `
       <div class="ficha-cab">
         <span class="ficha-icono">${icon ? `<img src="${icon}" alt="">` : ''}</span>
@@ -11692,8 +11668,7 @@ return `
       </div>
       ${pips}
       ${rows}
-      ${btn}
-      ${auto}`;
+      ${btn}`;
 }
 showBonus(bonus, anchor) {
 this.cur = { type: 'bono', bonus, anchor, mode: 'bono' };
@@ -12183,7 +12158,7 @@ const def = BUILDINGS[b.kind];
 const L = b.level || 0;
 const max = CONFIG.maxLevel;
 const next = Math.min(max, L + 1);
-const card = { kind: b.kind, name: def.name, level: L, max, upgrading: !!b.target, progress: b.target ? game.buildProgress(b) : 1, rows: [], cost: 0, ok: false, reason: '', time: 0, auto: L >= 2 && L < max, autoOn: !b.autoOff };
+const card = { kind: b.kind, name: def.name, level: L, max, upgrading: !!b.target, progress: b.target ? game.buildProgress(b) : 1, rows: [], cost: 0, ok: false, reason: '', time: 0 };
 if (b.kind === 'sam') {
 const hit = (lvl) => Math.min(CONFIG.samHitMax, CONFIG.samHitChance + CONFIG.samHitPerLevel * (lvl - 1) + (p.mods.samHit || 0));
 const shots = (lvl) => CONFIG.samShots + CONFIG.samShotsPerLevel * (lvl - 1);
@@ -13256,9 +13231,6 @@ const COLONY_TONES = [
 [104, 130, 128], [140, 142, 108], [164, 142, 118], [112, 104, 96], [134, 112, 134], [100, 116, 140],
 ];
 const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'village', 'capital']);
-const AUTO_UPGRADE = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
-const AUTO_EVERY = 20;
-const AUTO_RESERVE = 2;
 class Game {
 constructor({ map, seed = 1, rules = null }) {
 this.map = map;
@@ -14516,9 +14488,6 @@ const tile = this.snapBuildTile(p, it.kind, it.tile);
 const check = this.canBuild(p, it.kind, tile);
 if (check.ok) this.build(p, it.kind, tile);
 else this._notify(p, check.reason, 'warn');
-} else if (it.type === 'autoUpgrade') {
-if (it.all) this.setAutoUpgradeAll(p, !!it.on);
-else this.setAutoUpgrade(p, it.tile, !!it.on);
 } else if (it.type === 'activate') {
 this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
 } else if (it.type === 'cancelAttack') {
@@ -15492,36 +15461,7 @@ this.buildingAt.set(tile, b);
 this._transferBuilding(b, 0, p.id, true);
 return true;
 }
-_autoUpgrades() {
-for (let i = 1; i < this.players.length; i++) {
-const p = this.players[i];
-if (!p || !p.alive || !p.isHuman || p.weak || p.autoUpgrade === false) continue;
-let best = null;
-let bestCost = Infinity;
-for (const b of this.buildings) {
-if (b.owner !== p.id || !AUTO_UPGRADE.has(b.kind) || b.level < 2 || b.level >= CONFIG.maxLevel || b.target || b.autoOff) continue;
-const cost = this.upgradeCost(p, b);
-if (cost < bestCost || (cost === bestCost && b.id < best.id)) {
-best = b;
-bestCost = cost;
-}
-}
-if (!best || p.gold < bestCost * AUTO_RESERVE) continue;
-const check = this.canBuild(p, best.kind, best.tile);
-if (check.ok && check.upgrade === best) this._startUpgrade(p, best, true);
-}
-}
-setAutoUpgradeAll(p, on) {
-p.autoUpgrade = !!on;
-return true;
-}
-setAutoUpgrade(p, tile, on) {
-const b = this.buildingAt.get(tile);
-if (!b || b.owner !== p.id || !AUTO_UPGRADE.has(b.kind)) return false;
-b.autoOff = !on;
-return true;
-}
-_startUpgrade(p, b, auto = false) {
+_startUpgrade(p, b) {
 const def = BUILDINGS[b.kind];
 const price = this.upgradeCost(p, b);
 p.gold -= price;
@@ -15533,7 +15473,7 @@ b.buildEnd = this.ticks + time;
 b.buildTime = time;
 this.sites.push(b);
 this._recount(p);
-if (p === this.human) this._emit(`${auto ? '⚙️ Mejora automática: ' : 'Mejorando '}${def.name.toLowerCase()} a nivel ${b.target} (${auto ? `${formatNumber(price)} de oro, ` : ''}${Math.round(time / 10)} s)${auto ? '. Se apaga en Ajustes › Partida' : ''}`, 'info', auto ? { autoUp: { kind: b.kind, level: b.target, price, tile: b.tile } } : null);
+if (p === this.human) this._emit(`Mejorando ${def.name.toLowerCase()} a nivel ${b.target} (${Math.round(time / 10)} s)`, 'info');
 return true;
 }
 _updateSites() {
@@ -16691,7 +16631,6 @@ return false;
 }
 if (this.ticks % 10 === 0) this._updateNationAverage();
 if (this.ticks % 600 === 0) this._flushTradeNote();
-if (this.ticks % AUTO_EVERY === 0) this._autoUpgrades();
 for (let i = 1; i < this.players.length; i++) {
 const p = this.players[i];
 if (!p.alive) continue;
@@ -17349,7 +17288,7 @@ items: [
 ['ciudad', 'Edificios', 'Pueblos (B): baratos, +300 de oro/s y +6 000 de techo por nivel. Ciudades: +25 000 de techo de tropas por nivel. Puertos: pesqueros que vuelven con oro (tantos como su nivel) y mercantes a puertos de otros países que os pagan a los dos. Fábricas: vías a las 3 estaciones más cercanas (o la vía que pisan) y trenes que dan oro en cada estación; cuantas más fábricas, más trenes (y cada uno rinde algo menos). Las obras tardan unos segundos.'],
 ['bandera', 'Lugares de interés', 'Los hexágonos dorados del mapa (tesoros, mercenarios, graneros, forjas, ruinas y fortalezas) dan un premio: oro o tropas al momento, un bono de unos segundos o una pequeña mejora para siempre. Luego aparece otro en otro sitio. Tus bonos activos salen arriba a la derecha con su temporizador debajo.'],
 ['escudo', 'Guarnición y activación', 'Los puntos estratégicos (núcleos, puertos clave y pasos) y los lugares de interés están defendidos por una guarnición fuerte: conquistar dentro de su anillo discontinuo cuesta cinco veces más, como atacar a un país grande. Al tomarlo no da nada todavía: pulsa el 💰 que sale debajo de él en el mapa y paga ese oro, que crece con tus ingresos; ya activo, aparece arriba a la derecha. Si lo pierdes, el nuevo dueño también tiene que pagar.'],
-['ciudad', 'Mejorar edificios', 'Toca un edificio tuyo en el mapa: su ficha dice su nivel, lo que gana con el siguiente y tiene el botón «Mejorar». El paso del nivel 1 al 2 lo pagas tú; desde el 2, cada edificio sube solo hasta el 5 con el oro que te sobra (nunca más de la mitad del que tienes; cada pago sale junto a tu oro). Se pausa en su ficha y se apaga del todo en Ajustes › Partida › Mejoras automáticas. Cada fábrica une como mucho 3 estaciones, y con muchas fábricas cada tren rinde algo menos.'],
+['ciudad', 'Mejorar edificios', 'Toca un edificio tuyo en el mapa: su ficha dice su nivel, lo que gana con el siguiente y tiene el botón «Mejorar». Cada nivel lo pagas tú cuando quieras (hasta el 5): nada se compra solo. Cada fábrica une como mucho 3 estaciones, y con muchas fábricas cada tren rinde algo menos.'],
 ['engranaje', 'Precios', 'Cada compra encarece la siguiente de su familia; subir de nivel cuesta lo mismo que uno nuevo. Elige bien qué construyes primero.'],
 ['pergamino', 'Desarrollo (tecla I)', 'Ingresos por fuente y oro por minuto, especialización y, en el perfil Trinchera, 12 tecnologías en tres ramas.'],
 ],
@@ -17592,8 +17531,8 @@ const ARSENAL_CATS = [
 { id: 'ataque', name: 'Ataque', text: 'Desembarcos y bombas', icon: 'missile', items: ['transporte', 'silo', 'missile', 'hbomb', 'mirv'] },
 ];
 const NEWS = [
-{ tag: 'Partida', title: 'Más fluido al final de la partida', text: 'Con cientos de edificios y barcos el final iba a tirones: ahora la simulación es un 40 % más ligera, los barcos y los edificios lejanos se dibujan desde imágenes guardadas (los de otros países, de lejos, como puntos de su color) y, si tu equipo va justo, el juego baja solo los efectos. El oro ya no baja «solo»: las mejoras automáticas usan solo el oro que te sobra, cada pago sale junto a tu oro y se apagan en Ajustes. Y en el competitivo, cada jugador lleva el marco de su liga.', art: 0 },
-{ tag: 'Partida', title: 'Edificios que suben solos', text: 'Toca un edificio tuyo para ver su nivel, lo que gana con el siguiente y el botón «Mejorar» (también el antimisiles: más alcance, más disparos y más acierto). Desde el nivel 2 suben solos en cuanto tienes el oro (se pueden pausar), y cada subida del ayuntamiento sale en el centro de la pantalla con lo que te da. Las fábricas unen como mucho 3 estaciones, las vías y los trenes son más finos y el final de partida ya no da tanto oro.', art: 1 },
+{ tag: 'Partida', title: 'Más fluido al final de la partida', text: 'Con cientos de edificios y barcos el final iba a tirones: ahora la simulación es un 40 % más ligera, los barcos y los edificios lejanos se dibujan desde imágenes guardadas (los de otros países, de lejos, como puntos de su color) y, si tu equipo va justo, el juego baja solo los efectos. El oro ya no baja «solo»: ningún edificio se mejora sin que lo pidas. Y en el competitivo, cada jugador lleva el marco de su liga.', art: 0 },
+{ tag: 'Partida', title: 'Mejora tus edificios tocándolos', text: 'Toca un edificio tuyo para ver su nivel, lo que gana con el siguiente y el botón «Mejorar» (también el antimisiles: más alcance, más disparos y más acierto). Y cada subida del ayuntamiento sale en el centro de la pantalla con lo que te da. Las fábricas unen como mucho 3 estaciones, las vías y los trenes son más finos y el final de partida ya no da tanto oro.', art: 1 },
 { tag: 'Mapa', title: 'Lugares estratégicos con guarnición', text: 'Núcleos, puertos clave, pasos y lugares de interés están defendidos por una guarnición fuerte: conquistar a su alrededor cuesta cinco veces más (el anillo discontinuo marca la zona). Y tomarlos ya no basta: al conquistarlo sale un 💰 con su precio debajo de él en el mapa: hasta que lo pulses y pagues ese oro (más cuanto más ingresas) no da nada, y ya activo aparece arriba a la derecha. Si lo pierdes, el nuevo dueño también tiene que pagar.', art: 2 },
 { tag: 'Partida', title: 'Tu ayuntamiento, a la vista', text: 'Subir la capital ya no es un botón más: tiene su panel con el nivel, un botón grande con lo que cuesta (o lo que te falta), oro, murallas y banco, y popups pequeños al pasar el ratón; «Más» despliega lo que da el siguiente nivel y los premios. Los bonos activos salen arriba a la derecha con su temporizador, y los iconos del mapa ya no son discos: escudos con almenas, rombos, hexágonos y placas.', art: 1 },
 { tag: 'Mapa', title: 'Colores vivos y más fluidez', text: 'Las naciones tienen ahora colores intensos y cada frontera lleva una línea oscura y una franja del color de la nación: se distinguen de un vistazo a cualquier zoom. Y la partida va más suelta: lo que cambia lejos de tu pantalla se pinta cuando llegas, y las cifras de ataque cuestan mucho menos de dibujar.', art: 2 },
@@ -24239,7 +24178,6 @@ const [sx, sy] = camera.worldToScreen(evt.x, evt.y);
 ui.flyCoins(sx, sy, evt.weak);
 setTimeout(() => sound.play('coins', 0.9, 0), 850);
 }
-if (evt.autoUp && !state.demo && evt.tick >= game.ticks - 2) ui.goldSpent(evt.autoUp);
 if (evt.kind === 'request') ui.addRequest(game, evt);
 else ui.pushEvent(evt);
 } catch (err) {
@@ -24394,7 +24332,6 @@ muteBtn.setAttribute('aria-pressed', String(!!a.silencio));
 muteBtn.classList.toggle('silencio', !!a.silencio);
 }
 state.pointerOn = a.puntero !== false;
-syncAutoUpgrade();
 if (state.renderer) {
 state.renderer.lite = TOUCH;
 state.renderer.coop = state.coop;
@@ -25669,8 +25606,8 @@ for (let i = 0; i < n; i += coop ? 2 : 1) groups.push(coop && i + 1 < n ? [i, i 
 return groups;
 }
 const ROLE_TYPES = {
-militar: new Set(['action', 'cancelAttack', 'bank', 'autoUpgrade']),
-economia: new Set(['autoUpgrade', 'activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
+militar: new Set(['action', 'cancelAttack', 'bank']),
+economia: new Set(['activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
 };
 const MILITARY_BUILDS = new Set(['fort', 'warship', 'missile', 'hbomb', 'mirv', 'silo', 'sam']);
 const ROLE_NAMES = { militar: 'mando militar', economia: 'economía y diplomacia' };
@@ -25694,17 +25631,6 @@ state.net.localIntent(intent);
 return;
 }
 game.queueIntent({ ...intent, playerId: human.id });
-}
-function syncAutoUpgrade() {
-const { game, human } = state;
-if (!game || !human || state.demo || game.phase === 'ended') return;
-const on = profile.ajustes.mejorasAuto !== false;
-if (state.autoSync === game && state.autoSyncOn === on) return;
-const first = state.autoSync !== game;
-state.autoSync = game;
-state.autoSyncOn = on;
-if (first && on) return;
-humanIntent({ type: 'autoUpgrade', all: true, on });
 }
 function bankTroops(op) {
 const { game, human } = state;
@@ -25906,7 +25832,6 @@ onUpgradeCapital: () => setBuildMode('capUp'),
 onBuildDrag: buildDrag,
 onSpec: (spec) => humanIntent({ type: 'spec', spec }),
 onActivate: (what, id) => humanIntent({ type: 'activate', what, id }),
-onAutoUpgrade: (b) => humanIntent({ type: 'autoUpgrade', tile: b.tile, on: !!b.autoOff }),
 onUpgradeBuilding: (b) => {
 const { game, human } = state;
 if (!game || !human) return;
@@ -25973,7 +25898,6 @@ const SIM_SLICE_MS = 4;
 const SIM_SLICE_BEHIND_MS = TOUCH ? 12 : 14;
 const NET_SLICE = { ms: SIM_SLICE_MS, behindMs: SIM_SLICE_BEHIND_MS, catchupMs: 40 };
 function frame(now) {
-if (state.game && state.autoSync !== state.game) syncAutoUpgrade();
 requestAnimationFrame(frame);
 const cap = profile.ajustes.fpsMax || (TOUCH ? 60 : 0);
 if (cap && now - (state.shownAt || 0) < 1000 / cap - 3) return;
@@ -39411,7 +39335,6 @@ return this._iconUrls.get(k);
 onCancel: (k) => k && this.handlers.onBuildMode?.(k),
 onUpgrade: () => this.handlers.onUpgradeCapital?.(),
 onUpgradeOwned: (b) => this.handlers.onUpgradeBuilding?.(b),
-onAutoUpgrade: (b) => this.handlers.onAutoUpgrade?.(b),
 });
 document.addEventListener('pointerdown', (e) => {
 const f = this._ficha;
@@ -39951,18 +39874,6 @@ folded = false;
 }
 set(folded, false);
 btn.addEventListener('click', () => set(!section.classList.contains('plegado')));
-}
-goldSpent({ kind, level, price }) {
-const target = $('pj-oro');
-if (!target || target.closest('[hidden]')) return;
-const r = target.getBoundingClientRect();
-const el = document.createElement('div');
-el.className = 'oro-gastado';
-el.textContent = `−${formatNumber(price)} ⚙️ ${BUILDINGS[kind]?.name || ''} nv ${level}`;
-el.style.left = `${Math.round(r.left + 6)}px`;
-el.style.top = `${Math.round(r.bottom + 4)}px`;
-document.body.append(el);
-setTimeout(() => el.remove(), 2600);
 }
 flyCoins(sx, sy, small = false) {
 const target = $('pj-oro');
