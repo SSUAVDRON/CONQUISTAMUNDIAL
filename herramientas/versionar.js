@@ -4,8 +4,8 @@
 // con una copia vieja de otro (cada archivo cambia de dirección solo cuando
 // cambia su contenido). Lo comprueba tests/versiones.test.js.
 //
-//   node herramientas/versionar.js          → reescribe index.html
-//   node herramientas/versionar.js --check  → falla si no está al día
+//   node herramientas/versionar.js          → reescribe index.html (y api/economia.json)
+//   node herramientas/versionar.js --check  → falla si no están al día
 import { createHash } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -45,4 +45,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     await writeFile(join(ROOT, 'index.html'), out);
     console.log('index.html actualizado');
   } else console.log('index.html ya estaba al día');
+  // De paso, api/economia.json (los precios y límites que comprueba el
+  // servidor de la cartera), que sale del mismo catálogo que los módulos
+  const { sincronizarEconomia } = await import('./economia.js');
+  if (!(await sincronizarEconomia(process.argv.includes('--check')))) process.exit(1);
 }

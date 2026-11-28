@@ -193,8 +193,17 @@ function dentro_del_limite(PDO $pdo, string $clave, int $segundos, int $maximo):
     $st->execute([$clave]);
     $fila = una($st);
     if (!$fila) {
-        $pdo->prepare('INSERT INTO rangos_limite (clave, ventana, n) VALUES (?, ?, 1)')->execute([$clave, $ventana]);
-        return true;
+        try {
+            $pdo->prepare('INSERT INTO rangos_limite (clave, ventana, n) VALUES (?, ?, 1)')->execute([$clave, $ventana]);
+            return true;
+        } catch (PDOException $e) {
+            // Otra petición la ha creado a la vez (dos primeras a la vez): se
+            // cuenta sobre la suya en vez de responder un 409
+            if (!str_starts_with((string) $e->getCode(), '23')) throw $e;
+            $st->execute([$clave]);
+            $fila = una($st);
+            if (!$fila) throw $e;
+        }
     }
     if ((int) $fila['ventana'] !== $ventana) {
         $pdo->prepare('UPDATE rangos_limite SET ventana = ?, n = 1 WHERE clave = ?')->execute([$ventana, $clave]);
