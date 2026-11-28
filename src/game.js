@@ -1,6 +1,6 @@
 // Simulación de la partida. No toca el DOM: se puede ejecutar en Node (tests) o
 // en el navegador. Es determinista: misma semilla + mismas acciones = misma partida.
-import { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TICK_MS, cleanRules } from './config.js';
+import { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TICK_MS, cleanRules, unlockLevel } from './config.js';
 import { EMOJI_CHARS } from './emojis.js';
 import { fmtTroops, formatNumber } from './format.js';
 import { Rng, hashString } from './rng.js';
@@ -12,6 +12,7 @@ import { generateColonyNames, generateNames } from './names.js';
 import { assignNationColors, botColor } from './colors.js';
 import { POI, POI_TYPES, placePoints } from './estrategia.js';
 import { LUGARES, LUGAR_CFG, pickLugar } from './lugares.js';
+import { soilKinds } from './suelo.js';
 import { SPECS, TECHS, addMods, emptyMods, techAvailable } from './tecnologias.js';
 import { bankShare, bigEmpireBonus, capitalPerks, capitalPrice, MECH, neutralTimeCost, priceFor, profileOf, pvpTile, regenPerTick, startOffsets, tradeGold, tradeSpawnChance } from './mecanicas.js';
 
@@ -62,7 +63,7 @@ const COLONY_TONES = [
 ];
 
 /** Edificios a los que llegan las vías de las fábricas (estaciones). */
-const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'village', 'capital']);
+const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'capital']);
 
 export class Game {
   constructor({ map, seed = 1, rules = null }) {
@@ -73,6 +74,8 @@ export class Game {
     this.seed = seed >>> 0;
     this.rng = new Rng((seed ^ 0x5bd1e995) >>> 0);
     this.owner = new Uint16Array(map.size); // 0 = nadie
+    /** Suelo de cada casilla (1 hierba, 2 tierra, 3 roca, 4 nieve): lo que cuesta conquistarla (doc-2.5). */
+    this.soil = soilKinds(map);
     this.players = [null]; // el índice coincide con el id; 0 está reservado
     this.bots = [];
     this.attacks = [];
@@ -374,7 +377,7 @@ export class Game {
         if (this.startFits(t) < full) continue;
         // Terreno medio de la zona (llanura 0; montaña ~1)
         let cost = 0;
-        for (const [ox, oy] of START_OFFSETS) cost += MECH.terrain[map.terrain[map.index(x + ox, y + oy)]].tileCost;
+        for (const [ox, oy] of START_OFFSETS) cost += MECH.terrain[this.soil[map.index(x + ox, y + oy)] || 1].tileCost;
         let score = Math.sqrt(d2) / radius + (cost / full / plain - 1) * 2;
         // Agua cerca (costa): ocho direcciones a `look` casillas
         let wet = 0;
@@ -498,7 +501,7 @@ export class Game {
       else cut.otra++; // otra masa de tierra, o suelta del resto de la zona
     }
     const terrain = [0, 0, 0];
-    for (const i of zone) terrain[Math.max(0, map.terrain[i] - 1)]++;
+    for (const i of zone) terrain[Math.min(2, Math.max(0, this.soil[i] - 1))]++; // hierba, tierra, roca o nieve
     // Tierra libre conectada alrededor de la zona (lo que podrás conquistar sin
     // pelear), hasta FREE_CAP. Recorrido con los búferes de la partida (sin Set)
     const FREE_CAP = 3000 * AREA;
@@ -938,7 +941,7 @@ export class Game {
   economicValue(p) {
     let v = 0;
     const n = {};
-    for (const k of ['city', 'port', 'factory', 'fort', 'sam', 'village', 'silo']) {
+    for (const k of ['city', 'port', 'factory', 'fort', 'sam', 'silo']) {
       const count = p.levels[k] || 0;
       for (let i = 0; i < count; i++) {
         v += priceFor(k, n);
@@ -1166,14 +1169,14 @@ export class Game {
   }
 
   /**
-   * Dónde refundar la capital: su ciudad de más nivel (o su pueblo); si no
+   * Dónde refundar la capital: su ciudad de más nivel; si no
    * tiene, la casilla propia libre más cercana al centro de su territorio.
    */
   _capitalSite(p, from) {
     let best = null;
     for (const b of this.buildings) {
-      if (b.owner !== p.id || (b.kind !== 'city' && b.kind !== 'village') || !b.level) continue;
-      const score = (b.kind === 'city' ? 100 : 0) + b.level;
+      if (b.owner !== p.id || b.kind !== 'city' || !b.level) continue;
+      const score = b.level;
       if (!best || score > best.score || (score === best.score && b.id < best.b.id)) best = { b, score };
     }
     if (best) return best.b.tile;
@@ -1859,8 +1862,8 @@ export class Game {
     }
     const x = t % map.width;
     const y = (t / map.width) | 0;
-    // Terreno más caro (documento: coste 16,5 / 20 / 25), algo más tarde
-    const terr = (MECH.terrain[map.terrain[t]].tileCost / MECH.terrain[1].tileCost - 1) * CONFIG.growTerrain;
+    // Suelo más caro (doc-2.5: tierra, roca y nieve), algo más tarde que la hierba
+    const terr = (MECH.terrain[this.soil[t] || 1].mult / MECH.terrain[1].mult - 1) * CONFIG.growTerrain;
     let key;
     if (!atk.targetId && atk.cx !== undefined) {
       // Tierra libre: en orden de distancia al centro del país (crece parejo
@@ -1945,7 +1948,7 @@ export class Game {
   }
 
   conquestCost(t, target, troops, front, attacker = null) {
-    const T = MECH.terrain[this.map.terrain[t]];
+    const T = MECH.terrain[this.soil[t] || 1];
     const speed = Math.max(0.2, 1 + (attacker ? attacker.mods.attackSpeed : 0));
     const lossMul = Math.max(0.3, 1 + (attacker ? attacker.mods.attackCost : 0));
     if (!target) {
@@ -2061,12 +2064,13 @@ export class Game {
       if (mods !== 1) parts.push({ label: mods > 1 ? 'bonificaciones de defensa' : 'defensa reducida', mult: mods });
     }
     if (this.garrison[t]) parts.push({ label: 'guarnición', mult: POI.garrisonMult });
-    const T = MECH.terrain[map.terrain[t]] || MECH.terrain[1];
-    const plain = MECH.terrain[1];
+    const kind = this.soil[t] || 1;
+    const T = MECH.terrain[kind];
+    const base = MECH.terrain[2]; // tierra = ×1
     return {
       mult: (target ? this.defenseMult(target, t) : 1) * (this.garrison[t] ? POI.garrisonMult : 1),
       parts,
-      terrain: { kind: map.terrain[t], cost: T.tileCost / plain.tileCost, loss: T.mag / plain.mag },
+      terrain: { kind, cost: T.tileCost / base.tileCost, loss: T.mag / base.mag },
     };
   }
 
@@ -2139,7 +2143,7 @@ export class Game {
   /**
    * Vías que tendería una fábrica `f` ({ id, tile, level, owner }): a la vez,
    * con todas las estaciones a su alcance en la misma masa de tierra
-   * (ciudades, puertos, fábricas, pueblos y capitales, de quien sean; como
+   * (ciudades, puertos, fábricas y capitales, de quien sean; como
    * mucho CONFIG.railMaxPerFactory, las más cercanas) y, si está encima o al
    * lado de una vía que ya existe, se engancha a ella: usa ese mismo trazado
    * hasta sus dos extremos, estén a la distancia que estén. Devuelve
@@ -2831,6 +2835,16 @@ export class Game {
   }
 
   /** Comprueba si `p` puede construir `kind` en `tile`; si no, explica por qué. */
+  /**
+   * Nivel del ayuntamiento que le falta a `p` para construir `kind` (doc-2.5);
+   * 0 si ya lo tiene, si es una colonia o si la partida no tiene capitales.
+   */
+  lockedBy(p, kind) {
+    const need = unlockLevel(kind);
+    if (!need || !this.rules.capitals || p.weak) return 0;
+    return (p.capital ? p.capital.up || 0 : 0) >= need ? 0 : need;
+  }
+
   canBuild(p, kind, tile) {
     const map = this.map;
     const def = BUILDINGS[kind];
@@ -2841,6 +2855,11 @@ export class Game {
     // Sin capital no se construye nada (las colonias no tienen: no les afecta)
     if (this.rules.capitals && !p.weak && !p.capital && p.isHuman) return { ok: false, reason: 'Primero funda tu capital', needCapital: true };
     if (def.unit === 'capital') return this._canUpgradeCapital(p);
+    // Lo que desbloquea el ayuntamiento (doc-2.5): ciudad y puesto a nivel 1,
+    // puerto y buque al 2, fábrica al 4, antimisiles al 5, silo y bomba
+    // atómica al 6, bomba H al 8 y MIRV al 12
+    const need = this.lockedBy(p, kind);
+    if (need) return { ok: false, reason: `${def.short || def.name}: se desbloquea con el ayuntamiento a nivel ${need}`, locked: need };
     if (def.unit === 'ship') return this._canBuildWarship(p, tile);
     if (def.unit === 'missile') return this._canLaunchMissile(p, tile, kind);
     if (tile < 0 || tile >= map.size || this.owner[tile] !== p.id) {
@@ -3038,10 +3057,22 @@ export class Game {
     const def = BUILDINGS[b.kind];
     const name = def.name;
     const some = `${def.fem ? 'una' : 'un'} ${name.toLowerCase()}`; // "una ciudad", "un puerto"
-    if (!newId) {
+    // doc-2.5: un puesto defensivo enemigo que se toma no se queda: se derriba
+    const razed = !!(newId && oldId && b.kind === 'fort' && !built);
+    if (!newId || razed) {
       this.buildings = this.buildings.filter((x) => x !== b);
       this.buildingAt.delete(b.tile);
-      if (oldId) this._recount(this.players[oldId]);
+      if (b.target) this.sites = this.sites.filter((x) => x !== b);
+      if (oldId) {
+        const op = this.players[oldId];
+        this._recount(op);
+        if (razed && op === this.human) this._buildingNews('lost', b, this.players[newId].name);
+      }
+      if (razed) {
+        if (this.players[newId] === this.human) this._emit(`Has derribado ${some} de ${this.players[oldId].name}`, 'good', { sfx: 'capture' });
+        const map = this.map;
+        this.effects.push({ kind: 'razed', x: map.x(b.tile) + 0.5, y: map.y(b.tile) + 0.5, tick: this.ticks });
+      }
       return;
     }
     b.owner = newId;
@@ -4354,10 +4385,9 @@ export class Game {
       const p = this.players[i];
       if (!p.alive) continue;
       const gb = p.goldBreakdown();
-      p.gold += gb.base + gb.tax + gb.villages + gb.workers + gb.bonus;
+      p.gold += gb.base + gb.tax + gb.workers + gb.bonus;
       p.income.base += gb.base;
       p.income.tax += gb.tax;
-      p.income.villages += gb.villages;
       p.income.workers += gb.workers;
       p.income.bonus += gb.bonus;
       this._growPopulation(p);

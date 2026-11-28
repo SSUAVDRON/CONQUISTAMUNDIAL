@@ -8,7 +8,7 @@ import { BUILDING_KINDS, RES } from '../src/config.js';
 import { MECH } from '../src/mecanicas.js';
 import { LUGARES } from '../src/lugares.js';
 import { activeBonuses, buildingCard, shortEffect } from '../src/fichas.js';
-import { fundarCapitales } from './ayuda.js';
+import { fundarCapitales, sinBloqueos } from './ayuda.js';
 
 function play() {
   const map = generateMap(220 * RES, 130 * RES, 9);
@@ -19,6 +19,7 @@ function play() {
   game.spawnPlayer(h, game.findSpawnTile());
   while (game.phase === 'spawn') game.tick();
   fundarCapitales(game);
+  sinBloqueos(game);
   return { game, h };
 }
 
@@ -36,10 +37,8 @@ test('fichas: todo lo de la barra tiene su ficha con qué da, cuánto cuesta y c
   }
 });
 
-test('fichas: las cifras son las de la partida (pueblo, ciudad) y la capital enseña su siguiente nivel', () => {
+test('fichas: las cifras son las de la partida (ciudad) y la capital enseña su siguiente nivel', () => {
   const { game, h } = play();
-  const v = buildingCard(game, h, 'village');
-  assert.equal(v.gives[0].value, `+${Math.floor(MECH.village.gold * h.goldMult * (1 + h.mods.gold) * 10 + 1e-9)}/s`);
   const cap = buildingCard(game, h, 'capUp');
   assert.equal(cap.next.title, 'Nivel 0 → 1');
   assert.ok(cap.next.rows.some((r) => r.label === 'Banco de tropas'));

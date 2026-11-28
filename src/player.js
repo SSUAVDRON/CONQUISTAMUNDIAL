@@ -47,7 +47,7 @@ export class Player {
     /** Oro ganado por fuente y gastado, acumulado (el panel calcula el ritmo). */
     // Oro ganado por fuente (TR04): base pasiva, bonos (puntos estratégicos,
     // tecnologías, especialización), trabajadores, comercio, conquistas, botín y regalos
-    this.income = { base: 0, tax: 0, villages: 0, bonus: 0, workers: 0, trade: 0, fishing: 0, conquest: 0, loot: 0, gifts: 0 };
+    this.income = { base: 0, tax: 0, bonus: 0, workers: 0, trade: 0, fishing: 0, conquest: 0, loot: 0, gifts: 0 };
     this.spent = { buildings: 0, research: 0 };
     /** Total ingresado cada 10 s (último minuto), para el ritmo de oro y la victoria económica. */
     this.incomeHist = [];
@@ -72,12 +72,12 @@ export class Player {
     this.boatCount = 0;
     /** Edificios por tipo (se actualiza al construir, capturar o perder). */
     // warship = buques a flote; missile no se usa (el misil no se acumula)
-    this.buildings = { city: 0, village: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0, warship: 0, missile: 0 };
+    this.buildings = { city: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0, warship: 0, missile: 0 };
     /** Edificios terminados por tipo y suma de sus niveles (los que están en obras no cuentan). */
-    this.active = { city: 0, village: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0 };
-    this.levels = { city: 0, village: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0 };
+    this.active = { city: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0 };
+    this.levels = { city: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0 };
     /** Para los precios: niveles que tiene de cada edificio, contando los que están en obras o mejorándose. */
-    this.owned = { city: 0, village: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0, warship: 0 };
+    this.owned = { city: 0, capital: 0, port: 0, fort: 0, factory: 0, silo: 0, sam: 0, warship: 0 };
     /** Fortalezas propias terminadas (casillas), para calcular la defensa. */
     this.forts = new Set();
 
@@ -114,7 +114,7 @@ export class Player {
    */
   maxTroops() {
     // El techo cuenta superficie (casillas calibradas), no píxeles
-    return (maxTroopsFor(this.tiles / GRID2, this.levels.city) + MECH.village.cap * (this.levels.village || 0)) * this.capMult * (1 + this.mods.cap);
+    return maxTroopsFor(this.tiles / GRID2, this.levels.city) * this.capMult * (1 + this.mods.cap);
   }
 
   /**
@@ -139,7 +139,7 @@ export class Player {
    */
   goldPerTick() {
     const b = this.goldBreakdown();
-    return b.base + b.tax + b.villages + b.workers + b.bonus;
+    return b.base + b.tax + b.workers + b.bonus;
   }
 
   /**
@@ -148,14 +148,13 @@ export class Player {
    * puntos estratégicos, tecnologías y especialización sobre lo anterior).
    */
   goldBreakdown() {
-    if (!this.tiles) return { base: 0, tax: 0, villages: 0, workers: 0, bonus: 0 };
+    if (!this.tiles) return { base: 0, tax: 0, workers: 0, bonus: 0 };
     const base = this.baseGold() * this.goldMult;
-    // doc-1.6: el territorio produce (impuestos) y los pueblos también
+    // doc-1.6: el territorio produce (impuestos)
     const tax = this.taxes ? territoryGold(this.tiles, DOC_AREA) * (this.weak ? MECH.tax.colonyShare : 1) * this.goldMult : 0;
-    const villages = MECH.village.gold * (this.levels.village || 0) * this.goldMult;
     const workers = this.economy === 'workers' ? Math.floor(this.workers / MECH.workersPerGold) * this.goldMult : 0;
     // Bonos (industria de la capital, puntos, tecnologías…) sobre todo lo anterior
-    return { base, tax, villages, workers, bonus: (base + tax + villages + workers) * this.mods.gold };
+    return { base, tax, workers, bonus: (base + tax + workers) * this.mods.gold };
   }
 
   maxBoats() {

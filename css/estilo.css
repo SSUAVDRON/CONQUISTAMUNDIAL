@@ -6776,56 +6776,64 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
 }
 
 /* ===================================================================
-   Subida de nivel del ayuntamiento (doc-2.4): aviso dorado en el centro,
-   que no tapa los clics y se va solo
+   Subida de nivel del ayuntamiento (doc-2.5): rótulo dorado en el centro,
+   sin recuadro, con un destello horizontal, al estilo de los RPG; no tapa
+   los clics y se va solo hacia arriba
    =================================================================== */
 #hud .subida-nivel {
   position: fixed;
   left: 50%;
-  top: 21%;
+  top: 19%;
   z-index: 40;
-  width: min(340px, calc(100vw - 32px));
-  padding: 14px 18px 12px;
-  border-radius: 18px;
+  width: min(520px, calc(100vw - 24px));
   text-align: center;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(80, 58, 18, 0.9), rgba(16, 14, 10, 0.86) 70%);
-  border: 1px solid rgba(255, 214, 120, 0.55);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 40px rgba(255, 190, 70, 0.25);
   opacity: 0;
-  transform: translate(-50%, -10px) scale(0.9);
   visibility: hidden;
-  overflow: hidden;
+  transform: translate(-50%, 0);
+  color: #fff3d6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.6);
 }
-#hud .subida-nivel.ver { visibility: visible; animation: subidaEntra 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) forwards; }
-#hud .subida-nivel:not(.ver) { transition: opacity 0.6s ease, transform 0.6s ease, visibility 0s 0.6s; }
-@keyframes subidaEntra {
-  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.75); }
-  60% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-#hud .subida-nivel .sn-rayos { position: absolute; left: 50%; top: 34px; width: 360px; height: 360px; margin: -180px 0 0 -180px; background: repeating-conic-gradient(rgba(255, 214, 120, 0.16) 0deg 8deg, transparent 8deg 22deg); border-radius: 50%; mask-image: radial-gradient(circle, #000 18%, transparent 62%); -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%); animation: subidaGira 9s linear infinite; }
-@keyframes subidaGira { to { transform: rotate(360deg); } }
-#hud .subida-nivel .sn-cab { position: relative; display: block; font: 800 10.5px/1 system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #f3d48a; }
-#hud .subida-nivel .sn-nivel { position: relative; display: block; margin: 4px 0 8px; font-family: var(--serif); font-size: 34px; line-height: 1.05; font-weight: 900; background: linear-gradient(180deg, #fff6d2, #ffd15c 55%, #d98b1c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 14px rgba(255, 190, 70, 0.55)); }
-#hud .subida-nivel .sn-lista { position: relative; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; text-align: left; }
-#hud .subida-nivel .sn-lista li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); font-size: 12.5px; font-weight: 700; color: #fff3d6; opacity: 0; animation: subidaFila 0.35s ease forwards; }
-#hud .subida-nivel .sn-lista li:nth-child(1) { animation-delay: 0.25s; }
-#hud .subida-nivel .sn-lista li:nth-child(2) { animation-delay: 0.35s; }
-#hud .subida-nivel .sn-lista li:nth-child(3) { animation-delay: 0.45s; }
-#hud .subida-nivel .sn-lista li:nth-child(4) { animation-delay: 0.6s; }
-#hud .subida-nivel .sn-lista em { font-style: normal; font-weight: 600; color: rgba(255, 243, 214, 0.6); font-size: 11px; }
-#hud .subida-nivel .sn-premio { background: rgba(255, 205, 80, 0.16) !important; color: #ffe08a !important; }
-#hud .subida-nivel .sn-ico { width: 20px; text-align: center; font-size: 15px; }
-@keyframes subidaFila { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+#hud .subida-nivel.ver { visibility: visible; opacity: 1; }
+#hud .subida-nivel:not(.ver) { transition: opacity 0.9s ease, transform 0.9s ease, visibility 0s 0.9s; transform: translate(-50%, -16px); }
+/* Halo difuso (sin bordes) detrás del rótulo */
+#hud .subida-nivel::before { content: ''; position: absolute; left: 50%; top: 42%; width: 120%; height: 150%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255, 196, 80, 0.22), rgba(255, 196, 80, 0.07) 55%, transparent); z-index: -1; opacity: 0; }
+#hud .subida-nivel.ver::before { animation: snHalo 1.4s ease-out forwards; }
+@keyframes snHalo { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } 35% { opacity: 1; } 100% { opacity: 0.8; transform: translate(-50%, -50%) scale(1); } }
+#hud .subida-nivel .sn-cab { display: block; font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.32em; text-transform: uppercase; color: #f6d98e; opacity: 0; }
+#hud .subida-nivel.ver .sn-cab { animation: snSube 0.5s ease 0.1s forwards; }
+#hud .subida-nivel .sn-nivel { display: block; margin: 5px 0 2px; font-family: var(--serif); font-size: 46px; line-height: 1; font-weight: 900; letter-spacing: 0.04em; background: linear-gradient(180deg, #fffbe6 0%, #ffe08a 40%, #f0a92e 75%, #b86d12 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 16px rgba(255, 186, 60, 0.6)); opacity: 0; }
+#hud .subida-nivel.ver .sn-nivel { animation: snNivel 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes snNivel { 0% { opacity: 0; letter-spacing: 0.5em; transform: scale(1.25); filter: blur(4px) drop-shadow(0 0 22px rgba(255, 186, 60, 0.9)); } 55% { opacity: 1; } 100% { opacity: 1; letter-spacing: 0.04em; transform: none; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 16px rgba(255, 186, 60, 0.6)); } }
+/* Destello: una línea dorada que se abre desde el centro y un brillo que la recorre */
+#hud .subida-nivel .sn-luz { position: relative; display: block; height: 2px; margin: 6px auto 8px; width: 78%; background: linear-gradient(90deg, transparent, rgba(255, 214, 120, 0.95) 22%, #fff4c8 50%, rgba(255, 214, 120, 0.95) 78%, transparent); box-shadow: 0 0 10px rgba(255, 196, 80, 0.8), 0 0 24px rgba(255, 170, 40, 0.45); transform: scaleX(0); overflow: hidden; }
+#hud .subida-nivel.ver .sn-luz { animation: snLuz 0.8s cubic-bezier(0.3, 0.9, 0.3, 1) 0.15s forwards; }
+#hud .subida-nivel .sn-luz::after { content: ''; position: absolute; top: -3px; bottom: -3px; width: 30%; left: -30%; background: linear-gradient(90deg, transparent, #fff, transparent); }
+#hud .subida-nivel.ver .sn-luz::after { animation: snBarre 1.3s ease-in-out 0.7s; }
+@keyframes snLuz { to { transform: scaleX(1); } }
+@keyframes snBarre { to { left: 100%; } }
+#hud .subida-nivel .sn-lista { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+#hud .subida-nivel .sn-lista li { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; opacity: 0; }
+#hud .subida-nivel.ver .sn-lista li { animation: snSube 0.45s ease forwards; }
+#hud .subida-nivel.ver .sn-lista li:nth-child(1) { animation-delay: 0.45s; }
+#hud .subida-nivel.ver .sn-lista li:nth-child(2) { animation-delay: 0.55s; }
+#hud .subida-nivel.ver .sn-lista li:nth-child(3) { animation-delay: 0.65s; }
+#hud .subida-nivel.ver .sn-lista li:nth-child(4) { animation-delay: 0.75s; }
+#hud .subida-nivel.ver .sn-lista li:nth-child(5) { animation-delay: 0.85s; }
+#hud .subida-nivel .sn-lista em { font-style: normal; font-weight: 600; color: rgba(255, 243, 214, 0.7); font-size: 11.5px; }
+#hud .subida-nivel .sn-premio, #hud .subida-nivel .sn-abre { flex-basis: 100%; justify-content: center; color: #ffe08a; }
+#hud .subida-nivel .sn-abre b { color: #fff; }
+#hud .subida-nivel .sn-ico { font-size: 14px; }
+@keyframes snSube { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 720px), (max-height: 500px) {
-  #hud .subida-nivel { top: 16%; width: min(300px, calc(100vw - 32px)); padding: 11px 14px 10px; }
-  #hud .subida-nivel .sn-nivel { font-size: 28px; margin-bottom: 6px; }
-  #hud .subida-nivel .sn-lista li { font-size: 11.5px; padding: 3px 7px; }
+  #hud .subida-nivel { top: 15%; }
+  #hud .subida-nivel .sn-nivel { font-size: 36px; }
+  #hud .subida-nivel .sn-lista li { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #hud .subida-nivel.ver { animation: none; opacity: 1; transform: translate(-50%, 0); }
-  #hud .subida-nivel .sn-rayos, #hud .subida-nivel .sn-lista li { animation: none; opacity: 1; }
+  #hud .subida-nivel.ver .sn-cab, #hud .subida-nivel.ver .sn-nivel, #hud .subida-nivel.ver .sn-lista li, #hud .subida-nivel.ver::before { animation: none; opacity: 1; }
+  #hud .subida-nivel.ver .sn-luz { animation: none; transform: none; }
+  #hud .subida-nivel.ver .sn-luz::after { animation: none; }
 }
 
 
@@ -6870,3 +6878,8 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
 #sala .sala-jugadores li.marco-liga.yo { border-width: 2px; }
 #sala .sala-jugadores li.marco-liga.liga-sin { border-color: rgba(255, 255, 255, 0.16); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .marco-liga :is(.cp-hueco-est, .cp-comandante)::before { animation: none; display: none; } }
+
+/* Edificios aún sin desbloquear por el ayuntamiento (doc-2.5): candado y nivel */
+#hud .obra.bloqueado { filter: grayscale(1) brightness(0.7); opacity: 0.55; }
+#hud .obra.bloqueado:hover { filter: grayscale(0.8) brightness(0.85); opacity: 0.8; }
+#hud .obra.bloqueado .b-coste { color: #d9c08a !important; font-weight: 700; }

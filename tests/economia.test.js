@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
-import { CONFIG, RES } from '../src/config.js';
+import { BUILDINGS, CONFIG, RES, UNLOCK_LEVEL } from '../src/config.js';
 import { MECH, bankShare, capitalPerks, capitalPrice, territoryGold } from '../src/mecanicas.js';
 import { LUGARES } from '../src/lugares.js';
 import { POI } from '../src/estrategia.js';
@@ -115,7 +115,7 @@ test('capital: una sola mejora, sin elegir sitio; cuesta oro y tropas, tarda, en
   while (h.capital.work) game.tick();
   assert.equal(h.capital.up, 1);
   const b = h.goldBreakdown();
-  assert.ok(Math.abs(b.bonus - (b.base + b.tax + b.villages) * h.mods.gold) < 1e-9);
+  assert.ok(Math.abs(b.bonus - (b.base + b.tax) * h.mods.gold) < 1e-9);
   assert.ok(b.bonus - base.bonus > (b.base + b.tax) * 0.19, '+20 % del oro pasivo');
   assert.ok(Math.abs(game.bankCap(h) - h.maxTroops() * bankShare(1)) < 1e-6, 'más banco');
   assert.equal(game.buildCost(h, 'capUp'), capitalPrice(1), 'el siguiente nivel cuesta más oro');
@@ -253,10 +253,10 @@ test('capital: su escudo derriba los misiles que se le acercan', () => {
 test('capital: si cae, quien la toma se lleva botín (oro y tropas del banco) y la nación la refunda con la mitad de sus mejoras', () => {
   const { game, h, o } = play();
   h.gold = 1e9;
+  h.capital.up = 5;
   // Con una ciudad: la capital se refundará en ella
   const city = findOwn(game, h);
   assert.ok(buildNow(game, h, 'city', city));
-  h.capital.up = 5;
   h.capital.bank = 8000;
   h.gold = 1000000;
   const oGold = o.gold;
@@ -284,17 +284,34 @@ function findOwn(game, p) {
   return -1;
 }
 
-test('pueblos: baratos, +oro y +techo por nivel; el precio sube poco a poco', () => {
+test('el ayuntamiento desbloquea los edificios por nivel (doc-2.5); el pueblo ya no existe', () => {
   const { game, h } = play();
-  h.gold = 1e9;
-  assert.equal(game.buildCost(h, 'village'), MECH.village.step);
-  const t = findOwn(game, h);
-  const cap0 = h.maxTroops();
-  const v0 = h.goldBreakdown().villages;
-  assert.ok(buildNow(game, h, 'village', t));
-  assert.equal(h.goldBreakdown().villages - v0, MECH.village.gold * h.goldMult);
-  assert.ok(Math.abs(h.maxTroops() - cap0 - MECH.village.cap * h.capMult * (1 + h.mods.cap)) < 1e-6);
-  assert.equal(game.buildCost(h, 'village'), MECH.village.step * 2);
+  h.gold = 1e10;
+  h.troops = h.maxTroops();
+  assert.equal(BUILDINGS.village, undefined);
+  assert.deepEqual(UNLOCK_LEVEL, { city: 1, fort: 1, port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 });
+  // Recién fundada (nivel 0): solo se puede mejorar
+  assert.equal(h.capital.up || 0, 0);
+  const t = [...game.map.landTiles].find((x) => game.owner[x] === h.id && !game.buildingNear(x, CONFIG.buildingMinDist + 2));
+  const city = game.canBuild(h, 'city', t);
+  assert.equal(city.ok, false);
+  assert.equal(city.locked, 1);
+  assert.match(city.reason, /ayuntamiento a nivel 1/);
+  assert.ok(game.canBuild(h, 'capUp').ok, 'mejorar, sí');
+  // Nivel a nivel, lo que se abre
+  for (const [lvl, open, closed] of [[1, ['city', 'fort'], ['port', 'factory']], [2, ['port'], ['factory']], [4, ['factory'], ['sam']], [5, ['sam'], ['silo']], [6, ['silo'], ['hbomb', 'mirv']], [8, [], ['mirv']]]) {
+    h.capital.up = lvl;
+    for (const k of open) assert.equal(game.lockedBy(h, k), 0, `${k} a nivel ${lvl}`);
+    for (const k of closed) assert.ok(game.lockedBy(h, k) > lvl, `${k} cerrado a nivel ${lvl}`);
+  }
+  h.capital.up = 12;
+  for (const k of Object.keys(UNLOCK_LEVEL)) assert.equal(game.lockedBy(h, k), 0);
+  // Con el ayuntamiento a nivel 1, la ciudad se construye
+  h.capital.up = 1;
+  assert.ok(game.canBuild(h, 'city', t).ok, game.canBuild(h, 'city', t).reason);
+  // Sin capitales en la partida, todo abierto
+  const free = play({ capitals: false });
+  assert.equal(free.game.lockedBy(free.h, 'mirv'), 0);
 });
 
 test('lugares de interés: repartidos en tierra libre; al conquistarlos y activarlos dan su premio y reaparecen en otro sitio', () => {

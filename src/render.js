@@ -3252,6 +3252,11 @@ export class Renderer {
         if (game.human && e.owner === game.human.id) fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital fundada!', '#ffe3a1', 15, 2.6);
         continue;
       }
+      if (e.kind === 'razed') {
+        // Puesto defensivo derribado al tomarlo (doc-2.5): polvo y cascotes
+        if (visible) fx.explosion(e.x, e.y, 1.3);
+        continue;
+      }
       if (e.kind === 'siege') {
         // Asedio a una capital con banco: choque en el borde de su zona
         if (!visible) continue;
@@ -3531,7 +3536,7 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
-    const note = n ? `${n} vía${n > 1 ? 's' : ''} a la vez${joins ? ` · ${joins} por la vía que pisa` : ''}: trenes con oro` : 'Sin estaciones al alcance (ciudades, puertos, fábricas, pueblos o capitales)';
+    const note = n ? `${n} vía${n > 1 ? 's' : ''} a la vez${joins ? ` · ${joins} por la vía que pisa` : ''}: trenes con oro` : 'Sin estaciones al alcance (ciudades, puertos, fábricas o capitales)';
     // Encima del icono: debajo va la estimación de lo que rendiría
     ctx.strokeText(note, sx, sy - 30);
     ctx.fillStyle = '#ffffff';

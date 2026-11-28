@@ -21,10 +21,10 @@
  * distintas (ritmo propio, sin depender de su población). doc-1.5: cercos
  * comprobados cada 4 turnos por ataque (más fluido). doc-1.6: economía
  * productiva (impuestos por territorio), capital amurallada con mejoras de
- * industria y población, pueblos, pesqueros, comercio más frecuente y
+ * industria y población, pesqueros, comercio más frecuente y
  * lugares de interés. En multijugador, versiones distintas no juegan juntas.
  */
-export const MECH_VERSION = 'doc-2.4'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano; doc-2.2: zona de la capital ajustada al terreno y asedio del banco; doc-2.3: puntos y lugares con guarnición (×5) que se activan pagando oro; doc-2.4: fábricas con 3 conexiones, trenes que rinden menos y oro de capitales decreciente
+export const MECH_VERSION = 'doc-2.5'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano; doc-2.2: zona de la capital ajustada al terreno y asedio del banco; doc-2.3: puntos y lugares con guarnición (×5) que se activan pagando oro; doc-2.4: fábricas con 3 conexiones, trenes que rinden menos y oro de capitales decreciente; doc-2.5: coste de conquista según el suelo (hierba, tierra, roca, nieve), victoria al 50 %, puestos tomados que se derriban, zona rojiza de los misiles y edificios que desbloquea el ayuntamiento
 
 /**
  * Perfiles de reglas versionados (el ritmo y los añadidos de Trinchera). El
@@ -38,7 +38,7 @@ export const MECH_VERSION = 'doc-2.4'; // doc-2.0: RES 4 con las fórmulas que c
  *   a petición, porque la expansión inicial iba demasiado rápida. clasico-3: con
  *   las fórmulas de doc-1.2 (mismos ritmos); clasico-4, con las de doc-1.3;
  *   clasico-5, con las de doc-1.4; clasico-6, con las de doc-1.5; clasico-7, con las de doc-1.6; clasico-8, con las de doc-1.7; clasico-9, con las de doc-1.8; clasico-10, con las de doc-1.9; clasico-11, con la capital que funda cada jugador; clasico-12, con puntos estratégicos (antes, sin ellos: ni bonos ni botín de
- *   capitales) y sin tecnologías ni especializaciones; clasico-13, con las de doc-2.1; clasico-14, con las de doc-2.2; clasico-15, con las de doc-2.3.
+ *   capitales) y sin tecnologías ni especializaciones; clasico-13, con las de doc-2.1; clasico-14, con las de doc-2.2; clasico-15, con las de doc-2.3; clasico-16, con las de doc-2.4; clasico-17, con las de doc-2.5.
  * - trinchera: el ritmo lento pedido antes (×0,07 tierra libre, ×0,5 guerras,
  *   ×0,6 regeneración) con puntos estratégicos y tecnologías. Es también el
  *   valor histórico: las reglas guardadas sin perfil son de este.
@@ -47,8 +47,8 @@ export const MECH_VERSION = 'doc-2.4'; // doc-2.0: RES 4 con las fórmulas que c
  * (contra tierra libre y contra países); paceRegen, la regeneración.
  */
 export const PROFILES = {
-  clasico: { id: 'clasico-16', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-  trinchera: { id: 'trinchera-14', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+  clasico: { id: 'clasico-17', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+  trinchera: { id: 'trinchera-15', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 
 /** Perfil de unas reglas (sin perfil válido, el histórico: trinchera). */
@@ -93,8 +93,11 @@ export const MECH = {
   // Variante con trabajadores (sección 07, PROPUESTA del documento): +1 oro por tick por cada 100 trabajadores
   workersPerGold: 100,
 
-  // Terreno (sección 05.1): coste de tiempo y magnitud de combate, por tipo
-  terrain: [null, { tileCost: 16.5, mag: 80 }, { tileCost: 20, mag: 100 }, { tileCost: 25, mag: 120 }],
+  // Terreno (sección 05.1; doc-2.5): coste de tiempo y magnitud de combate por
+  // suelo (src/suelo.js, el que se ve en el mapa). Hierba ×0,9, tierra ×1,
+  // roca ×1,2 y nieve ×1,4; la hierba conserva el ritmo de la antigua llanura
+  // (16,5 de tiempo, 80 de magnitud)
+  terrain: [null, ...[0.9, 1, 1.2, 1.4].map((mult) => ({ mult, tileCost: (16.5 * mult) / 0.9, mag: (80 * mult) / 0.9 }))],
   // Tierra sin dueño
   neutralTimeK: 2000,
   neutralTimeMin: 5,
@@ -258,8 +261,6 @@ export const MECH = {
       { level: 12, gold: 0.5, wallX: 1.25, shield: 1, text: 'Ciudadela dorada: +50 % de oro, murallas ×1,25 y +1 disparo del escudo' },
     ],
   },
-  // Pueblos (doc-1.6): pequeños y baratos; +30 de oro por turno y +60k de techo por nivel
-  village: { gold: 30, cap: 60000, step: 40000, priceCap: 1000000 }, // doc-2.4: tope de precio 1M (antes 400k: al final se compraban a cientos)
 };
 
 /**
@@ -478,8 +479,6 @@ export function priceFor(kind, n) {
       return Math.min(P.warship.cap, P.warship.step * ((n.warship || 0) + 1));
     case 'sam':
       return Math.min(P.sam.cap, P.sam.step * ((n.sam || 0) + 1));
-    case 'village':
-      return Math.min(MECH.village.priceCap, MECH.village.step * ((n.village || 0) + 1));
     case 'silo':
       return P.silo;
     case 'missile':

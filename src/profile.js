@@ -224,7 +224,7 @@ export const ACHIEVEMENTS = [
   { id: 'magnate_mundial', icon: '📈', name: 'Supremacía económica', desc: 'Gana por economía', coins: 500, check: (r) => r.won && r.victory === 'economia' },
   { id: 'resistente', icon: '⏳', name: 'Hasta el final', desc: 'Gana en supervivencia', coins: 400, check: (r) => r.won && r.victory === 'supervivencia' },
   { id: 'cooperativo', icon: '🫱', name: 'Dos cabezas', desc: 'Juega una partida cooperativa', coins: 200, check: (r) => !!r.coop },
-  { id: 'imperio', icon: '🌐', name: 'Imperio', desc: 'Controla el 70 % de la tierra', coins: 500, check: (r) => r.maxShare >= 0.7 },
+  { id: 'imperio', icon: '🌐', name: 'Imperio', desc: 'Controla la mitad de la tierra', coins: 500, check: (r) => r.maxShare >= 0.5 },
   { id: 'urbanista', icon: '🌆', name: 'Urbanista', desc: 'Ten 10 ciudades a la vez', coins: 300, check: (r) => r.maxCities >= 10 },
   { id: 'saqueador', icon: '🏴‍☠️', name: 'Saqueador', desc: 'Consigue 500.000 de botín en una partida', coins: 250, check: (r) => (r.loot || 0) >= 500000 },
   { id: 'almirante', icon: '🚢', name: 'Almirante', desc: 'Hunde 5 barcos o buques en una partida', coins: 250, check: (r) => (r.sunk || 0) >= 5 },
@@ -532,6 +532,12 @@ function normalizeSettings(defaults, saved) {
   const legacy = { bots: a.bots, mapa: a.mapa, dificultad: a.dificultad, reglas: a.reglas };
   a.ia = normalizeConfig(saved && saved.ia, legacy);
   a.online = normalizeConfig(saved && saved.online, legacy);
+  // doc-2.4: la victoria pasa al 50 %. Lo guardado con el 70 % de antes (el
+  // valor por defecto) se cambia una vez; si luego eliges otro, se respeta
+  if (!a.victoria50) {
+    for (const r of [a.reglas, a.ia && a.ia.reglas, a.online && a.online.reglas]) if (r && r.winShare === 0.7) r.winShare = 0.5;
+    a.victoria50 = true;
+  }
   return a;
 }
 

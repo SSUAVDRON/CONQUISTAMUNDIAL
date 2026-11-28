@@ -10,6 +10,7 @@
 // Todo esto es solo visual: no afecta a la simulación.
 import { RES, TERRAIN } from './config.js';
 import { hash2, valueNoise } from './noise.js';
+import { scanSoil, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
 
@@ -52,10 +53,6 @@ function boxBlur(a, W, H, r) {
   }
 }
 
-let cr = 0;
-let cg = 0;
-let cb = 0;
-
 // Paleta plana de mapa de juego, en tonos apagados: llanura verde oliva,
 // llanura seca, desierto tostado (con claros de arena), montaña parda y
 // cumbres claras. Zonas limpias, sin moteado ni degradados.
@@ -70,27 +67,8 @@ const SEA_NEAR = [24, 56, 104]; // mar junto a la costa
 const SEA_DEEP = [14, 38, 80]; // mar adentro
 const SEA = [19, 47, 92]; // mar de las vistas previas (un tono medio)
 
-/**
- * Color plano de una casilla en (cr, cg, cb): según su altura `e` (m), lo
- * seca que es la zona (0-1) y tres ruidos: `speck` (por casilla: solo dentea
- * un poco el borde entre zonas y da ±1 % de brillo), `patch` (manchas: deciden
- * la forma de las zonas) y `sand` (manchas más grandes: claros de arena en el
- * desierto).
- */
-function flatColor(e, dry, speck, patch, sand = 0.5) {
-  const v = e + dry * 650 + (patch - 0.5) * 260 + (speck - 0.5) * 40;
-  let c;
-  if (v < 300) c = PLAIN;
-  else if (v < 430) c = DRY_PLAIN;
-  else if (v < 1450) c = sand > 0.62 && dry > 0.3 ? SAND : DESERT;
-  else if (v < 2700) c = MOUNTAIN;
-  else c = PEAK;
-  // Apenas variación de tono: ±3 % en manchas grandes y ±1 % por casilla
-  const b = 1 + (patch - 0.5) * 0.06 + (speck - 0.5) * 0.02;
-  cr = c[0] * b;
-  cg = c[1] * b;
-  cb = c[2] * b;
-}
+/** Color plano de cada clase de suelo (ver SOIL en src/suelo.js). */
+const SOIL_COLORS = [null, PLAIN, DRY_PLAIN, DESERT, SAND, MOUNTAIN, PEAK];
 // Ríos: azul de agua dulce (algo más claro que el mar) y el de los grandes, más hondo
 const RIVER = [52, 86, 140];
 const RIVER_BIG = [40, 70, 122];
@@ -131,77 +109,38 @@ export function forgetTerrain() {
 function paintTerrainNow(map) {
   const { width: W, height: H, size, terrain } = map;
   const S = terrainScale(map);
-  const seed = (W * 73856093) ^ (H * 19349663);
+  const seed = terrainSeed(map);
 
-  // ---- Mapa físico: color según la altura (verde en las tierras bajas, arena
-  // en mesetas, gris y blanco en las montañas) y sombreado del relieve con luz
-  // del noroeste. La altura sale de map.relief (mapas reales: datos de NOAA;
-  // aleatorios: el ruido del generador) más un detalle de crestas en las
-  // montañas. En los mapas reales, la franja de desiertos tira a arena.
-  const latOf = (() => {
-    if (!map.lat) return null;
-    const miller = (d) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((d * Math.PI) / 180)));
-    const yTop = miller(map.lat[1]);
-    const yBottom = miller(map.lat[0]);
-    const lats = new Float32Array(H);
-    for (let y = 0; y < H; y++) {
-      const m = yTop - ((y + 0.5) / H) * (yTop - yBottom);
-      lats[y] = (2.5 * (Math.atan(Math.exp(0.8 * m)) - Math.PI / 4) * 180) / Math.PI;
-    }
-    return lats;
-  })();
+  // ---- Mapa físico: color según el suelo (src/suelo.js: verde en las tierras
+  // bajas, arena en mesetas y desiertos, gris y blanco en las montañas; el
+  // mismo suelo que usa la simulación para el coste de conquista) y sombreado
+  // del relieve con luz del noroeste. La altura sale de map.relief (mapas
+  // reales: datos de NOAA; aleatorios: el ruido del generador) más un detalle
+  // de crestas en las montañas.
   const rel = map.relief;
-  const FALLBACK_M = [0, 150, 1200, 2600]; // por tipo, si el mapa no trae relieve
   // Relieve visual (sin unidades) para el sombreado: pendiente real exagerada
   // según los km por casilla + crestas de ruido que no dependen de la escala
   const kz = 26 / (Math.max(0.5, map.tileKm || 4) * 1000);
   const relief = new Float32Array(size);
   const detail = new Uint8Array(size); // crestas (0-255), se suman tras suavizar
+  const bright = new Float32Array(size);
+  const soil = scanSoil(map, (i, e, ridge, patch, speck) => {
+    relief[i] = e * kz;
+    detail[i] = Math.round(ridge * 230 + valueNoise(i % W, (i / W) | 0, 1.5 * RES, seed + 23) * 25);
+    // Apenas variación de tono: ±3 % en manchas grandes y ±1 % por casilla
+    bright[i] = 1 + (patch - 0.5) * 0.06 + (speck - 0.5) * 0.02;
+  });
+  if (!map.soil) map.soil = soil;
   const R = new Uint8ClampedArray(size);
   const G = new Uint8ClampedArray(size);
   const B = new Uint8ClampedArray(size);
-  for (let y = 0; y < H; y++) {
-    const lat = latOf ? Math.abs(latOf[y]) : -1;
-    const sub = lat >= 0 ? smooth(10, 17, lat) * (1 - smooth(31, 38, lat)) : 0; // franja de desiertos
-    const fy = rel ? y / rel.step : 0;
-    const y0 = rel ? Math.min(rel.h - 2, fy | 0) : 0;
-    const ty = fy - y0;
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      const t = terrain[i];
-      if (t === WATER) continue;
-      let e;
-      if (rel) {
-        const fx = x / rel.step;
-        const x0 = Math.min(rel.w - 2, fx | 0);
-        const tx = fx - x0;
-        const k = y0 * rel.w + x0;
-        const d = rel.data;
-        const a = d[k];
-        const b = d[k + 1];
-        const c = d[k + rel.w];
-        const dd = d[k + rel.w + 1];
-        e = a + (b - a) * tx + (c - a) * ty + (a - b - c + dd) * tx * ty;
-      } else e = FALLBACK_M[t];
-      // Crestas: solo en las tierras altas, más marcadas cuanto más alto
-      const rough = smooth(500, 2800, e);
-      let ridge = 0;
-      if (rough > 0) {
-        const r1 = 1 - Math.abs(valueNoise(x, y, 2.4 * RES, seed + 21) * 2 - 1);
-        const r2 = 1 - Math.abs(valueNoise(x, y, 1 * RES, seed + 22) * 2 - 1);
-        ridge = (r1 * 0.65 + r2 * 0.35) * rough;
-      }
-      relief[i] = e * kz;
-      detail[i] = Math.round(ridge * 230 + valueNoise(x, y, 1.5 * RES, seed + 23) * 25);
-      // Aridez: en la franja de desiertos (o según la humedad en los mapas
-      // aleatorios) las tierras bajas tiran a arena
-      const moist = valueNoise(x, y, 30 * RES, seed);
-      const dry = lat >= 0 ? clamp(sub * (1.3 - moist * 0.8), 0, 1) : smooth(0.34, 0.16, moist);
-      flatColor(e + ridge * 300, dry, hash2(x, y, seed + 17), valueNoise(x, y, 3 * RES, seed + 5), valueNoise(x, y, 9 * RES, seed + 7));
-      R[i] = cr;
-      G[i] = cg;
-      B[i] = cb;
-    }
+  for (let i = 0; i < size; i++) {
+    const c = SOIL_COLORS[soil[i]];
+    if (!c) continue;
+    const b = bright[i];
+    R[i] = c[0] * b;
+    G[i] = c[1] * b;
+    B[i] = c[2] * b;
   }
   // La rejilla del relieve es más gruesa que las casillas: se suaviza para que
   // el sombreado no muestre facetas, y luego se añaden las crestas

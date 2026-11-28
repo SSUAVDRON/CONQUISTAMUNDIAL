@@ -7,7 +7,7 @@ import { RES } from '../src/config.js';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { priceFor } from '../src/mecanicas.js';
-import { buildNow, casillaPara, fundarCapitales } from './ayuda.js';
+import { buildNow, casillaPara, fundarCapitales, sinBloqueos } from './ayuda.js';
 
 function playing(seed = 41) {
   const map = generateMap(160 * RES, 100 * RES, seed);
@@ -18,6 +18,7 @@ function playing(seed = 41) {
   game.spawnPlayer(h, game.findSpawnTile());
   while (game.phase === 'spawn') game.tick();
   fundarCapitales(game);
+  sinBloqueos(game);
   return { game, h };
 }
 
@@ -26,11 +27,11 @@ test('valor económico: oro + edificios terminados a precio de escalera', () => 
   h.gold = 5e6;
   assert.equal(game.economicValue(h), 5e6, 'sin edificios, solo el oro');
   const v1 = game.economicValue(h);
-  const t = casillaPara(game, h, 'village');
-  assert.ok(t >= 0 && buildNow(game, h, 'village', t));
+  const t = casillaPara(game, h, 'fort');
+  assert.ok(t >= 0 && buildNow(game, h, 'fort', t));
   const paid = 5e6 - h.gold;
-  // Lo que pagó por el pueblo vuelve como valor: el total no baja al construir
-  assert.equal(Math.round(game.economicValue(h)), Math.round(h.gold + priceFor('village', {}) * game.rules.priceMult));
+  // Lo que pagó por el puesto vuelve como valor: el total no baja al construir
+  assert.equal(Math.round(game.economicValue(h)), Math.round(h.gold + priceFor('fort', {}) * game.rules.priceMult));
   assert.equal(Math.round(game.economicValue(h)), Math.round(v1 - paid + paid), 'construir no resta valor');
 });
 

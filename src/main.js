@@ -918,6 +918,10 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   leaveOnline();
   const sala = new Sala(transport, { code, isHost, me: { ...myIdentity(), name: roomName(profile.nombre, RECRUIT_TAG) }, settings: settings || defaultRoomSettings(), info });
   state.sala = sala;
+  // (doc-2.4) El anfitrión se fue del vestíbulo: ahora lo eres tú (la sala sigue)
+  sala.onHostChange = () => {
+    if (state.sala === sala) home.flash?.('El anfitrión se ha ido: ahora eres el anfitrión de la sala');
+  };
   // Tu rango, firmado para esta sala (en una clasificatoria, los demás lo usan en el Elo)
   try {
     const ident = await getIdentity();
@@ -1189,16 +1193,23 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer }) {
   const groups = coopGroups(payload.players.length, game.rules.coop);
   const playerOf = (i) => groups.findIndex((g) => g.includes(i)) + 1;
   const peerToPlayer = new Map(payload.players.map((p, i) => [p.peer, playerOf(i)]));
-  state.net = new NetSync(sala.room, game, { isHost: sala.isHost, hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE });
+  state.net = new NetSync(sala.room, game, { isHost: sala.isHost, hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer) });
+  // (doc-2.4) Si se va el anfitrión, el siguiente toma el relevo y la partida sigue
+  state.net.onHostChange = ({ next, me, done }) => {
+    if (state.game !== game || game.phase === 'ended') return;
+    const name = payload.players.find((p) => p.peer === next)?.name || 'otro jugador';
+    if (!done) ui.hint(me ? 'El anfitrión se ha ido: tomas el relevo y la partida sigue' : `El anfitrión se ha ido: ${name} toma el relevo y la partida sigue`, 'warn');
+    else if (me) ui.hint('Ahora eres el anfitrión: la partida sigue', 'good');
+  };
   // Rivales humanos para el Elo: su MMR (verificado) y su puesto al acabar
   state.rankedRivals = () =>
     payload.players
       .map((p, i) => ({ p, player: game.players[playerOf(i)] }))
       .filter(({ p }) => p.peer !== myPeer)
       .map(({ p, player }) => ({ mmr: state.rankedMmr?.get(p.peer) ?? 1000, place: player ? placement(game, player).place : Infinity }));
-  // Se va el anfitrión (aviso explícito) o se pierde su conexión: la partida
-  // se interrumpe con su informe completo (duración real, cifras, motivo y si
-  // cuenta), una sola vez aunque lleguen avisos repetidos (DEV05)
+  // Sin nadie que tome el relevo (no debería pasar: como mucho, tú mismo), la
+  // partida se interrumpe con su informe completo (duración real, cifras,
+  // motivo y si cuenta), una sola vez aunque lleguen avisos repetidos (DEV05)
   state.net.onHostLeft = (reason) => {
     if (game.phase === 'ended' || state.game !== game || state.endShown) return;
     state.endShown = true;
@@ -2276,7 +2287,7 @@ function dragEdgePan(dt) {
 }
 
 /** Edificios que suben de nivel tocándolos (la capital tiene su panel). */
-const LEVELED = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
+const LEVELED = new Set(['city', 'port', 'factory', 'fort', 'sam', 'silo']);
 
 /**
  * Edificio tuyo bajo el toque (sx, sy), si el toque cae en tu territorio: el

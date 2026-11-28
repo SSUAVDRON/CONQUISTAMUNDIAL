@@ -214,7 +214,7 @@ test('el invitado se entera si se desincroniza', () => {
   guest.stop();
 });
 
-test('rondas: los mensajes de una ronda no afectan a la siguiente; el aviso de salida del anfitrión llega con su motivo', () => {
+test('rondas: los mensajes de una ronda no afectan a la siguiente; la salida del anfitrión trae el relevo (doc-2.5)', () => {
   const net = fakeNetwork(0);
   const hostCh = net.channel('h');
   const guestCh = net.channel('g');
@@ -224,7 +224,7 @@ test('rondas: los mensajes de una ronda no afectan a la siguiente; el aviso de s
   const hostGame = makeGame(6);
   const guestGame = makeGame(6);
   const host = new NetSync(hostCh, hostGame, { isHost: true, hostPeer: 'h', myPlayerId: 1, peerToPlayer, ronda: 2 });
-  const guest = new NetSync(guestCh, guestGame, { isHost: false, hostPeer: 'h', myPlayerId: 2, peerToPlayer, ronda: 2 });
+  const guest = new NetSync(guestCh, guestGame, { isHost: false, hostPeer: 'h', myPlayerId: 2, peerToPlayer, ronda: 2, myPeer: 'g' });
   old._stopTicker();
   host._stopTicker();
   // La ronda 1 sigue mandando turnos (para los rezagados): la ronda 2 no los coge
@@ -239,16 +239,94 @@ test('rondas: los mensajes de una ronda no afectan a la siguiente; el aviso de s
   for (let i = 0; i < 4; i++) host._hostStep();
   host._flush();
   assert.ok(guest.turns.size > 0);
-  // Salida explícita del anfitrión: el invitado lo sabe al momento y con su motivo, una vez
-  const reasons = [];
-  guest.onHostLeft = (r) => reasons.push(r);
+  // Salida explícita del anfitrión: el invitado lo sabe al momento, una vez, y
+  // toma el relevo (la partida ya no se acaba)
+  const changes = [];
+  const ended = [];
+  guest.onHostChange = (c) => changes.push(c);
+  guest.onHostLeft = (r) => ended.push(r);
   old.announceLeave('abandono'); // de la ronda 1: no cuenta
-  assert.deepEqual(reasons, []);
+  assert.deepEqual(changes, []);
   host.announceLeave('abandono');
   host.announceLeave('abandono');
-  assert.deepEqual(reasons, ['abandono']);
-  assert.equal(guest.hostGoneReason, 'abandono');
+  assert.equal(changes.length, 1);
+  assert.deepEqual({ reason: changes[0].reason, me: changes[0].me, done: changes[0].done }, { reason: 'abandono', me: true, done: false });
+  assert.deepEqual(ended, [], 'la partida no se interrumpe');
+  assert.ok(guest.takeover, 'empieza el relevo');
   old.stop();
   host.stop();
   guest.stop();
 });
+
+test('relevo del anfitrión (doc-2.5): el siguiente de la sala sigue la partida y los demás con él, sincronizados', () => {
+  const net = fakeNetwork(0);
+  const chH = net.channel('h');
+  const chA = net.channel('a');
+  const chB = net.channel('b');
+  const mk = () => {
+    const map = generateMap(200 * RES, 120 * RES, 9);
+    const g = new Game({ map, seed: 9 });
+    g.addPlayer('H', [255, 0, 0], true);
+    g.addPlayer('A', [0, 0, 255], true);
+    g.addPlayer('B', [0, 255, 0], true);
+    g.addBots(5);
+    g.start();
+    return g;
+  };
+  const gH = mk();
+  const gA = mk();
+  const gB = mk();
+  const peerToPlayer = new Map([['h', 1], ['a', 2], ['b', 3]]);
+  const succession = ['h', 'a', 'b'];
+  let clock = 0;
+  const now = () => clock;
+  const host = new NetSync(chH, gH, { isHost: true, hostPeer: 'h', myPlayerId: 1, peerToPlayer, myPeer: 'h', succession, now });
+  const a = new NetSync(chA, gA, { isHost: false, hostPeer: 'h', myPlayerId: 2, peerToPlayer, myPeer: 'a', succession, now });
+  const b = new NetSync(chB, gB, { isHost: false, hostPeer: 'h', myPlayerId: 3, peerToPlayer, myPeer: 'b', succession, now });
+  host._stopTicker();
+  // 30 turnos con el anfitrión original; B se queda algo atrás (aún no los ha jugado todos)
+  for (let i = 0; i < 30; i++) {
+    host._hostStep();
+    host._flush();
+    a.update();
+  }
+  while (gA.ticks < gH.ticks) a._playNext();
+  for (let i = 0; i < 20; i++) b._playNext();
+  assert.equal(gA.ticks, gH.ticks);
+  assert.equal(gB.ticks, 20);
+  // Se va el anfitrión: A es el siguiente
+  const aChanges = [];
+  const bChanges = [];
+  a.onHostChange = (c) => aChanges.push(c);
+  b.onHostChange = (c) => bChanges.push(c);
+  host.announceLeave('abandono');
+  host.stop();
+  assert.ok(a.takeover && !a.isHost);
+  assert.equal(b.hostPeer, 'a', 'B ya sigue a A');
+  // Pasado el plazo, A es el anfitrión y la partida sigue
+  clock += 2000;
+  a.update();
+  assert.ok(a.isHost, 'A ya es el anfitrión');
+  assert.ok(aChanges.some((c) => c.me && c.done));
+  a._stopTicker();
+  // B manda una orden: la recibe el nuevo anfitrión y la aplica en un turno
+  b.localIntent({ type: 'emoji', targetId: 1, emoji: '👍' });
+  for (let i = 0; i < 40; i++) {
+    a._hostStep();
+    a._flush();
+  }
+  // B se pone al día con los turnos de A (los que le faltaban, los pide)
+  for (let k = 0; k < 200 && gB.ticks < gA.ticks; k++) {
+    if (!b.turns.has(gB.ticks + 1)) {
+      chB.emit('resend', { r: 1, from: gB.ticks + 1 });
+      continue;
+    }
+    b._playNext();
+  }
+  assert.equal(gB.ticks, gA.ticks, 'B llega al mismo turno');
+  assert.equal(stateHash(gB), stateHash(gA), 'y con el mismo estado');
+  assert.equal(b.outbox.size, 0, 'su orden se aplicó');
+  a.stop();
+  b.stop();
+});
+

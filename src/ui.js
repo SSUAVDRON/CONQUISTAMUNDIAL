@@ -1,6 +1,6 @@
 // Interfaz HTML de la partida: panel del jugador, clasificación, diplomacia,
 // eventos, tooltip y pantalla de fin. (El inicio está en home.js.)
-import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS } from './config.js';
+import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, UNLOCK_LEVEL } from './config.js';
 import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
 import { drawBuildingReal, flagCss, hasFlag } from './icons.js';
@@ -49,7 +49,7 @@ const IMPORTANT = [
   /contra ti|casillas tuyas|iba hacia ti|tu antimisiles/i,
   /uno de tus puertos/i,
   /logro|comienza la conquista/i,
-  // Obra acabada que cambia tu ingreso o tu techo (DEV09): «Pueblo terminado: +300/s de oro, +6k de techo»
+  // Obra acabada que cambia tu ingreso o tu techo (DEV09): «Ciudad terminada: +25k de techo»
   /(terminad[oa]|mejorad[oa] a nivel \d+): [+−]|capital a nivel/i,
 ];
 const NOT_IMPORTANT = [/propuesta de alianza enviada/i];
@@ -136,7 +136,7 @@ export function defenseText(d) {
   if (!d) return '';
   const x = (v) => `×${(Math.round(v * 10) / 10).toString().replace('.', ',')}`;
   const out = d.parts.map((p) => `${p.label} ${x(p.mult)}`);
-  if (d.terrain && d.terrain.cost > 1.01) out.push(`${(TERRAIN_NAMES[d.terrain.kind] || 'terreno').toLowerCase()} ${x(d.terrain.cost)}`);
+  if (d.terrain && Math.abs(d.terrain.cost - 1) > 0.01) out.push(`${(TERRAIN_NAMES[d.terrain.kind] || 'terreno').toLowerCase()} ${x(d.terrain.cost)}`);
   return out.join(' · ');
 }
 
@@ -1327,7 +1327,7 @@ export class UI {
     // Desglose del oro pasivo por segundo (DEV09); comercio, pesca y botín van aparte, por evento
     const gb = human.goldBreakdown();
     const ps = (v) => formatNumber(v * perSecond);
-    const goldTitle = `Oro pasivo por segundo: base +${ps(gb.base)} · territorio +${ps(gb.tax)} · pueblos +${ps(gb.villages)}${gb.workers ? ` · trabajadores +${ps(gb.workers)}` : ''} · bonos +${ps(gb.bonus)}. Comercio, pesqueros y botín llegan aparte (panel de desarrollo → Economía)`;
+    const goldTitle = `Oro pasivo por segundo: base +${ps(gb.base)} · territorio +${ps(gb.tax)}${gb.workers ? ` · trabajadores +${ps(gb.workers)}` : ''} · bonos +${ps(gb.bonus)}. Comercio, pesqueros y botín llegan aparte (panel de desarrollo → Economía)`;
     const goldBox = $('pj-oro').parentElement;
     if (goldBox.title !== goldTitle) goldBox.title = goldTitle;
     // Porcentaje grande y las casillas debajo (como el resto de cifras de la barra)
@@ -1387,6 +1387,14 @@ export class UI {
       } else {
         btn.querySelector('.b-coste').textContent = formatNumber(cost);
         btn.querySelector('.b-num').textContent = human.buildings[kind] ? `×${human.buildings[kind]}${works[kind] ? ' 🔨' : ''}` : '';
+      }
+      // Aún sin desbloquear por el ayuntamiento (doc-2.5): candado y el nivel que falta
+      const need = founding || needCap ? 0 : game.lockedBy(human, kind);
+      if (btn.classList.contains('bloqueado') !== !!need) btn.classList.toggle('bloqueado', !!need);
+      if (need) {
+        unavailable = true;
+        btn.querySelector('.b-coste').textContent = `🔒 Nv ${need}`;
+        btn.querySelector('.b-num').textContent = '';
       }
       // Recién asequible: un destello para que se note (no en el primer repaso)
       if (this._buildSeen && playing && !unavailable && btn.classList.contains('caro') && !btn.hidden) {
@@ -1570,16 +1578,17 @@ export class UI {
       $('hud').append(box);
     }
     const tier = CAPITAL_TIERS[capitalTier(lvl)];
+    const opens = Object.keys(UNLOCK_LEVEL).filter((k) => BUILDINGS[k] && UNLOCK_LEVEL[k] === lvl).map((k) => BUILDINGS[k].name);
     box.innerHTML = `
-      <div class="sn-rayos" aria-hidden="true"></div>
       <small class="sn-cab">Ayuntamiento · ${escapeHtml(tier.name)}</small>
-      <strong class="sn-nivel">¡Nivel ${lvl}!</strong>
-      <ul class="sn-lista">${items.map(([i, t, n]) => `<li><span class="sn-ico">${i}</span><span>${escapeHtml(t)}${n ? ` <em>${escapeHtml(n)}</em>` : ''}</span></li>`).join('')}${perk ? `<li class="sn-premio"><span class="sn-ico">⭐</span><span>Premio: ${escapeHtml(perk.text)}</span></li>` : ''}</ul>`;
+      <strong class="sn-nivel">Nivel ${lvl}</strong>
+      <i class="sn-luz" aria-hidden="true"></i>
+      <ul class="sn-lista">${items.map(([i, t, n]) => `<li><span class="sn-ico">${i}</span><span>${escapeHtml(t)}${n ? ` <em>${escapeHtml(n)}</em>` : ''}</span></li>`).join('')}${opens.length ? `<li class="sn-abre"><span class="sn-ico">🔓</span><span>Desbloqueas: <b>${escapeHtml(opens.join(' · '))}</b></span></li>` : ''}${perk ? `<li class="sn-premio"><span class="sn-ico">⭐</span><span>Premio: ${escapeHtml(perk.text)}</span></li>` : ''}</ul>`;
     box.classList.remove('ver');
     void box.offsetWidth;
     box.classList.add('ver');
     clearTimeout(this._lvlTimer);
-    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), perk ? 5200 : 4200);
+    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), perk || opens.length ? 5200 : 4200);
   }
 
   /** El emblema del ayuntamiento en un lienzo (para las fichas), rehecho al cambiar de nivel. */
@@ -1780,7 +1789,7 @@ export class UI {
     const k = h.paceRegen * h.regenMult * h.troopMult * Math.max(0.1, 1 + h.mods.growth) * 10;
     const gain = (regenPerTick(P, cap + extra) - regenPerTick(P, cap)) * k;
     out.city = `${BUILDINGS.city.name} (${formatNumber(game.buildCost(h, 'city'))}): +${fmtTroops(extra)} de techo de tropas → ~+${fmtTroops(Math.max(0, gain))} tropas/s ahora`;
-    out.factory = `${BUILDINGS.factory.name} (${formatNumber(game.buildCost(h, 'factory'))}): vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas (ciudades, puertos, fábricas, pueblos y capitales; o la vía que pise); más fábricas, más trenes; cada tren da ${formatNumber(MECH.trainRewards.self)} de oro (${formatNumber(MECH.trainRewards.ally)} en estaciones aliadas), algo menos cuantas más fábricas tengas`;
+    out.factory = `${BUILDINGS.factory.name} (${formatNumber(game.buildCost(h, 'factory'))}): vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas (ciudades, puertos, fábricas y capitales; o la vía que pise); más fábricas, más trenes; cada tren da ${formatNumber(MECH.trainRewards.self)} de oro (${formatNumber(MECH.trainRewards.ally)} en estaciones aliadas), algo menos cuantas más fábricas tengas`;
     out.port = `${BUILDINGS.port.name} (${formatNumber(game.buildCost(h, 'port'))}): mercantes a puertos de otros jugadores; al llegar, los dos cobráis (~${formatNumber(tradeGold(100))} en una ruta corta, ~${formatNumber(tradeGold(300))} en una larga)`;
     return out;
   }
@@ -1800,7 +1809,6 @@ export class UI {
       const rows = [
         ['Oro base (pasivo, cada turno)', inc.base],
         ['Territorio (cuanto más grande, más)', inc.tax],
-        ['Pueblos', inc.villages],
         [game.profile.points || techs ? 'Bonos (capital, puntos, tecnologías…)' : 'Mejoras de la capital', inc.bonus],
         ['Pesqueros', inc.fishing],
         h.economy === 'workers' ? ['Trabajadores', inc.workers] : null,
@@ -2567,7 +2575,10 @@ export class UI {
         ? '<b>Río</b> <span class="suave">· navegable</span><span class="suave av">: puertos en sus orillas y barcos</span>'
         : '<b>Río</b> <span class="suave">· frontera</span><span class="suave av">: no se cruza por tierra</span>';
     }
-    const terrain = TERRAIN_NAMES[map.terrain[tile]];
+    const kind = game.soil[tile] || 1;
+    const mult = MECH.terrain[kind].mult;
+    // Suelo y lo que cuesta conquistarlo (doc-2.5): «Roca ×1,2»
+    const terrain = `${TERRAIN_NAMES[kind]} ×${String(mult).replace('.', ',')}`;
     const o = game.owner[tile];
     if (o) {
       // Lo justo: quién, tropas y territorio; debajo, solo lo que importa ahí
@@ -2590,7 +2601,7 @@ export class UI {
       const tag = p === human ? ' <span class="suave">(tú)</span>' : human && human.allies.has(p.id) ? ' 🤝' : game.isTraitor(p) ? ' ⚠' : p.weak ? ' <span class="suave">· colonia</span>' : '';
       return `<b>${escapeHtml(p.name)}</b>${tag}<br>${fmtTroops(p.troops)} · ${formatShare(p.tiles, map.landCount)}${extra.length ? `<br><span class="suave">${extra.join(' · ')}</span>` : ''}${extraAv.length ? `<span class="suave av">${extra.length ? ' · ' : '<br>'}${extraAv.join(' · ')}</span>` : ''}${this._pointTip(game, tile)}${this._attackTip(game, o, tile)}`;
     }
-    return `<b>Tierra libre</b> <span class="suave av">· ${terrain}</span>${this._pointTip(game, tile)}${this._attackTip(game, 0, tile)}`;
+    return `<b>Tierra libre</b> <span class="suave">· ${terrain}</span>${this._pointTip(game, tile)}${this._attackTip(game, 0, tile)}`;
   }
 }
 

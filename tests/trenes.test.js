@@ -110,20 +110,19 @@ test('las vías van en ángulo recto, dentro del alcance, y unen también fábri
   }
 });
 
-test('la fábrica tiende a la vez vías a todas las estaciones a su alcance, también pueblos', () => {
+test('la fábrica tiende a la vez vías a todas las estaciones a su alcance, también puertos y capitales', () => {
   const { game, a, map, ta } = setup();
   const d = (t, u) => Math.hypot(map.x(t) - map.x(u), map.y(t) - map.y(u));
   const m = (t, u) => Math.abs(map.x(t) - map.x(u)) + Math.abs(map.y(t) - map.y(u));
-  // Dos pueblos más al alcance
+  // Dos ciudades más al alcance
   for (let k = 0; k < 2; k++) {
-    const t = [...map.landTiles].find((x) => game.owner[x] === a.id && m(x, ta) < CONFIG.railRange - 4 && game.buildings.every((b) => d(x, b.tile) > CONFIG.buildingMinDist + 2) && game.canBuild(a, 'village', x).ok);
-    if (t !== undefined) buildNow(game, a, 'village', t);
+    const t = [...map.landTiles].find((x) => game.owner[x] === a.id && m(x, ta) < CONFIG.railRange - 4 && game.buildings.every((b) => d(x, b.tile) > CONFIG.buildingMinDist + 2) && game.canBuild(a, 'city', x).ok);
+    if (t !== undefined) buildNow(game, a, 'city', t);
   }
   for (let i = 0; i < CONFIG.railRefresh + 1; i++) game.tick();
   const factory = game.buildings.find((x) => x.kind === 'factory' && x.owner === a.id);
   const rails = game.rails.filter((r) => r.factory === factory || r.station === factory);
   assert.ok(rails.length >= 3, `varias vías a la vez (${rails.length})`);
-  assert.ok(rails.some((r) => r.station.kind === 'village'), 'los pueblos también son estaciones');
   // Las vías nuevas sacan su primer tren enseguida
   const before = game._nextTrainId;
   for (let i = 0; i < 45; i++) game.tick();

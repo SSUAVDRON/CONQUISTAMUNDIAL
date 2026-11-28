@@ -256,15 +256,15 @@ test('los edificios cambian de dueño con su casilla y el eliminado deja botín'
   const { game, human } = setup();
   const rival = game.addPlayer('Rival', [255, 0, 0], false);
   human.gold = 1e6;
-  assert.ok(buildNow(game, human, 'fort', human.spawnTile));
+  assert.ok(buildNow(game, human, 'city', human.spawnTile));
   human.gold = 777;
   const rivalGold = rival.gold;
 
-  // El rival se queda con todas las casillas del humano (y su oro, casilla a casilla)
+  // El rival se queda con todas las casillas del humano (y su oro, casilla a
+  // casilla). La ciudad se captura (los puestos defensivos, no: se derriban, doc-2.5)
   for (const t of ownTiles(game, human)) game.setOwner(t, rival.id);
-  assert.equal(human.buildings.fort, 0);
-  assert.equal(rival.buildings.fort, 1);
-  assert.ok(rival.forts.has(human.spawnTile));
+  assert.equal(human.buildings.city, 0);
+  assert.equal(rival.buildings.city, 1);
   assert.equal(game.buildingAt.get(human.spawnTile).owner, rival.id);
 
   game.tick();

@@ -55,6 +55,14 @@ const STEPS = [
     check: (s) => Math.abs(s.ratio - 0.2) > 0.04,
   },
   {
+    text: 'Sube tu ayuntamiento a nivel 1 con el botón grande de su panel: cada nivel desbloquea edificios (el 1, la ciudad y el puesto defensivo). Te damos el oro; la obra tarda unos segundos.',
+    highlight: '#ayto-mejorar',
+    enter: (s) => {
+      s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'capUp'));
+    },
+    check: (s) => !s.game.rules.capitals || (s.human.capital?.up || 0) >= 1,
+  },
+  {
     text: 'Construye una ciudad: pulsa Q (o Economía → Ciudad) y haz clic dentro de tu territorio. Te damos el oro.',
     highlight: '#hud [data-kind="city"]',
     enter: (s) => {
@@ -70,6 +78,14 @@ const STEPS = [
   {
     text: 'Diplomacia: haz clic derecho (o mantén pulsado) sobre otra nación y pulsa «Proponer alianza».',
     check: (s) => s.human.allies.size > 0 || s.game.requests.some((r) => r.from === s.human.id),
+  },
+  {
+    text: 'El puerto se desbloquea con el ayuntamiento a nivel 2: súbelo otra vez (te damos el oro). Si no tienes costa, salta este paso.',
+    highlight: '#ayto-mejorar',
+    enter: (s) => {
+      s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'capUp'));
+    },
+    check: (s) => !s.game.rules.capitals || (s.human.capital?.up || 0) >= 2,
   },
   {
     text: 'Construye un puerto en tu costa (o en la orilla de un río que llegue al mar) con la tecla E, o Economía → Puerto. Sus mercantes irán a puertos de otros países y os darán oro a los dos al llegar. Si no tienes costa, salta este paso.',

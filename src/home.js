@@ -1,6 +1,6 @@
 // Pantallas de inicio: jugar (IA y multijugador), perfil, apariencia, logros,
 // clasificación, y la sala de espera del multijugador.
-import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, RES, TIME_LIMITS, TRUCE_MINS, WIN_SHARES, colonyCount, mapLabel, migrateRules } from './config.js';
+import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, RES, TIME_LIMITS, TRUCE_MINS, WIN_SHARES, colonyCount, mapLabel, migrateRules, unlockLevel } from './config.js';
 import { PROFILES } from './mecanicas.js';
 import { DEFAULT_SEATS, MAX_ONLINE_BOTS, MIN_HUMANS, RULES_FINGERPRINT, SEAT_SHORTCUTS, VALIDATED_SEATS } from './multiplayer.js';
 import { REAL_MAP_DATA } from './mapas-reales.js';
@@ -70,7 +70,6 @@ const SWATCHES = [
 const ARSENAL = {
   capital: { name: 'Fundar capital', text: 'Tu primer edificio: murallas, banco de tropas y escudo antimisiles. Sin ella no construyes nada', price: 'Gratis', detail: 'Al empezar la conquista, pulsa «Fundar capital» y elige dónde, dentro de tu territorio. Lejos de la frontera es más difícil de tomar; si cae, la corte se traslada con la mitad de sus mejoras.' },
   capUp: { name: 'Mejorar la capital', text: '+20 % de oro, más banco y murallas más fuertes por nivel (hasta 12)', price: '150k oro + tropas' },
-  village: { text: 'Barato: +300 de oro/s y +6 000 de techo por nivel' },
   city: { text: '+25 000 de techo de tropas por nivel' },
   port: { text: 'Mercantes: oro para ti y para el puerto de destino' },
   factory: { text: 'Vías y trenes: 10 000 de oro por tren (35 000 si es aliado)' },
@@ -85,7 +84,7 @@ const ARSENAL = {
 };
 /** Categorías del arsenal (portada y vista «Arsenal»). */
 const ARSENAL_CATS = [
-  { id: 'economia', name: 'Economía', text: 'Tu capital, oro, tropas, comercio y trenes', icon: 'factory', items: ['capital', 'capUp', 'village', 'city', 'port', 'factory'] },
+  { id: 'economia', name: 'Economía', text: 'Tu capital, oro, tropas, comercio y trenes', icon: 'factory', items: ['capital', 'capUp', 'city', 'port', 'factory'] },
   { id: 'defensa', name: 'Defensa', text: 'Protege tus fronteras y tu cielo', icon: 'fort', items: ['fort', 'sam', 'warship'] },
   { id: 'ataque', name: 'Ataque', text: 'Desembarcos y bombas', icon: 'missile', items: ['transporte', 'silo', 'missile', 'hbomb', 'mirv'] },
 ];
@@ -1459,7 +1458,12 @@ export class Home {
   /** Arsenal: tres categorías en la portada y la lista completa en su vista. */
   _buildArsenal() {
     const nameOf = (kind) => ARSENAL[kind].name || BUILDINGS[kind]?.name || kind;
-    const priceOf = (kind) => ARSENAL[kind].price || (BUILDINGS[kind] ? `${formatNumber(BUILDINGS[kind].base)} oro` : '');
+    // Precio y, si lo tiene, el nivel del ayuntamiento que lo desbloquea (doc-2.5)
+    const priceOf = (kind) => {
+      const price = ARSENAL[kind].price || (BUILDINGS[kind] ? `${formatNumber(BUILDINGS[kind].base)} oro` : '');
+      const need = unlockLevel(kind);
+      return need ? `${price} · 🔓 Ayunt. ${need}` : price;
+    };
     const keyOf = (kind, short = false) => {
       const k = BUILDINGS[kind]?.key?.replace('Key', '');
       if (short) return k || 'Clic';

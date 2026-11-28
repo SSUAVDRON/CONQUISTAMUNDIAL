@@ -146,12 +146,15 @@ function wildNear(game, p) {
 
 test('T08: 5000 tropas atacantes en llanura neutral → coste de tiempo 6,6 por casilla y 32 de bajas (doc-1.2: el doble)', () => {
   assert.ok(near(neutralTimeCost(16.5, 5000), 6.6, 1e-9));
+  // doc-2.5: por suelo, hierba ×0,9 (la antigua llanura), tierra ×1, roca ×1,2 y nieve ×1,4
   assert.equal(MECH.terrain[1].mag / MECH.neutralLossDiv, 32);
-  assert.equal(MECH.terrain[2].mag / MECH.neutralLossDiv, 40);
-  assert.equal(MECH.terrain[3].mag / MECH.neutralLossDiv, 48);
+  for (const [k, m] of [[2, 1], [3, 1.2], [4, 1.4]]) {
+    assert.ok(near(MECH.terrain[k].mag / MECH.terrain[1].mag, m / 0.9, 1e-9));
+    assert.ok(near(MECH.terrain[k].tileCost / MECH.terrain[1].tileCost, m / 0.9, 1e-9));
+  }
   const { game, human } = setup();
   const t = wildNear(game, human);
-  const plain = game.map.terrain[t] === 1;
+  const plain = game.soil[t] === 1;
   const c = game.conquestCost(t, null, 5000, 10, null);
   if (plain) {
     // Por casilla calibrada; con más resolución, ÷ GRID de tiempo (el

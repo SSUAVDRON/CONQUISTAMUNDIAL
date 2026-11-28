@@ -273,12 +273,6 @@ function glyphs() {
   const mirv = new Path2D();
   for (const [x, y] of [[-4.5, 3], [0, -1.5], [4.5, 3]]) mirv.addPath(silo, new DOMMatrix().translate(x, y).rotate(45).scale(0.55));
 
-  // Pueblo: dos casitas con tejado a dos aguas
-  const village = new Path2D();
-  polyTo(village, [-8.4, 7, -8.4, 0.6, -4.6, -3.2, -0.8, 0.6, -0.8, 7]);
-  polyTo(village, [0.6, 7, 0.6, -1.8, 4.6, -6, 8.6, -1.8, 8.6, 7]);
-  village.rect(-5.6, 3, 2, 4);
-  village.rect(3.6, 2.4, 2, 4.6);
   // Capital: muralla almenada con dos torres y la torre del homenaje con su bandera
   const capital = new Path2D();
   polyTo(capital, [-9.4, 8, -9.4, -3.4, -7.6, -3.4, -7.6, -1.8, -5.8, -1.8, -5.8, -3.4, -4, -3.4, -4, 0.4, -2.4, 0.4, -2.4, -5.6, 2.4, -5.6, 2.4, 0.4, 4, 0.4, 4, -3.4, 5.8, -3.4, 5.8, -1.8, 7.6, -1.8, 7.6, -3.4, 9.4, -3.4, 9.4, 8]);
@@ -300,7 +294,6 @@ function glyphs() {
   capUp.addPath(crown, new DOMMatrix().translate(0, -0.6));
 
   GLYPHS = {
-    village: { fill: village, rule: 'evenodd' },
     capital: { fill: capital, rule: 'evenodd', stroke: capFlag, lw: 1.4 },
     capUp: { fill: capUp, rule: 'evenodd' },
     city: { fill: city, rule: 'evenodd' },

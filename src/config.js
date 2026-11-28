@@ -24,7 +24,8 @@ export const GRID = RES / CALIB_RES;
 export const GRID2 = GRID * GRID;
 
 export const TERRAIN = { WATER: 0, PLAINS: 1, HIGHLAND: 2, MOUNTAIN: 3 };
-export const TERRAIN_NAMES = ['Agua', 'Llanura', 'Meseta', 'Montaña'];
+/** Nombre del suelo de cada casilla (Game.soil, doc-2.5: lo que se ve en el mapa). */
+export const TERRAIN_NAMES = ['Agua', 'Hierba', 'Tierra', 'Roca', 'Nieve'];
 
 export const CONFIG = {
   // Fase inicial: los jugadores eligen dónde aparecer
@@ -178,7 +179,7 @@ export const CONFIG = {
 
 /** Reglas que se eligen al crear la partida (también en las salas online). */
 export const DEFAULT_RULES = {
-  winShare: 0.7,
+  winShare: 0.5, // doc-2.4: se gana con la mitad del territorio (antes el 70 %)
   startGold: 0,
   missiles: true,
   warships: true,
@@ -279,7 +280,6 @@ export function cleanFlag(v) {
 
 export const BUILDINGS = {
   city: { name: 'Ciudad', fem: true, base: 125000, build: 50, key: 'KeyQ', desc: '+25.000 de techo de tropas por nivel' },
-  village: { name: 'Pueblo', fem: false, base: 40000, build: 30, key: 'KeyB', desc: 'Pequeño y barato: +300 de oro/s y +6.000 de techo de tropas por nivel' },
   // La capital: una por nación. La IA nace con ella; cada jugador la funda
   // donde quiere de su territorio (gratis, desde el botón de la capital) y,
   // hasta entonces, no construye nada más. Sus mejoras
@@ -299,7 +299,16 @@ export const BUILDINGS = {
   mirv: { name: 'MIRV', fem: false, base: 25000000, build: 0, key: 'KeyK', unit: 'missile', fixed: true, desc: 'Se divide en muchas cabezas que caen por todo el país enemigo' },
 };
 /** Edificios de verdad (no unidades). */
-export const STRUCTURE_KINDS = ['city', 'village', 'capital', 'port', 'fort', 'factory', 'silo', 'sam'];
+export const STRUCTURE_KINDS = ['city', 'capital', 'port', 'fort', 'factory', 'silo', 'sam'];
+/**
+ * Nivel del ayuntamiento (la capital) que desbloquea cada cosa de la barra
+ * (doc-2.5; el pueblo ya no existe). Recién fundada está a nivel 0: solo se
+ * puede mejorar. Sin capitales en la partida, todo está abierto.
+ */
+export const UNLOCK_LEVEL = { city: 1, fort: 1, port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 };
+export function unlockLevel(kind) {
+  return UNLOCK_LEVEL[kind] || 0;
+}
 /** Lo que se puede pedir desde la barra (la capital aparte: se funda una vez, con el botón de sus mejoras). */
 export const BUILDING_KINDS = Object.keys(BUILDINGS).filter((k) => !BUILDINGS[k].unique);
 /**
@@ -308,7 +317,7 @@ export const BUILDING_KINDS = Object.keys(BUILDINGS).filter((k) => !BUILDINGS[k]
  */
 export const BUILD_GROUPS = [
   // (la capital tiene su propio panel, el del ayuntamiento: no va en la barra)
-  { id: 'economia', name: 'Economía', icon: 'city', kinds: ['village', 'city', 'port', 'factory'] },
+  { id: 'economia', name: 'Economía', icon: 'city', kinds: ['city', 'port', 'factory'] },
   { id: 'defensa', name: 'Defensa', icon: 'fort', kinds: ['fort', 'sam', 'warship'] },
   { id: 'ataque', name: 'Ataque', icon: 'missile', kinds: ['silo', 'missile', 'hbomb', 'mirv'] },
 ];

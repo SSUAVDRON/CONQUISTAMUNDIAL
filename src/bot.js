@@ -365,10 +365,9 @@ export class BotBrain {
     if (threat && p.buildings.fort < 1 + Math.floor(p.tiles / (2500 * AREA))) want = 'fort';
     else if (this.needPort) want = 'port';
     else if (this.saveFor) want = this.saveFor;
-    // Su capital (doc-1.7: una sola mejora); y pueblos baratos
-    // (doc-1.8: también cuesta tropas, así que solo si va sobrada)
+    // Su capital (doc-1.7: una sola mejora; doc-1.8: también cuesta tropas,
+    // así que solo si va sobrada)
     else if (p.capital && !p.capital.work && (p.capital.up || 0) < MECH.capital.maxLevel && p.troops > p.maxTroops() * 0.5 && g.rng.chance(0.35)) want = 'capUp';
-    else if (p.buildings.village < 2 + Math.floor(p.tiles / (1500 * AREA)) && g.rng.chance(0.3)) want = 'village';
     // La primera fábrica (y sus trenes) en cuanto tiene un par de ciudades
     else if (p.buildings.city >= 2 && p.buildings.factory < 1 && g.rng.chance(0.6)) want = 'factory';
     else if (enemySilos && p.buildings.sam < 1 + Math.floor(p.tiles / (6000 * AREA)) && p.buildings.city >= 1 && g.rng.chance(0.4)) want = 'sam';
@@ -377,6 +376,13 @@ export class BotBrain {
     else if (p.tiles > 2000 * AREA && p.buildings.silo < 1 && p.buildings.city >= 2 && g.rng.chance(this.aggression * 0.4)) want = 'silo';
     else if (p.active.port > 0 && p.buildings.warship < p.active.port && p.buildings.city >= 2 && g.rng.chance(0.25 + this.aggression * 0.3)) want = 'warship';
 
+    // Aún no lo desbloquea su ayuntamiento (doc-2.5): toca subirlo (si le
+    // quedan tropas para la obra); mientras, ahorra para eso
+    if (g.lockedBy(p, want)) {
+      if (this.saveFor === want) this.saveFor = null;
+      if (!p.capital || p.capital.work || p.troops < g.capitalTroopCost(p) * 1.5) return false;
+      want = 'capUp';
+    }
     if (want === 'capUp') {
       if (p.gold < g.buildCost(p, want)) return false;
       return g.build(p, want, -1);
@@ -450,7 +456,7 @@ export class BotBrain {
     for (let i = 0; i < 150; i++) {
       const t = pool[r.int(0, pool.length - 1)];
       if (g.owner[t] !== p.id) continue;
-      if ((kind === 'city' || kind === 'village') && p.border.has(t)) continue;
+      if (kind === 'city' && p.border.has(t)) continue;
       if (g.canBuild(p, kind, t).ok) return t;
     }
     return -1;

@@ -92,7 +92,7 @@ export function buildingCard(game, p, kind) {
       card.troops = cap && up < C.maxLevel ? game.capitalTroopCost(p) : 0;
       card.summary = 'La clave de tu nación: más oro, más banco de tropas y murallas más duras. Cada nivel cuesta más oro y más tropas; el 12 es muy difícil.';
       const b = p.goldBreakdown();
-      const passive = (b.base + b.tax + b.villages + b.workers) * PER_SEC;
+      const passive = (b.base + b.tax + b.workers) * PER_SEC;
       const bank = (lvl) => p.maxTroops() * bankShare(lvl);
       const wall = (lvl) => (C.wallMult + C.wallMultPerLevel * lvl) * capitalPerks(lvl).wallX;
       const outer = (lvl) => C.outerMult + C.outerMultPerLevel * lvl;
@@ -140,20 +140,6 @@ export function buildingCard(game, p, kind) {
       card.how = cap && cap.work ? 'Ya tiene una obra en marcha: espera a que acabe.' : `Clic y empieza la obra (se pagan el oro y las tropas). Una obra a la vez, hasta el nivel ${C.maxLevel}.`;
       break;
     }
-    case 'village': {
-      const gold = MECH.village.gold * goldFactor(p) * PER_SEC;
-      const capT = MECH.village.cap * capFactor(p);
-      card.summary = 'Pequeño y barato: da oro y tropas sin ocupar casi sitio.';
-      card.gives = [
-        { icon: 'oro', label: 'Oro', value: `+${formatNumber(gold)}/s` },
-        { icon: 'techo', label: 'Techo de tropas', value: `+${fmtTroops(capT)}` },
-      ];
-      card.have = count ? `${count} ${count === 1 ? 'pueblo' : 'pueblos'}${levels > count ? ` (${levels} niveles)` : ''}: +${formatNumber(gold * levels)}/s de oro y +${fmtTroops(capT * levels)} de techo.` : 'Ningún pueblo todavía.';
-      card.givesTitle = 'Qué te da (y otra vez cada nivel)';
-      card.how = `Clic ${where}. ${upHow}`;
-      card.goldPerSec = gold;
-      break;
-    }
     case 'city': {
       const extra = MECH.cityCapBonus * capFactor(p);
       card.summary = 'Sube tu techo de tropas: cabe más ejército y se regenera más rápido.';
@@ -183,7 +169,7 @@ export function buildingCard(game, p, kind) {
       break;
     }
     case 'factory': {
-      card.summary = `Tiende vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas a su alcance (ciudades, puertos, fábricas, pueblos y capitales). Puesta encima de una vía, se engancha a ella (cuenta como conexión).`;
+      card.summary = `Tiende vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas a su alcance (ciudades, puertos, fábricas y capitales). Puesta encima de una vía, se engancha a ella (cuenta como conexión).`;
       // Más fábricas, más trenes en todas tus vías
       const active = p.active.factory || 0;
       const boost = (n, lvl = 1) => Math.min(CONFIG.trainBoostMax, 1 + CONFIG.trainFactoryBoost * Math.max(0, n - 1) + CONFIG.trainLevelBoost * (lvl - 1));
@@ -193,9 +179,9 @@ export function buildingCard(game, p, kind) {
         { icon: 'tren', label: 'Trenes', value: `×${dec(boost(active + 1))}`, note: active ? `con esta, ${active + 1} fábricas: ×${dec(boost(active + 1))} trenes en todas tus vías (ahora ×${dec(boost(active))})` : `cada fábrica más: +${pct(CONFIG.trainFactoryBoost)} de trenes en todas tus vías (hasta ×${dec(CONFIG.trainBoostMax)})` },
         { icon: 'oro', label: 'Rendimiento', value: pct(1 / (1 + CONFIG.trainDiminish * active)), note: 'del oro de cada tren: con muchas fábricas, cada una rinde un poco menos' },
       ];
-      card.have = count ? `${count} ${count === 1 ? 'fábrica' : 'fábricas'}${levels > count ? ` (${levels} niveles)` : ''}.` : 'Ninguna fábrica todavía: ponla cerca de ciudades, pueblos o puertos, o encima de una vía.';
+      card.have = count ? `${count} ${count === 1 ? 'fábrica' : 'fábricas'}${levels > count ? ` (${levels} niveles)` : ''}.` : 'Ninguna fábrica todavía: ponla cerca de ciudades o puertos, o encima de una vía.';
       card.next = { title: 'Cada nivel', rows: [{ label: 'Alcance de las vías', from: '', to: `+${dist(CONFIG.railRangePerLevel)} casillas` }, { label: 'Trenes en sus vías', from: '', to: `+${Math.round(CONFIG.trainLevelBoost * 100)} %` }] };
-      card.how = `Clic ${where}, cerca de tus ciudades, pueblos y puertos (o sobre una vía). ${upHow} Comparte precio con los puertos.`;
+      card.how = `Clic ${where}, cerca de tus ciudades y puertos (o sobre una vía). ${upHow} Comparte precio con los puertos.`;
       break;
     }
     case 'fort': {
@@ -285,8 +271,14 @@ export function buildingCard(game, p, kind) {
       card.summary = def.desc || '';
       card.how = `Clic ${where}.`;
   }
+  // Aún sin desbloquear por el ayuntamiento (doc-2.5)
+  const need = game.lockedBy ? game.lockedBy(p, kind) : 0;
+  if (need) {
+    card.locked = need;
+    card.how = `🔒 Se desbloquea con el ayuntamiento a nivel ${need} (ahora, ${p.capital ? p.capital.up || 0 : 0}). ${card.how}`;
+  }
   // Amortización orientativa (DEV09): lo que tarda en devolver su oro, si da
-  // un ingreso fijo (el pueblo; la mejora de la capital). Con la obra, aparte
+  // un ingreso fijo (la mejora de la capital). Con la obra, aparte
   if (card.goldPerSec > 0 && card.cost > 0) {
     const pay = card.cost / card.goldPerSec;
     const build = (card.time * TICK_MS) / 1000;
@@ -310,8 +302,6 @@ export function shortEffect(game, p, kind) {
       if (cap && cap.up >= MECH.capital.maxLevel) return 'Nivel máximo';
       return `Nivel ${(cap ? cap.up : 0) + 1}: +${pct(MECH.capital.gold)} oro`;
     }
-    case 'village':
-      return `+${formatNumber(MECH.village.gold * goldFactor(p) * PER_SEC)}/s · +${fmtTroops(MECH.village.cap * capFactor(p))}`;
     case 'city':
       return `+${fmtTroops(MECH.cityCapBonus * capFactor(p))} tropas`;
     case 'port':

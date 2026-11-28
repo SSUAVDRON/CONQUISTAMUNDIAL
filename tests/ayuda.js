@@ -37,3 +37,13 @@ export function casillaPara(game, p, kind) {
  * doc-1.6. Lo nuevo tiene sus propios tests (economia.test.js).
  */
 export const DOC = { capitals: false, taxes: false };
+
+/**
+ * Los tests que no miran los desbloqueos del ayuntamiento (doc-2.5: ciudad al
+ * nivel 1, puerto al 2…) lo abren todo, sin tocar el nivel de la capital (que
+ * cambia el oro, el banco y los premios).
+ */
+export function sinBloqueos(game) {
+  game.lockedBy = () => 0;
+  return game;
+}

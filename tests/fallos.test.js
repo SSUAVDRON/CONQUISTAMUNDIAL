@@ -5,7 +5,7 @@ import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { CONFIG, RES } from '../src/config.js';
 import { MECH } from '../src/mecanicas.js';
-import { buildNow, casillaPara, fundarCapitales } from './ayuda.js';
+import { buildNow, casillaPara, fundarCapitales, sinBloqueos } from './ayuda.js';
 
 /** Dos naciones pegadas (A humana, B bot), ya en juego; un tercero opcional. */
 function duelo(seed = 11, rules = null, { third = false } = {}) {
@@ -35,6 +35,7 @@ function duelo(seed = 11, rules = null, { third = false } = {}) {
   }
   assert.ok(game.hasLandBorder(a, b.id), 'A y B deberían ser vecinos');
   for (const atk of [...a.attacks.values()]) game._endAttack(atk);
+  sinBloqueos(game);
   return { map, game, a, b, c };
 }
 

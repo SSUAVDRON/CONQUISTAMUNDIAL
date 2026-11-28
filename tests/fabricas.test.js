@@ -153,3 +153,19 @@ test('los edificios no se mejoran solos: solo cuando lo pide el jugador', () => 
   game.tick();
   assert.equal(city.target, 3);
 });
+
+test('un puesto defensivo enemigo tomado se derriba (doc-2.5); el resto de edificios se captura', () => {
+  const { game, a, b, ta } = setup();
+  assert.ok(buildNow(game, a, 'fort', ta), 'puesto de A');
+  const ct = near(game, a, ta, 8 * RES, 0, 'city');
+  assert.ok(ct >= 0 && buildNow(game, a, 'city', ct), 'ciudad de A');
+  assert.equal(a.buildings.fort, 1);
+  game.setOwner(ta, b.id);
+  game.setOwner(ct, b.id);
+  assert.equal(game.buildingAt.get(ta), undefined, 'el puesto ya no existe');
+  assert.ok(!game.buildings.some((x) => x.kind === 'fort'), 'ni en la lista');
+  assert.equal(a.buildings.fort, 0);
+  assert.equal(b.buildings.fort || 0, 0, 'B no se lo queda');
+  assert.equal(game.buildingAt.get(ct)?.owner, b.id, 'la ciudad sí se captura');
+  assert.ok(game.effects.some((e) => e.kind === 'razed'));
+});
