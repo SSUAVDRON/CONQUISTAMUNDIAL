@@ -36,7 +36,6 @@ function buildTicks(p, kind, upgrade = false) {
 }
 
 const capFactor = (p) => p.capMult * (1 + p.mods.cap);
-const goldFactor = (p) => p.goldMult * (1 + p.mods.gold);
 
 /** Tropas por segundo de más que daría subir el techo en `extra` (con las tropas de ahora). */
 function regenGain(p, extra) {

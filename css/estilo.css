@@ -143,7 +143,6 @@ button.grande { width: 100%; padding: 12px; font-size: 18px; }
   color: transparent;
 }
 .tarjeta h2 { margin: 0 0 8px; text-align: center; font-size: 28px; }
-.lema { margin: 4px 0 20px; text-align: center; color: var(--texto-suave); }
 
 .campos { display: grid; grid-template-columns: 1fr auto; gap: 12px 14px; margin-bottom: 20px; }
 .campos label { display: flex; flex-direction: column; gap: 4px; color: var(--texto-suave); font-size: 13px; }
@@ -156,7 +155,6 @@ button.grande { width: 100%; padding: 12px; font-size: 18px; }
   color: var(--texto);
 }
 .campos input:focus, .campos select:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
-.campo-color input { width: 56px; height: 40px; padding: 2px; border-radius: 8px; border: 1px solid var(--panel-borde); background: transparent; }
 .campos strong { color: var(--texto); }
 input[type=range] { accent-color: var(--acento); width: 100%; }
 
@@ -671,18 +669,6 @@ select option:checked { background-color: #2a3550; color: #fff; }
 .bloqueada span { color: var(--texto-suave); font-size: 11px; }
 
 .nivel { display: flex; align-items: center; gap: 12px; }
-.nivel-num {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  border: 2px solid var(--acento);
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--acento);
-  flex: none;
-}
 .estadisticas { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
 .estadisticas dt { color: var(--texto-suave); }
 .estadisticas dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -770,7 +756,6 @@ body.sin-animaciones .fin-logro { animation: none; }
   color: transparent;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.45));
 }
-.logo .lema { margin: 0; text-align: left; }
 .logo-zanja { stroke-dasharray: 80; stroke-dashoffset: 80; animation: trazar 1.1s 0.2s ease-out forwards; }
 .logo-banderin { transform-origin: 31.5px 17px; animation: ondear 2.4s ease-in-out infinite; }
 /* En la barra del menú, la bandera ondea un par de veces al entrar y luego
@@ -829,7 +814,6 @@ body.sin-animaciones .fin-logro { animation: none; }
 @keyframes subir { from { opacity: 0; transform: translateY(14px); } }
 
 /* ---------- Galería de mapas ---------- */
-.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: start; }
 .mapa-tarjeta {
   display: flex;
   flex-direction: column;
@@ -1837,8 +1821,7 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
   #avisos #eventos .evento:nth-last-child(n+3) { display: none; }
   .pista { font-size: 12px; padding: 6px 12px; }
   /* Galería de mapas del inicio: tarjetas pequeñas, sin tanto desplazamiento */
-  .galeria { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
-  .mapa-tarjeta { padding: 4px 4px 6px; gap: 3px; border-radius: 10px; }
+    .mapa-tarjeta { padding: 4px 4px 6px; gap: 3px; border-radius: 10px; }
   .mapa-tarjeta canvas { border-radius: 6px; }
   .mapa-tarjeta strong { font-size: 12px; }
   .mapa-tarjeta small { font-size: 10px; }
@@ -1963,8 +1946,6 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
 .solicitud.sol-peace { border-color: rgba(255, 255, 255, 0.35); }
 
 /* Tarjeta de combate: avance continuo */
-.f-auto { position: absolute; top: 4px; right: 30px; width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; font-size: 13px; line-height: 1; opacity: 0.75; }
-.f-auto.activo { opacity: 1; background: rgba(95, 211, 141, 0.3); border-color: var(--bien); color: #fff; animation: girar 2.4s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
 
 /* Panel de desarrollo */
@@ -2058,7 +2039,6 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
 
 /* ---------------------------------------------------------------- monedas y tienda */
 .chip-monedas { flex: none; padding: 4px 9px; border-radius: 999px; font-size: 13px; font-weight: 800; color: var(--oro-200); background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(242, 179, 61, 0.45); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dato-monedas b { color: var(--oro-200); }
 .bolsa { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-bottom: 14px; border-radius: 14px; background: linear-gradient(100deg, rgba(242, 179, 61, 0.22), rgba(242, 179, 61, 0.04) 60%), var(--panel); border: 1px solid rgba(242, 179, 61, 0.35); }
 .bolsa-monedas { flex: none; font-size: 24px; font-weight: 900; color: var(--oro-200); text-shadow: 0 2px 10px rgba(242, 179, 61, 0.45); font-variant-numeric: tabular-nums; }
 .bolsa-texto { font-size: 13px; color: var(--texto-suave); line-height: 1.35; }
@@ -2073,8 +2053,6 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
 .en-venta.cara span, .en-venta.cara .est-req, .en-venta.cara .patron-req, .en-venta.cara .cn-nombre { color: var(--texto-suave); }
 .en-venta.confirmar { border-color: var(--acento) !important; box-shadow: 0 0 0 3px rgba(242, 179, 61, 0.35), 0 0 18px rgba(242, 179, 61, 0.35); filter: none; animation: latir-compra 1s ease-in-out infinite; }
 @keyframes latir-compra { 50% { box-shadow: 0 0 0 5px rgba(242, 179, 61, 0.2), 0 0 26px rgba(242, 179, 61, 0.45); } }
-.compra-titulo { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: rgba(242, 179, 61, 0.12); border: 1px solid rgba(242, 179, 61, 0.35); }
-.compra-titulo[hidden] { display: none; }
 .aviso-tienda { position: fixed; z-index: 60; left: 50%; top: 18px; transform: translate(-50%, -24px); max-width: min(92vw, 460px); padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 700; text-align: center; color: #fff; background: rgba(60, 20, 20, 0.95); border: 1px solid rgba(255, 120, 120, 0.4); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.25s; }
 .aviso-tienda.bien { background: rgba(40, 32, 8, 0.96); border-color: rgba(242, 179, 61, 0.6); color: var(--oro-200); }
 .aviso-tienda.visible { opacity: 1; transform: translate(-50%, 0); }
@@ -3021,7 +2999,6 @@ body.sin-animaciones #sala .sala-jugadores li, body.sin-animaciones .check-sala,
 .ia-basico { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e3) var(--e5); }
 .ia-basico #campo-semilla { grid-column: 1 / -1; }
 @media (max-width: 720px) { .ia-basico { grid-template-columns: 1fr; } }
-.ra-tit { font-weight: 800; color: var(--oro-200); flex: none; }
 .ra-resumen { min-width: 0; color: var(--texto-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .form-pie {
   position: sticky;
@@ -3121,8 +3098,6 @@ body.sin-animaciones .sala-esqueleto span { animation: none; }
 /* ===================================================== Perfil */
 .perfil-panel { display: flex; flex-direction: column; gap: 14px; }
 .perfil-panel[hidden] { display: none; }
-.campo-color { flex-direction: row !important; align-items: center; justify-content: space-between; }
-.campo-color input[type="color"] { width: 64px; height: 36px; }
 #ir-aspecto { align-self: flex-start; margin: var(--e2) 0 0; padding-left: 0; }
 .perfil-rejilla .bloque { display: flex; flex-direction: column; gap: var(--e3); }
 .historial-corto { list-style: none; margin: 0 0 var(--e3); padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -4593,8 +4568,6 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 /* El bloque se dora con el nivel */
 .pj-banco[data-tier="3"], .pj-banco[data-tier="4"] { border-color: rgba(242, 179, 61, 0.38); background: linear-gradient(180deg, rgba(242, 179, 61, 0.13), rgba(255, 255, 255, 0.03)); }
 .pj-banco[data-tier="5"] { border-color: rgba(255, 215, 90, 0.6); background: linear-gradient(180deg, rgba(255, 215, 90, 0.2), rgba(242, 179, 61, 0.05)); box-shadow: 0 0 18px rgba(255, 200, 80, 0.18) inset; }
-.cap-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.cap-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 #panel-jugador .pj-banco .banco-etq { font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-suave); cursor: default; }
 .cap-def { font-size: 10.5px; font-weight: 700; color: #9be38f; white-space: nowrap; }
 #panel-jugador .pj-banco .banco-cifra { margin: 0; font-size: 12px; line-height: 1; white-space: nowrap; }
@@ -4663,7 +4636,6 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 
 /* =========================================================== Perfil renovado (con amigos y clan) */
 /* Cabecera: estandarte, emblema, nombre, chapas (clan, amigos, liga) y anillo de nivel */
-#inicio .tarjeta-perfil { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; padding: 20px 24px; min-height: 150px; }
 .tp-titulo { color: var(--oro-200, #ffe3a1); }
 .tp-nombre { font-size: 34px; }
 .tp-chapas { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 1px; }
@@ -4772,20 +4744,15 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 }
 
 /* Clan */
-.clan-cab { position: relative; display: flex; align-items: center; gap: 18px; padding: 20px; border-radius: 18px; overflow: hidden; background: radial-gradient(130% 120% at 0% 0%, rgba(242, 179, 61, 0.2), transparent 55%), linear-gradient(160deg, #1c2640, #0b0f19); border: 1px solid rgba(242, 179, 61, 0.3); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); }
 .clan-insignia { flex: none; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 22px; background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(255, 255, 255, 0.1); }
 .clan-insignia .soc-emblema { width: 72px; height: 72px; }
 .clan-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.clan-etq { font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--oro-200, #ffe3a1); }
 .clan-nombre { margin: 0; font-family: var(--serif); font-size: 27px; line-height: 1.15; color: #fff; overflow: hidden; text-overflow: ellipsis; }
 .clan-desc { margin: 0; font-size: 13.5px; color: rgba(255, 255, 255, 0.8); }
-.clan-datos { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; font-size: 12.5px; color: var(--texto-2, #9aa6b8); }
-.clan-datos b { color: #fff; font-size: 15px; }
 .clan-botones { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: none; }
 .clan-intro { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); }
 .clan-intro h3 { margin: 0 0 3px; font-family: var(--serif); font-size: 20px; color: #fff; }
 .clan-intro p { margin: 0; font-size: 13px; color: var(--texto-2, #9aa6b8); }
-.clan-rejilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; align-items: start; }
 .clan-form, .clan-buscar { display: flex; flex-direction: column; gap: 10px; }
 .clan-form h3, .clan-buscar h3 { margin: 0; font-family: var(--serif); font-size: 19px; color: #fff; }
 .clan-form-insignia { display: flex; align-items: center; gap: 12px; }
@@ -4816,10 +4783,9 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 .clan-fila-t small { font-size: 11.5px; color: var(--texto-2, #9aa6b8); }
 .clan-fila > button:last-child, .clan-fila > .soc-chapa { flex: none; min-height: 32px; padding: 0 12px; font-size: 12.5px; }
 .soc-volver { align-self: flex-start; }
-@media (max-width: 860px) { .clan-rejilla { grid-template-columns: 1fr; } }
+
 @media (max-width: 560px) {
-  .clan-cab { flex-wrap: wrap; padding: 16px; gap: 12px; }
-  .clan-insignia { width: 64px; height: 64px; border-radius: 18px; }
+    .clan-insignia { width: 64px; height: 64px; border-radius: 18px; }
   .clan-insignia .soc-emblema { width: 54px; height: 54px; }
   .clan-nombre { font-size: 22px; }
   .clan-botones { flex-direction: row; flex-wrap: wrap; width: 100%; }
@@ -5538,8 +5504,6 @@ body #hud.hud3 #pj-banco {
 body #hud.hud3 #pj-banco[hidden] { display: none; }
 #hud.hud3 #pj-banco .cap-emblema { grid-area: em; width: 46px; height: 46px; }
 #hud.hud3 #pj-banco .cap-emblema canvas { width: 48px; height: 48px; }
-#hud.hud3 #pj-banco .cap-info { grid-area: info; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-#hud.hud3 #pj-banco .cap-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 #hud.hud3 #pj-banco .banco-etq { font-family: var(--serif); font-size: 12px; letter-spacing: 0.08em; color: var(--oro-200); }
 #hud.hud3 #pj-banco .cap-def { font-size: 10.5px; font-weight: 700; color: #9be38f; white-space: nowrap; }
 #hud.hud3 #pj-banco .banco-cifra { font-size: 12px; margin: 0; text-align: left; align-self: flex-start; }
@@ -5618,8 +5582,7 @@ html.info-avanzada body #hud.hud3 .tip-mas { display: none; }
   #hud.hud3 #pj-banco .cap-emblema { width: 32px; height: 32px; }
   #hud.hud3 #pj-banco .cap-emblema canvas { width: 34px; height: 34px; }
   #hud.hud3 #pj-banco .cap-def { display: none; }
-  #hud.hud3 #pj-banco .cap-info { width: 74px; }
-  #hud.hud3 #pj-banco .cap-botones { display: flex; flex-direction: row; gap: 4px; }
+    #hud.hud3 #pj-banco .cap-botones { display: flex; flex-direction: row; gap: 4px; }
   body #hud.hud3 #pj-banco .banco-btn { width: 34px; height: 32px; padding: 0; font-size: 0; gap: 0; }
   #hud.hud3 #pj-banco .banco-btn svg { width: 15px; height: 15px; }
   body #hud.hud3 ~ .minimapa, body #hud.hud3 .minimapa { left: calc(6px + env(safe-area-inset-left, 0px)); bottom: calc(var(--pj-alto, 110px) + var(--banco-alto, 0px) + 18px + env(safe-area-inset-bottom, 0px)); }

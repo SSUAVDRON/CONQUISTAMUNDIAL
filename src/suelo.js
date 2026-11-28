@@ -15,7 +15,6 @@ const { WATER } = TERRAIN;
 export const SOIL = { WATER: 0, GRASS: 1, DRY: 2, DESERT: 3, SAND: 4, ROCK: 5, SNOW: 6 };
 /** Tipo de suelo de la simulación por clase: 1 hierba, 2 tierra, 3 roca, 4 nieve. */
 const KIND_OF = [0, 1, 1, 2, 2, 3, 4];
-export const SOIL_NAMES = ['Agua', 'Hierba', 'Tierra', 'Roca', 'Nieve'];
 
 const FALLBACK_M = [0, 150, 1200, 2600]; // altura por tipo, si el mapa no trae relieve
 

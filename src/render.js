@@ -18,7 +18,6 @@ import { POI, POI_TYPES } from './estrategia.js';
 /** Zona inicial (desplazamientos desde la casilla de salida), para la vista previa del despliegue. */
 const START_ZONE = startOffsets();
 
-const TAU = Math.PI * 2;
 
 /**
  * Insignia del nivel de la capital (su «ayuntamiento», de 0 a 12) sobre la
@@ -602,22 +601,6 @@ export class Renderer {
   }
 
   /**
-   * Pinta la casilla `i` según el dueño que se muestra ahora (puede ir unos
-   * milisegundos por detrás de la simulación mientras se revela el último
-   * turno). Con 2 píxeles por casilla, la frontera solo ocupa los píxeles que
-   * dan al vecino de otro dueño (también en diagonal, para cerrar las
-   * esquinas): media casilla. La tuya: mitad exterior blanca y mitad interior
-   * en tu color.
-   */
-  /** ¿Toca la casilla `i` (del dueño `o`) a otro dueño o el borde del mapa? */
-  _isEdge(i, o) {
-    const s = this.prevOwner;
-    const W = this.game.map.width;
-    const x = i % W;
-    return x === 0 || x === W - 1 || i < W || i >= s.length - W || s[i - 1] !== o || s[i + 1] !== o || s[i - W] !== o || s[i + W] !== o;
-  }
-
-  /**
    * ¿Toca alguna vecina de `i` a otro dueño? (casilla de la franja interior a
    * 1 píxel por casilla). Son las 8 casillas a dos pasos: ±2 en horizontal y
    * vertical y las diagonales; junto al borde del mapa, sí.
@@ -629,6 +612,14 @@ export class Renderer {
     return s[i - 2] !== o || s[i + 2] !== o || s[i - 2 * W] !== o || s[i + 2 * W] !== o || s[i - W - 1] !== o || s[i - W + 1] !== o || s[i + W - 1] !== o || s[i + W + 1] !== o;
   }
 
+  /**
+   * Pinta la casilla `i` según el dueño que se muestra ahora (puede ir unos
+   * milisegundos por detrás de la simulación mientras se revela el último
+   * turno). Con 2 píxeles por casilla, la frontera solo ocupa los píxeles que
+   * dan al vecino de otro dueño (también en diagonal, para cerrar las
+   * esquinas): media casilla. La tuya: mitad exterior blanca y mitad interior
+   * en tu color.
+   */
   _paintTile(i) {
     const s = this.prevOwner;
     const o = s[i];
@@ -750,14 +741,6 @@ export class Renderer {
       this._markChunk(x0, y0);
     }
     list.length = keep;
-  }
-
-  /** Repinta una casilla (si existe) y marca su bloque para subirlo. */
-  _repaint(i) {
-    if (i < 0 || i >= this.prevOwner.length) return;
-    this._paintTile(i);
-    const w = this.game.map.width;
-    this._markChunk(i % w, (i / w) | 0);
   }
 
   // ------------------------------------------------------------- capa fina
