@@ -11,6 +11,7 @@ import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecani
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { fmtTroops, formatNumber } from './format.js';
 import { LUGARES } from './lugares.js';
+import { POI, POI_TYPES } from './estrategia.js';
 
 const PER_SEC = 1000 / TICK_MS;
 const pct = (x) => `${Math.round(x * 100)} %`;
@@ -355,6 +356,14 @@ export function activeBonuses(game, p) {
     const def = LUGARES[b.kind];
     out.push({ id: `buff-${b.kind}-${b.until}`, icon: def.icon, title: def.name, value: def.short || '', text: `${def.desc}.`, left, total: Math.round(((def.ticks || 0) * TICK_MS) / 1000) });
   }
+  // (doc-2.3) Puntos estratégicos activos: su efecto mientras los tengas
+  const POI_ICON = { industria: '⚙️', puerto: '⚓', paso: '⛰️' };
+  const POI_SHORT = { industria: '+15 % oro', puerto: '+1 barco', paso: 'Def. ×1,6' };
+  for (const pt of game.points || []) {
+    if (pt.kind === 'capital' || game.owner[pt.tile] !== p.id) continue;
+    const T = POI_TYPES[pt.kind];
+    if (pt.active === p.id) out.push({ id: `pt-${pt.id}`, icon: POI_ICON[pt.kind] || '⭐', title: pt.name, value: POI_SHORT[pt.kind] || T.short, text: `${T.desc}. Guarnición ×${POI.garrisonMult} a su alrededor.`, left: null });
+  }
   const perm = p.permMods || {};
   const permNames = { gold: 'de oro', cap: 'de techo de tropas', growth: 'de crecimiento' };
   const permShort = { gold: 'oro', cap: 'techo', growth: 'crecim.' };
@@ -363,6 +372,21 @@ export function activeBonuses(game, p) {
     const src = Object.values(LUGARES).filter((d) => d.perm && d.perm[k]);
     const icon = src[0] ? src[0].icon : '⭐';
     out.push({ id: `perm-${k}`, icon, title: 'Para siempre', value: `+${pct(v)} ${permShort[k] || k}`, text: `Lugares de interés tomados: +${pct(v)} ${permNames[k] || k} para el resto de la partida.`, left: null });
+  }
+  // (doc-2.3) Lo que tienes sin activar: pulsar para pagar y activarlo
+  if (game.activationCost) {
+    for (const pt of game.points || []) {
+      if (pt.kind === 'capital' || game.owner[pt.tile] !== p.id || pt.active === p.id) continue;
+      const T = POI_TYPES[pt.kind];
+      const cost = game.activationCost(p, 'point');
+      out.push({ id: `act-pt-${pt.id}`, icon: POI_ICON[pt.kind] || '⭐', title: `${pt.name} (sin activar)`, value: `Activar: ${formatNumber(cost)} de oro`, text: `${T.desc}. Es tuyo, pero no da nada hasta que pagues ${formatNumber(cost)} de oro. Pulsa para activarlo.${p.gold < cost ? ` Te faltan ${formatNumber(cost - p.gold)}.` : ''}`, left: null, pending: { what: 'point', id: pt.id, cost, gold: p.gold, can: p.gold >= cost } });
+    }
+    for (const lg of game.lugares || []) {
+      if (lg.owner !== p.id || game.owner[lg.tile] !== p.id) continue;
+      const def = LUGARES[lg.kind];
+      const cost = game.activationCost(p, 'lugar');
+      out.push({ id: `act-lg-${lg.id}`, icon: def.icon, title: `${def.name} (sin activar)`, value: `Activar: ${formatNumber(cost)} de oro`, text: `${def.desc}. Es tuyo: paga ${formatNumber(cost)} de oro para llevarte el premio. Pulsa para activarlo.${p.gold < cost ? ` Te faltan ${formatNumber(cost - p.gold)}.` : ''}`, left: null, pending: { what: 'lugar', id: lg.id, cost, gold: p.gold, can: p.gold >= cost } });
+    }
   }
   return out;
 }

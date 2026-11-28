@@ -59,10 +59,14 @@ test('capitales al empezar y efectos de tomar puntos: oro, barcos, pasos y capit
   const ind = game.points.find((p) => p.kind === 'industria');
   const port = game.points.find((p) => p.kind === 'puerto');
   const gold0 = a.mods.gold;
+  a.gold = 10e6;
   game.setOwner(ind.tile, a.id);
+  assert.equal(a.mods.gold, gold0, 'sin activar no da nada (doc-2.3)');
+  assert.ok(game.activate(a, 'point', ind.id), 'se activa pagando');
   assert.ok(a.mods.gold > gold0, 'el núcleo industrial da oro');
   const boats0 = a.maxBoats();
   game.setOwner(port.tile, a.id);
+  game.activate(a, 'point', port.id);
   assert.equal(a.maxBoats(), boats0 + 1, 'el puerto clave da un barco');
   // Capital de B tomada por A: botín y B crece menos
   const g0 = a.gold;
@@ -73,6 +77,9 @@ test('capitales al empezar y efectos de tomar puntos: oro, barcos, pasos y capit
   const pass = game.points.find((p) => p.kind === 'paso');
   if (pass) {
     game.setOwner(pass.tile, b.id);
+    assert.equal(game.passMultiplier(b, pass.tile), 1, 'paso sin activar: sin defensa extra');
+    b.gold = 10e6;
+    game.activate(b, 'point', pass.id);
     assert.equal(game.passMultiplier(b, pass.tile), POI.passDefense);
   }
 });
@@ -271,4 +278,46 @@ test('victorias alternativas: capitales sostenidas y supervivencia por puntuaci�
   g2.tick();
   assert.equal(g2.phase, 'ended');
   assert.equal(g2.winner, surv.a);
+});
+
+test('puntos y lugares (doc-2.3): guarnición ×5 alrededor, se activan pagando y el nuevo dueño paga otra vez', () => {
+  const { game, a, b } = twoNeighbors();
+  const ind = game.points.find((p) => p.kind === 'industria');
+  // Guarnición: conquistar su casilla (y alrededor) cuesta ×5, también en tierra libre
+  assert.ok(game.garrison[ind.tile] > 0);
+  const far = game.map.landTiles.find((t) => !game.garrison[t] && !game.owner[t] && game.map.terrain[t] === game.map.terrain[ind.tile]);
+  if (game.owner[ind.tile] === 0 && far !== undefined) {
+    const c1 = game.conquestCost(ind.tile, null, 5000, 10, a);
+    const c0 = game.conquestCost(far, null, 5000, 10, a);
+    assert.ok(Math.abs(c1.time / c0.time - POI.garrisonMult) < 1e-9, 'tiempo ×5');
+    assert.ok(Math.abs(c1.loss / c0.loss - POI.garrisonMult) < 1e-9, 'bajas ×5');
+  }
+  // Activar: cuesta oro (sus ingresos de un minuto, con mínimo) y solo su dueño
+  game.setOwner(ind.tile, a.id);
+  const cost = game.activationCost(a, 'point');
+  assert.ok(cost >= POI.activatePointMin);
+  a.gold = cost - 1;
+  assert.equal(game.canActivate(a, 'point', ind.id).ok, false, 'sin oro no');
+  assert.equal(game.canActivate(b, 'point', ind.id).ok, false, 'si no es tuyo no');
+  a.gold = cost + 5;
+  game.queueIntent({ type: 'activate', playerId: a.id, what: 'point', id: ind.id });
+  game.tick();
+  assert.equal(ind.active, a.id, 'activado por intención (también en línea)');
+  assert.ok(a.gold < cost, 'pagado');
+  // Cambia de manos: B lo tiene sin activar y A ya no lo cuenta
+  const goldA = a.mods.gold;
+  game.setOwner(ind.tile, b.id);
+  assert.equal(ind.active, 0);
+  assert.ok(a.mods.gold < goldA, 'A pierde su efecto');
+  // Un lugar: el premio llega al pagar, no al conquistarlo
+  const lg = game.lugares[0];
+  lg.kind = 'tesoro';
+  game.setOwner(lg.tile, a.id);
+  assert.equal(lg.owner, a.id, 'suyo sin activar');
+  assert.ok(game.lugares.includes(lg), 'sigue en el mapa hasta activarlo');
+  a.gold = game.activationCost(a, 'lugar');
+  const g0 = a.gold;
+  assert.ok(game.activate(a, 'lugar', lg.id));
+  assert.ok(a.gold > g0, 'el tesoro paga más de lo que cuesta activarlo');
+  assert.ok(!game.lugares.includes(lg) && game.garrison[lg.tile] === 0 || !game.lugares.includes(lg), 'desaparece');
 });

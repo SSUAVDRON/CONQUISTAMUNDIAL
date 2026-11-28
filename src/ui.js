@@ -4,7 +4,7 @@ import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS } 
 import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
 import { drawBuildingReal, flagCss, hasFlag } from './icons.js';
-import { POI_TYPES } from './estrategia.js';
+import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
 import { MECH, regenPerTick, tradeGold } from './mecanicas.js';
 import { LUGARES } from './lugares.js';
@@ -440,8 +440,24 @@ export class UI {
     $('bonos').addEventListener('click', (e) => {
       const chip = e.target.closest('.bufo');
       if (!chip) return;
+      // (doc-2.3) Sin activar: con el ratón (que ya ha visto la ficha) se paga
+      // al pulsar; con el dedo, la ficha sale primero con su botón «Activar»
+      const b = (this._bonuses || []).find((x) => x.id === chip.dataset.id);
+      if (b?.pending && (this._lastPointer === 'mouse' || (this._ficha.cur?.mode === 'bono' && this._ficha.cur.anchor === chip))) {
+        this._activate(b);
+        return;
+      }
       if (this._ficha.cur?.mode === 'bono' && this._ficha.cur.anchor === chip) this._ficha.hide();
       else this._showBonus(chip);
+    });
+    $('bonos').addEventListener('pointerdown', (e) => {
+      this._lastPointer = e.pointerType;
+    });
+    this._ficha.el.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-activar]');
+      if (!btn || this._ficha.cur?.type !== 'bono') return;
+      const b = (this._bonuses || []).find((x) => x.id === this._ficha.cur.bonus.id);
+      if (b?.pending) this._activate(b);
     });
 
     // Bandeja del móvil: flota encima del panel (que recorta lo que sobresale)
@@ -1449,7 +1465,7 @@ export class UI {
       if (f.cur.type === 'obra') f.refresh(game, human);
       else if (f.cur.type === 'bono') {
         const b = activeBonuses(game, human).find((x) => x.id === f.cur.bonus.id);
-        if (b && b.left !== f.cur.bonus.left) f.showBonus(b, f.cur.anchor);
+        if (b && (b.left !== f.cur.bonus.left || b.text !== f.cur.bonus.text || b.value !== f.cur.bonus.value)) f.showBonus(b, f.cur.anchor);
         else if (!b) f.hide();
       }
     }
@@ -1482,7 +1498,7 @@ export class UI {
     for (const b of list) {
       seen.add(b.id);
       let el = box.querySelector(`[data-id="${CSS.escape(b.id)}"]`);
-      const kind = b.id === 'capital' ? 'capital' : b.left != null ? 'temporal' : 'siempre';
+      const kind = b.id === 'capital' ? 'capital' : b.pending ? 'pendiente' : b.left != null ? 'temporal' : 'siempre';
       if (!el) {
         el = document.createElement('button');
         el.type = 'button';
@@ -1510,7 +1526,8 @@ export class UI {
         else box.prepend(el);
       }
       prev = el;
-      const label = b.left != null ? (b.left >= 60 ? `${Math.ceil(b.left / 60)}m` : `${b.left}s`) : b.value.replace(/\s*(oro|techo|crecim\.)$/, '');
+      const label = b.pending ? formatNumber(b.pending.cost) : b.left != null ? (b.left >= 60 ? `${Math.ceil(b.left / 60)}m` : `${b.left}s`) : b.value.replace(/\s*(oro|techo|crecim\.)$/, '');
+      if (b.pending) el.classList.toggle('puede', b.pending.can);
       const t = el.lastElementChild;
       if (t.textContent !== label) t.textContent = label;
       if (b.left != null && b.total) el.style.setProperty('--f', String(Math.min(1, Math.max(0, 1 - b.left / b.total))));
@@ -1575,6 +1592,17 @@ export class UI {
     if (animated) drawCapitalFx(g, c.width / 2, c.height / 2 + 2, size, lvl, now, { back: true });
     g.drawImage(this._emblemSprite, 0, 0);
     if (animated) drawCapitalFx(g, c.width / 2, c.height / 2 + 2, size, lvl, now, { back: false });
+  }
+
+  /** Paga y activa un punto o lugar sin activar (doc-2.3); si no llega el oro, lo dice. */
+  _activate(b) {
+    const P = b.pending;
+    if (!P.can) {
+      this.hint(`Te falta oro: activarlo cuesta ${formatNumber(P.cost)}`, 'warn');
+      return;
+    }
+    this.handlers.onActivate?.(P.what, P.id);
+    if (this._ficha.cur?.type === 'bono') this._ficha.hide();
   }
 
   _showBonus(chip) {
@@ -2380,14 +2408,30 @@ export class UI {
     const lg = game.lugarNear ? game.lugarNear(tile) : null;
     if (lg) {
       const def = LUGARES[lg.kind];
-      return `<div class="tip-punto" style="--c:${def.color}"><span class="tp-ico">${def.icon}</span><span><b>${def.name}</b><span class="tp-da">${def.desc}</span><span class="tp-como av">Conquista su casilla para llevártelo; luego aparece otro en otro sitio</span></span></div>`;
+      const h = game.human;
+      const mine = h && lg.owner === h.id && game.owner[lg.tile] === h.id;
+      const lo = lg.owner ? game.players[lg.owner] : null;
+      const how = mine
+        ? `Es tuyo: actívalo por ${formatNumber(game.activationCost(h, 'lugar'))} de oro (pulsa su etiqueta)`
+        : lo
+          ? `De ${escapeHtml(lo.name)}: guarnición ×${POI.garrisonMult} alrededor; tómalo y paga para el premio`
+          : `Guarnición ×${POI.garrisonMult} alrededor; tómalo y paga oro para el premio`;
+      return `<div class="tip-punto" style="--c:${def.color}"><span class="tp-ico">${def.icon}</span><span><b>${def.name}</b><span class="tp-da">${def.desc}</span><span class="tp-como">${how}</span></span></div>`;
     }
     const pt = game.pointNear(tile);
     if (!pt) return '';
     const T = POI_TYPES[pt.kind];
     const o = game.owner[pt.tile];
     const h = game.human;
-    const who = !o ? 'Sin dueño: conquístalo para conseguirlo' : h && o === h.id ? 'Es tuyo: ya lo tienes' : `De ${escapeHtml(game.players[o].name)}: quítaselo para conseguirlo`;
+    const cap = pt.kind === 'capital';
+    const gar = cap ? '' : ` (guarnición ×${POI.garrisonMult})`;
+    const who = !o
+      ? `Sin dueño${gar}: tómalo${cap ? '' : ' y paga oro para activarlo'}`
+      : h && o === h.id
+        ? cap || pt.active === h.id
+          ? 'Es tuyo: activo'
+          : `Es tuyo sin activar: ${formatNumber(game.activationCost(h, 'point'))} de oro`
+        : `De ${escapeHtml(game.players[o].name)}${cap ? '' : pt.active === o ? ', activo' : ', sin activar'}${gar}: quítaselo${cap ? '' : ' y paga para activarlo'}`;
     return `<div class="tip-punto" style="--c:${T.color}"><span class="tp-ico">⭐</span><span><b>${escapeHtml(pt.kind === 'capital' ? pt.name : T.name)}</b><span class="tp-da">${T.desc}</span><span class="tp-como">${who}</span></span></div>`;
   }
 

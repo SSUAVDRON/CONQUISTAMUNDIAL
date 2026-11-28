@@ -6750,11 +6750,24 @@ body #hud.hud3 #pj-banco.ayto .banco-btn { width: auto; }
 #hud .bufo .bufo-t { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); font: 800 11px/1 system-ui, sans-serif; color: #fff3c4; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
 #hud .bufo.siempre .bufo-t, #hud .bufo.capital .bufo-t { color: #b9f0ad; font-size: 10px; }
 #hud .bufo:hover { border-color: #fff0bf; filter: brightness(1.12); }
+/* (doc-2.3) Tuyo sin activar: apagado con su precio; dorado y latiendo si te llega */
+#hud .bufo.pendiente { cursor: pointer; border-style: dashed; border-color: rgba(200, 190, 160, 0.7); background: linear-gradient(180deg, #2a2a2c, #151518); }
+#hud .bufo.pendiente .bufo-ic { filter: grayscale(0.85) brightness(0.8); }
+#hud .bufo.pendiente .bufo-t { color: #d7cfb8; }
+#hud .bufo.pendiente::after { content: '+'; position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 5px; display: grid; place-items: center; font: 900 12px/1 system-ui, sans-serif; color: #2b1c00; background: #b9ad8c; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+#hud .bufo.pendiente.puede { border-style: solid; border-color: #ffd65c; animation: bufoPuede 1.4s ease-in-out infinite; }
+#hud .bufo.pendiente.puede .bufo-ic { filter: grayscale(0.35); }
+#hud .bufo.pendiente.puede .bufo-t { color: #ffe08a; }
+#hud .bufo.pendiente.puede::after { background: linear-gradient(180deg, #ffe08a, #e0a12e); }
+@keyframes bufoPuede { 50% { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 12px 2px rgba(255, 205, 80, 0.75); } }
+.ficha-activar { display: block; width: 100%; margin: 9px 0 0; padding: 8px 10px; border: 0; border-radius: 9px; font: 800 13px/1.1 system-ui, sans-serif; color: #2b1c00; background: linear-gradient(180deg, #ffe08a, #e0a12e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35); cursor: pointer; }
+.ficha-activar.falta { color: #f3d9c9; background: linear-gradient(180deg, #5a4a44, #3d322e); cursor: default; }
+#hud.escritorio .ficha-activar { display: none; }
 #hud .bufo.entra { animation: bufoEntra 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes bufoEntra { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 #hud .bufo.acaba { animation: bufoAcaba 0.8s ease-in-out infinite; }
 @keyframes bufoAcaba { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { #hud .bufo.entra, #hud .bufo.acaba { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #hud .bufo.entra, #hud .bufo.acaba, #hud .bufo.pendiente.puede { animation: none; } }
 /* La ficha de la nación y las propuestas bajan si hay bonos */
 body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-top) + 72px); }
 @media (max-width: 720px), (max-height: 500px) {

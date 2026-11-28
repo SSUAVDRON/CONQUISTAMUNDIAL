@@ -14,7 +14,7 @@ import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
 import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawEmblem, drawFrame, drawMedallion, drawPointIcon, flagCss, flagName } from './icons.js';
-import { POI_TYPES } from './estrategia.js';
+import { POI, POI_TYPES } from './estrategia.js';
 import { EMOJI_ITEMS } from './emojis.js';
 import { LUGARES, lugarSpan } from './lugares.js';
 import { drawTransport, drawWarship } from './barcos.js';
@@ -92,6 +92,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Mapa', title: 'Lugares estratégicos con guarnición', text: 'Núcleos, puertos clave, pasos y lugares de interés están defendidos por una guarnición fuerte: conquistar a su alrededor cuesta cinco veces más (el anillo discontinuo marca la zona). Y tomarlos ya no basta: al conquistarlo sale «Activar · coste» en el mapa y arriba a la derecha, y hasta que pagues ese oro (más cuanto más ingresas) no da nada. Si lo pierdes, el nuevo dueño también tiene que pagar.', art: 2 },
   { tag: 'Partida', title: 'Tu ayuntamiento, a la vista', text: 'Subir la capital ya no es un botón más: tiene su panel con el nivel, un botón grande con lo que cuesta (o lo que te falta), oro, murallas y banco, y popups pequeños al pasar el ratón; «Más» despliega lo que da el siguiente nivel y los premios. Los bonos activos salen arriba a la derecha con su temporizador, y los iconos del mapa ya no son discos: escudos con almenas, rombos, hexágonos y placas.', art: 1 },
   { tag: 'Mapa', title: 'Colores vivos y más fluidez', text: 'Las naciones tienen ahora colores intensos y cada frontera lleva una línea oscura y una franja del color de la nación: se distinguen de un vistazo a cualquier zoom. Y la partida va más suelta: lo que cambia lejos de tu pantalla se pinta cuando llegas, y las cifras de ataque cuestan mucho menos de dibujar.', art: 2 },
   { tag: 'En línea', title: 'Jugar con amigos, sin fallos de conexión', text: 'Si tu wifi o tu operador bloquea los servidores públicos de salas, el juego ahora usa también un servidor propio de Trinchera en la misma web: si la página carga, podéis encontraros en la cola en línea y entrar por código. En Multijugador ves a qué servidores llegas.', art: 0 },
@@ -1517,8 +1518,9 @@ export class Home {
 
   /**
    * Arsenal: los puntos del mapa que se conquistan por lo que dan. Puntos
-   * estratégicos (para quien los controle) y lugares de interés (un premio
-   * al tomarlos; luego aparece otro en otro sitio).
+   * estratégicos (para quien los controle y los active) y lugares de interés
+   * (un premio al activarlos; luego aparece otro en otro sitio). Todos con
+   * guarnición (doc-2.3): conquistar a su alrededor cuesta ×5.
    */
   _arsenalPoints() {
     const art = (draw) => {
@@ -1535,7 +1537,7 @@ export class Home {
         extra ? el('small', { text: extra }) : null);
     const pois = ['industria', 'puerto', 'paso', 'capital'].map((k) => {
       const T = POI_TYPES[k];
-      return card(T.color, art((g) => drawPointIcon(g, k, 48, 48, 58)), T.name, T.short, T.desc, k === 'capital' ? 'Una por nación: donde está su capital' : 'Mientras lo controles');
+      return card(T.color, art((g) => drawPointIcon(g, k, 48, 48, 58)), T.name, T.short, T.desc, k === 'capital' ? 'Una por nación: donde está su capital' : `Guarnición ×${POI.garrisonMult} · tómalo y paga oro para activarlo`);
     });
     const lugares = Object.entries(LUGARES).map(([k, d]) =>
       card(d.color, art((g) => drawMedallion(g, 48, 48, 58, d.color, (x, s) => {
@@ -1543,13 +1545,13 @@ export class Home {
         x.textAlign = 'center';
         x.textBaseline = 'middle';
         x.fillText(d.icon, 0, s * 0.1);
-      })), d.name, `${d.short} · ${lugarSpan(d)}`, d.desc, 'Al tomarlo; luego sale otro en otro sitio'),
+      })), d.name, `${d.short} · ${lugarSpan(d)}`, d.desc, `Guarnición ×${POI.garrisonMult} · tómalo y paga oro; luego sale otro`),
     );
     return el('section', { class: 'arsenal-familia arsenal-puntos' },
-      el('h3', { class: 'arsenal-grupo cat-puntos' }, el('span', { text: 'Puntos de interés del mapa' }), el('small', { text: 'Conquístalos por lo que dan (en el mapa, un medallón con una etiqueta)' })),
-      el('h4', { class: 'pf-sub', text: 'Puntos estratégicos · para quien los controle' }),
+      el('h3', { class: 'arsenal-grupo cat-puntos' }, el('span', { text: 'Puntos de interés del mapa' }), el('small', { text: `Defendidos por una guarnición (conquistar a su alrededor cuesta ×${POI.garrisonMult}). Al tomarlos, paga oro para activarlos (más cuanto más ingresas)` })),
+      el('h4', { class: 'pf-sub', text: 'Puntos estratégicos · para quien los controle y los active' }),
       el('div', { class: 'puntos-rejilla' }, ...pois),
-      el('h4', { class: 'pf-sub', text: 'Lugares de interés · un premio al tomarlos' }),
+      el('h4', { class: 'pf-sub', text: 'Lugares de interés · un premio al activarlos' }),
       el('div', { class: 'puntos-rejilla' }, ...lugares));
   }
 

@@ -28,6 +28,17 @@ export const POI = {
   portTrade: 0.25,
   passRadius: 9 * RES,
   passDefense: 1.6,
+  // doc-2.3: cada punto (no las capitales) y cada lugar de interés tiene su
+  // guarnición: conquistar a su alrededor cuesta ×5 de tiempo y bajas, como
+  // atacar a un país grande (también en tierra libre y para su dueño)
+  garrisonRadius: 4 * RES,
+  garrisonMult: 5,
+  // y al tomarlo hay que pagar para activarlo (lo que se ingresa en ese
+  // tiempo, con un mínimo); si cambia de manos, el nuevo dueño paga otra vez
+  activatePointSecs: 60,
+  activatePointMin: 40000,
+  activateLugarSecs: 20,
+  activateLugarMin: 15000,
   capitalBounty: 30000, // oro al conquistar una capital ajena (además del saqueo normal)
 };
 

@@ -2295,6 +2295,12 @@ const input = new Input(canvas, camera, {
       return;
     }
     if (state.game.phase === 'playing') {
+      // (doc-2.3) La etiqueta «Activar · coste» de un punto o lugar tuyo
+      const act = state.renderer?.activateAt(sx, sy);
+      if (act) {
+        humanIntent({ type: 'activate', what: act.what, id: act.id });
+        return;
+      }
       tile = aimTap(sx, sy, tile, touch);
     }
     // Los buques no se mueven (su zona se elige al botarlos); en el despliegue
@@ -2367,6 +2373,7 @@ ui.on({
   onBuildDrag: buildDrag,
   // Desarrollo y diplomacia ampliada
   onSpec: (spec) => humanIntent({ type: 'spec', spec }),
+  onActivate: (what, id) => humanIntent({ type: 'activate', what, id }),
   onResearch: (tech) => humanIntent({ type: 'research', tech }),
   onPact: (id, on) => humanIntent({ type: 'proposePact', targetId: id, on }),
   onPeace: (id, tribute) => humanIntent({ type: 'offerPeace', targetId: id, tribute }),

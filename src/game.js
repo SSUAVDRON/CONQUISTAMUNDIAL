@@ -149,6 +149,13 @@ export class Game {
     // (en el perfil Clásico no hay: ni bonos, ni capitales, ni botín de captura)
     this.points = this.profile.points ? placePoints(map, this.seed) : [];
     this.pointAt = new Map(this.points.map((pt) => [pt.tile, pt]));
+    // Guarniciones (doc-2.3): casillas donde conquistar cuesta ×garrisonMult
+    // (alrededor de cada punto y de cada lugar de interés; cuenta cuántos tocan)
+    this.garrison = new Uint8Array(map.size);
+    for (const pt of this.points) {
+      pt.active = 0; // quién lo ha activado pagando (0: nadie)
+      this._garrisonStamp(pt.tile, 1);
+    }
 
     // Memoria reutilizable para búsquedas en anchura
     this._stampArr = new Uint32Array(map.size);
@@ -650,6 +657,8 @@ export class Game {
     let passes = 0;
     for (const pt of this.points) {
       if (this.owner[pt.tile] !== p.id) continue;
+      // (doc-2.3) Los núcleos, puertos y pasos solo cuentan activados (pagados)
+      if (pt.kind !== 'capital' && pt.active !== p.id) continue;
       if (pt.kind === 'industria') industry++;
       else if (pt.kind === 'puerto') ports++;
       else if (pt.kind === 'capital') capitals++;
@@ -684,6 +693,8 @@ export class Game {
   _pointChanged(pt, oldId, newId) {
     const op = oldId ? this.players[oldId] : null;
     const np = newId ? this.players[newId] : null;
+    // (doc-2.3) Cambia de manos: el nuevo dueño tiene que pagar para activarlo
+    if (pt.kind !== 'capital') pt.active = 0;
     // Para logros y retos: puntos y capitales tomados durante la partida
     if (np && this.phase === 'playing') {
       np.stats.points++;
@@ -705,7 +716,8 @@ export class Game {
     const what = pt.name;
     if (np === h) {
       const extra = pt.kind === 'capital' && pt.nation !== h.id ? ` (+${formatNumber(POI.capitalBounty * h.goldMult)} de oro)` : '';
-      this._emit(`⭐ Has tomado ${what}${extra}`, 'good', { sfx: pt.kind === 'capital' ? 'conquerColony' : 'capture', point: pt.id });
+      const pay = pt.kind === 'capital' ? '' : `: actívalo por ${formatNumber(this.activationCost(h, 'point'))} de oro (arriba a la derecha)`;
+      this._emit(`⭐ Has tomado ${what}${extra}${pay}`, 'good', { sfx: pt.kind === 'capital' ? 'conquerColony' : 'capture', point: pt.id });
     } else if (op === h) {
       this._emit(`Has perdido ${what} a manos de ${np ? np.name : 'nadie'}`, 'danger', { point: pt.id });
     }
@@ -1247,9 +1259,12 @@ export class Game {
       if (this.lugares.some((l) => near(l.tile))) continue;
       if (this.players.some((p) => p && p.alive && p.spawnTile >= 0 && near(p.spawnTile))) continue;
       const kind = pickLugar(this.rng);
-      const lg = { id: this._nextLugarId++, kind, tile: t, x, y, born: this.ticks };
+      const o = this.owner[t];
+      // (doc-2.3) Si aparece dentro de un país, es suyo sin activar
+      const lg = { id: this._nextLugarId++, kind, tile: t, x, y, born: this.ticks, owner: o && !this.players[o].weak ? o : 0 };
       this.lugares.push(lg);
       this.lugarAt.set(t, lg);
+      this._garrisonStamp(t, 1);
       return lg;
     }
     return null;
@@ -1262,12 +1277,79 @@ export class Game {
     this._lugarRespawns.splice(i, 0, at);
   }
 
-  /** Alguien conquista la casilla de un lugar: se lleva el premio (las colonias no). */
-  _claimLugar(lg, newId) {
-    const p = this.players[newId];
-    if (!p || p.weak) return;
+  /**
+   * La casilla de un lugar cambia de dueño (doc-2.3): queda suyo sin activar
+   * (las colonias no se lo quedan). El premio llega al pagar (activate).
+   */
+  _lugarOwner(lg, newId) {
+    const p = newId ? this.players[newId] : null;
+    lg.owner = p && !p.weak ? newId : 0;
+    if (p && p === this.human && !p.weak && this.phase === 'playing') {
+      const def = LUGARES[lg.kind];
+      this._emit(`${def.icon} Has tomado ${def.name}: actívalo por ${formatNumber(this.activationCost(p, 'lugar'))} de oro (arriba a la derecha)`, 'good', { sfx: 'capture' });
+    }
+  }
+
+  /** Marca (d = 1) o desmarca (d = −1) la guarnición alrededor de `tile`. */
+  _garrisonStamp(tile, d) {
+    const map = this.map;
+    const R = POI.garrisonRadius;
+    const cx = map.x(tile);
+    const cy = map.y(tile);
+    const g = this.garrison;
+    for (let y = Math.max(0, cy - R); y <= Math.min(map.height - 1, cy + R); y++) {
+      const dy = y - cy;
+      const row = y * map.width;
+      for (let x = Math.max(0, cx - R); x <= Math.min(map.width - 1, cx + R); x++) {
+        const dx = x - cx;
+        if (dx * dx + dy * dy > R * R) continue;
+        const i = row + x;
+        g[i] = Math.max(0, g[i] + d);
+      }
+    }
+  }
+
+  /** Oro que cuesta activar un punto o un lugar para `p`: sus ingresos de un rato, con un mínimo. */
+  activationCost(p, what) {
+    const point = what === 'point';
+    const secs = point ? POI.activatePointSecs : POI.activateLugarSecs;
+    const min = (point ? POI.activatePointMin : POI.activateLugarMin) * (this.rules.priceMult || 1);
+    return Math.round(Math.max(min, p.goldPerTick() * secs * (1000 / TICK_MS)));
+  }
+
+  /** ¿Puede `p` activar el punto o lugar `id`? { ok, reason, cost, target } */
+  canActivate(p, what, id) {
+    const target = what === 'point' ? this.points.find((x) => x.id === id) : this.lugares.find((x) => x.id === id);
+    if (!target || (what === 'point' && target.kind === 'capital')) return { ok: false, reason: 'No existe' };
+    if (this.owner[target.tile] !== p.id || (what === 'lugar' && target.owner !== p.id)) return { ok: false, reason: 'No es tuyo' };
+    if (what === 'point' && target.active === p.id) return { ok: false, reason: 'Ya está activado' };
+    const cost = this.activationCost(p, what);
+    if (p.gold < cost) return { ok: false, reason: `Te falta oro: activarlo cuesta ${formatNumber(cost)}`, cost, target };
+    return { ok: true, reason: '', cost, target };
+  }
+
+  /** Paga y activa (doc-2.3): un punto da su efecto mientras lo tengas; un lugar, su premio. */
+  activate(p, what, id) {
+    const c = this.canActivate(p, what, id);
+    if (!c.ok) {
+      if (p === this.human && c.reason !== 'No existe') this._emit(c.reason, 'warn');
+      return false;
+    }
+    p.gold -= c.cost;
+    p.spent.buildings += c.cost;
+    if (what === 'point') {
+      c.target.active = p.id;
+      this._refreshMods(p);
+      if (p === this.human) this._emit(`⭐ ${c.target.name} activado: ${POI_TYPES[c.target.kind].desc.toLowerCase()}`, 'good', { sfx: 'logro', point: c.target.id });
+    } else this._claimLugar(c.target, p);
+    return true;
+  }
+
+  /** Se activa un lugar: su dueño se lleva el premio y aparece otro en otro sitio. */
+  _claimLugar(lg, p) {
     this.lugares = this.lugares.filter((l) => l !== lg);
     this.lugarAt.delete(lg.tile);
+    this._garrisonStamp(lg.tile, -1);
     // Otro aparecerá dentro de un rato (lista ordenada por turno)
     this._queueLugar(this.ticks + this.rng.int(LUGAR_CFG.respawnMin, LUGAR_CFG.respawnMax));
     const def = LUGARES[lg.kind];
@@ -1423,9 +1505,9 @@ export class Game {
     if (building) this._transferBuilding(building, oldId, newId);
     const point = this.pointAt.get(t);
     if (point) this._pointChanged(point, oldId, newId);
-    if (newId && this.lugarAt.size) {
+    if (this.lugarAt.size) {
       const lg = this.lugarAt.get(t);
-      if (lg) this._claimLugar(lg, newId);
+      if (lg) this._lugarOwner(lg, newId);
     }
     // Casillas para repintar (solo dibujo). Con tope: con la pestaña oculta
     // nadie las recoge (sala multijugador en segundo plano) y crecían sin fin;
@@ -1597,6 +1679,8 @@ export class Game {
         const check = this.canBuild(p, it.kind, tile);
         if (check.ok) this.build(p, it.kind, tile);
         else this._notify(p, check.reason, 'warn');
+      } else if (it.type === 'activate') {
+        this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
       } else if (it.type === 'cancelAttack') {
         const atk = p.attacks.get(it.targetId);
         if (atk) this.retreat(atk);
@@ -1876,9 +1960,10 @@ export class Game {
       const time = colony
         ? neutralTimeCost(T.tileCost, Math.max(troops, MECH.colonyRefTroops)) / speed / MECH.colonyNeutralSpeed / (attacker.pace || 1) / this._colonyBrake(attacker)
         : neutralTimeCost(T.tileCost, troops) / speed;
-      return { time: time / GRID, loss: ((T.mag / MECH.neutralLossDiv) * lossMul * (colony ? MECH.colonyNeutralLoss : 1)) / GRID2, defLoss: 0 };
+      const gar = this.garrison[t] ? POI.garrisonMult : 1;
+      return { time: (time * gar) / GRID, loss: (((T.mag / MECH.neutralLossDiv) * lossMul * (colony ? MECH.colonyNeutralLoss : 1)) * gar) / GRID2, defLoss: 0 };
     }
-    const mult = this.defenseMult(target, t);
+    const mult = this.defenseMult(target, t) * (this.garrison[t] ? POI.garrisonMult : 1);
     // Densidad del defensor por casilla calibrada; tiempo y bajas por casilla
     // pasadas a superficie (como en tierra libre)
     const c = pvpTile(this.defenders(target), troops, target.tiles / GRID2, front / GRID, {
@@ -1969,10 +2054,11 @@ export class Game {
       const mods = Math.max(0.2, 1 + target.mods.defense);
       if (mods !== 1) parts.push({ label: mods > 1 ? 'bonificaciones de defensa' : 'defensa reducida', mult: mods });
     }
+    if (this.garrison[t]) parts.push({ label: 'guarnición', mult: POI.garrisonMult });
     const T = MECH.terrain[map.terrain[t]] || MECH.terrain[1];
     const plain = MECH.terrain[1];
     return {
-      mult: target ? this.defenseMult(target, t) : 1,
+      mult: (target ? this.defenseMult(target, t) : 1) * (this.garrison[t] ? POI.garrisonMult : 1),
       parts,
       terrain: { kind: map.terrain[t], cost: T.tileCost / plain.tileCost, loss: T.mag / plain.mag },
     };
@@ -2026,7 +2112,7 @@ export class Game {
     const y = map.y(t);
     const R = POI.passRadius;
     for (const pt of this.points) {
-      if (pt.kind !== 'paso' || this.owner[pt.tile] !== defender.id) continue;
+      if (pt.kind !== 'paso' || this.owner[pt.tile] !== defender.id || pt.active !== defender.id) continue;
       const dx = pt.x - x;
       const dy = pt.y - y;
       if (dx * dx + dy * dy <= R * R) return POI.passDefense;

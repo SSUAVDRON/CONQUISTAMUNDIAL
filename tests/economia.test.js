@@ -297,15 +297,21 @@ test('pueblos: baratos, +oro y +techo por nivel; el precio sube poco a poco', ()
   assert.equal(game.buildCost(h, 'village'), MECH.village.step * 2);
 });
 
-test('lugares de interés: repartidos en tierra libre; al conquistarlos dan su premio y reaparecen en otro sitio', () => {
+test('lugares de interés: repartidos en tierra libre; al conquistarlos y activarlos dan su premio y reaparecen en otro sitio', () => {
   const { game, h } = play();
   assert.ok(game.lugares.length >= 6);
   for (const l of game.lugares) assert.equal(game.owner[l.tile], 0, 'en tierra libre');
+  // Conquistar y pagar para activar (doc-2.3); el oro para activarlos, aparte
+  const take = (lg) => {
+    game.setOwner(lg.tile, h.id);
+    h.gold += game.activationCost(h, 'lugar');
+    assert.ok(game.activate(h, 'lugar', lg.id), 'activado');
+  };
   // Un tesoro: oro al momento
   const lg = game.lugares[0];
   lg.kind = 'tesoro';
   const g0 = h.gold;
-  game.setOwner(lg.tile, h.id);
+  take(lg);
   assert.ok(h.gold > g0 + 100000, 'tesoro: oro');
   assert.ok(!game.lugares.includes(lg), 'desaparece');
   assert.equal(game._lugarRespawns.length, 1, 'y otro aparecerá');
@@ -313,7 +319,7 @@ test('lugares de interés: repartidos en tierra libre; al conquistarlos dan su p
   const gr = game.lugares[0];
   gr.kind = 'granero';
   const grow0 = h.mods.growth;
-  game.setOwner(gr.tile, h.id);
+  take(gr);
   assert.ok(Math.abs(h.mods.growth - grow0 - LUGARES.granero.buff.growth) < 1e-9);
   for (let i = 0; i < LUGARES.granero.ticks + 2; i++) game.tick();
   assert.ok(Math.abs(h.mods.growth - grow0) < 1e-9, 'el bono caduca');
@@ -321,7 +327,7 @@ test('lugares de interés: repartidos en tierra libre; al conquistarlos dan su p
   const ru = game.lugares[0];
   ru.kind = 'ruinas';
   const gold0 = h.mods.gold;
-  game.setOwner(ru.tile, h.id);
+  take(ru);
   for (let i = 0; i < 50; i++) game.tick();
   assert.ok(Math.abs(h.mods.gold - gold0 - LUGARES.ruinas.perm.gold) < 1e-9);
 });

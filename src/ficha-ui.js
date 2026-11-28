@@ -75,6 +75,8 @@ export class FichaUI {
         setAdvanced(this._avBtn);
         return;
       }
+      // «Activar» (doc-2.3) lo atiende la interfaz (paga y luego cierra)
+      if (e.target.closest('[data-activar]')) return;
       if (e.target.closest('[data-cancelar]')) onCancel?.(this.cur && this.cur.kind);
       else if (e.target.closest('[data-mejorar]')) {
         onUpgrade?.();
@@ -282,6 +284,17 @@ export class FichaUI {
   }
 
   _bonusHtml(b) {
+    if (b.pending) {
+      const P = b.pending;
+      return `
+      <div class="ficha-cab">
+        <span class="ficha-icono emoji">${esc(b.icon)}</span>
+        <span class="ficha-titulos"><small>Sin activar</small><strong>${esc(b.title.replace(/ \(sin activar\)$/, ''))}</strong></span>
+        <span class="ficha-precio${P.can ? '' : ' caro'}"><b>${esc(formatNumber(P.cost))}</b><small>de oro</small></span>
+      </div>
+      <p class="ficha-resumen">${esc(b.text)}</p>
+      <button type="button" class="ficha-activar${P.can ? '' : ' falta'}" data-activar>${P.can ? `Activar · ${esc(formatNumber(P.cost))} de oro` : `Te faltan ${esc(formatNumber(P.cost - (P.gold || 0)))}`}</button>`;
+    }
     const bar = b.left != null && b.total ? `<div class="ficha-tiempo"><span style="width:${Math.round(Math.min(1, b.left / b.total) * 100)}%"></span></div><div class="ficha-meta">${ICONS.reloj}Te quedan ${b.left} s</div>` : b.left == null ? '<div class="ficha-meta">Para siempre</div>' : '';
     return `
       <div class="ficha-cab">

@@ -66,6 +66,7 @@ export class BotBrain {
     if (p.economy === 'workers') this._chooseShare(wild, counts, max);
     if (this._helpAllies(max)) return;
     this._develop();
+    this._activateSpots();
     this._maybeBuild(counts, coastal);
     this._useBank(max);
     if (p.active.silo && r.chance(0.2 + this.aggression * 0.25)) this._fireMissile(counts);
@@ -133,6 +134,26 @@ export class BotBrain {
     else share = 0.6;
     // Los más agresivos tiran algo más a soldados
     g.setSoldierShare(p, share + (this.aggression - 0.6) * 0.1);
+  }
+
+  /**
+   * (doc-2.3) Activa pagando los puntos y lugares que tiene sin activar, si le
+   * sobra el oro (el 140 % de lo que cuesta): uno por turno de pensar.
+   */
+  _activateSpots() {
+    const g = this.game;
+    const p = this.player;
+    if (p.weak || !g.activationCost) return;
+    for (const pt of g.points) {
+      if (pt.kind === 'capital' || pt.active === p.id || g.owner[pt.tile] !== p.id) continue;
+      if (p.gold >= g.activationCost(p, 'point') * 1.4) g.activate(p, 'point', pt.id);
+      return;
+    }
+    for (const lg of g.lugares) {
+      if (lg.owner !== p.id || g.owner[lg.tile] !== p.id) continue;
+      if (p.gold >= g.activationCost(p, 'lugar') * 1.4) g.activate(p, 'lugar', lg.id);
+      return;
+    }
   }
 
   /** Valor de los puntos estratégicos de `t` como objetivo (capitales sobre todo). */

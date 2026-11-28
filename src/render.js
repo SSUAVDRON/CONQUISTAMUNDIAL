@@ -14,7 +14,7 @@ import { Fx, drawMissileSprite, resetFxSprites } from './fx.js';
 import { drawCargo, drawFishing, drawTransport, drawWarship } from './barcos.js';
 import { skinLook } from './skins.js';
 import { LUGARES, lugarSpan } from './lugares.js';
-import { POI_TYPES } from './estrategia.js';
+import { POI, POI_TYPES } from './estrategia.js';
 /** Zona inicial (desplazamientos desde la casilla de salida), para la vista previa del despliegue. */
 const START_ZONE = startOffsets();
 
@@ -1738,6 +1738,7 @@ export class Renderer {
     this._drawRails();
     this._drawBuildings(now);
     this._drawCapitals(now);
+    this._actHits = null;
     this._drawPoints(now);
     this._drawLugares(now);
     this._gen++;
@@ -2269,11 +2270,15 @@ export class Renderer {
     const chips = zr >= 0.9;
     const named = zr >= 2;
     const k = this.anim ? 0.5 + 0.5 * Math.sin(now / 360) : 0.5;
+    const human = game.human;
     for (const l of game.lugares) {
       const [sx, sy0] = camera.worldToScreen(l.x + 0.5, l.y + 0.5);
       if (sx < -size * 3 || sy0 < -size * 2 || sx > camera.viewW + size * 3 || sy0 > camera.viewH + size * 2) continue;
       const def = LUGARES[l.kind];
       const sy = sy0 - (this.anim ? 2 * Math.sin(now / 520 + l.id) : 0);
+      // (doc-2.3) Su guarnición: la zona donde conquistar cuesta ×5
+      if (chips) this._garrisonRing(sx, sy0, def.color || '#ffd25a');
+      const pending = human && l.owner === human.id && game.owner[l.tile] === human.id;
       // Halo del color de su tipo que late
       ctx.globalAlpha = 0.22 + 0.2 * k;
       ctx.fillStyle = def.color || '#ffd25a';
@@ -2286,14 +2291,100 @@ export class Renderer {
       const spr = this._lugarSprite(l.kind, size);
       const w = spr.width / this.dpr;
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
+      if (pending) {
+        this._activateChip(sx, sy + size * 0.56, game.activationCost(human, 'lugar'), human.gold, 'lugar', l.id);
+        continue;
+      }
       if (!chips) continue;
       let y = sy + size * 0.56;
       if (named) {
         this._markerName(def.name, sx, y);
         y += 13;
       }
-      this._blitChip(this._chipSprite(def.short, def.color || '#ffd25a', lugarSpan(def)), sx, y);
+      this._blitChip(this._chipSprite(def.short, def.color || '#ffd25a', l.owner ? '🛡 ×5' : lugarSpan(def)), sx, y);
     }
+  }
+
+  /** Anillo discontinuo y tenue de la guarnición (radio POI.garrisonRadius). */
+  _garrisonRing(sx, sy, color) {
+    const ctx = this.ctx;
+    const r = POI.garrisonRadius * this.camera.zoom;
+    if (r < 10) return;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Etiqueta dorada «Activar · coste» bajo un punto o lugar tuyo sin activar
+   * (doc-2.3); se puede pulsar en el mapa (activateAt). Gris si no te llega.
+   */
+  _activateChip(sx, y, cost, gold, what, id) {
+    const can = gold >= cost;
+    const key = `act|${formatNumber(cost)}|${can ? 1 : 0}|${this.dpr}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      if (this._sprites.size > 600) this._sprites.clear();
+      const d = this.dpr;
+      const text = `Activar · ${formatNumber(cost)}`;
+      const font = `800 ${11 * d}px system-ui, sans-serif`;
+      const m = makeCanvas(1, 1).getContext('2d');
+      m.font = font;
+      const h = 19 * d;
+      const w = Math.ceil(m.measureText(text).width + 30 * d);
+      c = makeCanvas(w + 2 * d, h + 2 * d);
+      const g = c.getContext('2d');
+      g.translate(d, d);
+      g.beginPath();
+      g.roundRect(0, 0, w, h, 6 * d);
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      if (can) {
+        grad.addColorStop(0, '#ffe08a');
+        grad.addColorStop(1, '#d9a233');
+      } else {
+        grad.addColorStop(0, '#5d5a52');
+        grad.addColorStop(1, '#3d3b36');
+      }
+      g.fillStyle = grad;
+      g.fill();
+      g.lineWidth = d;
+      g.strokeStyle = can ? '#fff4c8' : 'rgba(255, 230, 160, 0.55)';
+      g.stroke();
+      // Moneda
+      g.beginPath();
+      g.arc(10.5 * d, h / 2, 5 * d, 0, Math.PI * 2);
+      g.fillStyle = can ? '#fff1b0' : '#c9a85a';
+      g.fill();
+      g.strokeStyle = can ? '#9a6a10' : '#6d5a2e';
+      g.stroke();
+      g.textBaseline = 'middle';
+      g.font = font;
+      g.fillStyle = can ? '#3a2600' : '#f2e6c4';
+      g.fillText(text, 19 * d, h / 2 + 0.5 * d);
+      this._sprites.set(key, c);
+    }
+    const w = c.width / this.dpr;
+    const h = c.height / this.dpr;
+    let dy = 0;
+    if (can && this.anim) dy = -1.5 * Math.abs(Math.sin(performance.now() / 300));
+    const x = Math.round(sx - w / 2);
+    this.ctx.drawImage(c, x, Math.round(y + dy), w, h);
+    (this._actHits ??= []).push({ x, y, w, h, what, id });
+  }
+
+  /** ¿Hay una etiqueta «Activar» bajo el punto de pantalla (sx, sy)? { what, id } */
+  activateAt(sx, sy) {
+    for (const r of this._actHits || []) {
+      if (sx >= r.x - 6 && sx <= r.x + r.w + 6 && sy >= r.y - 6 && sy <= r.y + r.h + 6) return { what: r.what, id: r.id };
+    }
+    return null;
   }
 
   _lugarSprite(kind, size) {
@@ -2350,16 +2441,23 @@ export class Renderer {
         ctx.arc(sx, sy, size * (0.78 + 0.12 * k), 0, Math.PI * 2);
         ctx.fill();
       }
+      if (!capital && chips) this._garrisonRing(sx, sy, POI_TYPES[pt.kind].color);
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
+      if (capital) continue;
+      // (doc-2.3) Tuyo sin activar: la etiqueta para pagar, a cualquier zoom
+      if (mine && pt.active !== human.id) {
+        this._activateChip(sx, sy + size * 0.6, game.activationCost(human, 'point'), human.gold, 'point', pt.id);
+        continue;
+      }
       // Las capitales, solo el medallón (hay una por nación: lo que dan, en su ficha)
-      if (!chips || capital) continue;
+      if (!chips) continue;
       const T = POI_TYPES[pt.kind];
       let y = sy + size * 0.6;
       if (named) {
         this._markerName(T.name, sx, y, p ? '#ffffff' : '#f6d27a');
         y += 13;
       }
-      this._blitChip(this._chipSprite(T.short, T.color, mine ? 'tuyo' : ''), sx, y);
+      this._blitChip(this._chipSprite(T.short, T.color, mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5'), sx, y);
     }
   }
 
