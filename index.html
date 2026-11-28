@@ -40,7 +40,7 @@
       "./src/game.js": "./src/game.js?v=a0b02c64e6",
       "./src/guia.js": "./src/guia.js?v=b3432ea1b9",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=9e86c9d012",
+      "./src/home.js": "./src/home.js?v=b6027f9761",
       "./src/icons.js": "./src/icons.js?v=37d667c198",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
@@ -64,7 +64,7 @@
       "./src/player.js": "./src/player.js?v=38b65c9db6",
       "./src/portada.js": "./src/portada.js?v=92e46a1eb5",
       "./src/presentacion.js": "./src/presentacion.js?v=c8fb35cdb1",
-      "./src/profile.js": "./src/profile.js?v=b70c28701d",
+      "./src/profile.js": "./src/profile.js?v=253f66cbe9",
       "./src/rangos.js": "./src/rangos.js?v=eca497afe9",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
       "./src/render.js": "./src/render.js?v=f3df4ec466",
@@ -88,7 +88,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=b61917f370">
+  <link rel="stylesheet" href="css/estilo.css?v=ed75830731">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -652,39 +652,42 @@
         </div>
       </section>
 
-      <!-- Logros -->
+      <!-- Progreso (doc-2.5): tu nivel, el cofre de monedas, los retos, el camino de recompensas y las gestas -->
       <section class="vista vista-progreso" data-vista="logros" role="tabpanel" aria-labelledby="tab-logros" hidden>
-        <!-- Cabecera: nivel, experiencia, puntos de gesta, colección y monedas -->
-        <div class="pg-cab rpg-marco" id="pg-cab"></div>
-        <div class="bloque rpg-panel pg-camino-bloque">
-          <h2>Camino de recompensas <small class="nota-inline">lo que ganas al subir de nivel</small></h2>
-          <div id="pg-camino" class="pg-camino"></div>
-        </div>
-        <div class="pg-rejilla">
-          <div class="bloque rpg-panel retos-bloque">
-            <h2>Diario de campaña</h2>
-            <h3 class="pg-sub">Retos de hoy <small id="retos-reloj" class="nota-inline"></small></h3>
-            <ul id="retos-diarios" class="retos"></ul>
-            <p id="retos-bonus" class="retos-bonus"></p>
-            <h3 class="pg-sub">Retos de la semana <small id="semana-reloj" class="nota-inline"></small></h3>
-            <ul id="retos-semanales" class="retos"></ul>
-            <p id="semana-bonus" class="retos-bonus"></p>
-          </div>
-          <div class="bloque rpg-panel pg-casi-bloque">
-            <h2>Casi lo tienes</h2>
-            <ul id="pg-casi" class="pg-casi"></ul>
-          </div>
-        </div>
-        <div class="bloque rpg-panel gestas-bloque">
-          <h2>Gestas <small id="logros-resumen" class="nota-inline"></small></h2>
-          <div class="gestas-cuerpo">
-            <nav id="gestas-cats" class="gestas-cats" aria-label="Categorías de gestas"></nav>
-            <div class="gestas-lista">
-              <div id="gestas-filtro" class="segmentos gestas-filtro" role="radiogroup" aria-label="Mostrar"></div>
-              <ul id="lista-logros" class="logros"></ul>
+        <!-- Cabecera: nivel, experiencia y monedas -->
+        <div class="prg-cab rpg-marco" id="prg-cab"></div>
+        <div class="prg-fila">
+          <!-- Cofre de monedas: se llena solo con el tiempo y se recoge lleno -->
+          <section class="bloque rpg-panel prg-cofre" id="prg-cofre" aria-labelledby="prg-cofre-h"></section>
+          <!-- Retos de hoy y de la semana -->
+          <section class="bloque rpg-panel prg-retos" aria-labelledby="prg-retos-h">
+            <div class="prg-bloque-cab">
+              <h2 id="prg-retos-h">Retos</h2>
+              <div id="prg-retos-modo" class="segmentos prg-modo" role="radiogroup" aria-label="Retos de"></div>
             </div>
-          </div>
+            <p class="prg-reloj" id="prg-retos-reloj"></p>
+            <ul id="prg-retos-lista" class="prg-retos-lista"></ul>
+            <div id="prg-retos-bonus" class="prg-bonus"></div>
+          </section>
         </div>
+        <!-- Camino de recompensas: lo próximo que se gana subiendo de nivel -->
+        <section class="bloque rpg-panel prg-camino-bloque" aria-labelledby="prg-camino-h">
+          <div class="prg-bloque-cab">
+            <h2 id="prg-camino-h">Camino de recompensas</h2>
+            <small class="prg-cab-nota" id="prg-camino-nota"></small>
+          </div>
+          <ol id="prg-camino" class="prg-camino"></ol>
+        </section>
+        <!-- Gestas: categorías, filtro, «casi lo tienes» y la rejilla -->
+        <section class="bloque rpg-panel prg-gestas" aria-labelledby="prg-gestas-h">
+          <div class="prg-bloque-cab">
+            <h2 id="prg-gestas-h">Gestas <small class="prg-cab-nota" id="logros-resumen"></small></h2>
+            <div id="gestas-filtro" class="segmentos prg-filtro" role="radiogroup" aria-label="Mostrar"></div>
+          </div>
+          <nav id="gestas-cats" class="prg-cats" aria-label="Categorías de gestas"></nav>
+          <div id="prg-casi" class="prg-casi"></div>
+          <ul id="lista-logros" class="prg-rejilla"></ul>
+        </section>
       </section>
 
       <!-- Clasificación -->

@@ -423,6 +423,7 @@ export function defaultProfile() {
     comprados: {}, // «catálogo:id» → fecha de compra
     diarios: null, // { dia, retos: [ids], progreso: {id: n}, hechos: {id: true}, bonus }
     semanales: null, // lo mismo por semana: { semana, retos, progreso, hechos, bonus }
+    cofre: 0, // cuándo se recogió el cofre de monedas por última vez (ms); 0 = nunca: empieza lleno
     historial: [], // { fecha, resultado, pct, duracion, mapa, rivales, online }
     ajustes: {
       bots: 70,
@@ -498,6 +499,7 @@ function normalizeFields(p, d, pick) {
     comprados: p.comprados && typeof p.comprados === 'object' ? { ...p.comprados } : {},
     diarios: p.diarios && typeof p.diarios === 'object' && Array.isArray(p.diarios.retos) ? p.diarios : null,
     semanales: p.semanales && typeof p.semanales === 'object' && Array.isArray(p.semanales.retos) ? p.semanales : null,
+    cofre: chestStamp(p.cofre),
     // Colas separadas (DEV07): un perfil de antes trae un solo rango mixto
     ...ranksOf(p),
     // Reglas guardadas antes de los perfiles: se migran (perfil histórico) ANTES de combinarlas con los valores por defecto
@@ -597,6 +599,10 @@ export function mergeProfiles(a, b) {
   out.rangoHistorico = a.rangoHistorico && b.rangoHistorico ? (a.rangoHistorico.partidas >= b.rangoHistorico.partidas ? a.rangoHistorico : b.rangoHistorico) : a.rangoHistorico || b.rangoHistorico || null;
   out.rangoMigrado = Math.max(a.rangoMigrado || 0, b.rangoMigrado || 0);
   out.comprados = { ...older.comprados, ...newer.comprados };
+  // Cofre: cuenta la última vez que se recogió en cualquiera de las dos copias
+  // (sus monedas ya están en monedasGanadas, que se une por máximos): así no
+  // se puede recoger otra vez en el otro dispositivo
+  out.cofre = Math.max(a.cofre || 0, b.cofre || 0);
   // Monedas: lo ganado menos lo gastado (los dos, máximos de cada copia)
   out.monedas = Math.max(0, out.stats.monedasGanadas - out.stats.monedasGastadas);
   const seen = new Set();
@@ -638,6 +644,50 @@ export function grantAchievement(profile, id) {
   profile.stats.monedasGanadas = (profile.stats.monedasGanadas || 0) + (ach.coins || 0);
   saveProfile(profile);
   return ach;
+}
+
+// ---------------------------------------------------- cofre de monedas
+
+/**
+ * Cofre de monedas: se llena solo en CHEST_MS y, lleno, se recoge con
+ * CHEST_COINS (lo que da un reto diario sencillo). No acumula más de un
+ * cofre: si no lo recoges, espera lleno.
+ */
+export const CHEST_MS = 4 * 3600 * 1000;
+export const CHEST_COINS = 80;
+
+/** Fecha válida del cofre: un número entre 0 y ahora (una del futuro, de un reloj adelantado, cuenta desde ahora). */
+function chestStamp(v, now = Date.now()) {
+  const t = Math.floor(Number(v));
+  return Number.isFinite(t) && t > 0 ? Math.min(t, now) : 0;
+}
+
+/**
+ * Estado del cofre en `now`: cuánto lleva (`fill`, 0 a 1), si está lleno,
+ * cuánto falta (ms) y cuándo se llenará. Si la fecha guardada es del futuro
+ * (se adelantó el reloj para recogerlo y luego se atrasó), se trae a ahora:
+ * vuelve a tardar lo de siempre.
+ */
+export function chestState(profile, now = Date.now()) {
+  const last = chestStamp(profile.cofre, now);
+  if ((Number(profile.cofre) || 0) > now) profile.cofre = last;
+  const elapsed = now - last;
+  const fill = last ? Math.max(0, Math.min(1, elapsed / CHEST_MS)) : 1;
+  return { fill, full: fill >= 1, msLeft: last ? Math.max(0, CHEST_MS - elapsed) : 0, readyAt: last + CHEST_MS, coins: CHEST_COINS };
+}
+
+/**
+ * Recoge el cofre si está lleno: suma sus monedas a lo ganado (como los
+ * retos y las gestas: así una copia en la nube no las pierde ni las duplica)
+ * y empieza a llenarse otra vez. Devuelve las monedas (0 si aún no estaba lleno).
+ */
+export function collectChest(profile, now = Date.now()) {
+  if (!chestState(profile, now).full) return 0;
+  profile.cofre = now;
+  profile.monedas = (profile.monedas || 0) + CHEST_COINS;
+  profile.stats.monedasGanadas = (profile.stats.monedasGanadas || 0) + CHEST_COINS;
+  saveProfile(profile);
+  return CHEST_COINS;
 }
 
 /** Los emojis de partida que tienes (de serie, por nivel o gestas, o comprados). */

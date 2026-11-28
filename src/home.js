@@ -28,6 +28,7 @@ import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badg
 import {
   ACHIEVEMENTS, BANNERS, DAILY, DAILY_BONUS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, WEEKLY, WEEKLY_BONUS, ensureWeekly,
   achievementProgress, buyItem, defaultProfile, ensureDaily, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
+  CHEST_COINS, CHEST_MS, chestState, collectChest,
 } from './profile.js';
 import { coopSlots, seatsSummary, settingsDiff } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf, skinLook } from './skins.js';
@@ -3321,132 +3322,439 @@ export class Home {
 
   // --------------------------------------------------------------- logros
 
-  /** Progreso: cabecera, camino de recompensas, «casi lo tienes» y gestas. */
+  /** Progreso (doc-2.5): cabecera, cofre de monedas, retos, camino de recompensas y gestas. */
   renderAchievements() {
-    const p = this.profile;
-    const done = ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length;
-    const points = ACHIEVEMENTS.reduce((s, a) => s + (hasAchievement(p, a.id) ? achPoints(a) : 0), 0);
-    const maxPoints = ACHIEVEMENTS.reduce((s, a) => s + achPoints(a), 0);
-    $('logros-resumen').textContent = `${done} de ${ACHIEVEMENTS.length} · ${formatNumber(points)} puntos`;
+    this._renderProgressHead();
+    this._renderChest();
     this.renderDaily();
-    this._renderProgressHead(done, points, maxPoints);
     this._renderRewardPath();
-    this._renderAlmost();
     this._renderDeeds();
+    this._chestClock();
   }
 
-  /** Cabecera de Progreso: medallón de nivel, experiencia y tus marcadores. */
-  _renderProgressHead(done, points, maxPoints) {
+  /** Cabecera: anillo de nivel, nombre, barra de experiencia y tus monedas. */
+  _renderProgressHead() {
     const p = this.profile;
     const info = levelInfo(p.xp);
+    const k = Math.max(0, Math.min(1, info.progress));
+    const done = ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length;
     const col = this._collectionCount();
-    const stat = (icon, value, label, onclick = null) => el(onclick ? 'button' : 'div', { class: 'pg-marcador', ...(onclick ? { type: 'button', onclick } : {}) },
-      el('span', { class: 'pg-m-icono', 'aria-hidden': 'true', text: icon }),
-      el('strong', { text: value }),
-      el('small', { text: label }));
-    $('pg-cab').replaceChildren(
-      el('div', { class: 'pg-medallon', 'aria-label': `Nivel ${info.level}` }, el('small', { text: 'Nivel' }), el('strong', { text: String(info.level) })),
-      el('div', { class: 'pg-cab-centro' },
-        el('div', { class: 'pg-cab-linea' }, el('strong', { class: 'pg-nombre', text: p.nombre || 'Sin nombre', style: `color:${nameColorOf(p)}` }), el('span', { class: 'pg-titulo', text: titleName(p) || 'Recluta' })),
-        el('div', { class: 'pg-xp', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(info.next - info.start), 'aria-valuenow': String(p.xp - info.start), 'aria-label': 'Experiencia' },
-          el('span', { class: 'pg-xp-relleno', style: `--p:${Math.max(0, Math.min(1, info.progress)).toFixed(3)}` }),
-          el('span', { class: 'pg-xp-txt', text: `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP` })),
-        el('small', { class: 'pg-xp-nota', text: `Te faltan ${formatNumber(info.next - p.xp)} XP para el nivel ${info.level + 1}. Una victoria da unos 150 XP de más.` })),
-      el('div', { class: 'pg-marcadores' },
-        stat('🏆', `${formatNumber(points)}`, `puntos de gesta (de ${formatNumber(maxPoints)})`),
-        stat('📜', `${done}/${ACHIEVEMENTS.length}`, 'gestas'),
-        stat('🎒', `${col.have}/${col.total}`, 'colección', () => this.openCollection(this.colTab || 'emblema')),
-        stat('🪙', formatNumber(p.monedas || 0), 'monedas')),
+    const ring = el('div', { class: 'prg-anillo', role: 'img', 'aria-label': `Nivel ${info.level}: llevas el ${Math.round(k * 100)} % del camino al nivel ${info.level + 1}` });
+    // (estático: es un trazo de SVG; lo que se mueve es la barra)
+    ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="prg-anillo-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset="0.5" stop-color="#f2b33d"/><stop offset="1" stop-color="#b47f22"/></linearGradient></defs><circle class="prg-anillo-fondo" cx="60" cy="60" r="52"/><circle class="prg-anillo-arco${k < 0.01 ? ' vacio' : ''}" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${(k * 100).toFixed(2)} 100" transform="rotate(-90 60 60)"/></svg>`;
+    ring.append(el('span', { class: 'prg-anillo-txt' }, el('small', { text: 'Nivel' }), el('strong', { text: String(info.level) })));
+    const coins = el('strong', { id: 'prg-monedas-n', class: 'prg-monedas-n' });
+    const head = $('prg-cab');
+    const prevCoins = $('prg-monedas-n')?._cifra;
+    head.replaceChildren(
+      ring,
+      el('div', { class: 'prg-cab-info' },
+        el('div', { class: 'prg-cab-nombre' },
+          el('strong', { text: p.nombre || 'Sin nombre', style: `color:${nameColorOf(p)}` }),
+          el('span', { text: titleName(p) || 'Recluta' })),
+        el('div', { class: 'prg-xp llena-al-ver', role: 'progressbar', 'aria-label': 'Experiencia', 'aria-valuemin': '0', 'aria-valuemax': String(info.next - info.start), 'aria-valuenow': String(p.xp - info.start) },
+          el('span', { style: `--p:${k.toFixed(3)}` })),
+        el('div', { class: 'prg-xp-pie' },
+          el('b', { text: `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP` }),
+          el('small', { text: `Te faltan ${formatNumber(info.next - p.xp)} XP para el nivel ${info.level + 1}` }))),
+      el('div', { class: 'prg-cab-datos' },
+        el('button', { type: 'button', class: 'prg-dato prg-dato-monedas', title: 'Tus monedas: gástalas en la tienda', onclick: () => this.openCollection(this.colTab || 'emblema') },
+          el('span', { class: 'prg-moneda', 'aria-hidden': 'true', id: 'prg-monedas-ico' }),
+          el('span', { class: 'prg-dato-txt' }, coins, el('small', { text: 'Monedas · tienda ›' }))),
+        el('div', { class: 'prg-dato' },
+          el('span', { class: 'prg-dato-ico', 'aria-hidden': 'true', text: '🏆' }),
+          el('span', { class: 'prg-dato-txt' }, el('strong', { text: `${done}/${ACHIEVEMENTS.length}` }), el('small', { text: 'Gestas' }))),
+        el('button', { type: 'button', class: 'prg-dato', title: 'Abrir tu colección', onclick: () => this.openCollection(this.colTab || 'emblema') },
+          el('span', { class: 'prg-dato-ico', 'aria-hidden': 'true', text: '🎒' }),
+          el('span', { class: 'prg-dato-txt' }, el('strong', { text: `${col.have}/${col.total}` }), el('small', { text: 'Colección' })))),
     );
+    // La cifra sigue desde la que había (el cofre la hace subir contando)
+    coins._cifra = prevCoins;
+    contar(coins, p.monedas || 0, { formato: coinText });
+    llenarAlVer(head);
   }
 
-  /** Camino de recompensas: lo próximo que se desbloquea por nivel, con su ficha. */
-  _renderRewardPath() {
+  // -------------------------------------------------------- cofre de monedas
+
+  /** Cofre de monedas: se llena solo en 4 horas; lleno, «Recoger». `nuevo`: acaba de vaciarse. */
+  _renderChest(nuevo = false) {
+    const box = $('prg-cofre');
+    if (!box || this._chestBusy) return;
+    const st = chestState(this.profile);
+    const hours = Math.round(CHEST_MS / 3600000);
+    const art = el('div', { class: `prg-cofre-arte${st.full ? ' lleno' : ''}`, 'aria-hidden': 'true' });
+    art.innerHTML = CHEST_SVG;
+    const btn = el('button', { type: 'button', class: `principal prg-recoger${st.full ? ' btn-brillo' : ''}`, disabled: !st.full, 'aria-label': st.full ? `Recoger ${CHEST_COINS} monedas` : 'El cofre se está llenando', onclick: () => this._collectChest() },
+      el('span', { class: 'prg-moneda', 'aria-hidden': 'true' }),
+      el('span', { text: st.full ? `Recoger ${CHEST_COINS}` : 'Llenándose…' }));
+    box.classList.toggle('lleno', st.full);
+    box.replaceChildren(
+      el('div', { class: 'prg-bloque-cab' },
+        el('h2', { id: 'prg-cofre-h', text: 'Cofre de monedas' }),
+        el('span', { class: 'prg-premio', title: `Da ${CHEST_COINS} monedas` }, el('span', { class: 'prg-moneda', 'aria-hidden': 'true' }), el('b', { text: String(CHEST_COINS) }))),
+      el('div', { class: 'prg-cofre-cuerpo' },
+        art,
+        el('div', { class: 'prg-cofre-info' },
+          el('strong', { class: 'prg-cofre-estado', 'aria-live': 'polite', text: st.full ? '¡Está lleno!' : 'Se está llenando' }),
+          el('div', { class: 'prg-cofre-barra', role: 'progressbar', 'aria-label': 'Cofre', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.floor(st.fill * 100)) },
+            el('span', { class: 'prg-cofre-relleno', style: `--p:${(nuevo ? 0 : st.fill).toFixed(4)}` })),
+          el('small', { class: 'prg-cofre-reloj', role: 'timer', text: this._chestText(st) }),
+          btn)),
+      el('p', { class: 'prg-nota', text: `Se rellena solo cada ${hours} horas, juegues o no. Recógelo cuando esté lleno y vuelve a empezar.` }),
+    );
+    this._chestFull = st.full;
+    $('tab-logros')?.classList.toggle('cofre-lleno', st.full);
+    // Recién vaciado: la barra sale de cero (sin saltos)
+    if (nuevo) requestAnimationFrame(() => requestAnimationFrame(() => box.querySelector('.prg-cofre-relleno')?.style.setProperty('--p', st.fill.toFixed(4))));
+  }
+
+  /** «Se llena en 2 h 13 min» (o «Recógelo ya»). */
+  _chestText(st) {
+    if (st.full) return `Recoge ${CHEST_COINS} monedas ya`;
+    const ms = st.msLeft;
+    if (ms < 60000) return `Se llena en ${Math.max(1, Math.ceil(ms / 1000))} s`;
+    const mins = Math.ceil(ms / 60000);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `Se llena en ${h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`}`;
+  }
+
+  /**
+   * Reloj de Progreso: cada segundo, mientras se ve, la cuenta atrás del
+   * cofre (y, cuando se llena, el cofre lleno) y la de los retos. El aviso
+   * de la pestaña también se enciende si se llena estando en otra vista.
+   */
+  _chestClock() {
+    if (this._chestTimer) return;
+    this._chestTimer = setInterval(() => {
+      if ($('inicio').hidden || document.hidden || this._chestBusy) return;
+      const st = chestState(this.profile);
+      if (st.full !== this._chestFull) {
+        this._renderChest();
+        if (st.full && this.view === 'logros' && !sinMovimiento()) $('prg-cofre')?.querySelector('.prg-cofre-arte')?.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 520, easing: 'cubic-bezier(0.2, 1.35, 0.4, 1)' });
+        return;
+      }
+      if (this.view !== 'logros') return;
+      const box = $('prg-cofre');
+      const bar = box?.querySelector('.prg-cofre-relleno');
+      if (bar) {
+        bar.style.setProperty('--p', st.fill.toFixed(4));
+        bar.parentElement.setAttribute('aria-valuenow', String(Math.floor(st.fill * 100)));
+      }
+      const clock = box?.querySelector('.prg-cofre-reloj');
+      const text = this._chestText(st);
+      if (clock && clock.textContent !== text) clock.textContent = text;
+      const rc = $('prg-retos-reloj');
+      const rt = this._challengeClock(this.retoModo === 'semana');
+      if (rc && rc.textContent !== rt) rc.textContent = rt;
+    }, 1000);
+  }
+
+  /** «Recoger»: suma las monedas y, con animación, abre el cofre y las lleva volando a tu contador. */
+  _collectChest() {
+    if (this._chestBusy) return;
     const p = this.profile;
-    const lvl = levelInfo(p.xp).level;
-    const next = COLLECTION.flatMap((c) => c.list.filter((i) => i.unlock && i.unlock.level && i.unlock.level > lvl))
-      .sort((a, b) => a.unlock.level - b.unlock.level)
-      .slice(0, 8);
-    if (!next.length) {
-      $('pg-camino').replaceChildren(el('p', { class: 'nota', text: 'Ya tienes todo lo que se gana con el nivel. Lo que queda está en la tienda y en las gestas.' }));
+    const before = p.monedas || 0;
+    const got = collectChest(p);
+    if (!got) {
+      this._renderChest();
       return;
     }
-    const nodes = [el('div', { class: 'pc-nodo pc-actual' }, el('span', { class: 'pc-nivel', text: String(lvl) }), el('small', { text: 'Ahora' }))];
-    for (const item of next) {
-      const rar = rarityOf(item);
-      const n = el('button', { type: 'button', class: 'pc-nodo', style: `--rar:${rar.color}`, 'aria-label': `Nivel ${item.unlock.level}: ${item.name}`, onclick: () => this.openCollection(CATALOG.get(item.cat).col) },
-        el('span', { class: 'pc-nivel', text: String(item.unlock.level) }),
-        el('span', { class: 'pc-icono' }, this._itemIcon(item, 40)),
-        el('small', { class: 'pc-nombre', text: item.name, style: `color:${rar.color}` }));
-      attachTip(n, () => this._itemTip(item));
-      nodes.push(n);
+    this.h.onProfileChange?.(true); // guardar y subir a la nube / la cuenta
+    const art = $('prg-cofre')?.querySelector('.prg-cofre-arte');
+    const done = () => {
+      this._chestBusy = false;
+      this.renderChip();
+      this._renderProgressHead();
+      this._renderChest(true);
+    };
+    if (sinMovimiento() || !art || !art.animate) {
+      this.h.sound?.('coins');
+      done();
+      this._flash(`+${got} monedas del cofre`, true);
+      return;
     }
-    $('pg-camino').replaceChildren(...nodes);
-    rodar($('pg-camino'));
+    this._chestBusy = true;
+    this._chestBurst(art, got, before).then(done, done);
   }
 
-  /** «Casi lo tienes»: las gestas más avanzadas y lo que ya puedes comprar. */
-  _renderAlmost() {
+  /**
+   * La animación de recoger: el cofre se encoge, salta y se abre; sale un
+   * destello y las monedas estallan hacia arriba y vuelan en curva hasta el
+   * contador de arriba (el de la barra si se ve, si no el de la cabecera),
+   * que cuenta hacia arriba con cada llegada. Solo transform y opacidad.
+   */
+  _chestBurst(art, got, before) {
+    const box = $('prg-cofre');
+    const btn = box.querySelector('.prg-recoger');
+    btn.disabled = true;
+    btn.classList.remove('btn-brillo');
+    btn.lastChild.textContent = '¡Recogido!';
+    btn.setAttribute('aria-label', `Recogidas ${got} monedas`);
+    box.querySelector('.prg-cofre-estado').textContent = `+${got} monedas`;
+    const visible = (n) => {
+      if (!n) return null;
+      const r = n.getBoundingClientRect();
+      return r.width && r.bottom > 0 && r.top < innerHeight && r.left >= 0 && r.right <= innerWidth ? r : null;
+    };
+    const chip = $('chip-monedas');
+    const heroIco = $('prg-monedas-ico');
+    const target = visible(chip) ? chip : heroIco;
+    const tr = target.getBoundingClientRect();
+    const ar = art.getBoundingClientRect();
+    const sx = ar.left + ar.width / 2;
+    const sy = ar.top + ar.height * 0.42;
+    const tx = (visible(chip) ? tr.left + 16 : tr.left + tr.width / 2) - sx;
+    const ty = tr.top + tr.height / 2 - sy;
+    const layer = el('div', { class: 'prg-vuelo', 'aria-hidden': 'true' });
+    document.body.append(layer);
+    const anims = [];
+    const add = (node, frames, opts) => {
+      const a = node.animate(frames, { fill: 'both', ...opts });
+      anims.push(a);
+      return a;
+    };
+    // 1) El cofre: se agacha, salta y se abre (la tapa la mueve la clase)
+    this.h.sound?.('abrir');
+    add(art, [
+      { transform: 'none' },
+      { transform: 'translateY(4px) scale(1.08, 0.88)', offset: 0.22 },
+      { transform: 'translateY(-14px) scale(0.94, 1.08)', offset: 0.5 },
+      { transform: 'translateY(0) scale(1.03, 0.97)', offset: 0.78 },
+      { transform: 'none' },
+    ], { duration: 560, easing: 'ease-out', fill: 'none' });
+    setTimeout(() => art.classList.add('abierto'), 200);
+    // 2) Destello y «+80» que sube
+    const at = (x, y, cls, text = '') => {
+      const n = el('span', { class: cls, text });
+      n.style.left = `${x}px`;
+      n.style.top = `${y}px`;
+      layer.append(n);
+      return n;
+    };
+    add(at(sx, sy, 'prg-destello'), [
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(0.2)' },
+      { opacity: 1, transform: 'translate(-50%, -50%) scale(1)', offset: 0.35 },
+      { opacity: 0, transform: 'translate(-50%, -50%) scale(1.7)' },
+    ], { duration: 900, delay: 260, easing: 'ease-out' });
+    add(at(sx, ar.top + ar.height * 0.2, 'prg-mas', `+${got}`), [
+      { opacity: 0, transform: 'translate(-50%, 10px) scale(0.6)' },
+      { opacity: 1, transform: 'translate(-50%, -14px) scale(1.15)', offset: 0.25 },
+      { opacity: 1, transform: 'translate(-50%, -28px) scale(1)', offset: 0.7 },
+      { opacity: 0, transform: 'translate(-50%, -42px) scale(1)' },
+    ], { duration: 1400, delay: 620, easing: 'ease-out' });
+    // Chispas alrededor
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
+      const d = 60 + Math.random() * 40;
+      add(at(sx, sy, 'prg-chispa-vuela'), [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(0.3)' },
+        { opacity: 1, transform: `translate(calc(-50% + ${Math.cos(ang) * d * 0.5}px), calc(-50% + ${Math.sin(ang) * d * 0.5}px)) scale(1)`, offset: 0.3 },
+        { opacity: 0, transform: `translate(calc(-50% + ${Math.cos(ang) * d}px), calc(-50% + ${Math.sin(ang) * d}px)) scale(0.4)` },
+      ], { duration: 700, delay: 280 + i * 12, easing: 'ease-out' });
+    }
+    // 3) Las monedas: estallan hacia arriba y vuelan en curva hasta el contador
+    const N = 14;
+    const FLY = 980;
+    let landed = 0;
+    for (let i = 0; i < N; i++) {
+      const ang = -Math.PI / 2 + (i / (N - 1) - 0.5) * 2.4 + (Math.random() - 0.5) * 0.3;
+      const r = 58 + Math.random() * 46;
+      const bx = Math.cos(ang) * r;
+      const by = Math.sin(ang) * r * 0.9 - 10;
+      // Punto de control de la curva: hacia un lado del camino, según dónde salió
+      const mx = bx + (tx - bx) * 0.55 + (bx > 0 ? 40 : -40);
+      const my = by + (ty - by) * 0.35 - 30;
+      const coin = at(sx, sy, 'prg-moneda prg-moneda-vuela');
+      const spin = (Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 260);
+      const a = add(coin, [
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(0.3) rotate(0deg)', easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)' },
+        { opacity: 1, transform: `translate(calc(-50% + ${bx}px), calc(-50% + ${by}px)) scale(1.15) rotate(${spin * 0.4}deg)`, offset: 0.3, easing: 'ease-in-out' },
+        { opacity: 1, transform: `translate(calc(-50% + ${bx * 1.04}px), calc(-50% + ${by + 8}px)) scale(1.05) rotate(${spin * 0.5}deg)`, offset: 0.42, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' },
+        { opacity: 1, transform: `translate(calc(-50% + ${mx}px), calc(-50% + ${my}px)) scale(0.9) rotate(${spin * 0.8}deg)`, offset: 0.72, easing: 'cubic-bezier(0.3, 0, 0.9, 0.6)' },
+        { opacity: 0.9, transform: `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(0.55) rotate(${spin}deg)` },
+      ], { duration: FLY + i * 18, delay: 330 + i * 42 });
+      a.addEventListener('finish', () => {
+        coin.remove();
+        landed++;
+        // La primera que llega pone a contar los contadores; cada una da un golpecito
+        if (landed === 1) {
+          this.h.sound?.('coins');
+          this.renderChip();
+          contar($('prg-monedas-n'), this.profile.monedas || 0, { de: before, ms: 700, formato: coinText });
+        }
+        target.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 200, easing: 'ease-out' });
+      });
+    }
+    // 4) Cuando acaban todas: se cierra la tapa y se quita la capa
+    const all = Promise.all(anims.map((a) => a.finished)).then(() => new Promise((res) => setTimeout(res, 160)));
+    const safety = new Promise((res) => setTimeout(res, 4000));
+    return Promise.race([all, safety]).finally(() => {
+      art.classList.remove('abierto');
+      layer.remove();
+    });
+  }
+
+  // --------------------------------------------------------------- retos
+
+  /** «Cambian en 18 h 49 min» (hoy) o «Cambian en 2 d 19 h» (semana). */
+  _challengeClock(week) {
+    const now = new Date();
+    if (week) {
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((8 - (now.getDay() || 7)) % 7 || 7));
+      const hours = Math.max(1, Math.round((monday - now) / 3600000));
+      return `Cambian en ${Math.floor(hours / 24)} d ${hours % 24} h`;
+    }
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const mins = Math.max(1, Math.round((midnight - now) / 60000));
+    return `Cambian en ${Math.floor(mins / 60)} h ${mins % 60} min`;
+  }
+
+  /** Retos: los tres de hoy (o de la semana) en tarjetas grandes, con su barra, su premio y el bonus. */
+  renderDaily() {
     const p = this.profile;
-    const rows = [];
-    const near = ACHIEVEMENTS.filter((a) => !hasAchievement(p, a.id))
-      .map((a) => ({ a, prog: achievementProgress(p, a) }))
-      .filter((x) => x.prog && x.prog.have > 0 && x.prog.have < x.prog.need)
-      .sort((x, y) => y.prog.have / y.prog.need - x.prog.have / x.prog.need)
-      .slice(0, 4);
-    for (const { a, prog } of near) {
-      rows.push(el('li', { class: 'casi-gesta' },
-        el('span', { class: 'casi-icono', 'aria-hidden': 'true', text: a.icon }),
-        el('div', { class: 'casi-texto' },
-          el('strong', { text: a.name }),
-          el('span', { class: 'reto-barra llena-al-ver' }, el('span', { style: `--p:${(prog.have / prog.need).toFixed(3)}` })),
-          el('small', { text: `${formatNumber(prog.have)}/${formatNumber(prog.need)} · ${a.desc}` })),
-        el('b', { class: 'casi-premio', text: `+${achPoints(a)}` })));
-    }
-    const coins = p.monedas || 0;
-    const affordable = COLLECTION.flatMap((c) => c.list).filter((i) => i.unlock && i.unlock.price && !isUnlocked(p, i) && i.unlock.price <= coins)
-      .sort((a, b) => b.unlock.price - a.unlock.price)
-      .slice(0, 3);
-    for (const item of affordable) {
-      const rar = rarityOf(item);
-      const C = CATALOG.get(item.cat);
-      const btn = el('button', { type: 'button', class: 'casi-compra', style: `--rar:${rar.color}`, onclick: () => this.openCollection(C.col) },
-        el('span', { class: 'casi-icono' }, this._itemIcon(item, 34)),
-        el('span', { class: 'casi-texto' }, el('strong', { text: item.name, style: `color:${rar.color}` }), el('small', { text: `${C.type} · ya puedes comprarlo` })),
-        el('b', { class: 'casi-premio oro', text: `🪙 ${formatNumber(item.unlock.price)}` }));
-      attachTip(btn, () => this._itemTip(item));
-      rows.push(el('li', {}, btn));
-    }
-    $('pg-casi').replaceChildren(...(rows.length ? rows : [el('li', { class: 'casi-vacio' }, emptyState('🎯', 'Nada a medias', 'Juega partidas para avanzar en tus gestas y ganar monedas.'))]));
-    llenarAlVer($('pg-casi'));
+    this.retoModo ??= 'hoy';
+    const daily = ensureDaily(p);
+    const weekly = ensureWeekly(p);
+    const week = this.retoModo === 'semana';
+    const d = week ? weekly : daily;
+    const pool = week ? WEEKLY : DAILY;
+    const bonus = week ? WEEKLY_BONUS : DAILY_BONUS;
+    const count = (x) => x.retos.filter((id) => x.hechos[id]).length;
+    const modo = $('prg-retos-modo');
+    const hadFocus = modo.contains(document.activeElement);
+    segmented(modo, [['hoy', `Hoy ${count(daily)}/3`], ['semana', `Semana ${count(weekly)}/3`]], this.retoModo, (v) => {
+      this.retoModo = v;
+      this.renderDaily();
+    });
+    if (hadFocus) modo.querySelector('[aria-checked="true"]')?.focus();
+    $('prg-retos-reloj').textContent = this._challengeClock(week);
+    const list = $('prg-retos-lista');
+    list.replaceChildren(
+      ...d.retos.flatMap((id) => {
+        const r = pool.find((x) => x.id === id);
+        if (!r) return [];
+        const prog = Math.min(r.need, d.progreso[id] || 0);
+        const hecho = !!d.hechos[id];
+        const only = r.perfil ? `Solo con el perfil ${PROFILES[r.perfil]?.name || r.perfil}` : '';
+        return el('li', { class: `prg-reto${hecho ? ' hecho' : ''}` },
+          el('span', { class: 'prg-reto-icono', 'aria-hidden': 'true', text: r.icon }),
+          el('div', { class: 'prg-reto-texto' },
+            el('strong', { text: r.name }),
+            only ? el('small', { text: only }) : null),
+          el('div', { class: 'prg-reto-pie' },
+            el('div', { class: 'prg-reto-barra llena-al-ver', 'aria-hidden': 'true' }, el('span', { style: `--p:${(prog / r.need).toFixed(3)}` })),
+            el('span', { class: 'prg-reto-cuenta', text: hecho ? '✓ Hecho' : `${formatNumber(prog)} / ${formatNumber(r.need)}` }),
+            el('span', { class: 'prg-premio', title: `${r.coins} monedas` }, el('span', { class: 'prg-moneda', 'aria-hidden': 'true' }), el('b', { text: coinText(r.coins) }))));
+      }),
+    );
+    const n = count(d);
+    $('prg-retos-bonus').classList.toggle('hecho', !!d.bonus);
+    $('prg-retos-bonus').replaceChildren(
+      el('span', { class: 'prg-pips', 'aria-hidden': 'true' }, ...[0, 1, 2].map((i) => el('span', { class: i < n ? 'on' : '' }))),
+      el('span', { class: 'prg-bonus-txt', text: d.bonus ? `¡Los tres ${week ? 'de la semana' : 'de hoy'}! Bonus conseguido.` : `Haz los tres ${week ? 'de la semana' : 'de hoy'} y ganas un bonus` }),
+      el('span', { class: 'prg-premio' }, el('span', { class: 'prg-moneda', 'aria-hidden': 'true' }), el('b', { text: `+${coinText(bonus)}` })),
+    );
+    llenarAlVer(list);
   }
 
-  /** Gestas: índice de categorías, filtro y filas con premios, puntos y fecha. */
+  // ------------------------------------------------- camino de recompensas
+
+  /** Camino de recompensas: tu nivel y los próximos niveles con lo que dan, en una pista horizontal. */
+  _renderRewardPath() {
+    const p = this.profile;
+    const info = levelInfo(p.xp);
+    const lvl = info.level;
+    const byLevel = new Map();
+    for (const item of COLLECTION.flatMap((c) => c.list)) {
+      const L = item.unlock && item.unlock.level;
+      if (!L || L <= lvl) continue;
+      if (!byLevel.has(L)) byLevel.set(L, []);
+      byLevel.get(L).push(item);
+    }
+    const levels = [...byLevel.keys()].sort((a, b) => a - b).slice(0, 6);
+    const box = $('prg-camino');
+    if (!levels.length) {
+      $('prg-camino-nota').textContent = '';
+      box.replaceChildren(el('li', { class: 'prg-camino-vacio' }, emptyState('🏅', 'Camino completado', 'Ya tienes todo lo que se gana con el nivel. Lo demás está en la tienda y en las gestas.')));
+      return;
+    }
+    $('prg-camino-nota').textContent = `Próximo premio en el nivel ${levels[0]}`;
+    const nodes = [
+      el('li', { class: 'prg-paso actual' },
+        el('span', { class: 'prg-paso-nivel' }, el('b', { text: String(lvl) })),
+        el('small', { class: 'prg-paso-nombre', text: 'Tu nivel' })),
+    ];
+    for (const L of levels) {
+      const items = byLevel.get(L);
+      const shown = items.length <= 3 ? items : items.slice(0, 2);
+      nodes.push(el('li', { class: 'prg-paso' },
+        el('span', { class: 'prg-paso-nivel' }, el('b', { text: String(L) })),
+        el('span', { class: 'prg-paso-premios' },
+          ...shown.map((item) => {
+            const rar = rarityOf(item);
+            const b = el('button', { type: 'button', class: 'prg-paso-icono', style: `--rar:${rar.color}`, 'aria-label': `Nivel ${L}: ${item.name}`, onclick: () => this.openCollection(CATALOG.get(item.cat).col) }, this._itemIcon(item, 30));
+            attachTip(b, () => this._itemTip(item));
+            return b;
+          }),
+          items.length > shown.length ? el('span', { class: 'prg-paso-mas', text: `+${items.length - shown.length}` }) : null),
+        el('small', { class: 'prg-paso-nombre', text: items.length === 1 ? items[0].name : `${items.length} premios` })));
+    }
+    box.replaceChildren(...nodes);
+    // El tramo hasta el siguiente nivel se llena con la experiencia que llevas
+    box.style.setProperty('--p', Math.max(0, Math.min(1, info.progress)).toFixed(3));
+  }
+
+  // --------------------------------------------------------------- gestas
+
+  /** Gestas: categorías, filtro, «casi lo tienes» y una rejilla limpia con premio y progreso. */
   _renderDeeds() {
     const p = this.profile;
     this.gestaCat ??= 'todas';
     this.gestaFilter ??= 'todas';
+    const done = ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length;
+    const points = ACHIEVEMENTS.reduce((s, a) => s + (hasAchievement(p, a.id) ? achPoints(a) : 0), 0);
+    $('logros-resumen').textContent = `${done} de ${ACHIEVEMENTS.length} · ${formatNumber(points)} puntos`;
     const inCat = (a) => this.gestaCat === 'todas' || achCategory(a.id) === this.gestaCat;
     const cats = [{ id: 'todas', name: 'Todas', icon: '📚' }, ...ACH_CATEGORIES];
     $('gestas-cats').replaceChildren(
       ...cats.map((c) => {
-        const list = ACHIEVEMENTS.filter((a) => c.id === 'todas' || achCategory(a.id) === c.id);
-        const got = list.filter((a) => hasAchievement(p, a.id)).length;
-        return el('button', { type: 'button', class: 'gc-cat', 'aria-pressed': String(c.id === this.gestaCat), onclick: () => {
+        const all = ACHIEVEMENTS.filter((a) => c.id === 'todas' || achCategory(a.id) === c.id);
+        const got = all.filter((a) => hasAchievement(p, a.id)).length;
+        return el('button', { type: 'button', class: 'prg-cat', 'aria-pressed': String(c.id === this.gestaCat), onclick: () => {
           this.gestaCat = c.id;
           this._renderDeeds();
+          document.querySelector('#gestas-cats [aria-pressed="true"]')?.focus();
         } },
-        el('span', { class: 'gc-icono', 'aria-hidden': 'true', text: c.icon }),
-        el('span', { class: 'gc-nombre', text: c.name }),
-        el('small', { class: 'gc-n', text: `${got}/${list.length}` }),
-        el('span', { class: 'gc-barra', 'aria-hidden': 'true' }, el('span', { style: `--p:${(got / Math.max(1, list.length)).toFixed(3)}` })));
+        el('span', { 'aria-hidden': 'true', text: c.icon }),
+        el('span', { text: c.name }),
+        el('small', { text: `${got}/${all.length}` }));
       }),
     );
-    rodar($('gestas-cats'));
-    segmented($('gestas-filtro'), [['todas', 'Todas'], ['hechas', 'Conseguidas'], ['pendientes', 'Pendientes']], this.gestaFilter, (v) => {
+    const filtro = $('gestas-filtro');
+    const hadFocus = filtro.contains(document.activeElement);
+    segmented(filtro, [['todas', 'Todas'], ['hechas', 'Conseguidas'], ['pendientes', 'Pendientes']], this.gestaFilter, (v) => {
       this.gestaFilter = v;
       this._renderDeeds();
     });
+    if (hadFocus) filtro.querySelector('[aria-checked="true"]')?.focus();
+    // «Casi lo tienes»: las tres pendientes más avanzadas de esta categoría
+    const near = ACHIEVEMENTS.filter((a) => inCat(a) && !hasAchievement(p, a.id))
+      .map((a) => ({ a, prog: achievementProgress(p, a) }))
+      .filter((x) => x.prog && x.prog.have > 0 && x.prog.have < x.prog.need)
+      .sort((x, y) => y.prog.have / y.prog.need - x.prog.have / x.prog.need)
+      .slice(0, 3);
+    const casi = $('prg-casi');
+    casi.hidden = !near.length || this.gestaFilter === 'hechas';
+    casi.replaceChildren(
+      el('span', { class: 'prg-casi-etq', text: 'Casi lo tienes' }),
+      ...near.map(({ a, prog }) => el('span', { class: 'prg-casi-item', title: a.desc },
+        el('span', { 'aria-hidden': 'true', text: a.icon }),
+        el('span', { class: 'prg-casi-txt' },
+          el('b', { text: a.name }),
+          el('span', { class: 'prg-mini-barra llena-al-ver', 'aria-hidden': 'true' }, el('span', { style: `--p:${(prog.have / prog.need).toFixed(3)}` }))),
+        el('small', { text: `${formatNumber(prog.have)}/${formatNumber(prog.need)}` }))),
+    );
     const rewardItems = (id) => COLLECTION.flatMap((c) => c.list.filter((i) => i.unlock && i.unlock.ach === id));
     const list = ACHIEVEMENTS.filter(inCat).filter((a) => {
       const has = hasAchievement(p, a.id);
@@ -3455,100 +3763,29 @@ export class Home {
     const rows = list.map((a) => {
       const when = hasAchievement(p, a.id) ? p.logros[a.id] : 0;
       const prog = when ? null : achievementProgress(p, a);
-      const items = rewardItems(a.id);
-      const chips = [];
-      if (a.coins) chips.push(el('span', { class: 'gp-chip oro', text: `🪙 ${a.coins}` }));
-      for (const item of items) {
+      const icons = rewardItems(a.id).map((item) => {
         const rar = rarityOf(item);
-        const chip = el('button', { type: 'button', class: 'gp-chip', style: `--rar:${rar.color}`, onclick: () => this.openCollection(CATALOG.get(item.cat).col) },
-          el('span', { class: 'gp-ico' }, this._itemIcon(item, 18)),
-          el('span', { text: item.name }));
-        attachTip(chip, () => this._itemTip(item));
-        chips.push(chip);
-      }
-      return el('li', { class: `gesta ${when ? 'conseguido' : 'pendiente'}`, 'data-cat': achCategory(a.id) },
-        el('span', { class: 'gesta-medallon', 'aria-hidden': 'true' }, el('span', { text: a.icon })),
-        el('div', { class: 'logro-texto' },
+        const b = el('button', { type: 'button', class: 'prg-gesta-obj', style: `--rar:${rar.color}`, 'aria-label': `Premio: ${item.name}`, onclick: () => this.openCollection(CATALOG.get(item.cat).col) }, this._itemIcon(item, 20));
+        attachTip(b, () => this._itemTip(item));
+        return b;
+      });
+      return el('li', { class: `prg-gesta ${when ? 'hecha' : 'pendiente'}`, 'data-cat': achCategory(a.id) },
+        el('span', { class: 'prg-gesta-icono', 'aria-hidden': 'true' }, el('span', { text: a.icon })),
+        el('div', { class: 'prg-gesta-texto' },
           el('strong', { text: a.name }),
-          el('span', { text: a.desc }),
-          prog ? el('span', { class: 'logro-progreso' },
-            el('span', { class: 'logro-barra llena-al-ver', 'aria-hidden': 'true' }, el('span', { style: `--p:${(prog.have / prog.need).toFixed(3)}` })),
-            el('small', { text: `${formatNumber(prog.have)}/${formatNumber(prog.need)}` })) : null,
-          chips.length ? el('div', { class: 'gesta-premios' }, el('small', { class: 'gp-etq', text: 'Recompensa' }), ...chips) : null),
-        el('span', { class: 'logro-estado' },
-          el('b', { class: 'gesta-puntos', title: 'Puntos de gesta', text: String(achPoints(a)) }),
-          el('span', { class: 'logro-fecha', text: when ? `✓ ${new Date(when).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}` : '🔒' })));
+          el('small', { text: a.desc }),
+          prog ? el('span', { class: 'prg-gesta-prog' },
+            el('span', { class: 'prg-mini-barra llena-al-ver', 'aria-hidden': 'true' }, el('span', { style: `--p:${(prog.have / prog.need).toFixed(3)}` })),
+            el('small', { text: `${formatNumber(prog.have)}/${formatNumber(prog.need)}` })) : null),
+        el('div', { class: 'prg-gesta-pie' },
+          when ? el('span', { class: 'prg-gesta-fecha', text: `✓ ${new Date(when).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}` }) : null,
+          el('span', { class: 'prg-gesta-premios' },
+            a.coins ? el('span', { class: 'prg-premio', title: `${a.coins} monedas` }, el('span', { class: 'prg-moneda', 'aria-hidden': 'true' }), el('b', { text: coinText(a.coins) })) : null,
+            ...icons)));
     });
-    $('lista-logros').replaceChildren(...(rows.length ? rows : [el('li', { class: 'gesta-vacia' }, emptyState('📜', 'Nada por aquí', this.gestaFilter === 'hechas' ? 'Aún no tienes gestas de esta categoría.' : 'Las tienes todas. ¡Enhorabuena!'))]));
+    $('lista-logros').replaceChildren(...(rows.length ? rows : [el('li', { class: 'prg-gesta-vacia' }, emptyState('📜', 'Nada por aquí', this.gestaFilter === 'hechas' ? 'Aún no tienes gestas de esta categoría.' : 'Las tienes todas. ¡Enhorabuena!'))]));
     llenarAlVer($('lista-logros'));
-  }
-
-  /** Retos de hoy: tres al día, con su progreso, su premio y el bonus por hacer los tres. */
-  renderDaily() {
-    const p = this.profile;
-    const d = ensureDaily(p);
-    const now = new Date();
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const mins = Math.max(1, Math.round((midnight - now) / 60000));
-    $('retos-reloj').textContent = `cambian en ${Math.floor(mins / 60)} h ${mins % 60} min`;
-    $('retos-diarios').replaceChildren(
-      ...d.retos.flatMap((id) => {
-        const r = DAILY.find((x) => x.id === id);
-        if (!r) return [];
-        const prog = Math.min(r.need, d.progreso[id] || 0);
-        const hecho = !!d.hechos[id];
-        return el(
-          'li',
-          { class: hecho ? 'hecho' : '' },
-          el('span', { class: 'reto-icono', 'aria-hidden': 'true', text: r.icon }),
-          el(
-            'div',
-            { class: 'reto-texto' },
-            el('strong', { text: r.name }),
-            el('span', { class: 'reto-barra llena-al-ver' }, el('span', { style: `--p:${(prog / r.need).toFixed(3)}` })),
-            el('small', { text: hecho ? '¡Hecho!' : `${prog} / ${r.need}${r.perfil ? ` · solo con el perfil ${PROFILES[r.perfil]?.name || r.perfil}` : ''}` }),
-          ),
-          el('b', { class: 'reto-premio', text: `🪙 ${r.coins}` }),
-        );
-      }),
-    );
-    const all = d.retos.every((id) => d.hechos[id]);
-    $('retos-bonus').textContent = d.bonus ? `¡Los tres hechos! Bonus de 🪙 ${DAILY_BONUS} conseguido. Mañana, más.` : `Completa los tres y ganas 🪙 ${DAILY_BONUS} más.${all ? '' : ` Llevas ${d.retos.filter((id) => d.hechos[id]).length} de 3.`}`;
-    $('retos-bonus').classList.toggle('bien', !!d.bonus);
-    llenarAlVer($('retos-diarios'));
-    this.renderWeekly();
-  }
-
-  /** Retos de la semana: tres, más largos y mejor pagados, con su bonus. */
-  renderWeekly() {
-    const p = this.profile;
-    const w = ensureWeekly(p);
-    const now = new Date();
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((8 - (now.getDay() || 7)) % 7 || 7));
-    const hours = Math.max(1, Math.round((monday - now) / 3600000));
-    $('semana-reloj').textContent = `cambian en ${Math.floor(hours / 24)} d ${hours % 24} h`;
-    $('retos-semanales').replaceChildren(
-      ...w.retos.flatMap((id) => {
-        const r = WEEKLY.find((x) => x.id === id);
-        if (!r) return [];
-        const prog = Math.min(r.need, w.progreso[id] || 0);
-        const hecho = !!w.hechos[id];
-        return el(
-          'li',
-          { class: hecho ? 'hecho' : '' },
-          el('span', { class: 'reto-icono', 'aria-hidden': 'true', text: r.icon }),
-          el('div', { class: 'reto-texto' },
-            el('strong', { text: r.name }),
-            el('span', { class: 'reto-barra llena-al-ver' }, el('span', { style: `--p:${(prog / r.need).toFixed(3)}` })),
-            el('small', { text: hecho ? '¡Hecho!' : `${prog} / ${r.need}` })),
-          el('b', { class: 'reto-premio', text: `🪙 ${r.coins}` }),
-        );
-      }),
-    );
-    const done = w.retos.filter((id) => w.hechos[id]).length;
-    $('semana-bonus').textContent = w.bonus ? `¡Los tres de la semana! Bonus de 🪙 ${WEEKLY_BONUS} conseguido.` : `Completa los tres y ganas 🪙 ${WEEKLY_BONUS} más. Llevas ${done} de 3.`;
-    $('semana-bonus').classList.toggle('bien', !!w.bonus);
-    llenarAlVer($('retos-semanales'));
+    llenarAlVer(casi);
   }
 
   // --------------------------------------------------------- clasificación
@@ -4428,4 +4665,57 @@ export class Home {
     $('sala-enlace').focus();
     $('sala-enlace').select();
   }
+}
+
+/**
+ * El cofre de monedas de Progreso (doc-2.5), dibujado aquí: caja de madera
+ * con flejes dorados, tapa abombada (se abre con la clase `abierto`), el
+ * interior con monedas y su luz, rayos y chispas (cuando está lleno).
+ */
+const CHEST_SVG = (() => {
+  const rays = Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * Math.PI * 2;
+    const pt = (d, r) => `${(80 + Math.cos(a + d) * r).toFixed(1)},${(72 + Math.sin(a + d) * r).toFixed(1)}`;
+    return `<polygon points="80,72 ${pt(-0.11, 92)} ${pt(0.11, 92)}"/>`;
+  }).join('');
+  const star = (x, y, s) => `<path class="prgc-chispa" d="M${x} ${y - s} Q${x + s * 0.18} ${y - s * 0.18} ${x + s} ${y} Q${x + s * 0.18} ${y + s * 0.18} ${x} ${y + s} Q${x - s * 0.18} ${y + s * 0.18} ${x - s} ${y} Q${x - s * 0.18} ${y - s * 0.18} ${x} ${y - s} Z"/>`;
+  const coin = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="4" fill="url(#prgc-oro)" stroke="#8a5a10" stroke-width="1"/>`;
+  return `<svg viewBox="0 0 160 150" aria-hidden="true">
+<defs>
+<linearGradient id="prgc-madera" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d552a"/><stop offset="1" stop-color="#4a2810"/></linearGradient>
+<linearGradient id="prgc-madera-tapa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a86a33"/><stop offset="1" stop-color="#6a3916"/></linearGradient>
+<linearGradient id="prgc-oro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset="0.45" stop-color="#f2b33d"/><stop offset="1" stop-color="#a36a12"/></linearGradient>
+<radialGradient id="prgc-luz" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff6d2" stop-opacity="0.95"/><stop offset="0.45" stop-color="#ffc94d" stop-opacity="0.42"/><stop offset="1" stop-color="#ffb300" stop-opacity="0"/></radialGradient>
+<radialGradient id="prgc-rayo" gradientUnits="userSpaceOnUse" cx="80" cy="72" r="92"><stop offset="0.25" stop-color="#ffd36b" stop-opacity="0.55"/><stop offset="1" stop-color="#ffb300" stop-opacity="0"/></radialGradient>
+<clipPath id="prgc-tapa-forma"><path d="M24 64 V46 C24 24 48 16 80 16 C112 16 136 24 136 46 V64 Z"/></clipPath>
+</defs>
+<g class="prgc-rayos" fill="url(#prgc-rayo)">${rays}</g>
+<circle class="prgc-halo" cx="80" cy="72" r="72" fill="url(#prgc-luz)"/>
+<ellipse class="prgc-sombra" cx="80" cy="134" rx="60" ry="7"/>
+<g class="prgc-todo">
+<g class="prgc-dentro"><ellipse cx="80" cy="64" rx="55" ry="11" fill="#2a1505"/>${coin(58, 62)}${coin(76, 60)}${coin(94, 61)}${coin(67, 57)}${coin(86, 56)}${coin(104, 63)}<ellipse cx="80" cy="56" rx="48" ry="14" fill="url(#prgc-luz)"/></g>
+<g class="prgc-caja">
+<rect x="22" y="64" width="116" height="64" rx="8" fill="url(#prgc-madera)" stroke="#2a1505" stroke-width="2"/>
+<path d="M24 86 H136 M24 107 H136" stroke="#33190a" stroke-width="2" opacity="0.65"/>
+<rect x="36" y="64" width="11" height="64" fill="url(#prgc-oro)"/><rect x="113" y="64" width="11" height="64" fill="url(#prgc-oro)"/>
+<rect x="20" y="121" width="120" height="8" rx="3" fill="url(#prgc-oro)" stroke="#6b4310"/>
+<rect x="67" y="72" width="26" height="30" rx="5" fill="url(#prgc-oro)" stroke="#6b4310" stroke-width="1.2"/>
+<circle cx="80" cy="84" r="4" fill="#2a1505"/><path d="M78.4 85.5 h3.2 l1 7.5 h-5.2 z" fill="#2a1505"/>
+<circle cx="41.5" cy="96" r="1.8" fill="#7a4d0e"/><circle cx="41.5" cy="114" r="1.8" fill="#7a4d0e"/><circle cx="118.5" cy="96" r="1.8" fill="#7a4d0e"/><circle cx="118.5" cy="114" r="1.8" fill="#7a4d0e"/>
+</g>
+<g class="prgc-tapa">
+<path d="M24 64 V46 C24 24 48 16 80 16 C112 16 136 24 136 46 V64 Z" fill="url(#prgc-madera-tapa)" stroke="#2a1505" stroke-width="2"/>
+<g clip-path="url(#prgc-tapa-forma)"><path d="M24 42 C44 33 116 33 136 42" stroke="#4e2a10" stroke-width="2" fill="none" opacity="0.6"/><rect x="36" y="10" width="11" height="60" fill="url(#prgc-oro)"/><rect x="113" y="10" width="11" height="60" fill="url(#prgc-oro)"/></g>
+<path d="M32 33 C44 24 62 21 78 20.5" stroke="#ffe2b0" stroke-opacity="0.4" stroke-width="3" fill="none" stroke-linecap="round"/>
+<rect x="20" y="58" width="120" height="9" rx="3" fill="url(#prgc-oro)" stroke="#6b4310"/>
+<rect x="71" y="56" width="18" height="17" rx="3.5" fill="url(#prgc-oro)" stroke="#6b4310" stroke-width="1.2"/>
+</g>
+</g>
+<g class="prgc-chispas">${star(22, 30, 7)}${star(140, 24, 6)}${star(146, 92, 5)}${star(12, 98, 5)}</g>
+</svg>`;
+})();
+
+/** Monedas con todas sus cifras («1250», «12.500»): en Progreso se ven contar. */
+function coinText(n) {
+  return Math.max(0, Math.round(n)).toLocaleString('es-ES');
 }
