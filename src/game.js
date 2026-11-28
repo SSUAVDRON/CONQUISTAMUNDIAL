@@ -64,6 +64,10 @@ const COLONY_TONES = [
 /** Edificios a los que llegan las vías de las fábricas (estaciones). */
 const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'village', 'capital']);
 
+/** Edificios que suben solos de nivel desde el 2 (doc-2.4) y cada cuántos turnos se mira. */
+const AUTO_UPGRADE = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
+const AUTO_EVERY = 20;
+
 export class Game {
   constructor({ map, seed = 1, rules = null }) {
     this.map = map;
@@ -668,7 +672,7 @@ export class Game {
     m.gold += (POI.industryGold * industry) / (1 + 0.15 * industry);
     m.boats += ports;
     m.trade += POI.portTrade * ports;
-    m.gold += POI.capitalGold * capitals;
+    m.gold += (POI.capitalGold * capitals) / (1 + POI.capitalGoldFalloff * capitals);
     m.growth += POI.capitalGrowth * capitals;
     if (p.capitalTile >= 0 && this.owner[p.capitalTile] !== p.id) m.growth += POI.capitalLostGrowth;
     // Lugares de interés: mejoras para siempre y bonos que aún duran (doc-1.6)
@@ -716,7 +720,7 @@ export class Game {
     const what = pt.name;
     if (np === h) {
       const extra = pt.kind === 'capital' && pt.nation !== h.id ? ` (+${formatNumber(POI.capitalBounty * h.goldMult)} de oro)` : '';
-      const pay = pt.kind === 'capital' ? '' : `: actívalo por ${formatNumber(this.activationCost(h, 'point'))} de oro (arriba a la derecha)`;
+      const pay = pt.kind === 'capital' ? '' : `: pulsa 💰 en el mapa para activarlo (${formatNumber(this.activationCost(h, 'point'))} de oro)`;
       this._emit(`⭐ Has tomado ${what}${extra}${pay}`, 'good', { sfx: pt.kind === 'capital' ? 'conquerColony' : 'capture', point: pt.id });
     } else if (op === h) {
       this._emit(`Has perdido ${what} a manos de ${np ? np.name : 'nadie'}`, 'danger', { point: pt.id });
@@ -1286,7 +1290,7 @@ export class Game {
     lg.owner = p && !p.weak ? newId : 0;
     if (p && p === this.human && !p.weak && this.phase === 'playing') {
       const def = LUGARES[lg.kind];
-      this._emit(`${def.icon} Has tomado ${def.name}: actívalo por ${formatNumber(this.activationCost(p, 'lugar'))} de oro (arriba a la derecha)`, 'good', { sfx: 'capture' });
+      this._emit(`${def.icon} Has tomado ${def.name}: pulsa 💰 en el mapa para activarlo (${formatNumber(this.activationCost(p, 'lugar'))} de oro)`, 'good', { sfx: 'capture', x: lg.x + 0.5, y: lg.y + 0.5 });
     }
   }
 
@@ -1679,6 +1683,8 @@ export class Game {
         const check = this.canBuild(p, it.kind, tile);
         if (check.ok) this.build(p, it.kind, tile);
         else this._notify(p, check.reason, 'warn');
+      } else if (it.type === 'autoUpgrade') {
+        this.setAutoUpgrade(p, it.tile, !!it.on);
       } else if (it.type === 'activate') {
         this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
       } else if (it.type === 'cancelAttack') {
@@ -2177,7 +2183,11 @@ export class Game {
       if (!out.get(nearSt)?.join) out.set(nearSt, { station: nearSt, corner: c1, len: Math.max(1, pathLen(c1, near)), join: true });
       if (!out.get(farSt)?.join) out.set(farSt, { station: farSt, corner: c, len: Math.max(1, pathLen(c, far)), join: true });
     }
-    return [...out.values()];
+    // Como mucho CONFIG.railMaxPerFactory conexiones (doc-2.4), las más cortas
+    const links = [...out.values()];
+    if (links.length <= CONFIG.railMaxPerFactory) return links;
+    links.sort((x, y) => x.len - y.len || x.station.id - y.station.id);
+    return links.slice(0, CONFIG.railMaxPerFactory);
   }
 
   /**
@@ -2352,12 +2362,32 @@ export class Game {
     if (!value) return;
     // Comercio (tecnología, puertos clave, infraestructura) y, al ser el tren
     // de una fábrica, también la especialización Industria
-    const earned = value * owner.goldMult * (1 + owner.mods.trade + owner.mods.factoryBonus);
+    // doc-2.4: con muchas fábricas, cada tren rinde menos
+    const nf = owner.active.factory || 1;
+    const earned = (value * owner.goldMult * (1 + owner.mods.trade + owner.mods.factoryBonus)) / (1 + CONFIG.trainDiminish * (nf - 1));
     owner.gold += earned;
     owner.income.trade += earned;
     owner.stats.trainGold = (owner.stats.trainGold || 0) + earned;
     const map = this.map;
     this.effects.push({ kind: 'train', x: map.x(at.tile) + 0.5, y: map.y(at.tile) + 0.5, gold: earned, owner: f.owner, other: s.owner, tick: this.ticks });
+  }
+
+  /**
+   * Oro de mercantes para el humano (doc-2.4): antes un aviso por cada barco
+   * que llegaba (con su sonido), y con muchos puertos llenaban la lista. Ahora
+   * se suma y sale un solo aviso por minuto (_flushTradeNote).
+   */
+  _noteTrade(gold) {
+    this._tradeNote = (this._tradeNote || 0) + gold;
+    this._tradeNoteN = (this._tradeNoteN || 0) + 1;
+  }
+
+  _flushTradeNote() {
+    if (!this._tradeNoteN) return;
+    const n = this._tradeNoteN;
+    this._emit(`⚓ Comercio: ${n === 1 ? 'un mercante' : `${n} mercantes`} en el último minuto, +${formatNumber(this._tradeNote)} de oro`, 'good');
+    this._tradeNote = 0;
+    this._tradeNoteN = 0;
   }
 
   /** Radio de intercepción de unos antimisiles de nivel `lvl`. */
@@ -2765,8 +2795,28 @@ export class Game {
   /** Edificio propio del tipo `kind` en el clic (o a 2 casillas): se mejoraría. */
   upgradeTarget(p, kind, tile) {
     if (tile < 0 || tile >= this.map.size) return null;
-    const b = this.buildingAt.get(tile) || this.buildingNear(tile, 3 * RES);
-    return b && b.owner === p.id && b.kind === kind ? b : null;
+    const at = this.buildingAt.get(tile);
+    if (at) return at.owner === p.id && at.kind === kind ? at : null;
+    // El tuyo de ese tipo más cercano (doc-2.4: antes el primero que hubiera
+    // cerca, de cualquier tipo, y al tocar junto a un antimisiles pegado a la
+    // capital no se mejoraba)
+    const map = this.map;
+    const x = map.x(tile);
+    const y = map.y(tile);
+    const R2 = 3 * RES * (3 * RES);
+    let best = null;
+    let bestD = R2;
+    for (const b of this.buildings) {
+      if (b.owner !== p.id || b.kind !== kind) continue;
+      const dx = map.x(b.tile) - x;
+      const dy = map.y(b.tile) - y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = b;
+      }
+    }
+    return best;
   }
 
   /** ¿Está en obras (nuevo o mejorándose)? */
@@ -2895,7 +2945,42 @@ export class Game {
     return true;
   }
 
-  _startUpgrade(p, b) {
+  /**
+   * Mejoras automáticas (doc-2.4): los edificios de los jugadores que ya
+   * están a nivel 2 o más suben solos al siguiente en cuanto su dueño tiene
+   * el oro (uno cada AUTO_EVERY turnos, el más barato primero). El 1 → 2 se
+   * paga a mano; cada edificio se puede pausar (b.autoOff, orden
+   * 'autoUpgrade'). Los bots se mejoran con su propia lógica.
+   */
+  _autoUpgrades() {
+    for (let i = 1; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (!p || !p.alive || !p.isHuman || p.weak) continue;
+      let best = null;
+      let bestCost = Infinity;
+      for (const b of this.buildings) {
+        if (b.owner !== p.id || !AUTO_UPGRADE.has(b.kind) || b.level < 2 || b.level >= CONFIG.maxLevel || b.target || b.autoOff) continue;
+        const cost = this.upgradeCost(p, b);
+        if (cost < bestCost || (cost === bestCost && b.id < best.id)) {
+          best = b;
+          bestCost = cost;
+        }
+      }
+      if (!best || p.gold < bestCost) continue;
+      const check = this.canBuild(p, best.kind, best.tile);
+      if (check.ok && check.upgrade === best) this._startUpgrade(p, best, true);
+    }
+  }
+
+  /** Pausa (on = false) o reanuda la mejora automática de un edificio propio. */
+  setAutoUpgrade(p, tile, on) {
+    const b = this.buildingAt.get(tile);
+    if (!b || b.owner !== p.id || !AUTO_UPGRADE.has(b.kind)) return false;
+    b.autoOff = !on;
+    return true;
+  }
+
+  _startUpgrade(p, b, auto = false) {
     const def = BUILDINGS[b.kind];
     const price = this.upgradeCost(p, b);
     p.gold -= price;
@@ -2907,7 +2992,7 @@ export class Game {
     b.buildTime = time;
     this.sites.push(b);
     this._recount(p); // el nivel en obras ya cuenta para los precios
-    if (p === this.human) this._emit(`Mejorando ${def.name.toLowerCase()} a nivel ${b.target} (${Math.round(time / 10)} s)`, 'info');
+    if (p === this.human) this._emit(`${auto ? '⚙️ Mejora automática: ' : 'Mejorando '}${def.name.toLowerCase()} a nivel ${b.target} (${auto ? `${formatNumber(price)} de oro, ` : ''}${Math.round(time / 10)} s)`, 'info');
     return true;
   }
 
@@ -3161,9 +3246,9 @@ export class Game {
       const share = tradeGold(d, partner.goldMult) * (1 + partner.mods.trade);
       partner.gold += share;
       partner.income.trade += share;
-      if (partner === this.human) this._emit(`⚓ Un mercante de ${owner.name} llega a tu puerto: +${formatNumber(share)} de oro`, 'good', { sfx: 'coin' });
+      if (partner === this.human) this._noteTrade(share);
     }
-    if (owner === this.human) this._emit(`⚓ Tu mercante llega a su destino: +${formatNumber(earned)} de oro`, 'good', { sfx: 'coin' });
+    if (owner === this.human) this._noteTrade(earned);
   }
 
   // ---------------------------------------------------------------- pesca
@@ -4290,6 +4375,8 @@ export class Game {
     // orden estable con su presupuesto y costes; 6) cercos y eliminaciones;
     // después, obras, barcos, comercio, misiles y trenes (oro de eventos)
     if (this.ticks % 10 === 0) this._updateNationAverage();
+    if (this.ticks % 600 === 0) this._flushTradeNote();
+    if (this.ticks % AUTO_EVERY === 0) this._autoUpgrades();
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
       if (!p.alive) continue;

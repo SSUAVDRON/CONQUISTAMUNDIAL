@@ -684,7 +684,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.3` (`doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.4` (`doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejoras automáticas desde el nivel 2; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -860,13 +860,49 @@ se pintan una vez y se reutilizan.
   pendiente (`lg.owner`; si aparece dentro de un país que no es colonia, ya es
   suyo sin activar). Al pagarlo, su dueño se lleva el premio, desaparece su
   guarnición y sale otro en otro sitio. Las colonias no activan nada.
-- **Interfaz.** Lo tuyo sin activar sale arriba a la derecha como icono gris
-  con su precio: dorado y latiendo cuando te llega el oro. Con el ratón, se
-  paga al pulsar; con el dedo, la ficha trae el botón «Activar». En el mapa, una
-  etiqueta dorada «Activar · coste» bajo el icono, también para pulsar. La
-  intención es `{ type: 'activate', what: 'point' | 'lugar', id }`, así que
-  también vale en línea. Los bots activan lo suyo cuando tienen 1,4 veces el
-  precio (`_activateSpots`).
+- **Interfaz.** Lo tuyo sin activar lleva debajo, en el mapa, un botón 💰 con
+  su precio (dorado y latiendo cuando te llega el oro, gris si no): se paga
+  pulsándolo, y ya activo aparece arriba a la derecha (desde `doc-2.4`; antes
+  también salía allí en gris). La intención es `{ type: 'activate', what:
+  'point' | 'lugar', id }`, así que también vale en línea. Los bots activan lo
+  suyo cuando tienen 1,4 veces el precio (`_activateSpots`).
+
+### Economía de las fábricas, final de partida y mejoras (doc-2.4)
+
+Medido en el mundo con 60 naciones y 30 colonias (`oro-final`, 20 minutos de
+partida): el líder pasaba de ~930k de oro por segundo con el 58 % del mundo,
+casi todo de trenes (34,6M por minuto con 57 fábricas y más de 300 vías) y de
+los bonos sobre el oro pasivo (+350 %: +5 % por cada capital sin tope y los
+pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
+
+- **Fábricas:** como mucho **3 conexiones** cada una (`railMaxPerFactory`, antes
+  12): las 3 estaciones más cercanas, contando los enganches a vías.
+  Cada tren da **8k** (propia o neutral) y **25k** en una estación aliada (antes
+  10k y 35k); cada fábrica más da +10 % de trenes (antes +20 %; como mucho
+  ×2,5, antes ×4), y con `n` fábricas cada tren rinde `1 / (1 + 0,03 (n − 1))`.
+- **Capitales:** el oro de las que controlas crece cada vez menos:
+  `5 % × n / (1 + 0,08 n)` (10 → +28 %, 40 → +48 %; el crecimiento sigue a +5 %
+  cada una).
+- **Pueblos:** su precio sube hasta 1M (antes 400k).
+- **Mejoras:** tocar un edificio tuyo (no en modo construir) abre su ficha
+  (`ownedCard`): su nivel, lo que gana con el siguiente (el antimisiles:
+  alcance, disparos, acierto y recarga) y «Mejorar». Desde el nivel 2, los
+  edificios de los jugadores **suben solos** al siguiente en cuanto tienen el
+  oro (`_autoUpgrades`, cada 2 s, el más barato primero); cada uno se puede
+  pausar (orden `autoUpgrade`). Tocar junto a un edificio con el mismo tipo
+  elegido mejora el tuyo más cercano de ese tipo (antes, el primero de
+  cualquier tipo que hubiera cerca).
+- **Vías y trenes:** vías finas (balasto tenue, dos carriles y, de cerca,
+  traviesas; las de otros, más transparentes) y trenes más pequeños, con
+  locomotora del color del dueño, cabina, chimenea y faro, y dos vagones
+  (sprite por color y tamaño).
+- **Oro en pantalla sin amontonarse:** los «+oro» de trenes y pesqueros se
+  suman con el que haya cerca (como mucho 5 a la vez, `fx.goldLabel`), y los
+  mercantes ya no ponen un aviso cada uno: uno por minuto con el total.
+- **Ayuntamiento:** cada subida de nivel sale en el centro de la pantalla con lo
+  que otorga (oro, banco, murallas y premio), sin tapar los clics.
+- **Bonos arriba a la derecha:** debajo de cada emoji, el temporizador (m:ss); la
+  capital, su nivel.
 
 ### Asedio de la capital y su zona (doc-2.2)
 
@@ -947,7 +983,7 @@ se pintan una vez y se reutilizan.
 | Traición | Romper una alianza (pide doble confirmación) te marca como traidor 60 s: conquistarte cuesta ×0,6 y los bots no se fían de ti. |
 | Victoria | Cuatro modos (en las reglas de la partida): **dominación** (el 70 % de la tierra; también 50 o 90 %), **capitales** (controlar el 40 % de todas las capitales durante 60 s), **economía** (ingresar 900.000 de oro por minuto durante 2 min) y **supervivencia** (al acabar el tiempo —20 min si no hay límite— gana la mejor puntuación entre los vivos: territorio, eliminaciones y oro ganado). En todos, también se gana siendo el último en pie o si solo quedan naciones aliadas. La barra superior muestra el objetivo del modo y, si alguien lo cumple, cuánto le falta para ganar. |
 | Puntos estratégicos | Rombos en el mapa, siempre visibles: **capitales** (corona; una por nación, donde está su capital amurallada (la de los jugadores, donde la fundan): conquistar una ajena da 30.000 de oro y su dueño crece un 15 % menos hasta recuperarla; cada capital que controles da +5 % de oro y de crecimiento), **núcleos industriales** (engranaje: +15 % de oro pasivo, con rendimiento decreciente), **puertos clave** (timón: +1 barco de transporte y +25 % de oro de trenes y mercantes) y **pasos de montaña** (picos: conquistar a su alrededor cuesta un 60 % más). Unos 1 por cada 25.000 casillas de tierra a la resolución del documento (unos 24 en el mundo; entre 10 y 48), separados y colocados con la semilla. También en el perfil Clásico desde `clasico-12`. En el mapa, un medallón del color de su tipo con una etiqueta de lo que dan («+15 % oro»). Avisos al tomarlos o perderlos; la IA los busca. |
-| Perfiles de reglas | Versionados en `PROFILES` (`src/mecanicas.js`); el id viaja con la partida y se comprueba al empezar una sala. **Clásico** (`clasico-15`, el de Partida rápida y el de los jugadores nuevos): ritmo ágil, con puntos estratégicos desde `clasico-12` (hasta `clasico-11` no los tenía; `clasico-13`, con los edificios más juntos de `doc-2.1`; `clasico-14`, con el asedio de la capital de `doc-2.2`; `clasico-15`, con la guarnición y la activación de `doc-2.3`) y sin tecnologías ni especialización; `paceRegen` 1 (cerrado: cuadra con el HUD de FrontWars a igual reserva y techo), `paceNeutral` **0,25** (la mitad del 0,5 de `clasico-1`, más cercano a FrontWars, porque la expansión inicial iba demasiado rápida) y `pacePvp` **1** (provisional). En el mundo de 3000×1500 con 90 naciones, contando desde que empieza la partida (con los 30 s de despliegue), la tierra ocupada va por ~1 % a los 30 s, ~28 % al minuto, ~74 % al minuto y medio y ~97 % a los 2 minutos; es decir, ~28 %, ~74 % y ~97 % a los 30, 60 y 90 s de juego (con `doc-1.2` las colonias ocupan tierra libre el doble de rápido: a los 30 s de juego tienen ~525 casillas de mediana, frente a ~2.700 de una nación). **Trinchera** (`trinchera-13`): ×0,07 en tierra libre, ×0,5 en guerras y ×0,6 de regeneración, con puntos estratégicos y tecnologías; en el mapa del mundo con 90 naciones la tierra ocupada va por ~7 % al minuto, ~40 % a los 2 y ~95 % a los 4. Las reglas guardadas antes de los perfiles se migran a `trinchera` (el valor histórico) antes de combinarse con los valores por defecto (`migrateRules`). Calibración: `node herramientas/calibrar.js` → `docs/calibracion-clasico.md`. |
+| Perfiles de reglas | Versionados en `PROFILES` (`src/mecanicas.js`); el id viaja con la partida y se comprueba al empezar una sala. **Clásico** (`clasico-16`, el de Partida rápida y el de los jugadores nuevos): ritmo ágil, con puntos estratégicos desde `clasico-12` (hasta `clasico-11` no los tenía; `clasico-13`, con los edificios más juntos de `doc-2.1`; `clasico-14`, con el asedio de la capital de `doc-2.2`; `clasico-15`, con la guarnición y la activación de `doc-2.3`; `clasico-16`, con la economía de `doc-2.4`) y sin tecnologías ni especialización; `paceRegen` 1 (cerrado: cuadra con el HUD de FrontWars a igual reserva y techo), `paceNeutral` **0,25** (la mitad del 0,5 de `clasico-1`, más cercano a FrontWars, porque la expansión inicial iba demasiado rápida) y `pacePvp` **1** (provisional). En el mundo de 3000×1500 con 90 naciones, contando desde que empieza la partida (con los 30 s de despliegue), la tierra ocupada va por ~1 % a los 30 s, ~28 % al minuto, ~74 % al minuto y medio y ~97 % a los 2 minutos; es decir, ~28 %, ~74 % y ~97 % a los 30, 60 y 90 s de juego (con `doc-1.2` las colonias ocupan tierra libre el doble de rápido: a los 30 s de juego tienen ~525 casillas de mediana, frente a ~2.700 de una nación). **Trinchera** (`trinchera-14`): ×0,07 en tierra libre, ×0,5 en guerras y ×0,6 de regeneración, con puntos estratégicos y tecnologías; en el mapa del mundo con 90 naciones la tierra ocupada va por ~7 % al minuto, ~40 % a los 2 y ~95 % a los 4. Las reglas guardadas antes de los perfiles se migran a `trinchera` (el valor histórico) antes de combinarse con los valores por defecto (`migrateRules`). Calibración: `node herramientas/calibrar.js` → `docs/calibracion-clasico.md`. |
 | Cifras en pantalla | Las tropas se muestran **÷ 10** (`TROOP_SCALE` en `src/format.js`), como en el juego de referencia: por dentro siguen siendo las del documento (25.000 al empezar), en pantalla 2.500; el techo con 52 casillas sale como 12,1k y una ciudad suma 25.000. El oro no cambia. |
 | Combate | Del documento (sección 05), con los cambios de `doc-1.2` (versión del motor). **Tierra libre**: presupuesto por turno = 2 × casillas del frente (× ritmo); cada casilla cuesta 2000 × coste ÷ tropas de tiempo, como mucho 100 (coste 16,5 llanura, 20 meseta, 25 montaña); por debajo de 5 (más de ~6.600 tropas en llanura) **más tropas siguen acelerando** con rendimiento decreciente, 5 × √(t ÷ 5), hasta 1,25 (×4, hacia las 100.000 tropas). El coste se recalcula con las tropas que le quedan al ataque: un ejército grande arranca rápido y frena al gastarse. Bajas: magnitud ÷ 2,5 (**32 / 40 / 48**, 3,2 / 4 / 4,8 en pantalla: el doble que el documento). Las **colonias** pagan la mitad (16 / 20 / 24) y van el doble de rápido en tierra libre. Orden de conquista: por distancia al centro del país mezclando la normal y la mayor de |dx|, |dy| (`growSquare` 0,45): crece como un cuadrado de esquinas redondeadas. **Contra otro país**: ratio = tropas del defensor ÷ del ataque; bajas del atacante por casilla = magnitud × traidor × clamp(ratio, 0,6, 2) × (0,463 + 0,0039 × tropas del defensor por casilla); el defensor pierde sus tropas ÷ casillas por cada casilla; cada casilla cuesta speedCost × coste × efectos de defensa ÷ ancho del frente (speedCost = f(ratio) × clamp(ratio ÷ 20, 1, 50) ÷ 8,55, con f = ratio entre 0,82 y 7,5; por debajo de 0,82, es decir con más de 1,22 veces las tropas del defensor, **sigue acelerando**: f = 0,82 × √(ratio ÷ 0,82), hasta ×3 más rápido; las bajas no cambian). **Retirada**: a los 20 turnos; contra otro país se pierde el 25 %. **Cerco**: una bolsa sin costa rodeada por ti (de tierra libre o del defensor) pasa a ser tuya al momento. Para no recorrer cientos de casillas de tierra abierta en cada conquista, a partir de 8 casillas una sonda en línea recta comprueba si la bolsa escapa (al borde, al agua, a otro dueño o por tamaño); da el mismo resultado que el recorrido completo, pero gasta mucho menos, así que el presupuesto del turno ya no se agota y los cercos se resuelven para todas las naciones. Desde `doc-1.5` cada ataque guarda las casillas que conquista y busca cercos alrededor de ellas cada 4 turnos (0,4 s), con su fase propia para que no coincidan todos: lo mismo que antes, pero sin tirones cuando cientos de países crecen a la vez. Los bonus de «imperio grande» del documento no tienen fórmula pública: quedan neutros (×1). Sin órdenes de ataque (rápido, preparado, fortificar ni avance continuo). |
 | Desarrollo (tecla I) | **Economía**: oro por minuto e ingresos del último minuto por fuente (trabajadores, comercio, conquistas, botín, regalos) y gastos; qué daría construir ahora una ciudad (techo y regeneración), una fábrica o un puerto. **Especialización**: industria (+25 % de oro pasivo y los trenes de tus fábricas un 50 % más rentables, pero fábricas más caras), infraestructura (trenes y mercantes +60 %, raíles más largos, +1 barco) o desarrollo urbano (+15 % de población máxima, +10 % de crecimiento, ciudades un 20 % más baratas); la primera es gratis y cambiarla cuesta 300.000. **Tecnologías**: 12 en tres ramas (economía, ejército, defensa) con dos niveles; una a la vez, 150.000 la primera y cada una ×1,6 la siguiente (y 10 s más), así que no se pueden tener todas. La IA investiga según su carácter. |

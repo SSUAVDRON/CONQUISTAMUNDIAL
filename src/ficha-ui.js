@@ -52,7 +52,7 @@ export class FichaUI {
    * @param iconFor  kind → url de su icono (los de la barra)
    * @param onCancel al pulsar «Cancelar» en la tarjeta del móvil mientras colocas
    */
-  constructor(host, { iconFor, onCancel, onUpgrade }) {
+  constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned, onAutoUpgrade }) {
     const el = document.createElement('div');
     el.className = 'ficha';
     el.setAttribute('role', 'tooltip');
@@ -75,14 +75,23 @@ export class FichaUI {
         setAdvanced(this._avBtn);
         return;
       }
-      // «Activar» (doc-2.3) lo atiende la interfaz (paga y luego cierra)
-      if (e.target.closest('[data-activar]')) return;
+      // Mejorar un edificio tuyo tocado en el mapa (doc-2.4): la ficha sigue abierta («En obras»)
+      if (e.target.closest('[data-auto]')) {
+        if (this.cur?.type === 'propio') onAutoUpgrade?.(this.cur.b);
+        this._at = 0;
+        return;
+      }
+      if (e.target.closest('[data-mejorar-obra]')) {
+        if (this.cur?.type === 'propio') onUpgradeOwned?.(this.cur.b);
+        this._at = 0;
+        return;
+      }
       if (e.target.closest('[data-cancelar]')) onCancel?.(this.cur && this.cur.kind);
       else if (e.target.closest('[data-mejorar]')) {
         onUpgrade?.();
         this._at = 0;
       } else if (e.target.closest('[data-cerrar]')) this.hide();
-      else if (this.cur && (this.cur.mode === 'press' || this.cur.mode === 'bono')) this.hide();
+      else if (this.cur && (this.cur.mode === 'press' || this.cur.mode === 'bono' || (this.cur.mode === 'propio' && !e.target.closest('button')))) this.hide();
     });
     // Al pulsar o soltar Mayús cambia su altura: se vuelve a colocar
     document.addEventListener('info-avanzada', () => {
@@ -97,6 +106,65 @@ export class FichaUI {
   showBuilding(game, p, kind, anchor, mode) {
     this.cur = { type: 'obra', kind, anchor, mode };
     this.refresh(game, p, true);
+  }
+
+  /**
+   * Ficha de un edificio tuyo tocado en el mapa (doc-2.4): `make()` da su
+   * ownedCard y `anchor` su rectángulo en pantalla (sigue al edificio).
+   */
+  showOwned(b, make, anchor) {
+    this.cur = { type: 'propio', b, make, anchor, mode: 'propio' };
+    this._at = 0;
+    this.refreshOwned(true);
+  }
+
+  /** Rehace la ficha del edificio (3 veces por segundo) y la recoloca (siempre). */
+  refreshOwned(force = false) {
+    const cur = this.cur;
+    if (!cur || cur.type !== 'propio') return;
+    const now = performance.now();
+    if (force || (!this._held && now - this._at >= 330)) {
+      this._at = now;
+      const c = cur.make();
+      if (!c) {
+        this.hide();
+        return;
+      }
+      this._render(this._ownedHtml(c));
+    } else this._place();
+  }
+
+  _ownedHtml(c) {
+    const icon = this.iconFor ? this.iconFor(c.kind) : '';
+    const pips = `<div class="ficha-pips cinco" aria-label="Nivel ${c.level} de ${c.max}">${Array.from({ length: c.max }, (_, i) => `<span class="${i < c.level ? 'hecho' : i === c.level ? 'siguiente' : ''}"></span>`).join('')}</div>`;
+    const maxed = c.level >= c.max;
+    const rows = !maxed && c.rows.length
+      ? `<section class="ficha-sec"><h4>Nivel ${c.level} → ${c.level + 1}</h4><div class="ficha-niv">${c.rows
+          .map((r) => `<div class="fn-fila"><span class="fn-l">${esc(r.label)}</span>${r.from ? `<span class="fn-de">${esc(r.from)}</span><i class="fn-a">→</i>` : ''}<b>${esc(r.to)}</b></div>`)
+          .join('')}</div></section>`
+      : '';
+    let btn;
+    if (maxed) btn = '<div class="ficha-tienes"><i class="fi">' + ICONS.tienes + '</i><span>Nivel máximo</span></div>';
+    else if (c.upgrading) btn = `<div class="ficha-obras"><span style="width:${Math.round(c.progress * 100)}%"></span><b>En obras · ${Math.round(c.progress * 100)} %</b></div>`;
+    else btn = `<button type="button" class="ficha-mejorar" data-mejorar-obra ${c.ok ? '' : 'disabled'}>${c.auto && c.autoOn ? 'Mejorar ya' : 'Mejorar'} a nivel ${c.level + 1}<small>${c.ok ? `${formatNumber(c.cost)} de oro · ${seconds(c.time)}` : esc(c.reason)}</small></button>`;
+    // (doc-2.4) Mejora automática desde el nivel 2: qué hará y un botón para pausarla
+    let auto = '';
+    if (!maxed && c.level >= 1) {
+      if (c.level < 2) auto = '<div class="ficha-auto"><span>⚙️ Desde el nivel 2 sube sola en cuanto tengas el oro</span></div>';
+      else {
+        const what = c.upgrading ? 'Seguirá subiendo sola' : c.autoOn ? `Sube sola al nivel ${c.level + 1} cuando tengas ${formatNumber(c.cost)} de oro` : 'Mejora automática en pausa';
+        auto = `<div class="ficha-auto${c.autoOn ? '' : ' pausa'}"><span>⚙️ ${esc(what)}</span><button type="button" data-auto>${c.autoOn ? 'Pausar' : 'Reanudar'}</button></div>`;
+      }
+    }
+    return `
+      <div class="ficha-cab">
+        <span class="ficha-icono">${icon ? `<img src="${icon}" alt="">` : ''}</span>
+        <span class="ficha-titulos"><small>Tuyo · nivel ${c.level} de ${c.max}</small><strong>${esc(c.name)}</strong></span>
+      </div>
+      ${pips}
+      ${rows}
+      ${btn}
+      ${auto}`;
   }
 
   showBonus(bonus, anchor) {
@@ -140,7 +208,8 @@ export class FichaUI {
     }
     el.classList.toggle('ficha-dock', cur.mode === 'dock');
     el.classList.toggle('ficha-hoja', cur.mode === 'sheet');
-    el.dataset.grupo = cur.type === 'obra' ? this._group(cur.kind) : 'bono';
+    el.classList.toggle('ficha-propio', cur.mode === 'propio');
+    el.dataset.grupo = cur.type === 'obra' ? this._group(cur.kind) : cur.type === 'propio' ? this._group(cur.b.kind) : 'bono';
     clearTimeout(this._hideTimer);
     if (el.hidden) {
       el.hidden = false;
@@ -284,17 +353,6 @@ export class FichaUI {
   }
 
   _bonusHtml(b) {
-    if (b.pending) {
-      const P = b.pending;
-      return `
-      <div class="ficha-cab">
-        <span class="ficha-icono emoji">${esc(b.icon)}</span>
-        <span class="ficha-titulos"><small>Sin activar</small><strong>${esc(b.title.replace(/ \(sin activar\)$/, ''))}</strong></span>
-        <span class="ficha-precio${P.can ? '' : ' caro'}"><b>${esc(formatNumber(P.cost))}</b><small>de oro</small></span>
-      </div>
-      <p class="ficha-resumen">${esc(b.text)}</p>
-      <button type="button" class="ficha-activar${P.can ? '' : ' falta'}" data-activar>${P.can ? `Activar · ${esc(formatNumber(P.cost))} de oro` : `Te faltan ${esc(formatNumber(P.cost - (P.gold || 0)))}`}</button>`;
-    }
     const bar = b.left != null && b.total ? `<div class="ficha-tiempo"><span style="width:${Math.round(Math.min(1, b.left / b.total) * 100)}%"></span></div><div class="ficha-meta">${ICONS.reloj}Te quedan ${b.left} s</div>` : b.left == null ? '<div class="ficha-meta">Para siempre</div>' : '';
     return `
       <div class="ficha-cab">

@@ -127,15 +127,18 @@ export const CONFIG = {
   // Raíles y trenes de las fábricas
   railRange: 24 * RES, // alcance de las vías de una fábrica de nivel 1 (casillas de recorrido: en horizontal + en vertical)
   railRangePerLevel: 6 * RES, // y cuánto más por cada nivel extra
-  railMaxPerFactory: 12, // estaciones (ciudades, puertos, fábricas, pueblos y capitales) a la vez por fábrica, las más cercanas
+  railMaxPerFactory: 3, // conexiones de una fábrica (doc-2.4: antes 12): las 3 estaciones más cercanas, contando los enganches a vías existentes
   railJoinDist: 1.5 * RES, // una fábrica a esta distancia de una vía se engancha a ella (y a sus dos extremos)
   railMaxWater: 2 * RES, // casillas de agua que puede cruzar una vía (un puente corto); si no, no se tiende
   railRefresh: 20, // ticks entre recálculos de la red
   trainEveryMin: 150, // ticks entre trenes de un mismo raíl (con una sola fábrica de nivel 1)
   trainEveryMax: 300,
-  trainFactoryBoost: 0.2, // cada fábrica terminada más del mismo dueño: +20 % de trenes en todas sus vías
+  trainFactoryBoost: 0.1, // cada fábrica terminada más del mismo dueño: +10 % de trenes en todas sus vías (doc-2.4: antes 20 %)
   trainLevelBoost: 0.25, // y cada nivel de la fábrica, +25 % en las suyas
-  trainBoostMax: 4, // como mucho ×4 (nunca menos de trainEveryFloor entre dos)
+  trainBoostMax: 2.5, // como mucho ×2,5 (doc-2.4: antes ×4; nunca menos de trainEveryFloor entre dos)
+  // Rendimiento decreciente (doc-2.4): cada tren de un dueño con n fábricas
+  // rinde 1 / (1 + trainDiminish × (n − 1)): con 10, el 79 %; con 30, el 53 %
+  trainDiminish: 0.03,
   trainEveryFloor: 40,
   trainSpeed: 0.8 * RES, // casillas por tick (el oro por estación: mecanicas.js)
 

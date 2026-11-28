@@ -6,11 +6,11 @@ import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, fo
 import { drawBuildingReal, flagCss, hasFlag } from './icons.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
-import { MECH, regenPerTick, tradeGold } from './mecanicas.js';
+import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecanicas.js';
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { CapitalPanel } from './ayuntamiento.js';
-import { activeBonuses, shortEffect } from './fichas.js';
+import { activeBonuses, ownedCard, shortEffect } from './fichas.js';
 import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { placement } from './resumen.js';
@@ -420,6 +420,8 @@ export class UI {
       },
       onCancel: (k) => k && this.handlers.onBuildMode?.(k),
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
+      onUpgradeOwned: (b) => this.handlers.onUpgradeBuilding?.(b),
+      onAutoUpgrade: (b) => this.handlers.onAutoUpgrade?.(b),
     });
     // Tocar fuera cierra la ficha que se abrió al mantener pulsado o al tocar un bono
     document.addEventListener('pointerdown', (e) => {
@@ -440,25 +442,10 @@ export class UI {
     $('bonos').addEventListener('click', (e) => {
       const chip = e.target.closest('.bufo');
       if (!chip) return;
-      // (doc-2.3) Sin activar: con el ratón (que ya ha visto la ficha) se paga
-      // al pulsar; con el dedo, la ficha sale primero con su botón «Activar»
-      const b = (this._bonuses || []).find((x) => x.id === chip.dataset.id);
-      if (b?.pending && (this._lastPointer === 'mouse' || (this._ficha.cur?.mode === 'bono' && this._ficha.cur.anchor === chip))) {
-        this._activate(b);
-        return;
-      }
       if (this._ficha.cur?.mode === 'bono' && this._ficha.cur.anchor === chip) this._ficha.hide();
       else this._showBonus(chip);
     });
-    $('bonos').addEventListener('pointerdown', (e) => {
-      this._lastPointer = e.pointerType;
-    });
-    this._ficha.el.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-activar]');
-      if (!btn || this._ficha.cur?.type !== 'bono') return;
-      const b = (this._bonuses || []).find((x) => x.id === this._ficha.cur.bonus.id);
-      if (b?.pending) this._activate(b);
-    });
+
 
     // Bandeja del móvil: flota encima del panel (que recorta lo que sobresale)
     const tray = document.createElement('div');
@@ -1235,6 +1222,7 @@ export class UI {
     this._game = game;
     this._human = human;
     const landCount = game.map.landCount;
+    this._checkLevelUp(game, human);
 
     // Aviso central: despliegue o construcción en curso
     const aviso = $('aviso');
@@ -1463,9 +1451,10 @@ export class UI {
     }
     if (f.cur) {
       if (f.cur.type === 'obra') f.refresh(game, human);
+      else if (f.cur.type === 'propio') f.refreshOwned();
       else if (f.cur.type === 'bono') {
         const b = activeBonuses(game, human).find((x) => x.id === f.cur.bonus.id);
-        if (b && (b.left !== f.cur.bonus.left || b.text !== f.cur.bonus.text || b.value !== f.cur.bonus.value)) f.showBonus(b, f.cur.anchor);
+        if (b && (b.left !== f.cur.bonus.left || b.value !== f.cur.bonus.value)) f.showBonus(b, f.cur.anchor);
         else if (!b) f.hide();
       }
     }
@@ -1498,7 +1487,7 @@ export class UI {
     for (const b of list) {
       seen.add(b.id);
       let el = box.querySelector(`[data-id="${CSS.escape(b.id)}"]`);
-      const kind = b.id === 'capital' ? 'capital' : b.pending ? 'pendiente' : b.left != null ? 'temporal' : 'siempre';
+      const kind = b.id === 'capital' ? 'capital' : b.left != null ? 'temporal' : 'siempre';
       if (!el) {
         el = document.createElement('button');
         el.type = 'button';
@@ -1526,8 +1515,8 @@ export class UI {
         else box.prepend(el);
       }
       prev = el;
-      const label = b.pending ? formatNumber(b.pending.cost) : b.left != null ? (b.left >= 60 ? `${Math.ceil(b.left / 60)}m` : `${b.left}s`) : b.value.replace(/\s*(oro|techo|crecim\.)$/, '');
-      if (b.pending) el.classList.toggle('puede', b.pending.can);
+      // (doc-2.4) Debajo del emoji, el temporizador (m:ss); la capital, su nivel; los de siempre, nada
+      const label = b.left != null ? `${Math.floor(b.left / 60)}:${String(b.left % 60).padStart(2, '0')}` : kind === 'capital' ? `Nv ${this._human?.capital?.up || 0}` : '';
       const t = el.lastElementChild;
       if (t.textContent !== label) t.textContent = label;
       if (b.left != null && b.total) el.style.setProperty('--f', String(Math.min(1, Math.max(0, 1 - b.left / b.total))));
@@ -1540,6 +1529,58 @@ export class UI {
       }
     }
     for (const el of [...box.children]) if (!seen.has(el.dataset.id)) el.remove();
+  }
+
+  /**
+   * Subida de nivel del ayuntamiento (doc-2.4): cuando la capital sube, un
+   * aviso dorado en el centro de la pantalla con el nivel y lo que otorga
+   * (oro, banco, murallas y su premio, si lo tiene). No se puede pulsar ni
+   * tapa los clics, y se va solo a los pocos segundos.
+   */
+  _checkLevelUp(game, human) {
+    const cap = human && human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
+    const up = cap ? cap.up || 0 : -1;
+    if (this._lvlGame !== game) {
+      this._lvlGame = game;
+      this._lvlSeen = up;
+      return;
+    }
+    if (up > this._lvlSeen && up > 0 && game.phase === 'playing') this.showLevelUp(human, up);
+    this._lvlSeen = up;
+  }
+
+  showLevelUp(human, lvl) {
+    const C = MECH.capital;
+    const pk = capitalPerks(lvl);
+    const prev = capitalPerks(lvl - 1);
+    const gold = C.gold * lvl + pk.gold;
+    const wall = (C.wallMult + C.wallMultPerLevel * lvl) * pk.wallX;
+    const perk = C.perks.find((x) => x.level === lvl);
+    const items = [
+      ['💰', `+${Math.round((gold - (C.gold * (lvl - 1) + prev.gold)) * 100)} % de oro pasivo`, lvl > 1 ? `ahora +${Math.round(gold * 100)} %` : ''],
+      ['🏦', `Banco de ${fmtTroops(human.maxTroops() * bankShare(lvl))} tropas`, `el ${Math.round(bankShare(lvl) * 100)} % de tu techo`],
+      ['🧱', `Murallas ×${(Math.round(wall * 10) / 10).toString().replace('.', ',')}`, ''],
+    ];
+    let box = document.getElementById('subida-nivel');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'subida-nivel';
+      box.className = 'subida-nivel';
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-live', 'polite');
+      $('hud').append(box);
+    }
+    const tier = CAPITAL_TIERS[capitalTier(lvl)];
+    box.innerHTML = `
+      <div class="sn-rayos" aria-hidden="true"></div>
+      <small class="sn-cab">Ayuntamiento · ${escapeHtml(tier.name)}</small>
+      <strong class="sn-nivel">¡Nivel ${lvl}!</strong>
+      <ul class="sn-lista">${items.map(([i, t, n]) => `<li><span class="sn-ico">${i}</span><span>${escapeHtml(t)}${n ? ` <em>${escapeHtml(n)}</em>` : ''}</span></li>`).join('')}${perk ? `<li class="sn-premio"><span class="sn-ico">⭐</span><span>Premio: ${escapeHtml(perk.text)}</span></li>` : ''}</ul>`;
+    box.classList.remove('ver');
+    void box.offsetWidth;
+    box.classList.add('ver');
+    clearTimeout(this._lvlTimer);
+    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), perk ? 5200 : 4200);
   }
 
   /** El emblema del ayuntamiento en un lienzo (para las fichas), rehecho al cambiar de nivel. */
@@ -1594,15 +1635,29 @@ export class UI {
     if (animated) drawCapitalFx(g, c.width / 2, c.height / 2 + 2, size, lvl, now, { back: false });
   }
 
-  /** Paga y activa un punto o lugar sin activar (doc-2.3); si no llega el oro, lo dice. */
-  _activate(b) {
-    const P = b.pending;
-    if (!P.can) {
-      this.hint(`Te falta oro: activarlo cuesta ${formatNumber(P.cost)}`, 'warn');
-      return;
-    }
-    this.handlers.onActivate?.(P.what, P.id);
-    if (this._ficha.cur?.type === 'bono') this._ficha.hide();
+  /**
+   * Ficha de un edificio tuyo tocado en el mapa (doc-2.4), con su nivel, lo
+   * que gana con el siguiente y «Mejorar». `at()` da su posición en pantalla.
+   */
+  showOwnedBuilding(game, human, b, at) {
+    const anchor = {
+      getBoundingClientRect: () => {
+        const [x, y] = at();
+        return { left: x - 14, right: x + 14, top: y - 16, bottom: y + 12, width: 28, height: 28 };
+      },
+      contains: () => false,
+    };
+    const make = () => (game.buildingAt.get(b.tile) === b && b.owner === human.id ? ownedCard(game, human, b) : null);
+    this._ficha.showOwned(b, make, anchor);
+  }
+
+  /** ¿Está abierta la ficha de este edificio? (tocarlo otra vez la cierra) */
+  ownedOpen(b) {
+    return this._ficha.cur?.type === 'propio' && this._ficha.cur.b === b;
+  }
+
+  hideFicha() {
+    this._ficha.hide();
   }
 
   _showBonus(chip) {
@@ -1726,7 +1781,7 @@ export class UI {
     const k = h.paceRegen * h.regenMult * h.troopMult * Math.max(0.1, 1 + h.mods.growth) * 10;
     const gain = (regenPerTick(P, cap + extra) - regenPerTick(P, cap)) * k;
     out.city = `${BUILDINGS.city.name} (${formatNumber(game.buildCost(h, 'city'))}): +${fmtTroops(extra)} de techo de tropas → ~+${fmtTroops(Math.max(0, gain))} tropas/s ahora`;
-    out.factory = `${BUILDINGS.factory.name} (${formatNumber(game.buildCost(h, 'factory'))}): vías a la vez a las ciudades, puertos, fábricas, pueblos y capitales cercanas (o enganchada a la vía que pise); más fábricas, más trenes; cada tren da ${formatNumber(MECH.trainRewards.self)} de oro (${formatNumber(MECH.trainRewards.ally)} en estaciones aliadas)`;
+    out.factory = `${BUILDINGS.factory.name} (${formatNumber(game.buildCost(h, 'factory'))}): vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas (ciudades, puertos, fábricas, pueblos y capitales; o la vía que pise); más fábricas, más trenes; cada tren da ${formatNumber(MECH.trainRewards.self)} de oro (${formatNumber(MECH.trainRewards.ally)} en estaciones aliadas), algo menos cuantas más fábricas tengas`;
     out.port = `${BUILDINGS.port.name} (${formatNumber(game.buildCost(h, 'port'))}): mercantes a puertos de otros jugadores; al llegar, los dos cobráis (~${formatNumber(tradeGold(100))} en una ruta corta, ~${formatNumber(tradeGold(300))} en una larga)`;
     return out;
   }

@@ -9,7 +9,7 @@ import { PLACES } from './names.js';
 export const POI_TYPES = {
   capital: {
     name: 'Capital',
-    desc: 'Capital de una nación. Conquistarla da un gran botín y su dueño crece un 15 % menos hasta recuperarla. Cada capital que controles: +5 % de oro y de crecimiento',
+    desc: 'Capital de una nación. Conquistarla da un gran botín y su dueño crece un 15 % menos hasta recuperarla. Cada capital que controles: +5 % de crecimiento y de oro (el oro, menos cuantas más tengas)',
     short: '+5 % oro y crecimiento',
     color: '#f2c14e',
   },
@@ -22,6 +22,10 @@ export const POI_TYPES = {
 /** Efectos (los usa Game._refreshMods; el del paso se aplica en el coste de cada casilla). */
 export const POI = {
   capitalGold: 0.05,
+  // doc-2.4: rendimiento decreciente del oro de las capitales (n capitales:
+  // capitalGold × n / (1 + capitalGoldFalloff × n); 10 → +28 %, 40 → +48 %;
+  // antes +5 % cada una sin tope y el líder llegaba a +200 %)
+  capitalGoldFalloff: 0.08,
   capitalGrowth: 0.05,
   capitalLostGrowth: -0.15,
   industryGold: 0.15,

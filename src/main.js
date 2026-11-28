@@ -2130,8 +2130,8 @@ function coopGroups(n, coop) {
 
 /** Con roles en el cooperativo: qué decide cada uno (para evitar compras o ataques por accidente). */
 const ROLE_TYPES = {
-  militar: new Set(['action', 'cancelAttack', 'bank']),
-  economia: new Set(['share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
+  militar: new Set(['action', 'cancelAttack', 'bank', 'autoUpgrade']),
+  economia: new Set(['autoUpgrade', 'activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
 };
 const MILITARY_BUILDS = new Set(['fort', 'warship', 'missile', 'hbomb', 'mirv', 'silo', 'sam']);
 const ROLE_NAMES = { militar: 'mando militar', economia: 'economía y diplomacia' };
@@ -2273,6 +2273,32 @@ function dragEdgePan(dt) {
   }
 }
 
+/** Edificios que suben de nivel tocándolos (la capital tiene su panel). */
+const LEVELED = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
+
+/**
+ * Edificio tuyo bajo el toque (sx, sy), si el toque cae en tu territorio: el
+ * más cercano a menos de ~16 px (o de su tamaño en pantalla).
+ */
+function ownBuildingAt(sx, sy, tile) {
+  const { game, human } = state;
+  if (!game || !human || tile < 0 || game.owner[tile] !== human.id) return null;
+  const m = game.map;
+  const reach = Math.max(16, camera.zoom * RES * 2.2);
+  let best = null;
+  let bestD = reach * reach;
+  for (const b of game.buildings) {
+    if (b.owner !== human.id || !LEVELED.has(b.kind)) continue;
+    const [bx, by] = camera.worldToScreen(m.x(b.tile) + 0.5, m.y(b.tile) + 0.5);
+    const d = (bx - sx) * (bx - sx) + (by - sy) * (by - sy);
+    if (d < bestD) {
+      bestD = d;
+      best = b;
+    }
+  }
+  return best;
+}
+
 /** Dónde se dibuja la vista previa del edificio: el dedo que arrastra, el último sitio sin hueco o el ratón. */
 function buildPreviewTile(now) {
   if (state.drag) return state.drag.tile;
@@ -2299,6 +2325,19 @@ const input = new Input(canvas, camera, {
       const act = state.renderer?.activateAt(sx, sy);
       if (act) {
         humanIntent({ type: 'activate', what: act.what, id: act.id });
+        return;
+      }
+      // (doc-2.4) Un edificio tuyo: su ficha con «Mejorar» (antes solo se
+      // mejoraba eligiéndolo en la barra y tocándolo, y casi nadie lo sabía)
+      const own = ownBuildingAt(sx, sy, tile);
+      if (own) {
+        if (ui.ownedOpen(own)) ui.hideFicha();
+        else ui.showOwnedBuilding(state.game, state.human, own, () => {
+          const m = state.game.map;
+          const [bx, by] = camera.worldToScreen(m.x(own.tile) + 0.5, m.y(own.tile) + 0.5);
+          const r = canvas.getBoundingClientRect();
+          return [r.left + bx, r.top + by];
+        });
         return;
       }
       tile = aimTap(sx, sy, tile, touch);
@@ -2374,6 +2413,18 @@ ui.on({
   // Desarrollo y diplomacia ampliada
   onSpec: (spec) => humanIntent({ type: 'spec', spec }),
   onActivate: (what, id) => humanIntent({ type: 'activate', what, id }),
+  onAutoUpgrade: (b) => humanIntent({ type: 'autoUpgrade', tile: b.tile, on: !!b.autoOff }),
+  onUpgradeBuilding: (b) => {
+    const { game, human } = state;
+    if (!game || !human) return;
+    const check = game.canBuild(human, b.kind, b.tile);
+    if (!check.ok) {
+      ui.hint(check.reason, 'warn');
+      sound.play('error', 0.7, 300);
+      return;
+    }
+    humanIntent({ type: 'build', kind: b.kind, tile: b.tile });
+  },
   onResearch: (tech) => humanIntent({ type: 'research', tech }),
   onPact: (id, on) => humanIntent({ type: 'proposePact', targetId: id, on }),
   onPeace: (id, tribute) => humanIntent({ type: 'offerPeace', targetId: id, tribute }),

@@ -24,7 +24,7 @@
  * industria y población, pueblos, pesqueros, comercio más frecuente y
  * lugares de interés. En multijugador, versiones distintas no juegan juntas.
  */
-export const MECH_VERSION = 'doc-2.3'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano; doc-2.2: zona de la capital ajustada al terreno y asedio del banco; doc-2.3: puntos y lugares con guarnición (×5) que se activan pagando oro
+export const MECH_VERSION = 'doc-2.4'; // doc-2.0: RES 4 con las fórmulas que cuentan casillas pasadas a superficie (GRID); doc-2.1: edificios más juntos (3 · RES) y ajuste al hueco libre más cercano; doc-2.2: zona de la capital ajustada al terreno y asedio del banco; doc-2.3: puntos y lugares con guarnición (×5) que se activan pagando oro; doc-2.4: fábricas con 3 conexiones, trenes que rinden menos y oro de capitales decreciente
 
 /**
  * Perfiles de reglas versionados (el ritmo y los añadidos de Trinchera). El
@@ -47,8 +47,8 @@ export const MECH_VERSION = 'doc-2.3'; // doc-2.0: RES 4 con las fórmulas que c
  * (contra tierra libre y contra países); paceRegen, la regeneración.
  */
 export const PROFILES = {
-  clasico: { id: 'clasico-15', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-  trinchera: { id: 'trinchera-13', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+  clasico: { id: 'clasico-16', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+  trinchera: { id: 'trinchera-14', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 
 /** Perfil de unas reglas (sin perfil válido, el histórico: trinchera). */
@@ -188,7 +188,8 @@ export const MECH = {
   // (base + perTile × casillas de ida) × (1 + 0,25 por nivel por encima del 1)
   fishing: { checkEvery: 20, maxPerPort: 3, base: 6000, perTile: 300, levelBonus: 0.25, fishTicks: 100, minDist: 6, maxDist: 20 },
   // Comercio ferroviario (sección 04.4, wiki OpenFront Train): oro al llegar a cada estación según la relación
-  trainRewards: { self: 10000, neutral: 10000, ally: 35000, enemy: 0 },
+  // (doc-2.4: antes 10k, 10k y 35k; con muchas fábricas el final de partida daba demasiado oro)
+  trainRewards: { self: 8000, neutral: 8000, ally: 25000, enemy: 0 },
 
   // doc-1.6 (PROPUESTA nuestra): el territorio produce. Oro por turno =
   // taxK × casillas^taxExp, con las casillas del documento (mundo de
@@ -258,7 +259,7 @@ export const MECH = {
     ],
   },
   // Pueblos (doc-1.6): pequeños y baratos; +30 de oro por turno y +60k de techo por nivel
-  village: { gold: 30, cap: 60000, step: 40000, priceCap: 400000 },
+  village: { gold: 30, cap: 60000, step: 40000, priceCap: 1000000 }, // doc-2.4: tope de precio 1M (antes 400k: al final se compraban a cientos)
 };
 
 /**

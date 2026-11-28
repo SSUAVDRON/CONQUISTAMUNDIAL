@@ -4653,6 +4653,17 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .ficha { max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; }
 #hud.escritorio .ficha.ficha-hoja { pointer-events: auto; }
 .ficha.ficha-hoja .ficha-mejorar { margin-top: 9px; }
+/* (doc-2.4) Ficha de un edificio tuyo tocado en el mapa: se puede pulsar también en el ordenador */
+#hud.escritorio .ficha.ficha-propio { pointer-events: auto; }
+.ficha.ficha-propio { width: 268px; }
+.ficha-obras { position: relative; display: grid; place-items: center; height: 32px; margin-top: 10px; border-radius: 11px; overflow: hidden; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); }
+.ficha-obras span { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(242, 179, 61, 0.28), rgba(242, 179, 61, 0.55)); transition: width 0.3s linear; }
+.ficha-obras b { position: relative; font-size: 12.5px; color: #ffe3a1; }
+.ficha-auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 9px; background: rgba(155, 227, 143, 0.08); border: 1px solid rgba(155, 227, 143, 0.22); font-size: 11.5px; color: #cfe9c9; line-height: 1.3; }
+.ficha-auto span { flex: 1; }
+.ficha-auto.pausa { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.14); color: #c9d0db; }
+.ficha-auto button { flex: none; min-height: 0; padding: 4px 9px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 11px/1.2 system-ui, sans-serif; cursor: pointer; }
+.ficha-auto button:hover { background: rgba(255, 255, 255, 0.16); }
 .ficha.ficha-hoja .ficha-pips { margin-top: 10px; }
 
 /* =========================================================== Perfil renovado (con amigos y clan) */
@@ -6747,27 +6758,17 @@ body #hud.hud3 #pj-banco.ayto .banco-btn { width: auto; }
 /* El tiempo que ha pasado, oscurecido en el sentido de las agujas del reloj */
 #hud .bufo .bufo-barrido { position: absolute; inset: 0; border-radius: 6px; pointer-events: none; background: conic-gradient(rgba(0, 0, 0, 0.62) calc(var(--f) * 360deg), transparent 0); }
 #hud .bufo:not(.temporal) .bufo-barrido { display: none; }
-#hud .bufo .bufo-t { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); font: 800 11px/1 system-ui, sans-serif; color: #fff3c4; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
-#hud .bufo.siempre .bufo-t, #hud .bufo.capital .bufo-t { color: #b9f0ad; font-size: 10px; }
+/* (doc-2.4) El temporizador, justo debajo del emoji: una pastilla oscura con m:ss */
+#hud .bufo .bufo-t { position: absolute; left: 50%; top: calc(100% + 3px); transform: translateX(-50%); padding: 1px 5px; border-radius: 6px; background: rgba(8, 10, 16, 0.82); font: 800 11px/1.25 system-ui, sans-serif; color: #fff3c4; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+#hud .bufo .bufo-t:empty { display: none; }
+#hud .bufo.capital .bufo-t { color: #ffe08a; font-size: 10px; }
+#hud .bufo.acaba .bufo-t { color: #ff9f8f; }
 #hud .bufo:hover { border-color: #fff0bf; filter: brightness(1.12); }
-/* (doc-2.3) Tuyo sin activar: apagado con su precio; dorado y latiendo si te llega */
-#hud .bufo.pendiente { cursor: pointer; border-style: dashed; border-color: rgba(200, 190, 160, 0.7); background: linear-gradient(180deg, #2a2a2c, #151518); }
-#hud .bufo.pendiente .bufo-ic { filter: grayscale(0.85) brightness(0.8); }
-#hud .bufo.pendiente .bufo-t { color: #d7cfb8; }
-#hud .bufo.pendiente::after { content: '+'; position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; border-radius: 5px; display: grid; place-items: center; font: 900 12px/1 system-ui, sans-serif; color: #2b1c00; background: #b9ad8c; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
-#hud .bufo.pendiente.puede { border-style: solid; border-color: #ffd65c; animation: bufoPuede 1.4s ease-in-out infinite; }
-#hud .bufo.pendiente.puede .bufo-ic { filter: grayscale(0.35); }
-#hud .bufo.pendiente.puede .bufo-t { color: #ffe08a; }
-#hud .bufo.pendiente.puede::after { background: linear-gradient(180deg, #ffe08a, #e0a12e); }
-@keyframes bufoPuede { 50% { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 12px 2px rgba(255, 205, 80, 0.75); } }
-.ficha-activar { display: block; width: 100%; margin: 9px 0 0; padding: 8px 10px; border: 0; border-radius: 9px; font: 800 13px/1.1 system-ui, sans-serif; color: #2b1c00; background: linear-gradient(180deg, #ffe08a, #e0a12e); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35); cursor: pointer; }
-.ficha-activar.falta { color: #f3d9c9; background: linear-gradient(180deg, #5a4a44, #3d322e); cursor: default; }
-#hud.escritorio .ficha-activar { display: none; }
 #hud .bufo.entra { animation: bufoEntra 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes bufoEntra { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
 #hud .bufo.acaba { animation: bufoAcaba 0.8s ease-in-out infinite; }
 @keyframes bufoAcaba { 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { #hud .bufo.entra, #hud .bufo.acaba, #hud .bufo.pendiente.puede { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #hud .bufo.entra, #hud .bufo.acaba { animation: none; } }
 /* La ficha de la nación y las propuestas bajan si hay bonos */
 body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-top) + 72px); }
 @media (max-width: 720px), (max-height: 500px) {
@@ -6777,4 +6778,57 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
   #hud .bufo .bufo-ic { font-size: 18px; }
   #hud .bufo .bufo-ic img { width: 28px; height: 28px; }
   #hud .bufo .bufo-t { font-size: 10px; }
+}
+
+/* ===================================================================
+   Subida de nivel del ayuntamiento (doc-2.4): aviso dorado en el centro,
+   que no tapa los clics y se va solo
+   =================================================================== */
+#hud .subida-nivel {
+  position: fixed;
+  left: 50%;
+  top: 21%;
+  z-index: 40;
+  width: min(340px, calc(100vw - 32px));
+  padding: 14px 18px 12px;
+  border-radius: 18px;
+  text-align: center;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(80, 58, 18, 0.9), rgba(16, 14, 10, 0.86) 70%);
+  border: 1px solid rgba(255, 214, 120, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 40px rgba(255, 190, 70, 0.25);
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.9);
+  visibility: hidden;
+  overflow: hidden;
+}
+#hud .subida-nivel.ver { visibility: visible; animation: subidaEntra 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) forwards; }
+#hud .subida-nivel:not(.ver) { transition: opacity 0.6s ease, transform 0.6s ease, visibility 0s 0.6s; }
+@keyframes subidaEntra {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.75); }
+  60% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+#hud .subida-nivel .sn-rayos { position: absolute; left: 50%; top: 34px; width: 360px; height: 360px; margin: -180px 0 0 -180px; background: repeating-conic-gradient(rgba(255, 214, 120, 0.16) 0deg 8deg, transparent 8deg 22deg); border-radius: 50%; mask-image: radial-gradient(circle, #000 18%, transparent 62%); -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 62%); animation: subidaGira 9s linear infinite; }
+@keyframes subidaGira { to { transform: rotate(360deg); } }
+#hud .subida-nivel .sn-cab { position: relative; display: block; font: 800 10.5px/1 system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: #f3d48a; }
+#hud .subida-nivel .sn-nivel { position: relative; display: block; margin: 4px 0 8px; font-family: var(--serif); font-size: 34px; line-height: 1.05; font-weight: 900; background: linear-gradient(180deg, #fff6d2, #ffd15c 55%, #d98b1c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.6)) drop-shadow(0 0 14px rgba(255, 190, 70, 0.55)); }
+#hud .subida-nivel .sn-lista { position: relative; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; text-align: left; }
+#hud .subida-nivel .sn-lista li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); font-size: 12.5px; font-weight: 700; color: #fff3d6; opacity: 0; animation: subidaFila 0.35s ease forwards; }
+#hud .subida-nivel .sn-lista li:nth-child(1) { animation-delay: 0.25s; }
+#hud .subida-nivel .sn-lista li:nth-child(2) { animation-delay: 0.35s; }
+#hud .subida-nivel .sn-lista li:nth-child(3) { animation-delay: 0.45s; }
+#hud .subida-nivel .sn-lista li:nth-child(4) { animation-delay: 0.6s; }
+#hud .subida-nivel .sn-lista em { font-style: normal; font-weight: 600; color: rgba(255, 243, 214, 0.6); font-size: 11px; }
+#hud .subida-nivel .sn-premio { background: rgba(255, 205, 80, 0.16) !important; color: #ffe08a !important; }
+#hud .subida-nivel .sn-ico { width: 20px; text-align: center; font-size: 15px; }
+@keyframes subidaFila { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px), (max-height: 500px) {
+  #hud .subida-nivel { top: 16%; width: min(300px, calc(100vw - 32px)); padding: 11px 14px 10px; }
+  #hud .subida-nivel .sn-nivel { font-size: 28px; margin-bottom: 6px; }
+  #hud .subida-nivel .sn-lista li { font-size: 11.5px; padding: 3px 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud .subida-nivel.ver { animation: none; opacity: 1; transform: translate(-50%, 0); }
+  #hud .subida-nivel .sn-rayos, #hud .subida-nivel .sn-lista li { animation: none; opacity: 1; }
 }

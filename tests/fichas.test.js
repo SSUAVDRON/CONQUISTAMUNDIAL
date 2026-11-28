@@ -39,7 +39,7 @@ test('fichas: todo lo de la barra tiene su ficha con qué da, cuánto cuesta y c
 test('fichas: las cifras son las de la partida (pueblo, ciudad) y la capital enseña su siguiente nivel', () => {
   const { game, h } = play();
   const v = buildingCard(game, h, 'village');
-  assert.equal(v.gives[0].value, `+${Math.round(MECH.village.gold * h.goldMult * (1 + h.mods.gold) * 10)}/s`);
+  assert.equal(v.gives[0].value, `+${Math.floor(MECH.village.gold * h.goldMult * (1 + h.mods.gold) * 10 + 1e-9)}/s`);
   const cap = buildingCard(game, h, 'capUp');
   assert.equal(cap.next.title, 'Nivel 0 → 1');
   assert.ok(cap.next.rows.some((r) => r.label === 'Banco de tropas'));

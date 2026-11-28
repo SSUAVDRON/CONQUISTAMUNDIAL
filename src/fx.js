@@ -98,6 +98,9 @@ export function resetFxSprites() {
   SPRITES = null;
 }
 
+/** «+oro» a la vez en pantalla, como mucho (goldLabel). */
+const GOLD_MAX = 5;
+
 /** Sprites que se dibujan sumando luz. */
 const ADDITIVE = new Set(['fire', 'core', 'red', 'blue', 'gold', 'violet']);
 
@@ -120,6 +123,7 @@ export class Fx {
   }
 
   clear() {
+    if (this._golds) this._golds.length = 0;
     this.parts.length = 0;
     this.decals.length = 0;
     this.scripts.length = 0;
@@ -579,6 +583,66 @@ export class Fx {
    * Rótulo flotante sobre el mapa («¡DERRIBADO!»): tamaño fijo en pantalla,
    * sube un poco y se apaga. Va aparte de las partículas para que nunca se pierda.
    */
+  /**
+   * «+oro» que se agrupa (doc-2.4): si ya hay uno vivo cerca (a `merge`
+   * casillas), suma la cifra y vuelve a saltar en vez de poner otro encima;
+   * como mucho GOLD_MAX a la vez (lo que sobra se suma al más cercano o, si
+   * está muy lejos, no se pinta: el oro ya está en la barra de arriba).
+   * Antes cada tren y cada pesquero dejaba su número y con muchas fábricas
+   * se amontonaban hasta no verse nada.
+   */
+  goldLabel(x, y, gold, { px = 12, merge = 6, life = 1.5, color = '#ffd76a' } = {}) {
+    const list = (this._golds ??= []);
+    let best = null;
+    let bestD = Infinity;
+    for (const g of list) {
+      const d = Math.hypot(g.x - x, g.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = g;
+      }
+    }
+    const fmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}k` : String(Math.round(n)));
+    if (best && (bestD <= merge || (list.length >= GOLD_MAX && bestD <= merge * 4))) {
+      best.gold += gold;
+      best.text = `+${fmt(best.gold)}`;
+      best.age = Math.min(best.age, 0.12); // vuelve a saltar y dura otra vez
+      best.hits++;
+      return;
+    }
+    if (list.length >= GOLD_MAX) return;
+    const g = { x, y, gold, text: `+${fmt(gold)}`, age: 0, hits: 1 };
+    list.push(g);
+    this.scripts.push({
+      update(dt) {
+        g.age += dt;
+        if (g.age < life) return true;
+        list.splice(list.indexOf(g), 1);
+        return false;
+      },
+      draw(ctx, cam) {
+        const t = g.age / life;
+        const z = cam.zoom;
+        const sx = (g.x - cam.x) * z;
+        const sy = (g.y - cam.y) * z - 12 - t * 16;
+        const pop = t < 0.08 ? 0.7 + 3.75 * t : 1;
+        const size = Math.round(Math.min(px + 4, px + Math.log2(g.hits)) * pop);
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (1 - t) * 2.4);
+        ctx.font = `900 ${size}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(6, 12, 24, 0.85)';
+        ctx.strokeText(g.text, sx, sy);
+        ctx.fillStyle = color;
+        ctx.fillText(g.text, sx, sy);
+        ctx.restore();
+      },
+    });
+  }
+
   label(x, y, text, color, px = 14, life = 1.8) {
     let age = 0;
     this.scripts.push({

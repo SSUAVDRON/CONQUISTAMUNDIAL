@@ -52,10 +52,10 @@ test('la fábrica une con raíles las ciudades cercanas, también las enemigas',
   assert.ok(rails.filter((r) => !r.join).every((r) => r.len <= game.railRange(factory.level) + 1e-9));
 });
 
-test('los trenes dan oro al llegar según la relación (10k propia o neutral, 35k aliada)', async () => {
+test('los trenes dan oro al llegar según la relación (8k propia o neutral, 25k aliada; doc-2.4)', async () => {
   const { MECH } = await import('../src/mecanicas.js');
   const { game, a, b } = setup();
-  assert.deepEqual(MECH.trainRewards, { self: 10000, neutral: 10000, ally: 35000, enemy: 0 });
+  assert.deepEqual(MECH.trainRewards, { self: 8000, neutral: 8000, ally: 25000, enemy: 0 });
   let neutral = 0;
   for (let i = 0; i < 1500 && !neutral; i++) {
     const before = a.gold;
@@ -65,7 +65,7 @@ test('los trenes dan oro al llegar según la relación (10k propia o neutral, 35
     const arrivals = game.effects.filter((e) => e.kind === 'train' && e.tick === t0 + 1 && e.owner === a.id);
     if (arrivals.length === 1 && arrivals[0].other === b.id && game.owner[game.rails.find((r) => r.station.owner === b.id)?.station.tile] === b.id) {
       const gained = a.gold - before - income;
-      if (Math.abs(gained - 10000 * a.goldMult * (1 + a.mods.trade)) < 1e-6 || Math.abs(gained - 10000 * (1 + a.mods.trade)) < 1e-6) neutral = gained;
+      if (Math.abs(gained - 8000 * a.goldMult * (1 + a.mods.trade)) < 1e-6 || Math.abs(gained - 8000 * (1 + a.mods.trade)) < 1e-6) neutral = gained;
     }
   }
   assert.ok(a.stats.trainGold > 0, 'A cobra sus trenes');
@@ -168,6 +168,7 @@ test('más fábricas, más trenes (y más oro)', () => {
   };
   const one = gaps(1);
   const four = gaps(4);
-  assert.ok(four < one * 0.7, `con cuatro fábricas salen más trenes: ${Math.round(four)} frente a ${Math.round(one)} ticks`);
+  // doc-2.4: +10 % de trenes por fábrica (antes +20 %): con cuatro, ×1,3
+  assert.ok(four < one * 0.85, `con cuatro fábricas salen más trenes: ${Math.round(four)} frente a ${Math.round(one)} ticks`);
   assert.ok(gaps(50) >= CONFIG.trainEveryFloor, 'con un mínimo entre trenes');
 });

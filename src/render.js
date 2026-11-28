@@ -145,34 +145,118 @@ function prgb(p) {
   return c;
 }
 
-/** Tren visto desde arriba apuntando en `ang`: locomotora (color del dueño) y dos vagones. */
-function drawTrain(ctx, x, y, ang, L, color) {
+/**
+ * Tren visto desde arriba (doc-2.4): locomotora del color del dueño con su
+ * cabina, techo con brillo, chimenea y faro, y dos vagones de madera con
+ * enganches. Se pinta una vez por color y tamaño (sprite) apuntando a la
+ * derecha y se gira al dibujarlo; antes se repintaba entero cada fotograma.
+ */
+const TRAIN_SPRITES = new Map();
+function trainSprite(color, L, dpr) {
+  const key = `${color}|${L}|${dpr}`;
+  let c = TRAIN_SPRITES.get(key);
+  if (c) return c;
+  if (TRAIN_SPRITES.size > 120) TRAIN_SPRITES.clear();
+  const k = L * dpr; // largo de la locomotora en píxeles del lienzo
+  const h = k * 0.42;
+  const wl = k * 0.62; // largo de cada vagón
+  const gap = k * 0.1;
+  const total = k + 2 * (wl + gap);
+  const pad = Math.ceil(dpr * 2);
+  c = document.createElement('canvas');
+  c.width = Math.ceil(total + pad * 2);
+  c.height = Math.ceil(h * 1.6 + pad * 2);
+  const g = c.getContext('2d');
+  g.translate(pad + total - k, c.height / 2); // origen: cola de la locomotora
+  const line = Math.max(0.8, dpr * 0.7);
+  // Sombra suave debajo de todo
+  g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+  g.beginPath();
+  g.roundRect(-(2 * (wl + gap)) + k * 0.04, -h / 2 + h * 0.22, total, h, h * 0.4);
+  g.fill();
+  // Enganches
+  g.strokeStyle = 'rgba(20, 18, 16, 0.9)';
+  g.lineWidth = Math.max(1, h * 0.14);
+  g.beginPath();
+  g.moveTo(-(2 * (wl + gap)), 0);
+  g.lineTo(0, 0);
+  g.stroke();
+  // Vagones: madera con techo más claro y bandas
+  for (let i = 1; i <= 2; i++) {
+    const x0 = -i * (wl + gap);
+    const grad = g.createLinearGradient(0, -h / 2, 0, h / 2);
+    grad.addColorStop(0, '#a5835f');
+    grad.addColorStop(0.5, '#86664a');
+    grad.addColorStop(1, '#5e4632');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.roundRect(x0, -h / 2 + h * 0.06, wl, h * 0.88, h * 0.2);
+    g.fill();
+    g.lineWidth = line;
+    g.strokeStyle = 'rgba(28, 20, 14, 0.9)';
+    g.stroke();
+    g.fillStyle = 'rgba(255, 236, 200, 0.28)';
+    g.fillRect(x0 + wl * 0.12, -h * 0.08, wl * 0.76, h * 0.16);
+    g.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    for (const f of [0.33, 0.66]) g.fillRect(x0 + wl * f - line / 2, -h / 2 + h * 0.1, line, h * 0.8);
+  }
+  // Locomotora: cuerpo del color del dueño con volumen
+  const body = g.createLinearGradient(0, -h / 2, 0, h / 2);
+  body.addColorStop(0, shadeCss(color, 1.25));
+  body.addColorStop(0.45, color);
+  body.addColorStop(1, shadeCss(color, 0.62));
+  g.fillStyle = body;
+  g.beginPath();
+  g.roundRect(0, -h / 2, k, h, [h * 0.22, h * 0.5, h * 0.5, h * 0.22]);
+  g.fill();
+  g.lineWidth = line;
+  g.strokeStyle = 'rgba(14, 16, 22, 0.92)';
+  g.stroke();
+  // Cabina (atrás) más oscura con ventanas
+  g.fillStyle = 'rgba(10, 12, 18, 0.55)';
+  g.beginPath();
+  g.roundRect(k * 0.05, -h * 0.36, k * 0.28, h * 0.72, h * 0.12);
+  g.fill();
+  g.fillStyle = 'rgba(190, 225, 255, 0.55)';
+  g.fillRect(k * 0.09, -h * 0.26, k * 0.08, h * 0.16);
+  g.fillRect(k * 0.09, h * 0.1, k * 0.08, h * 0.16);
+  // Caldera: brillo a lo largo
+  g.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  g.fillRect(k * 0.38, -h * 0.3, k * 0.5, h * 0.14);
+  // Chimenea y faro
+  g.fillStyle = '#1b1d22';
+  g.beginPath();
+  g.arc(k * 0.72, 0, h * 0.17, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#ffe58a';
+  g.beginPath();
+  g.arc(k * 0.96, 0, h * 0.13, 0, Math.PI * 2);
+  g.fill();
+  c.ox = pad + total - k; // dónde cae la cola de la locomotora en el sprite
+  c.oy = c.height / 2;
+  TRAIN_SPRITES.set(key, c);
+  return c;
+}
+
+/** Aclara (f > 1) u oscurece (f < 1) un color 'rgb(r, g, b)' o '#rrggbb'. */
+function shadeCss(css, f) {
+  let r;
+  let g;
+  let b;
+  if (css[0] === '#') [r, g, b] = hexRgb(css);
+  else [r, g, b] = (css.match(/\d+/g) || [128, 128, 128]).map(Number);
+  const m = (v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f)));
+  return `rgb(${m(r)}, ${m(g)}, ${m(b)})`;
+}
+
+/** Tren en (x, y) apuntando en `ang`, con la locomotora de largo L (px). */
+function drawTrain(ctx, x, y, ang, L, color, dpr = 1) {
+  const spr = trainSprite(color, Math.round(L * 2) / 2, dpr);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
-  const h = L * 0.34;
-  ctx.lineWidth = Math.max(1, L * 0.06);
-  ctx.strokeStyle = 'rgba(15, 18, 24, 0.85)';
-  for (const off of [-L * 0.72, -L * 1.28]) {
-    ctx.beginPath();
-    ctx.roundRect(off - L * 0.25, -h / 2, L * 0.5, h, h * 0.25);
-    ctx.fillStyle = '#8b6a4a';
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.fillRect(off - L * 0.2, -h / 2 + h * 0.15, L * 0.4, h * 0.2);
-  }
-  ctx.beginPath();
-  ctx.roundRect(-L * 0.22, -h / 2, L * 0.62, h, h * 0.35);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(-L * 0.16, -h / 2 + h * 0.18, L * 0.2, h * 0.64);
-  ctx.beginPath();
-  ctx.arc(L * 0.36, 0, Math.max(1, h * 0.18), 0, Math.PI * 2);
-  ctx.fillStyle = '#ffe48a';
-  ctx.fill();
+  // La locomotora centrada en el punto del tren
+  ctx.drawImage(spr, -spr.ox / dpr - (L / 2), -spr.oy / dpr, spr.width / dpr, spr.height / dpr);
   ctx.restore();
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -2322,52 +2406,49 @@ export class Renderer {
   }
 
   /**
-   * Etiqueta dorada «Activar · coste» bajo un punto o lugar tuyo sin activar
-   * (doc-2.3); se puede pulsar en el mapa (activateAt). Gris si no te llega.
+   * Botón de pagar bajo un punto o lugar tuyo sin activar (doc-2.3, rehecho en
+   * doc-2.4): el emoji 💰 y lo que cuesta, en dorado si te llega (gris si no).
+   * Se pulsa en el mapa (activateAt) y, ya activo, sale arriba a la derecha.
    */
   _activateChip(sx, y, cost, gold, what, id) {
     const can = gold >= cost;
-    const key = `act|${formatNumber(cost)}|${can ? 1 : 0}|${this.dpr}`;
+    const key = `act2|${formatNumber(cost)}|${can ? 1 : 0}|${this.dpr}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
       if (this._sprites.size > 600) this._sprites.clear();
       const d = this.dpr;
-      const text = `Activar · ${formatNumber(cost)}`;
-      const font = `800 ${11 * d}px system-ui, sans-serif`;
+      const text = formatNumber(cost);
+      const font = `900 ${11.5 * d}px system-ui, sans-serif`;
+      const emo = `${15 * d}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       const m = makeCanvas(1, 1).getContext('2d');
       m.font = font;
-      const h = 19 * d;
-      const w = Math.ceil(m.measureText(text).width + 30 * d);
+      const h = 22 * d;
+      const w = Math.ceil(m.measureText(text).width + 34 * d);
       c = makeCanvas(w + 2 * d, h + 2 * d);
       const g = c.getContext('2d');
       g.translate(d, d);
       g.beginPath();
-      g.roundRect(0, 0, w, h, 6 * d);
+      g.roundRect(0, 0, w, h, h / 2);
       const grad = g.createLinearGradient(0, 0, 0, h);
       if (can) {
-        grad.addColorStop(0, '#ffe08a');
-        grad.addColorStop(1, '#d9a233');
+        grad.addColorStop(0, '#ffe593');
+        grad.addColorStop(1, '#dba235');
       } else {
         grad.addColorStop(0, '#5d5a52');
-        grad.addColorStop(1, '#3d3b36');
+        grad.addColorStop(1, '#3a3833');
       }
       g.fillStyle = grad;
       g.fill();
-      g.lineWidth = d;
-      g.strokeStyle = can ? '#fff4c8' : 'rgba(255, 230, 160, 0.55)';
-      g.stroke();
-      // Moneda
-      g.beginPath();
-      g.arc(10.5 * d, h / 2, 5 * d, 0, Math.PI * 2);
-      g.fillStyle = can ? '#fff1b0' : '#c9a85a';
-      g.fill();
-      g.strokeStyle = can ? '#9a6a10' : '#6d5a2e';
+      g.lineWidth = 1.2 * d;
+      g.strokeStyle = can ? '#fff4c8' : 'rgba(255, 230, 160, 0.5)';
       g.stroke();
       g.textBaseline = 'middle';
+      g.font = emo;
+      g.fillText('💰', 4 * d, h / 2 + 1 * d);
       g.font = font;
       g.fillStyle = can ? '#3a2600' : '#f2e6c4';
-      g.fillText(text, 19 * d, h / 2 + 0.5 * d);
+      g.fillText(text, 24 * d, h / 2 + 0.5 * d);
       this._sprites.set(key, c);
     }
     const w = c.width / this.dpr;
@@ -2492,43 +2573,62 @@ export class Renderer {
     // Coordenadas de pantalla en píxeles enteros del lienzo: líneas nítidas
     const snap = (v) => Math.round(v * d) / d;
     const pts = this._railSegs || (this._railSegs = []);
+    const others = this._railSegsOther || (this._railSegsOther = []);
     pts.length = 0;
+    others.length = 0;
+    const human = game.human;
     for (const r of game.rails) {
       const [ax, ay] = camera.worldToScreen(map.x(r.factory.tile) + 0.5, map.y(r.factory.tile) + 0.5);
       const [cx, cy] = camera.worldToScreen(r.cx + 0.5, r.cy + 0.5);
       const [bx, by] = camera.worldToScreen(map.x(r.station.tile) + 0.5, map.y(r.station.tile) + 0.5);
       if (Math.max(ax, bx, cx) < -10 || Math.min(ax, bx, cx) > W + 10 || Math.max(ay, by, cy) < -10 || Math.min(ay, by, cy) > H + 10) continue;
-      pts.push(snap(ax), snap(ay), snap(cx), snap(cy), snap(bx), snap(by));
+      (human && r.factory.owner !== human.id && r.station.owner !== human.id ? others : pts).push(snap(ax), snap(ay), snap(cx), snap(cy), snap(bx), snap(by));
     }
-    if (pts.length) {
-      const lw = clamp(camera.zoom * RES * 0.42, 1.5, 4.5);
-      const path = () => {
+    if (pts.length || others.length) {
+      // doc-2.4: vías finas y discretas (antes un lecho oscuro de hasta 7 px
+      // con traviesas blancas): balasto tenue, dos carriles de acero y, de
+      // cerca, traviesas; las de otros jugadores, más transparentes, y todas
+      // se desvanecen al alejar
+      const zr = camera.zoom * RES;
+      const gw = clamp(zr * 0.2, 0.9, 2.2);
+      const fade = clamp((zr - 1.1) / 1.6, 0.35, 1);
+      const path = (list) => {
         ctx.beginPath();
-        for (let i = 0; i < pts.length; i += 6) {
-          ctx.moveTo(pts[i], pts[i + 1]);
-          ctx.lineTo(pts[i + 2], pts[i + 3]);
-          ctx.lineTo(pts[i + 4], pts[i + 5]);
+        for (let i = 0; i < list.length; i += 6) {
+          ctx.moveTo(list[i], list[i + 1]);
+          ctx.lineTo(list[i + 2], list[i + 3]);
+          ctx.lineTo(list[i + 4], list[i + 5]);
         }
       };
-      ctx.lineCap = 'square';
-      ctx.lineJoin = 'miter';
-      path();
-      // Lecho oscuro…
-      ctx.lineWidth = lw * 1.6;
-      ctx.strokeStyle = 'rgba(30, 30, 36, 0.88)';
-      ctx.stroke();
-      // …y traviesas claras a intervalos
-      ctx.setLineDash([lw * 0.9, lw * 0.9]);
       ctx.lineCap = 'butt';
-      ctx.lineWidth = lw * 0.75;
-      ctx.strokeStyle = 'rgba(232, 234, 238, 0.95)';
-      ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.lineJoin = 'miter';
+      for (const [list, alpha] of [[others, 0.55 * fade], [pts, fade]]) {
+        if (!list.length) continue;
+        ctx.globalAlpha = alpha;
+        path(list);
+        ctx.lineWidth = gw * 2.6;
+        ctx.strokeStyle = 'rgba(48, 40, 32, 0.3)';
+        ctx.stroke();
+        if (zr >= 3) {
+          ctx.setLineDash([gw * 0.7, gw * 1.7]);
+          ctx.lineWidth = gw * 2.1;
+          ctx.strokeStyle = 'rgba(122, 94, 66, 0.8)';
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.lineWidth = gw * 1.45;
+        ctx.strokeStyle = 'rgba(206, 211, 219, 0.9)';
+        ctx.stroke();
+        ctx.lineWidth = Math.max(0.5, gw * 0.55);
+        ctx.strokeStyle = 'rgba(62, 54, 46, 0.95)';
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
     }
     if (!game.trains.length) return;
-    const L = clamp(camera.zoom * RES * 3.2, 9, 26);
+    const L = clamp(camera.zoom * RES * 1.5, 6, 13);
     for (const t of game.trains) {
       const r = t.rail;
       const pos = clamp(t.pos + CONFIG.trainSpeed * t.dir * this._frac, 0, r.len);
@@ -2537,7 +2637,7 @@ export class Renderer {
       if (px < -L * 2 || py < -L * 2 || px > W + L * 2 || py > H + L * 2) continue;
       const ang = a + (t.dir < 0 ? Math.PI : 0);
       const owner = game.players[r.factory.owner];
-      drawTrain(ctx, px, py, ang, L, owner ? pcss(owner) : '#888');
+      drawTrain(ctx, px, py, ang, L, owner ? pcss(owner) : '#888888', this.dpr);
     }
   }
 
@@ -3026,7 +3126,7 @@ export class Renderer {
       if (e.kind === 'fish') {
         // Pesca: el oro, solo de los tuyos y si se ve
         const h = game.human;
-        if (h && visible && e.owner === h.id) fx.label(e.x, e.y - 1.2 * RES, `+${formatNumber(e.gold)}`, '#ffd76a', 11, 1.2);
+        if (h && visible && e.owner === h.id) fx.goldLabel(e.x, e.y - 1.2 * RES, e.gold, { px: 11, merge: 6 * RES });
         continue;
       }
       if (e.kind === 'lugar') {
@@ -3064,7 +3164,7 @@ export class Renderer {
         const mine = e.owner === h.id;
         // El oro del tren es para el dueño de la fábrica (documento, 04.4)
         if (!mine) continue;
-        fx.label(e.x, e.y - 1.5 * RES, `+${formatNumber(e.gold)}`, '#ffd76a', 12, 1.3);
+        fx.goldLabel(e.x, e.y - 1.5 * RES, e.gold, { px: 12, merge: 6 * RES });
         continue;
       }
       if (e.kind === 'order') {

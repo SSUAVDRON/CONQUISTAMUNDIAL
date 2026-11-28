@@ -183,14 +183,15 @@ export function buildingCard(game, p, kind) {
       break;
     }
     case 'factory': {
-      card.summary = `Tiende vías a la vez a todas las estaciones a su alcance (ciudades, puertos, fábricas, pueblos y capitales; hasta ${CONFIG.railMaxPerFactory}). Puesta encima de una vía, se engancha a ella y llega a sus dos extremos.`;
+      card.summary = `Tiende vías a las ${CONFIG.railMaxPerFactory} estaciones más cercanas a su alcance (ciudades, puertos, fábricas, pueblos y capitales). Puesta encima de una vía, se engancha a ella (cuenta como conexión).`;
       // Más fábricas, más trenes en todas tus vías
       const active = p.active.factory || 0;
       const boost = (n, lvl = 1) => Math.min(CONFIG.trainBoostMax, 1 + CONFIG.trainFactoryBoost * Math.max(0, n - 1) + CONFIG.trainLevelBoost * (lvl - 1));
       card.gives = [
         { icon: 'tren', label: 'Cada tren', value: `+${formatNumber(MECH.trainRewards.self)}`, note: `de oro al llegar (${formatNumber(MECH.trainRewards.ally)} en una estación aliada)` },
         { icon: 'alcance', label: 'Alcance de las vías', value: `${dist(game.railRange(1))} casillas` },
-        { icon: 'tren', label: 'Trenes', value: `×${dec(boost(active + 1))}`, note: active ? `con esta, ${active + 1} fábricas: ×${dec(boost(active + 1))} trenes en todas tus vías (ahora ×${dec(boost(active))})` : 'cada fábrica más: +20 % de trenes en todas tus vías' },
+        { icon: 'tren', label: 'Trenes', value: `×${dec(boost(active + 1))}`, note: active ? `con esta, ${active + 1} fábricas: ×${dec(boost(active + 1))} trenes en todas tus vías (ahora ×${dec(boost(active))})` : `cada fábrica más: +${pct(CONFIG.trainFactoryBoost)} de trenes en todas tus vías (hasta ×${dec(CONFIG.trainBoostMax)})` },
+        { icon: 'oro', label: 'Rendimiento', value: pct(1 / (1 + CONFIG.trainDiminish * active)), note: 'del oro de cada tren: con muchas fábricas, cada una rinde un poco menos' },
       ];
       card.have = count ? `${count} ${count === 1 ? 'fábrica' : 'fábricas'}${levels > count ? ` (${levels} niveles)` : ''}.` : 'Ninguna fábrica todavía: ponla cerca de ciudades, pueblos o puertos, o encima de una vía.';
       card.next = { title: 'Cada nivel', rows: [{ label: 'Alcance de las vías', from: '', to: `+${dist(CONFIG.railRangePerLevel)} casillas` }, { label: 'Trenes en sus vías', from: '', to: `+${Math.round(CONFIG.trainLevelBoost * 100)} %` }] };
@@ -341,6 +342,61 @@ export function shortEffect(game, p, kind) {
  * con lo que les queda, y los de para siempre, sumados) y los de su capital.
  * [{ id, icon, title, value, text, left }] (left: segundos, o null).
  */
+/**
+ * Ficha de un edificio tuyo ya construido (doc-2.4): su nivel, lo que gana
+ * con el siguiente y si se puede mejorar ahora. Sale al tocarlo en el mapa.
+ */
+export function ownedCard(game, p, b) {
+  const def = BUILDINGS[b.kind];
+  const L = b.level || 0;
+  const max = CONFIG.maxLevel;
+  const next = Math.min(max, L + 1);
+  // (doc-2.4) Desde el nivel 2 sube solo en cuanto tienes el oro (se puede pausar)
+  const card = { kind: b.kind, name: def.name, level: L, max, upgrading: !!b.target, progress: b.target ? game.buildProgress(b) : 1, rows: [], cost: 0, ok: false, reason: '', time: 0, auto: L >= 2 && L < max, autoOn: !b.autoOff };
+  if (b.kind === 'sam') {
+    const hit = (lvl) => Math.min(CONFIG.samHitMax, CONFIG.samHitChance + CONFIG.samHitPerLevel * (lvl - 1) + (p.mods.samHit || 0));
+    const shots = (lvl) => CONFIG.samShots + CONFIG.samShotsPerLevel * (lvl - 1);
+    const reload = (lvl) => Math.round(CONFIG.samReload * (1 - CONFIG.samReloadPerLevel * (lvl - 1)));
+    card.rows = [
+      { label: 'Alcance', from: `${dist(game.samRange(L || 1))} cas.`, to: `${dist(game.samRange(next))} cas.` },
+      { label: 'Disparos por salva', from: `${shots(L || 1)}`, to: `${shots(next)}` },
+      { label: 'Acierto', from: pct(hit(L || 1)), to: pct(hit(next)) },
+      { label: 'Recarga', from: secs(reload(L || 1)), to: secs(reload(next)) },
+    ];
+  } else if (b.kind === 'fort') {
+    const mult = (lvl) => CONFIG.fortDefenseMult + CONFIG.fortMultPerLevel * (lvl - 1);
+    card.rows = [
+      { label: 'Defensa', from: `×${dec(mult(L || 1))}`, to: `×${dec(mult(next))}` },
+      { label: 'Radio', from: `${dist(game.fortRadius(L || 1))} cas.`, to: `${dist(game.fortRadius(next))} cas.` },
+    ];
+  } else if (b.kind === 'factory') {
+    card.rows = [
+      { label: 'Alcance de las vías', from: `${dist(game.railRange(L || 1))} cas.`, to: `${dist(game.railRange(next))} cas.` },
+      { label: 'Trenes en sus vías', from: `+${pct(CONFIG.trainLevelBoost * ((L || 1) - 1))}`, to: `+${pct(CONFIG.trainLevelBoost * (next - 1))}` },
+    ];
+  } else if (b.kind === 'silo') {
+    const r = (lvl) => Math.round(CONFIG.siloReload * (1 - CONFIG.siloReloadPerLevel * (lvl - 1)));
+    card.rows = [{ label: 'Recarga', from: secs(r(L || 1)), to: secs(r(next)) }];
+  } else {
+    const c = buildingCard(game, p, b.kind);
+    card.rows = c.next ? c.next.rows.map((r) => ({ label: r.label, from: '', to: r.to })) : [];
+  }
+  if (L >= max) {
+    card.reason = 'Nivel máximo';
+    return card;
+  }
+  if (b.target) {
+    card.reason = 'En obras';
+    return card;
+  }
+  const check = game.canBuild(p, b.kind, b.tile);
+  card.cost = check.cost ?? game.upgradeCost(p, b);
+  card.ok = !!check.ok && check.upgrade === b;
+  card.reason = check.ok ? '' : check.reason;
+  card.time = buildTicks(p, b.kind, true);
+  return card;
+}
+
 export function activeBonuses(game, p) {
   const out = [];
   const cap = p.capital;
@@ -372,21 +428,6 @@ export function activeBonuses(game, p) {
     const src = Object.values(LUGARES).filter((d) => d.perm && d.perm[k]);
     const icon = src[0] ? src[0].icon : '⭐';
     out.push({ id: `perm-${k}`, icon, title: 'Para siempre', value: `+${pct(v)} ${permShort[k] || k}`, text: `Lugares de interés tomados: +${pct(v)} ${permNames[k] || k} para el resto de la partida.`, left: null });
-  }
-  // (doc-2.3) Lo que tienes sin activar: pulsar para pagar y activarlo
-  if (game.activationCost) {
-    for (const pt of game.points || []) {
-      if (pt.kind === 'capital' || game.owner[pt.tile] !== p.id || pt.active === p.id) continue;
-      const T = POI_TYPES[pt.kind];
-      const cost = game.activationCost(p, 'point');
-      out.push({ id: `act-pt-${pt.id}`, icon: POI_ICON[pt.kind] || '⭐', title: `${pt.name} (sin activar)`, value: `Activar: ${formatNumber(cost)} de oro`, text: `${T.desc}. Es tuyo, pero no da nada hasta que pagues ${formatNumber(cost)} de oro. Pulsa para activarlo.${p.gold < cost ? ` Te faltan ${formatNumber(cost - p.gold)}.` : ''}`, left: null, pending: { what: 'point', id: pt.id, cost, gold: p.gold, can: p.gold >= cost } });
-    }
-    for (const lg of game.lugares || []) {
-      if (lg.owner !== p.id || game.owner[lg.tile] !== p.id) continue;
-      const def = LUGARES[lg.kind];
-      const cost = game.activationCost(p, 'lugar');
-      out.push({ id: `act-lg-${lg.id}`, icon: def.icon, title: `${def.name} (sin activar)`, value: `Activar: ${formatNumber(cost)} de oro`, text: `${def.desc}. Es tuyo: paga ${formatNumber(cost)} de oro para llevarte el premio. Pulsa para activarlo.${p.gold < cost ? ` Te faltan ${formatNumber(cost - p.gold)}.` : ''}`, left: null, pending: { what: 'lugar', id: lg.id, cost, gold: p.gold, can: p.gold >= cost } });
-    }
   }
   return out;
 }

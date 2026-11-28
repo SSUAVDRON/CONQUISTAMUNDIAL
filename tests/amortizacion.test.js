@@ -36,7 +36,7 @@ test('amortización: el pueblo de 40k y +300/s se paga en ~133 s de funcionar, m
   h.mods.gold = bonus;
   const card = buildingCard(game, h, 'village');
   assert.ok(card.payback, 'tiene amortización');
-  assert.equal(card.goldPerSec, 300 * (1 + bonus) * h.goldMult);
+  assert.ok(Math.abs(card.goldPerSec - 300 * (1 + bonus) * h.goldMult) < 1e-9);
   assert.equal(card.payback.seconds, card.cost / card.goldPerSec);
   assert.equal(card.payback.withBuild, card.payback.seconds + (card.time * TICK_MS) / 1000);
   // El oro de la ficha es el que da el motor: un pueblo terminado sube el
@@ -66,7 +66,8 @@ test('obra terminada: el aviso dice qué cambia del oro y del techo, con las cif
   terminarObras(game);
   const done = events.find((t) => /^Pueblo terminado/.test(t));
   assert.ok(done, events.join(' | '));
-  assert.match(done, new RegExp(`\\+${Math.round(300 * (1 + h.mods.gold) * h.goldMult)}/s de oro`));
+  // (las cifras se truncan como en el resto del juego: formatNumber)
+  assert.match(done, new RegExp(`\\+${Math.floor(300 * (1 + h.mods.gold) * h.goldMult + 1e-9)}/s de oro`));
   assert.match(done, /de techo/);
   // La mejora de la capital: oro y banco
   events.length = 0;
