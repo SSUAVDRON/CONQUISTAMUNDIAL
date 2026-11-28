@@ -4,6 +4,9 @@
 // - efectos del menú: madera al pulsar, roce al pasar por encima, pergamino al
 //   cambiar de pestaña, diálogos que se despliegan, interruptores, equipar
 //   (espada que se desenvaina), compras, «listo» y la cuenta atrás de la sala;
+// - efectos de la pantalla de progreso: reclamar premios, monedas que vuelan
+//   al contador, cofres que se abren, compras, subidas de nivel y de rango,
+//   misiones cumplidas y lo que está bloqueado;
 // - tonos de apertura: uno suave mientras carga el juego y una fanfarria
 //   cuando las puertas se abren y se despliega el menú;
 // - efectos de la batalla: un aviso corto al ordenar un ataque y otro cuando
@@ -355,7 +358,7 @@ function atWar(game, human) {
 }
 
 /** Segundos que la música se aparta para estos efectos. */
-const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2 };
+const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8 };
 
 /** Recetas de efectos: (sonido, momento, volumen). */
 const SFX = {
@@ -444,6 +447,84 @@ const SFX = {
   error: (s, t, v) => {
     s._tone(t, 'triangle', 220, 200, 0.12, 0.12 * v);
     s._tone(t + 0.1, 'triangle', 185, 170, 0.16, 0.1 * v);
+  },
+
+  // ---- progreso y recompensas
+  // Reclamar un premio: campanilla clara con un arpegio de chispas
+  reclamar: (s, t, v) => {
+    s.ins.bell(s.sfxBus, t, midi('E6'), 0.2 * v, { dur: 0.8, rev: 0.4 });
+    [2093, 2637, 3136, 4186].forEach((f, i) => s._tone(t + 0.03 + i * 0.045, 'sine', f, f, 0.22, 0.06 * v, { reverb: 0.35 }));
+    s._noiseBurst(t + 0.02, 'highpass', 6500, 9000, 0.28, 0.035 * v, { attack: 0.03 });
+  },
+  // Monedas que vuelan al contador: cascada de tintineos pequeños que se
+  // apaga y una última moneda que suena más clara
+  monedas: (s, t, v) => {
+    for (let i = 0; i < 11; i++) {
+      const d = i * 0.052 + Math.random() * 0.018;
+      const f = 1900 + Math.random() * 1500;
+      const l = (1 - i / 15) * v;
+      s._tone(t + d, 'sine', f, f, 0.12, 0.075 * l);
+      s._tone(t + d, 'sine', f * 2.76, f * 2.76, 0.05, 0.03 * l);
+      s._noiseBurst(t + d, 'highpass', 7000, 6000, 0.015, 0.07 * l);
+    }
+    s._tone(t + 0.6, 'sine', 2637, 2637, 0.35, 0.07 * v, { reverb: 0.4 });
+  },
+  // Se abre un cofre: crujido de madera, golpe de la tapa, brillo mágico que
+  // sube y un estallido suave con campana
+  cofreAbre: (s, t, v) => {
+    for (let i = 0; i < 12; i++) s._noiseBurst(t + i * 0.022 + Math.random() * 0.008, 'bandpass', 620 + i * 18, 560, 0.03, 0.06 * v, { q: 6 });
+    s._tone(t, 'sawtooth', 95, 128, 0.28, 0.018 * v, { attack: 0.05 });
+    s.ins.drum(s.sfxBus, t + 0.3, 'madera', 0.4 * v);
+    s._tone(t + 0.3, 'sine', 130, 60, 0.22, 0.28 * v);
+    s._noiseBurst(t + 0.3, 'highpass', 3000, 9000, 0.65, 0.05 * v, { attack: 0.4 });
+    [midi('D5'), midi('F#5'), midi('A5'), midi('D6'), midi('F#6'), midi('A6')].forEach((m, i) => s.ins.pluck(s.sfxBus, t + 0.36 + i * 0.07, m, 0.16 * v, { rev: 0.55, dur: 1.2, bright: 4200 }));
+    s._noiseBurst(t + 0.82, 'lowpass', 2600, 380, 0.4, 0.12 * v, { attack: 0.02, reverb: 0.4 });
+    s.ins.bell(s.sfxBus, t + 0.82, midi('D6'), 0.2 * v, { dur: 1.4, rev: 0.6 });
+  },
+  // Compra hecha: mecanismo de caja registradora, cajón y dos campanillas
+  compra: (s, t, v) => {
+    s._noiseBurst(t, 'bandpass', 3200, 2600, 0.03, 0.14 * v, { q: 3 });
+    s._tone(t, 'triangle', 900, 700, 0.04, 0.06 * v);
+    s._noiseBurst(t + 0.07, 'bandpass', 2400, 1800, 0.06, 0.1 * v, { q: 2 });
+    s._tone(t + 0.07, 'sine', 220, 150, 0.08, 0.12 * v);
+    s.ins.bell(s.sfxBus, t + 0.12, midi('B5'), 0.18 * v, { dur: 0.8, rev: 0.35 });
+    s.ins.bell(s.sfxBus, t + 0.2, midi('E6'), 0.2 * v, { dur: 1, rev: 0.4 });
+  },
+  // Subes de nivel (pantalla de progreso): arpegio de cuernos que sube, laúd
+  // y un platillo de chispas
+  nivelSube: (s, t, v) => {
+    [['D4', 0, 0.12], ['F#4', 0.12, 0.12], ['A4', 0.24, 0.12]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.16 * v));
+    s.ins.horn(s.sfxBus, t + 0.36, midi('D5'), 0.8, 0.18 * v, { rev: 0.5 });
+    s.ins.horn(s.sfxBus, t + 0.36, midi('A4'), 0.8, 0.12 * v, { rev: 0.5 });
+    s.ins.drum(s.sfxBus, t + 0.36, 'grande', 0.5 * v);
+    [midi('D4'), midi('A4'), midi('D5'), midi('F#5')].forEach((m, i) => s.ins.pluck(s.sfxBus, t + 0.38 + i * 0.04, m, 0.2 * v, { rev: 0.45 }));
+    s._noiseBurst(t + 0.36, 'highpass', 5000, 8000, 0.7, 0.05 * v, { attack: 0.02, reverb: 0.3 });
+    s.ins.bell(s.sfxBus, t + 0.4, midi('A5'), 0.16 * v, { dur: 1.2 });
+  },
+  // Nuevo rango militar: redoble que crece, llamada de cuernos y golpe con
+  // gong, acorde de cuernos y coro, campana y chispas
+  rango: (s, t, v) => {
+    for (let i = 0; i < 9; i++) s.ins.drum(s.sfxBus, t + i * 0.045, 'caja', (0.1 + i * 0.035) * v);
+    [['A4', 0.42, 0.12], ['D5', 0.56, 0.12], ['F#5', 0.7, 0.12]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.15 * v));
+    s.ins.drum(s.sfxBus, t + 0.84, 'grande', 0.8 * v);
+    s.ins.drum(s.sfxBus, t + 0.84, 'gong', 0.25 * v);
+    s.ins.horn(s.sfxBus, t + 0.84, midi('D5'), 1, 0.18 * v, { rev: 0.5 });
+    s.ins.horn(s.sfxBus, t + 0.84, midi('A4'), 1, 0.13 * v, { rev: 0.5 });
+    s.ins.choir(s.sfxBus, t + 0.84, [midi('D3'), midi('A3'), midi('D4'), midi('F#4')], 1.2, 0.18 * v, { attack: 0.2 });
+    s.ins.bell(s.sfxBus, t + 0.84, midi('D6'), 0.22 * v, { dur: 1.5 });
+    [2349, 2960, 3520, 4699].forEach((f, i) => s._tone(t + 0.95 + i * 0.07, 'sine', f, f, 0.3, 0.035 * v, { reverb: 0.5 }));
+  },
+  // Misión cumplida: toque de madera y un «ding» de dos notas
+  misionHecha: (s, t, v) => {
+    s.ins.drum(s.sfxBus, t, 'madera', 0.18 * v);
+    s._tone(t + 0.03, 'sine', 1760, 1760, 0.2, 0.08 * v, { reverb: 0.25 });
+    s._tone(t + 0.09, 'sine', 2637, 2637, 0.24, 0.07 * v, { reverb: 0.3 });
+  },
+  // Bloqueado: golpe sordo y corto (sin la insistencia del error)
+  bloqueado: (s, t, v) => {
+    s._tone(t, 'sine', 170, 90, 0.18, 0.22 * v);
+    s._noiseBurst(t, 'lowpass', 700, 200, 0.1, 0.12 * v);
+    s._tone(t, 'triangle', 240, 190, 0.06, 0.05 * v);
   },
 
   // ---- construcción
