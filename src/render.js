@@ -48,8 +48,8 @@ function drawCapitalLevelBadge(g, x, y, r, level) {
   g.fillText(String(level), x, y + r * 0.05);
   g.restore();
 }
-const COLONY_ALPHA = 108; // las colonias, más tenues
-const FILL_ALPHA = 142; // territorio semitransparente: se ve el terreno debajo (algo menos que antes: colores más nítidos)
+const COLONY_ALPHA = 124; // las colonias, más tenues
+const FILL_ALPHA = 176; // territorio algo translúcido: el terreno se intuye, pero manda el color de la nación
 const LABEL_INTERVAL_MS = 500;
 const FLASH_N = 16384;
 const FLASH_DRAW_MAX = 3000; // destellos dibujados como mucho por fotograma (los más recientes)
@@ -236,6 +236,10 @@ export class Renderer {
     this._cw = Math.ceil(width / CHUNK);
     this._chunkDirty = new Uint8Array(this._cw * Math.ceil(height / CHUNK));
     this._chunkList = [];
+    // Bloques con cambios sin pintar (estaban lejos de la pantalla): se
+    // repintan enteros al acercarse a la vista
+    this._stale = new Uint8Array(this._chunkDirty.length);
+    this._staleList = [];
     this._allySig = this._allySignature();
     this._spawnStyle = game.phase === 'spawn';
     this._paintAllTerritory();
@@ -363,6 +367,8 @@ export class Renderer {
     this._labelSprites?.clear();
     this._ensigns?.clear();
     this._digitFonts?.clear();
+    this._badgeSprites?.clear();
+    this._badgeDigitFonts?.clear();
     this.labels = [];
     this.labelById.clear();
     this.exclaves = [];
@@ -407,6 +413,8 @@ export class Renderer {
     this._labelSprites?.clear();
     this._ensigns?.clear();
     this._digitFonts?.clear();
+    this._badgeSprites?.clear();
+    this._badgeDigitFonts?.clear();
     resetFxSprites();
     this.restores++;
     this.onRestored?.();
@@ -422,7 +430,7 @@ export class Renderer {
     this.inner = new Uint32Array(n);
     this.alt = new Uint32Array(n);
     this.border = new Uint32Array(n); // frontera: media casilla, opaca
-    this.border2 = new Uint32Array(n); // mitad interior de la frontera: solo la tuya (resaltado)
+    this.border2 = new Uint32Array(n); // franja interior de la frontera, en el color vivo de la nación
     this.ring2 = new Uint8Array(n);
     this.patterns = new Array(n).fill(null);
     this.allied = new Uint8Array(n);
@@ -453,29 +461,23 @@ export class Renderer {
       this.patterns[p.id] = PATTERN_FNS[p.pattern] || null;
       const [ar, ag, ab] = ally ? ALLY_STRIPE : shadeRgb(pale, 0.8);
       this.alt[p.id] = pack(ar, ag, ab, ally ? 215 : Math.min(255, FILL_ALPHA + 40));
-      // Frontera blanca para ti y verde para tus aliados; las demás, su tono
-      // pálido más oscuro
-      const bc = p === human ? [255, 255, 255] : ally ? [120, 245, 165] : p.weak ? shadeRgb(pale, 0.74) : vividRgb(pale, 0.16, 0.55, 0.13, 0.42);
-      this.border[p.id] = pack(bc[0], bc[1], bc[2], 255);
-      // Tu nación, resaltada: por dentro de la frontera blanca, otra media
-      // casilla en tu color vivo
-      if (p === human) {
-        const b2 = vividRgb(p.color, 0.1, 1.12, 0.36, 0.72);
-        this.border2[p.id] = pack(b2[0], b2[1], b2[2], 210);
-        this.ring2[p.id] = 1;
-      }
+      // Frontera: una línea oscura y saturada (blanca la tuya, verde la de tus
+      // aliados) y por dentro una franja del color vivo de la nación, en todas
+      // (antes solo la tuya): las vecinas se separan bien a cualquier zoom
+      const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
+      const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.22, 0.48, 0.08, 0.3);
+      const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.14, 1, 0.32, 0.58);
+      const ba = p.weak ? 178 : 228;
+      this.border[p.id] = pack(line[0], line[1], line[2], 255);
+      this.border2[p.id] = pack(band[0], band[1], band[2], ba);
+      this.ring2[p.id] = 1;
       // Despliegue: interior del color de la nación, translúcido, y aro opaco
       const sf = vividRgb(p.color, 0.06, 1, 0.36, 0.64);
       const se = p === human ? vividRgb(p.color, 0.2, 1.05, 0.3, 0.62) : vividRgb(p.color, 0.12, 0.8, 0.24, 0.52);
       this.spawnFill[p.id] = pack(sf[0], sf[1], sf[2], 150);
       this.spawnEdge[p.id] = pack(se[0], se[1], se[2], 255);
-      // Capa fina. La línea: oscura y saturada (blanca la tuya, verde la de
-      // tus aliados), nítida contra el vecino; por dentro, el color vivo de la
-      // nación y luego medio camino hasta el relleno. Las colonias, más suaves
-      const fa = p.weak ? COLONY_ALPHA : FILL_ALPHA;
-      const line = p === human ? [255, 255, 255] : ally ? [96, 236, 150] : p.weak ? shadeRgb(pale, 0.6) : vividRgb(pale, 0.2, 0.5, 0.1, 0.34);
-      const band = p === human ? vividRgb(p.color, 0.1, 1.12, 0.36, 0.72) : p.weak ? shadeRgb(pale, 0.86) : vividRgb(p.color, 0.12, 1, 0.3, 0.6);
-      const ba = p.weak ? 178 : 228;
+      // Capa fina: la misma línea y la misma franja, luego medio camino hasta
+      // el relleno y un ligero mosaico en el interior
       this.dLine[p.id] = pack(line[0], line[1], line[2], 255);
       this.dBand[p.id] = pack(band[0], band[1], band[2], ba);
       const half = [0, 1, 2].map((k) => Math.round(lerp(band[k], pale[k], 0.55)));
@@ -524,6 +526,18 @@ export class Renderer {
     return x === 0 || x === W - 1 || i < W || i >= s.length - W || s[i - 1] !== o || s[i + 1] !== o || s[i - W] !== o || s[i + W] !== o;
   }
 
+  /**
+   * ¿Toca alguna vecina de `i` a otro dueño? (casilla de la franja interior a
+   * 1 píxel por casilla). Son las 8 casillas a dos pasos: ±2 en horizontal y
+   * vertical y las diagonales; junto al borde del mapa, sí.
+   */
+  _nearEdge(i, o, x, y) {
+    const s = this.prevOwner;
+    const W = this.game.map.width;
+    if (x < 2 || y < 2 || x > W - 3 || i >= s.length - 2 * W) return true;
+    return s[i - 2] !== o || s[i + 2] !== o || s[i - 2 * W] !== o || s[i + 2 * W] !== o || s[i - W - 1] !== o || s[i - W + 1] !== o || s[i + W - 1] !== o || s[i + W + 1] !== o;
+  }
+
   _paintTile(i) {
     const s = this.prevOwner;
     const o = s[i];
@@ -562,7 +576,7 @@ export class Renderer {
     if (this.ts === 1) {
       if (!(l && r && u && d)) P[i] = this.border[o];
       // Tu nación: la casilla de dentro de la frontera, en tu color
-      else if (this.ring2[o] && (this._isEdge(i - 1, o) || this._isEdge(i + 1, o) || this._isEdge(i - W, o) || this._isEdge(i + W, o))) P[i] = this.border2[o];
+      else if (this.ring2[o] && this._nearEdge(i, o, x, y)) P[i] = this.border2[o];
       else P[i] = col;
       return;
     }
@@ -578,6 +592,67 @@ export class Renderer {
     P[k + 1] = ur ? inside : edge;
     P[k + PW] = dl ? inside : edge;
     P[k + PW + 1] = dr ? inside : edge;
+  }
+
+  /** Bloques (de CHUNK casillas) cerca de la vista: la pantalla y un bloque de margen. */
+  _nearRange() {
+    const v = this.view;
+    const r = (this._nearR ??= { cx0: 0, cy0: 0, cx1: 0, cy1: 0 });
+    r.cx0 = Math.floor(v.x0 / CHUNK) - 1;
+    r.cy0 = Math.floor(v.y0 / CHUNK) - 1;
+    r.cx1 = Math.floor(v.x1 / CHUNK) + 1;
+    r.cy1 = Math.floor(v.y1 / CHUNK) + 1;
+    return r;
+  }
+
+  /**
+   * Repinta la casilla `i` si su bloque está cerca de la vista; si no, solo
+   * marca el bloque y ya se pintará entero al verse. Con el mundo a zoom de
+   * juego se ve ~4 % del mapa: casi todo lo que cambia está lejos.
+   */
+  _paintOrDefer(i, W, r) {
+    const x = i % W;
+    const y = (i / W) | 0;
+    const cx = (x / CHUNK) | 0;
+    const cy = (y / CHUNK) | 0;
+    const c = cy * this._cw + cx;
+    if (this._stale[c]) return;
+    if (cx < r.cx0 || cx > r.cx1 || cy < r.cy0 || cy > r.cy1) {
+      this._stale[c] = 1;
+      this._staleList.push(c);
+      return;
+    }
+    this._paintTile(i);
+    this._markChunk(x, y);
+  }
+
+  /** Bloques marcados que ya están cerca de la vista: se repintan enteros (con tope de tiempo). */
+  _refreshStale() {
+    const list = this._staleList;
+    if (!list.length) return;
+    const r = this._nearRange();
+    const W = this.game.map.width;
+    const H = this.game.map.height;
+    const t0 = performance.now();
+    const budget = COARSE ? 6 : 5;
+    let keep = 0;
+    for (let k = 0; k < list.length; k++) {
+      const c = list[k];
+      const cx = c % this._cw;
+      const cy = (c / this._cw) | 0;
+      if (cx < r.cx0 || cx > r.cx1 || cy < r.cy0 || cy > r.cy1 || performance.now() - t0 > budget) {
+        list[keep++] = c;
+        continue;
+      }
+      this._stale[c] = 0;
+      const x0 = cx * CHUNK;
+      const y0 = cy * CHUNK;
+      const x1 = Math.min(W, x0 + CHUNK);
+      const y1 = Math.min(H, y0 + CHUNK);
+      for (let y = y0; y < y1; y++) for (let i = y * W + x0, e = y * W + x1; i < e; i++) this._paintTile(i);
+      this._markChunk(x0, y0);
+    }
+    list.length = keep;
   }
 
   /** Repinta una casilla (si existe) y marca su bloque para subirlo. */
@@ -945,6 +1020,8 @@ export class Renderer {
   _paintAllTerritory() {
     const N = this.prevOwner.length;
     for (let i = 0; i < N; i++) this._paintTile(i);
+    this._stale.fill(0);
+    this._staleList.length = 0;
     this.tctx.putImageData(this.image, 0, 0);
   }
 
@@ -998,10 +1075,31 @@ export class Renderer {
     let n = 0;
     let runs = 0;
     let lastOwner = -1;
+    const W = this.game.map.width;
+    const near = this._nearRange();
     for (let k = 0; k < dirty.length; k++) {
       const t = dirty[k];
       const o = owner[t];
       if (o === shown[t] || this._queued[t]) continue;
+      // Lejos de la pantalla y dentro de su bloque: se da por mostrada ya y el
+      // bloque se repinta entero al verse (sin cola ni avance poco a poco)
+      const fx = t % W;
+      const fy = (t / W) | 0;
+      const bx = (fx / CHUNK) | 0;
+      const by = (fy / CHUNK) | 0;
+      if (bx < near.cx0 || bx > near.cx1 || by < near.cy0 || by > near.cy1) {
+        const lx = fx - bx * CHUNK;
+        const ly = fy - by * CHUNK;
+        if (lx >= 2 && ly >= 2 && lx < CHUNK - 2 && ly < CHUNK - 2) {
+          shown[t] = o;
+          const c = by * this._cw + bx;
+          if (!this._stale[c]) {
+            this._stale[c] = 1;
+            this._staleList.push(c);
+          }
+          continue;
+        }
+      }
       this._queued[t] = 1;
       if (n >= this._q.length) {
         const q = new Int32Array(this._q.length * 2);
@@ -1033,6 +1131,7 @@ export class Renderer {
   _reveal(f, now) {
     const runs = this._runN;
     if (!runs) return;
+    const near = this._nearRange();
     const owner = this.game.owner;
     const shown = this.prevOwner;
     const W = this.game.map.width;
@@ -1083,6 +1182,24 @@ export class Renderer {
         const was = shown[t];
         if (o === was) continue;
         shown[t] = o;
+        // Lejos de la pantalla y sin tocar el borde de su bloque: basta con
+        // marcar el bloque (se repinta entero al verse); sin efectos
+        const fx = t % W;
+        const fy = (t / W) | 0;
+        const bx = (fx / CHUNK) | 0;
+        const by = (fy / CHUNK) | 0;
+        if (bx < near.cx0 || bx > near.cx1 || by < near.cy0 || by > near.cy1) {
+          const lx = fx - bx * CHUNK;
+          const ly = fy - by * CHUNK;
+          if (lx >= 2 && ly >= 2 && lx < CHUNK - 2 && ly < CHUNK - 2) {
+            const c = by * this._cw + bx;
+            if (!this._stale[c]) {
+              this._stale[c] = 1;
+              this._staleList.push(c);
+            }
+            continue;
+          }
+        }
         // La casilla y sus 8 vecinas: la frontera de cada una depende de las
         // de alrededor (también en diagonal, por las esquinas)
         add(t);
@@ -1118,11 +1235,7 @@ export class Renderer {
     }
     if (!pending) this._runN = 0;
     const list = this._rpList;
-    for (let j = 0; j < rpN; j++) {
-      const i = list[j];
-      this._paintTile(i);
-      this._markChunk(i % W, (i / W) | 0);
-    }
+    for (let j = 0; j < rpN; j++) this._paintOrDefer(list[j], W, near);
     // El brillo se pinta al final: así no lo pisa el repintado de los vecinos
     const g = this._glow;
     for (let j = glowFrom; j !== g.head; j = (j + 1) % GLOW_N) {
@@ -1552,6 +1665,7 @@ export class Renderer {
     this._flushDirty(now);
     // Cada 3 turnos (0,3 s): el frente avanza despacio y así se repinta menos
     if (this._hotTick === undefined || game.ticks - this._hotTick >= 3 || game.ticks < this._hotTick) this._updateHot();
+    this._refreshStale();
     this._updateGlowsAndUpload(now);
     // Nombres: el cálculo se reparte en tres fotogramas seguidos. Si cambias
     // de sitio en el despliegue, el tuyo va con su círculo al momento
@@ -1695,10 +1809,8 @@ export class Renderer {
         }
       }
     }
-    const repaint = (t) => {
-      this._paintTile(t);
-      this._markChunk(t % W, (t / W) | 0);
-    };
+    const near = this._nearRange();
+    const repaint = (t) => this._paintOrDefer(t, W, near);
     // Las que salen del frente…
     for (const t of old) {
       if (!(hot[t] >> 2) && hot[t] & 3) {
@@ -3753,6 +3865,23 @@ export class Renderer {
    * Las tuyas en verde, las que te atacan en rojo; las demás (con zoom) con
    * el color del atacante.
    */
+  /**
+   * Los ataques en los que estás (tuyos o contra ti), una vez por turno: hay
+   * cientos en el mundo y antes se recorrían todos en cada fotograma, dos veces.
+   */
+  _humanAttacks() {
+    const game = this.game;
+    const human = game.human;
+    const list = (this._myAtks ??= []);
+    if (this._myAtksTick === game.ticks && this._myAtksN === game.attacks.length) return list;
+    this._myAtksTick = game.ticks;
+    this._myAtksN = game.attacks.length;
+    list.length = 0;
+    if (!human) return list;
+    for (const atk of game.attacks) if (!atk.done && (atk.attacker === human || atk.targetId === human.id)) list.push(atk);
+    return list;
+  }
+
   _drawAttackArrows(now) {
     const { ctx, game, camera } = this;
     if (!game.attacks.length) return;
@@ -3760,7 +3889,8 @@ export class Renderer {
     const phase = this.anim ? (now / 650) % 1 : 0.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const atk of game.attacks) {
+    // Alejado solo se dibujan las tuyas y las que te atacan
+    for (const atk of camera.zoom * RES < 2.5 ? this._humanAttacks() : game.attacks) {
       if (atk.done || atk.troops < 1 || !atk.targetId || !atk.inFrontier.size) continue;
       const incoming = human && atk.targetId === human.id;
       const mine = human && atk.attacker === human;
@@ -3812,7 +3942,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `700 ${fs}px system-ui, sans-serif`;
-    for (const atk of game.attacks) {
+    for (const atk of this._humanAttacks()) {
       if (atk.done || atk.troops < 1) continue;
       const incoming = atk.targetId === human.id;
       if (!incoming && atk.attacker !== human) continue;
@@ -3828,21 +3958,109 @@ export class Renderer {
         y -= Math.sin(f.ang) * (h + 4);
       }
       if (x < -60 || y < -30 || x > camera.viewW + 60 || y > camera.viewH + 30) continue;
-      const text = `${incoming ? '🛡' : expansion ? '➜' : '⚔'} ${formatTroops(this._smoothed(atk, atk.troops))}`;
-      // Ancho por escalones: no «baila» cada vez que cambia una cifra
-      const w = Math.max(fs * 4, Math.ceil((ctx.measureText(text).width + 10) / 8) * 8);
-      ctx.beginPath();
-      ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2);
-      ctx.fillStyle = incoming ? 'rgba(170, 36, 36, 0.8)' : expansion ? 'rgba(30, 78, 140, 0.72)' : 'rgba(20, 120, 68, 0.78)';
-      ctx.fill();
-      ctx.lineWidth = incoming ? 2 : 1;
-      if (expansion) ctx.setLineDash([3, 2]);
-      ctx.strokeStyle = incoming ? 'rgba(255, 179, 179, 0.95)' : expansion ? 'rgba(170, 210, 255, 0.85)' : 'rgba(168, 245, 198, 0.85)';
-      ctx.stroke();
-      if (expansion) ctx.setLineDash([]);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(text, x, y + 0.5);
+      // Pastilla ya dibujada (fondo, borde y emoji: lo caro) y la cifra con
+      // dígitos ya dibujados: nada de texto ni emoji por fotograma
+      const kind = incoming ? 0 : expansion ? 2 : 1;
+      const num = formatTroops(this._smoothed(atk, atk.troops));
+      const dg = this._badgeDigits(fs);
+      let nw = 0;
+      for (let i = 0; i < num.length; i++) nw += dg.widths[num[i]] || 0;
+      const sp = this._badgeSprite(kind, fs, h, nw);
+      const left = x - sp.w / 2;
+      ctx.drawImage(sp.cv, left, y - sp.h / 2, sp.w, sp.h);
+      // La cifra, a la derecha del emoji (centrada en su hueco)
+      let cx = left + sp.numX + (sp.numW - nw) / 2;
+      const dpr = this.dpr;
+      const ch = Math.round(dg.cellH * dpr);
+      const cy = Math.round((y - dg.cellH / 2) * dpr) / dpr;
+      for (let i = 0; i < num.length; i++) {
+        const c = num[i];
+        const cw = dg.widths[c];
+        if (cw === undefined) continue;
+        const sw = Math.round((cw + 2) * dpr);
+        ctx.drawImage(dg.canvas, Math.round(dg.xs[c] * dpr), 0, sw, ch, Math.round((cx - 1) * dpr) / dpr, cy, sw / dpr, ch / dpr);
+        cx += cw;
+      }
     }
+  }
+
+  /** Dígitos blancos de las pastillas de ataque (un juego por tamaño de letra). */
+  _badgeDigits(fs) {
+    const key = `${fs}|${this.dpr}`;
+    const cache = (this._badgeDigitFonts ??= new Map());
+    let f = cache.get(key);
+    if (f) return f;
+    const chars = '0123456789.kM';
+    const font = `700 ${fs}px system-ui, sans-serif`;
+    const mc = this.ctx;
+    mc.font = font;
+    const widths = {};
+    const xs = {};
+    let x = 0;
+    for (const c of chars) {
+      widths[c] = mc.measureText(c).width;
+      xs[c] = x;
+      x += Math.ceil(widths[c] + 2) + 2;
+    }
+    const cellH = Math.ceil(fs * 1.4 + 2);
+    const g = this._spriteCanvas(null, x, cellH);
+    g.font = font;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    for (const c of chars) g.fillText(c, xs[c] + 1, cellH / 2 + 0.5);
+    f = { canvas: g.canvas, widths, xs, cellH };
+    cache.set(key, f);
+    return f;
+  }
+
+  /**
+   * Fondo de una pastilla de ataque (con su emoji) como imagen. El ancho va
+   * por escalones de 8 px según la cifra: no «baila» y hay pocas distintas.
+   */
+  _badgeSprite(kind, fs, h, nw) {
+    const dpr = this.dpr;
+    const m = this.ctx;
+    const icon = kind === 0 ? '🛡' : kind === 2 ? '➜' : '⚔';
+    m.font = `700 ${fs}px system-ui, sans-serif`;
+    const iw = (this._badgeIconW ??= new Map());
+    const ik = `${icon}|${fs}`;
+    let iconW = iw.get(ik);
+    if (iconW === undefined) iw.set(ik, (iconW = m.measureText(`${icon} `).width));
+    const w = Math.max(fs * 4, Math.ceil((iconW + nw + 10) / 8) * 8);
+    const key = `${kind}|${fs}|${dpr}|${w}`;
+    const cache = (this._badgeSprites ??= new Map());
+    let sp = cache.get(key);
+    if (sp) return sp;
+    const pad = 2;
+    const cv = makeCanvas(Math.ceil((w + pad * 2) * dpr), Math.ceil((h + pad * 2) * dpr));
+    const g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    g.translate(pad, pad);
+    g.beginPath();
+    g.roundRect(0, 0, w, h, h / 2);
+    g.fillStyle = kind === 0 ? 'rgba(170, 36, 36, 0.8)' : kind === 2 ? 'rgba(30, 78, 140, 0.72)' : 'rgba(20, 120, 68, 0.78)';
+    g.fill();
+    g.lineWidth = kind === 0 ? 2 : 1;
+    if (kind === 2) g.setLineDash([3, 2]);
+    g.strokeStyle = kind === 0 ? 'rgba(255, 179, 179, 0.95)' : kind === 2 ? 'rgba(170, 210, 255, 0.85)' : 'rgba(168, 245, 198, 0.85)';
+    g.stroke();
+    // El emoji a la izquierda del contenido (centrado como antes el texto entero)
+    const start = (w - (iconW + nw)) / 2;
+    g.font = `700 ${fs}px system-ui, sans-serif`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    g.fillText(icon, start, h / 2 + 0.5);
+    sp = { cv, w: w + pad * 2, h: h + pad * 2, numX: pad + start + iconW, numW: nw };
+    cache.set(key, sp);
+    if (cache.size > 48) {
+      const first = cache.keys().next().value;
+      const old = cache.get(first);
+      old.cv.width = old.cv.height = 0;
+      cache.delete(first);
+    }
+    return sp;
   }
 
   /** Burbujas de emoji sobre quien lo envía (solo las que implican al humano). */

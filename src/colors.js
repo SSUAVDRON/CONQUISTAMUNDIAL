@@ -108,7 +108,9 @@ export function deltaE(a, b) {
  * mismo tono algo apagado. Aquí para comparar los colores tal como se ven.
  */
 export function territoryRgb(rgb) {
-  return mutedRgb(rgb, 0.46, 0.5, 0.72);
+  // Algo apagado pero con color (antes 0,46 de saturación y luz 0,5-0,72: con
+  // el terreno debajo, todo quedaba en verdes y beis pálidos)
+  return mutedRgb(rgb, 0.6, 0.45, 0.66);
 }
 
 /**
