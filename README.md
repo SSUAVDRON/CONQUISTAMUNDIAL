@@ -250,7 +250,7 @@ Ajustes y la preferencia del sistema de reducir el movimiento.
 | Pestaña | Qué hay |
 |---|---|
 | Jugar | Portada animada con nuestro mapa del mundo (solo se anima mientras se ve), «Jugar ahora», **Guía** y Tutorial; los cuatro modos; misiones diarias con barras, la última partida y las novedades (fundido entre ellas y «Ver todas» en un diálogo); el arsenal por categorías. **Contra la IA** es un solo formulario: mapa (selector de tarjetas con miniatura, el mismo que en «Crear sala» y en el editor de la sala), rivales y dificultad arriba; «Reglas avanzadas» plegables con su resumen; y una barra fija abajo con el resumen de la partida y «Empezar partida». «Partida personalizada» abre el mismo formulario con las reglas desplegadas. **Multijugador** muestra tarjetas de carga al conectar, «Crea la primera» si no hay salas públicas y «Reintentar» si no hay conexión. |
-| Progreso | Con estilo de RPG de fantasía (marcos de doble filete dorado, rarezas por color y fichas emergentes; diseño propio). **Cabecera**: medallón de nivel, barra de experiencia (cuánto falta y cuánto da una victoria), puntos de gesta, gestas conseguidas, colección (clic: abre Aspecto) y monedas. **Camino de recompensas**: lo próximo que se desbloquea al subir de nivel, cada objeto en su marco de rareza con su ficha. **Diario de campaña**: retos de hoy (3 al día, cambian a medianoche; bonus por hacer los tres) y de la semana (3, de lunes a domingo, mejor pagados, con su bonus). **Casi lo tienes**: las gestas más avanzadas con su barra y lo que ya puedes comprar con tus monedas. **Gestas** (los 57 logros): índice por categorías (Conquista, Guerra, Economía, Diplomacia, Clasificatoria y Trayectoria, cada una con «x/y» y su barra), filtro Todas / Conseguidas / Pendientes y filas con medallón (dorado si es tuya), progreso de las acumulativas (campo `meta`), **puntos de gesta** (una décima parte de sus monedas, como mínimo 5), fecha y la **recompensa**: monedas y fichas de los objetos que desbloquea (color de su rareza, ficha al pasar el ratón y clic para ir a ellos en la colección). |
+| Progreso | Con el estilo de la maqueta (azul marino y oro, fondo de trincheras; `src/progreso-ui.js` y el arte en `src/arte-progreso.js`). **Cabecera**: anillo de nivel, **rango militar** con su insignia (Recluta, Soldado, Cabo, Sargento, Teniente, Capitán, Comandante, Coronel, General, Mariscal y Leyenda, por nivel), barra de experiencia («110 / 180 XP · Te faltan 70 XP»), la siguiente recompensa, tus monedas y **Reclamar** con el número de cosas por recoger (un toque lo recoge todo). Pestañas: **Recompensas** (las disponibles con brillo dorado y «Recoger todo»; *Objetivos del día*; *Camino de recompensas*, tarjetas grandes centradas en tu siguiente nivel, con su pista numerada y el próximo rango; *¿Para qué sirven las monedas?*; *Cofres*: el de suministros, gratis cada 4 horas, los que tienes por abrir y sus probabilidades; las tres *gestas* más cercanas; y la *tienda rápida*), **Misiones** (del día, de la semana y de temporada, con lo que queda de plazo), **Gestas** (las 57 por categorías —Conquista, Guerra, Economía, Diplomacia, Clasificación y Trayectoria— y filtro Todas / Por recoger / En curso / Conseguidas; primero las que se pueden recoger y las más cercanas) y **Temporada** (tema, días que quedan, camino de 30 pasos y misiones especiales). Los cofres se abren con una animación de algo más de un segundo que se puede saltar (el premio ya está anotado antes de verlo); si sale un objeto nuevo, «Equipar». Las monedas vuelan al contador y cada cosa tiene su sonido (recoger, monedas, abrir cofre, compra, nivel, rango, misión y «no se puede»). En el móvil, una columna: disponibles, nivel, camino, misiones del día y gestas. |
 | Perfil | **Resumen**: el **nombre** se escribe en la propia cabecera (clic y escribir; Intro o salir lo guarda) y el punto de color de al lado abre la paleta del territorio; **ficha del comandante**: tu estandarte con el emblema y el marco en el centro, nombre, título, chapas de clan, amigos y liga, nivel con su barra y una escena con tus edificios, buque, barco y bomba tal como se ven en el mapa; a los lados, **diez huecos** con lo que llevas puesto (forma, símbolo, marco, estandarte y patrón; color del nombre, título, edificios, barcos y bombas), cada uno con el icono en un marco del color de su rareza, su ficha emergente y clic para abrir esa parte de la colección. Debajo, «Atributos» (estadísticas que suben al abrirlo: partidas, victorias, puesto medio y mejor puesto, clasificatorias, retos, monedas ganadas…), tu rango con la gráfica de tus PL y tus últimas partidas (cada una abre su ficha con la curva de tu territorio). **Aspecto** (la colección): pestañas Emblema, Marco, Estandarte, Patrón, Nombre, Título, **Edificios**, **Barcos**, **Bombas** y **Emojis** con «tienes/total», filtro Todo / Lo tengo / Me falta / En venta y el total de la colección; una vista previa fija de tu nación (estandarte, patrón y la escena del mapa) que cambia en directo. Emblema (9 formas, 27 símbolos y colores, o una **bandera**, que se elige por su dibujo en una rejilla —el nombre sale en su ficha— por pestañas: Comunidades (las 17 comunidades autónomas y Ceuta y Melilla), Euskal Herria (la ikurriña y sus territorios), Históricas (II República, Castilla, León, Aragón, Navarra, Borgoña…), Regiones (Escocia, Gales, Bretaña, Córcega…) y Países (casi todos los del mundo), o con el buscador, sin tildes; unas 300 en dos atlas: `src/banderas.js` (los países de los mapas) y `src/banderas-extra.js` (el resto, generado con `herramientas/banderas-extra.cjs`; fuentes en `herramientas/LICENCIAS.md`). La bandera elegida sale contigo en la partida —en el mapa, la clasificación y tus barcos, también en línea— y se valida igual en el perfil, las salas, la tabla y la API), marco (12), estandarte (20, algunos animados), patrón del territorio (15), color del nombre (14), títulos y los **aspectos de lo que pones en el mapa** (`src/skins.js`): 7 de edificios (estándar, piedra labrada, bronce bruñido, mármol y oro, obsidiana, imperial con laurel y arcano con anillo de runas: placa, aros, adornos y pictograma), 7 de barcos (roble, acero pavonado, rompehielos, corsario, armada real y flota espectral translúcida: casco, filete y puente de los barcos de desembarco y los buques) y 6 de bombas (camuflaje, carmesí, tormenta, ojiva dorada y plasma: cuerpo, ojiva, aletas, franja y color de la llama). **Emojis de partida** (`src/emojis.js`): 34, de ellos 10 de serie, 5 por nivel, 5 por gestas y 14 a la venta (de 150 a 300 monedas); no se equipan: todos los tuyos salen en el panel 😀 de la partida. El patrón y los aspectos de edificios, barcos y bombas los ven también los demás online (viajan con tu identidad de la sala y se limpian al recibirlos). **Rarezas**: común (gris), poco común (verde), rara (azul), épica (violeta) y legendaria (naranja), según cómo se consigue (nivel, precio o gesta) si el objeto no trae la suya. Cada objeto lleva el borde de su rareza (las épicas y legendarias con brillo) y, al pasar el ratón, enfocarlo con el teclado o mantenerlo pulsado en el móvil, una **ficha emergente**: nombre en el color de su rareza, rareza y tipo, qué es, y si es tuyo, su precio y lo que te falta, el nivel que pide o la gesta que lo da (con tu progreso). Se desbloquean con nivel, con gestas o **comprándolos con monedas**: al pulsar uno a la venta sale una ficha con la muestra, el precio y lo que te queda. |
 | Arsenal | Todo lo que se construye o lanza, con su precio, su tecla y, al pasar el ratón o enfocar la tarjeta, el detalle, en tres grupos (Economía —con la capital y su mejora—, Defensa y Ataque), con el nivel del ayuntamiento que desbloquea cada uno. Debajo, **Puntos de interés del mapa**: cada punto estratégico y cada lugar de interés con su medallón, lo que da en una etiqueta («+15 % oro»), la explicación y cuánto dura. |
 | Clasificación | **Rangos** (tu rango y la tabla global de la temporada), Global (todos los jugadores del enlace), tus récords y tu historial (con puesto y la curva de tu territorio), en sub-pestañas. Pulsar a un jugador abre su ficha pública; pulsar una partida, su ficha. |
@@ -315,10 +315,62 @@ La **Guía** reúne lo esencial en cuatro pestañas: Controles, Economía, Comba
 y Diplomacia.
 
 Cada partida da experiencia (territorio, eliminaciones, edificios, victoria…)
-y monedas (más con los logros y los retos diarios); los niveles desbloquean
-formas de emblema, patrones y emojis, y las monedas se gastan en la tienda de
-Aspecto. El perfil se guarda en el navegador y, en el enlace de Claude,
-también en tu cuenta.
+y, si es válida, monedas; los niveles desbloquean formas de emblema, patrones
+y emojis, y las monedas se gastan en la **Tienda**. El perfil se guarda en el
+navegador y, en el enlace de Claude o con cuenta en la web, también en la nube.
+
+### Progresión y economía de la cuenta (doc-2.5)
+
+Todo lo ajustable está en `src/catalogo.js` (cuánto da cada cosa, misiones,
+rangos, cofres, temporada y precios); la lógica, en `src/economia.js`, y el
+monedero, en `src/cartera.js`. Las **monedas** son de la cuenta y no tienen
+nada que ver con el oro de la partida; nada de lo que se compra da ventaja
+militar (solo aspecto y experiencia).
+
+- **Ingresos**: partida válida 10, y aparte la mejor de: entre los 10 primeros
+  +15, entre los 3 primeros +30 o victoria +60. No cuentan las partidas
+  interrumpidas, las abandonadas en pie, las de menos de 3 minutos (salvo una
+  victoria) ni las inactivas (sin construir, eliminar, pactar ni crecer), y
+  solo pagan 20 partidas al día por dispositivo. Subir de nivel: 50 (más el
+  premio del rango nuevo, de 150 a 1.000) y un cofre de comandante en los
+  niveles 5, 10, 15…; misiones del día (3 al día, de 40 a 100, y 100 por hacer
+  las tres), de la semana (5, de 250 a 400, y 500 y un cofre de campaña por
+  hacerlas todas) y de temporada; gestas (de 100 a 1.500); el cofre de
+  suministros (60–100 cada 4 horas); y el camino de la temporada.
+- **Se reclama** (no llega solo, salvo lo de la partida): cada recompensa está
+  bloqueada, disponible o recogida, y lo hecho se puede recoger hasta 3 días
+  después de que acabe su día, su semana o su temporada.
+- **Una sola vez**: cada cobro y cada compra llevan una **referencia** única
+  (`nivel:12`, `gesta:veterano`, `diaria:2026-11-28:d_jugar2`…); la misma no
+  se cobra dos veces. Al unir dos copias del perfil (dos dispositivos o la
+  nube) cada una aporta lo que la otra no tiene: no se pierden ni se duplican
+  monedas. Los movimientos de las últimas semanas quedan registrados en el
+  perfil.
+- **Cofres**: suministros (gratis cada 4 h), campaña, comandante y temporada,
+  con las **probabilidades a la vista**; un objeto que ya tienes se cambia por
+  monedas según su rareza (Común, Especial, Raro, Épico y Legendario).
+- **Temporadas** de 30 días, gratis: solo se reinicia su camino y sus
+  misiones; el nivel, las monedas y los objetos se quedan.
+- **Tienda** (página propia): cofres, impulsos de experiencia (×2 una hora o
+  +50 % un día) y el aspecto (emojis 150, avatares 250, marcos 500, patrones
+  750, edificios 1.000… según rareza), con filtros, rareza y vista previa; lo
+  comprado se equipa en Perfil › Aspecto.
+- **Perfiles de antes**: conservan nivel, monedas, gestas y objetos; los
+  premios de nivel y de gestas que ya se cobraron con el sistema anterior
+  cuentan como recogidos.
+- **Con cuenta en la web** manda el servidor (`api/progreso.php`): saldo,
+  movimientos con referencia única (`UNIQUE(cuenta, ref)`), compras atómicas
+  que comprueban el saldo (`UPDATE … WHERE saldo >= precio`, nunca en
+  negativo), límites de cada tipo de cobro (`api/economia.json`, generado
+  desde el catálogo con `herramientas/economia.js`), hora del servidor para el
+  cofre de suministros y una cola en el navegador para lo que se reclama sin
+  conexión (`src/cartera-remota.js`). La primera vez, las monedas y los objetos
+  del dispositivo pasan a la cuenta.
+- **Límite honesto**: la partida se simula en el navegador (no hay servidor de
+  juego), así que el servidor no puede comprobar que lo que se reclama pasó de
+  verdad; sí comprueba que cada cobro es único, que no pasa del máximo de su
+  tipo, el tiempo del cofre, el saldo de cada compra y el límite de
+  operaciones por hora. Sin cuenta, todo vive en el navegador.
 
 ## Mapas
 
@@ -1084,6 +1136,9 @@ CONQUISTAMUNDIAL/
 ├── api/sesion.php      Tablas de cuentas y comprobación del token (no se sirve)
 ├── api/social.php      Amigos, invitaciones a sala y clanes
 ├── api/social-comun.php Tablas sociales, ficha pública y borrado (no se sirve)
+├── api/progreso.php    Monedero de la cuenta: saldo, reclamaciones sin duplicados, compras atómicas y hora del servidor
+├── api/progreso-comun.php Tablas del monedero (no se sirve)
+├── api/economia.json   GENERADO: límites, precios y objetos del catálogo (herramientas/economia.js; no se sirve)
 ├── herramientas/
 │   ├── empaquetar.js   Genera dist/dominia.html (todo en un fichero) y dist/web (npm run empaquetar)
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
@@ -1128,7 +1183,14 @@ CONQUISTAMUNDIAL/
 │   ├── emparejamiento.js Cola de la clasificatoria en línea: grupos de rango parecido y sala automática
 │   ├── tutorial.js     Tutorial guiado
 │   ├── banderas.js     GENERADO: sprite de banderas (herramientas/banderas.cjs)
-│   ├── profile.js      Perfil, niveles, logros, retos diarios, monedas y tienda
+│   ├── profile.js      Perfil, niveles, logros y estadísticas
+│   ├── catalogo.js     Progresión y economía configurables: ingresos, rangos, misiones, cofres, temporada y precios
+│   ├── cartera.js      Monedero: movimientos con referencia única y unión de dispositivos sin perder monedas
+│   ├── economia.js     Recompensas (bloqueada/disponible/recogida), misiones, cofres, temporada, impulsos y compras
+│   ├── cartera-remota.js Cliente del monedero del servidor (api/progreso.php) con cola sin conexión
+│   ├── tienda.js       Lo que se vende y su precio (por categoría y rareza)
+│   ├── progreso-ui.js  Pantalla de Progreso y página de la Tienda
+│   ├── arte-progreso.js Dibujos de recompensas, cofres, insignias de rango y fondo de trincheras (canvas)
 │   ├── skins.js        Aspectos de edificios, barcos y bombas (cómo se pintan) y rarezas de todo lo coleccionable
 │   ├── rpg.js          Categorías y puntos de las gestas y ficha emergente de objetos (estilo RPG de fantasía)
 │   ├── multiplayer.js  Salas (hasta 32 plazas concedidas por el anfitrión), inicio en fragmentos y sincronización lockstep

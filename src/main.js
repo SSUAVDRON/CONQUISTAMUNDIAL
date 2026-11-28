@@ -1438,7 +1438,7 @@ function gameResult() {
 /** Al ver el resultado: fanfarria si has subido de nivel, o campana si hay logros nuevos. */
 function endFanfare(progress, ms) {
   if (!progress) return;
-  const name = progress.levelUp ? 'nivel' : progress.achievements?.length ? 'logro' : null;
+  const name = progress.rango ? 'rango' : progress.levelUp ? 'nivelSube' : progress.achievements?.length || progress.misiones?.length ? 'misionHecha' : null;
   if (name) setTimeout(() => sound.play(name, 1, 0), ms);
 }
 
