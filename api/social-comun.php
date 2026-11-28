@@ -5,6 +5,8 @@
 declare(strict_types=1);
 
 const FICHA_MAX = 1500;            // bytes de la ficha pública en JSON
+const PERFIL_PUBLICO_MAX = 16384;  // bytes del perfil público (trayectoria) en JSON
+const PERFIL_PARTIDAS = 10;        // últimas partidas que se publican
 const CODIGO_LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CLAN_MAX_MIEMBROS = 30;
 const AMIGOS_MAX = 200;
@@ -29,6 +31,15 @@ function preparar_social(PDO $pdo): void {
         estado VARCHAR(12) NOT NULL,
         visto BIGINT NOT NULL,
         actualizado BIGINT NOT NULL" . $idx('publicos_busca', 'busca') . "
+    )$cs");
+    // Perfil público (#/jugador/<código>): la trayectoria que se enseña a
+    // cualquiera con el enlace, aparte de la ficha corta (que va en cada lista
+    // de amigos y de clan). `visible` 0: el jugador lo ha desactivado
+    $pdo->exec("CREATE TABLE IF NOT EXISTS perfiles_publicos (
+        cuenta_id BIGINT PRIMARY KEY,
+        datos $txt NOT NULL,
+        visible INT NOT NULL,
+        actualizado BIGINT NOT NULL
     )$cs");
     $pdo->exec("CREATE TABLE IF NOT EXISTS amistades (
         a BIGINT NOT NULL,
@@ -75,9 +86,9 @@ function preparar_social(PDO $pdo): void {
     }
 }
 
-/** Identificador corto de un catálogo (forma, símbolo, marco…). */
+/** Identificador corto de un catálogo (forma, símbolo, marco, estandarte «oro_negro»…). */
 function id_corto($v, string $def = ''): string {
-    return is_string($v) && preg_match('/^[a-z0-9-]{1,24}$/', $v) ? $v : $def;
+    return is_string($v) && preg_match('/^[a-z0-9_-]{1,24}$/', $v) ? $v : $def;
 }
 
 function color_hex($v, string $def): string {
@@ -125,6 +136,97 @@ function ficha_limpia($f): array {
         $out['liga'] = ['nombre' => texto($f['liga']['nombre'] ?? '', 24), 'pl' => entero($f['liga']['pl'] ?? 0, 0, 100000)];
     }
     return $out;
+}
+
+/** Número limpio entre `min` y `max` (con `dec` decimales), o `def`. */
+function cifra($v, float $min, float $max, int $dec = 0, $def = 0) {
+    if (!is_int($v) && !(is_float($v) && is_finite($v))) return $def;
+    $x = max($min, min($max, (float) $v));
+    return $dec ? round($x, $dec) : (int) round($x);
+}
+
+/** Rango de una cola en el perfil público: puntos, colocación, partidas, victorias y mejor. */
+function rango_publico($r): ?array {
+    if (!is_array($r)) return null;
+    return [
+        'puntos' => cifra($r['puntos'] ?? 0, 0, 5000),
+        'colocacion' => cifra($r['colocacion'] ?? 0, 0, 5),
+        'partidas' => cifra($r['partidas'] ?? 0, 0, 1000000),
+        'victorias' => cifra($r['victorias'] ?? 0, 0, 1000000),
+        'mejor' => cifra($r['mejor'] ?? 0, 0, 5000),
+    ];
+}
+
+/**
+ * Perfil público que manda el cliente (perfil-datos.js, publicSummary): solo
+ * campos conocidos, cada uno con su tipo y su tope. Nada privado: ni correo,
+ * ni monedas, ni ajustes, ni identificadores (lo que no está aquí se tira).
+ * La etiqueta del clan no se guarda: la pone el servidor al enseñarlo.
+ */
+function perfil_publico_limpio($p): array {
+    $p = is_array($p) ? $p : [];
+    $st = is_array($p['stats'] ?? null) ? $p['stats'] : [];
+    $estilo = is_array($p['estilo'] ?? null) ? $p['estilo'] : [];
+    $medallas = [];
+    foreach (is_array($p['medallas'] ?? null) ? $p['medallas'] : [] as $m) {
+        if (is_string($m) && preg_match('/^[a-z0-9_]{1,24}$/', $m) && !in_array($m, $medallas, true)) $medallas[] = $m;
+        if (count($medallas) >= 3) break;
+    }
+    $partidas = [];
+    foreach (array_slice(is_array($p['partidas'] ?? null) ? $p['partidas'] : [], 0, PERFIL_PARTIDAS) as $g) {
+        if (!is_array($g)) continue;
+        $x = [
+            'f' => cifra($g['f'] ?? 0, 0, 1e13),
+            'r' => in_array($g['r'] ?? '', ['v', 'va', 'd', 'a', 'i'], true) ? $g['r'] : 'd',
+            'p' => cifra($g['p'] ?? 0, 0, 10000),
+            'de' => cifra($g['de'] ?? 0, 0, 10000),
+            'm' => id_corto($g['m'] ?? null, ''),
+            'd' => cifra($g['d'] ?? 0, 0, 1000000),
+            'pct' => cifra($g['pct'] ?? 0, 0, 1, 3, 0),
+            't' => in_array($g['t'] ?? '', ['ia', 'online', 'clasif'], true) ? $g['t'] : 'ia',
+        ];
+        if (isset($g['pl']) && (is_int($g['pl']) || is_float($g['pl']))) $x['pl'] = cifra($g['pl'], -500, 500);
+        $partidas[] = $x;
+    }
+    return [
+        'v' => 1,
+        'nombre' => texto($p['nombre'] ?? '', 18) ?: 'Jugador',
+        'nivel' => entero($p['nivel'] ?? 1, 1, 999, 1),
+        'rangoMilitar' => id_corto($p['rangoMilitar'] ?? null, ''),
+        'titulo' => texto($p['titulo'] ?? '', 24),
+        'emblema' => emblema_limpio($p['emblema'] ?? null),
+        'marco' => id_corto($p['marco'] ?? null, 'ninguno'),
+        'estandarte' => id_corto($p['estandarte'] ?? null, 'noche'),
+        'colorNombre' => id_corto($p['colorNombre'] ?? null, 'oro'),
+        'color' => color_hex($p['color'] ?? null, '#2f7dff'),
+        'patron' => id_corto($p['patron'] ?? null, 'liso'),
+        'skinEdificios' => id_corto($p['skinEdificios'] ?? null, 'estandar'),
+        'skinBarcos' => id_corto($p['skinBarcos'] ?? null, 'estandar'),
+        'skinBombas' => id_corto($p['skinBombas'] ?? null, 'estandar'),
+        'stats' => [
+            'partidas' => cifra($st['partidas'] ?? 0, 0, 10000000),
+            'victorias' => cifra($st['victorias'] ?? 0, 0, 10000000),
+            'eliminaciones' => cifra($st['eliminaciones'] ?? 0, 0, 1000000000),
+            'edificios' => cifra($st['edificios'] ?? 0, 0, 1000000000),
+            'alianzas' => cifra($st['alianzas'] ?? 0, 0, 1000000000),
+            'online' => cifra($st['online'] ?? 0, 0, 10000000),
+            'clasificatorias' => cifra($st['clasificatorias'] ?? 0, 0, 10000000),
+            'mejorPct' => cifra($st['mejorPct'] ?? 0, 0, 1, 3, 0),
+            'mejorTiempo' => isset($st['mejorTiempo']) ? cifra($st['mejorTiempo'], 0, 1000000, 0, null) : null,
+            'tiempoJugado' => cifra($st['tiempoJugado'] ?? 0, 0, 1e11),
+        ],
+        'gestas' => cifra($p['gestas'] ?? 0, 0, 1000),
+        'medallas' => $medallas,
+        'rango' => rango_publico($p['rango'] ?? null),
+        'rangoOnline' => rango_publico($p['rangoOnline'] ?? null),
+        'estilo' => [
+            'conquista' => cifra($estilo['conquista'] ?? 0, 0, 1, 3, 0),
+            'economia' => cifra($estilo['economia'] ?? 0, 0, 1, 3, 0),
+            'diplomacia' => cifra($estilo['diplomacia'] ?? 0, 0, 1, 3, 0),
+            'clave' => in_array($estilo['clave'] ?? '', ['conquista', 'economia', 'diplomacia', 'equilibrado'], true) ? $estilo['clave'] : 'equilibrado',
+        ],
+        'partidas' => $partidas,
+    ];
 }
 
 function nuevo_codigo(): string {
@@ -217,11 +319,12 @@ function salir_del_clan(PDO $pdo, int $cuentaId): void {
     }
 }
 
-/** Al borrar una cuenta: fuera de su clan, sin amistades, invitaciones ni ficha. */
+/** Al borrar una cuenta: fuera de su clan, sin amistades, invitaciones, ficha ni perfil público. */
 function borrar_social(PDO $pdo, int $cuentaId): void {
     salir_del_clan($pdo, $cuentaId);
     $pdo->prepare('DELETE FROM clan_solicitudes WHERE cuenta_id = ?')->execute([$cuentaId]);
     $pdo->prepare('DELETE FROM amistades WHERE a = ? OR b = ?')->execute([$cuentaId, $cuentaId]);
     $pdo->prepare('DELETE FROM invitaciones WHERE de = ? OR para = ?')->execute([$cuentaId, $cuentaId]);
     $pdo->prepare('DELETE FROM publicos WHERE cuenta_id = ?')->execute([$cuentaId]);
+    $pdo->prepare('DELETE FROM perfiles_publicos WHERE cuenta_id = ?')->execute([$cuentaId]);
 }

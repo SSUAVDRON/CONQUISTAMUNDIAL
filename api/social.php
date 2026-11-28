@@ -4,7 +4,11 @@
 //
 //   POST api/social.php  { "accion": "…", "token": "…", … }
 //
-//   ficha_guardar     { ficha }                    → { codigo }  tu ficha pública (lo que ven los demás)
+//   ficha             { codigo }                   → { codigo, perfil, clan, actualizado }  SIN sesión:
+//                       el perfil público de un jugador (#/jugador/<código>); 404 si no
+//                       existe o si lo ha hecho privado (la misma respuesta en los dos casos)
+//   ficha_guardar     { ficha, perfil?, publico? } → { codigo, publico }  tu ficha (lo que ven tus
+//                       amigos y tu clan) y, con `perfil`, tu perfil público; `publico` false lo oculta
 //   social            { estado? }                  → { yo, amigos, recibidas, enviadas, invitaciones, clan, ahora }
 //                       estado: «menu», «sala» o «partida» (y te marca en línea)
 //   buscar            { texto }                    → { jugadores }  por nombre (2+ letras) o código
@@ -26,7 +30,10 @@
 //
 // Privacidad: los demás solo ven la ficha pública (nombre de tu nación,
 // nivel, título, emblema, victorias, liga…), tu código de amigo y si estás
-// en línea; nunca el correo. Límites de uso por cuenta.
+// en línea; nunca el correo. El perfil público (trayectoria: estadísticas,
+// medallas, rangos, estilo y últimas partidas) lo ve cualquiera con tu
+// código, sin el correo ni si estás en línea, y se puede desactivar.
+// Límites de uso por cuenta (y por IP en «ficha»).
 
 declare(strict_types=1);
 
@@ -39,8 +46,32 @@ $pdo = conectar($c);
 preparar_cuentas($pdo);
 preparar_social($pdo);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') responder(405, ['error' => 'Método no permitido.']);
-$cuerpo = leer_json(8192);
+// (el perfil público llega con la ficha: hasta PERFIL_PUBLICO_MAX)
+$cuerpo = leer_json(PERFIL_PUBLICO_MAX + 8192);
 $accion = is_string($cuerpo['accion'] ?? null) ? $cuerpo['accion'] : '';
+
+// Perfil público de un jugador: lo ve cualquiera con el enlace (sin sesión)
+if ($accion === 'ficha') {
+    if (!dentro_del_limite($pdo, 'fichaver:' . ip_hash($c), 3600, 600)) responder(429, ['error' => 'Demasiadas consultas seguidas: espera un poco.']);
+    $codigo = codigo_de($cuerpo['codigo'] ?? '');
+    $privado = ['error' => 'Este perfil no existe o es privado.'];
+    if (!$codigo) responder(404, $privado);
+    $st = $pdo->prepare('SELECT p.cuenta_id, p.codigo, f.datos, f.visible, f.actualizado, c.tag, c.nombre AS clan_nombre
+        FROM publicos p JOIN perfiles_publicos f ON f.cuenta_id = p.cuenta_id
+        LEFT JOIN clan_miembros m ON m.cuenta_id = p.cuenta_id LEFT JOIN clanes c ON c.id = m.clan_id
+        WHERE p.codigo = ?');
+    $st->execute([$codigo]);
+    $f = una($st);
+    if (!$f || !(int) $f['visible']) responder(404, $privado);
+    responder(200, [
+        'codigo' => $f['codigo'],
+        // Se vuelve a limpiar al leer (lo guardado con una versión anterior, igual)
+        'perfil' => perfil_publico_limpio(json_decode($f['datos'], true) ?: []),
+        'clan' => $f['tag'] ? ['tag' => $f['tag'], 'nombre' => $f['clan_nombre']] : null,
+        'actualizado' => (int) $f['actualizado'],
+    ]);
+}
+
 $cuenta = cuenta_de($pdo, $c, $cuerpo['token'] ?? null);
 $yo = $cuenta['id'];
 $ahora = time();
@@ -146,7 +177,17 @@ switch ($accion) {
         $pub = publico_de($pdo, $cuenta);
         $pdo->prepare('UPDATE publicos SET nombre = ?, busca = ?, datos = ?, visto = ?, actualizado = ? WHERE cuenta_id = ?')
             ->execute([$ficha['nombre'], mb_strtolower($ficha['nombre']), $json, $ahora, $ahora, $yo]);
-        responder(200, ['codigo' => $pub['codigo']]);
+        // Perfil público (opcional): la trayectoria y si se enseña o no
+        $visible = !array_key_exists('publico', $cuerpo) || !empty($cuerpo['publico']);
+        if (is_array($cuerpo['perfil'] ?? null)) {
+            $perfil = json_encode(perfil_publico_limpio($cuerpo['perfil']), JSON_UNESCAPED_UNICODE);
+            if (strlen($perfil) > PERFIL_PUBLICO_MAX) responder(413, ['error' => 'Perfil público demasiado grande.']);
+            $pdo->prepare('DELETE FROM perfiles_publicos WHERE cuenta_id = ?')->execute([$yo]);
+            $pdo->prepare('INSERT INTO perfiles_publicos (cuenta_id, datos, visible, actualizado) VALUES (?, ?, ?, ?)')->execute([$yo, $perfil, $visible ? 1 : 0, $ahora]);
+        } elseif (array_key_exists('publico', $cuerpo)) {
+            $pdo->prepare('UPDATE perfiles_publicos SET visible = ? WHERE cuenta_id = ?')->execute([$visible ? 1 : 0, $yo]);
+        }
+        responder(200, ['codigo' => $pub['codigo'], 'publico' => $visible]);
     }
 
     case 'social': {
