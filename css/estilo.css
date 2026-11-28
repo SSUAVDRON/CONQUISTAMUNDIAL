@@ -6552,3 +6552,10 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
   /* Aspecto: los emojis de la tienda, cinco por fila */
   .selector-emojis { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; }
 }
+
+/* Diagnóstico de conexión en Multijugador: a qué servidores llegas */
+.red-servidores { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: 12px; }
+.red-servidores .rs-tit { color: var(--texto-suave, #9aa7bd); }
+.red-servidores .rs-srv { padding: 1px 7px; border-radius: 999px; background: rgba(90, 200, 140, 0.14); color: #8fe0b0; font-weight: 600; }
+.red-servidores .rs-srv.rs-propio { background: rgba(240, 190, 80, 0.16); color: #f2c96b; }
+.red-servidores .rs-nota { color: var(--texto-suave, #9aa7bd); }

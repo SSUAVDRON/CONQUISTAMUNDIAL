@@ -11,8 +11,13 @@
 // - Si no hay ninguno (o con ?red=local): BroadcastChannel entre pestañas del
 //   mismo navegador, para probar.
 import { MqttClient } from './mqtt.js';
+import { RelayClient, relayUrl } from './relay.js';
 
 /** Servidores MQTT públicos por WebSocket seguro, en orden de preferencia. */
+/** Índice del repetidor propio (api/relay.php) entre los servidores del transporte. */
+export const RELAY_INDEX = -2;
+/** Nombres cortos de los servidores (diagnóstico de conexión). */
+export const BROKER_NAMES = ['EMQX', 'HiveMQ', 'Eclipse'];
 export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://mqtt.eclipseprojects.io/mqtt'];
 /** Prefijo de los temas MQTT del juego (cambia con incompatibilidades de protocolo). */
 export const TOPIC_PREFIX = 'trinchera-ssuav/v1';
@@ -42,7 +47,9 @@ function tabPeerId() {
  * servidor MQTT (el del anfitrión, que llega en el enlace de invitación) o
  * nada (el primero que responda).
  */
-export async function connectTransport({ prefer = null, brokerUrl = null, peerId = null } = {}) {
+export async function connectTransport({ prefer = null, brokerUrl = null, peerId = null, brokers = null } = {}) {
+  // `brokers`: otra lista de servidores en lugar de BROKERS (para pruebas: ?brokers=ws://…,ws://…)
+  const list = Array.isArray(brokers) && brokers.length ? brokers : BROKERS;
   const pid = peerId || tabPeerId();
   const claude = hasWindow ? window.claude : null;
   if (claude && typeof claude.use === 'function') {
@@ -54,29 +61,45 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
     }
   }
   if (prefer !== 'local' && typeof WebSocket !== 'undefined') {
-    // Servidor propio o de pruebas (?broker=ws://…): solo ese
+    // El repetidor de la propia web (si la hay): una vía más que llega siempre que llegue la página
+    const relay = relayUrl();
+    const viaRelay = (t) => {
+      if (!relay) return t;
+      new RelayClient(relay).connect(5000).then(
+        (c) => t.addClient(c, RELAY_INDEX),
+        () => t.retryLater(RELAY_INDEX),
+      );
+      return t;
+    };
+    // Servidor propio o de pruebas (?broker=ws://…): solo ese (y el repetidor)
     if (brokerUrl) {
       try {
         const client = await new MqttClient(brokerUrl, { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000);
-        return new MqttTransport(client, -1, brokerUrl, pid);
+        return viaRelay(new MqttTransport(client, -1, brokerUrl, pid));
       } catch {
         /* sigue con los públicos */
       }
     }
-    const order = Number.isInteger(prefer) && BROKERS[prefer] ? [prefer, ...BROKERS.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...BROKERS.keys()];
+    const order = Number.isInteger(prefer) && list[prefer] ? [prefer, ...list.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...list.keys()];
     // A todos los servidores a la vez (doc de red v2): el preferido es el
     // principal (va en los enlaces), pero se queda conectado a todos los que
     // respondan y lo envía todo por todos. Así dos jugadores se ven con que
     // compartan uno, aunque a uno de ellos no le llegue el del otro
-    const attempts = order.map((i) => new MqttClient(BROKERS[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000));
+    const attempts = order.map((i) => new MqttClient(list[i], { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000));
+    // El repetidor va el último: es el principal solo si no llega ningún servidor público
+    const idx = [...order];
+    if (relay) {
+      attempts.push(new RelayClient(relay).connect(5000));
+      idx.push(RELAY_INDEX);
+    }
     const won = await firstByPreference(attempts.map((p) => () => p), { keep: true });
     if (won) {
-      const t = new MqttTransport(won.value, order[won.index], null, pid);
+      const t = new MqttTransport(won.value, idx[won.index], null, pid, list);
       attempts.forEach((p, k) => {
         if (k === won.index) return;
         p.then(
-          (c) => t.addClient(c, order[k]),
-          () => t.retryLater(order[k]),
+          (c) => t.addClient(c, idx[k]),
+          () => t.retryLater(idx[k]),
         );
       });
       return t;
@@ -192,6 +215,8 @@ class LocalBus {
 let MSG_SEQ = 0;
 /** Copias recientes que se recuerdan por canal para descartar las repetidas. */
 const DEDUPE_KEEP = 4096;
+/** Un par «solo por el repetidor»: oído por él hace menos de esto y por ningún servidor público. */
+const RELAY_ONLY_MS = 5000;
 
 /**
  * Canal sobre uno o varios servidores MQTT a la vez (los del transporte, y
@@ -208,6 +233,10 @@ class MqttBus {
     this.order = [];
     this.connFns = new Set();
     this.wasOn = false;
+    // Por dónde se oye a cada par: { m: último por un servidor público, r: último por el repetidor }
+    this.via = new Map();
+    this._viaPrune = 0;
+    this._pN = 0;
     for (const c of transport.clients) this.attach(c.client);
     transport.buses.add(this);
   }
@@ -222,6 +251,15 @@ class MqttBus {
         m = JSON.parse(payload);
       } catch {
         return;
+      }
+      if (m && typeof m === 'object' && typeof m.peer === 'string' && m.peer !== this.transport.peerId) {
+        let v = this.via.get(m.peer);
+        if (!v) this.via.set(m.peer, (v = { m: 0, r: 0 }));
+        if (client.isRelay) {
+          v.r = Date.now();
+          // Alguien que solo llega por el repetidor: a ritmo rápido ya
+          if (Date.now() - v.m > RELAY_ONLY_MS) client._wake?.();
+        } else v.m = Date.now();
       }
       if (m && typeof m === 'object' && typeof m.peer === 'string' && m.k != null) {
         const key = `${m.peer}|${m.k}`;
@@ -240,7 +278,37 @@ class MqttBus {
 
   send(m) {
     const data = JSON.stringify({ ...m, k: ++MSG_SEQ });
-    for (const l of this.links) if (l.client.isConnected) l.client.publish(this.topic, data);
+    // Por el repetidor: la presencia siempre (así se encuentra a quien solo
+    // llega por él) y lo demás solo si hace falta
+    // (sin nadie que dependa de él, la presencia periódica va uno de cada tres latidos)
+    const relay = this.needsRelay() || m.t === 'hola' || m.t === 'adios' || (m.t === 'p' && this._pN++ % 3 === 0);
+    for (const l of this.links) {
+      if (!l.client.isConnected || (l.client.isRelay && !relay)) continue;
+      l.client.publish(this.topic, data);
+    }
+  }
+
+  /**
+   * ¿Hay que mandarlo todo también por el repetidor? Si no llegamos a ningún
+   * servidor público, o si algún par solo se oye por el repetidor (no
+   * comparte ningún servidor público con nosotros).
+   */
+  needsRelay() {
+    if (!this.links.some((l) => l.client.isConnected && !l.client.isRelay)) return true;
+    const now = Date.now();
+    let need = false;
+    for (const [peer, v] of this.via) {
+      if (now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS) need = true;
+      else if (now - Math.max(v.r, v.m) > 60000 && now - this._viaPrune > 10000) this.via.delete(peer);
+    }
+    if (now - this._viaPrune > 10000) this._viaPrune = now;
+    return need;
+  }
+
+  /** Pares que solo se oyen por el repetidor (diagnóstico). */
+  relayOnlyPeers() {
+    const now = Date.now();
+    return [...this.via].filter(([, v]) => now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS).map(([p]) => p);
   }
 
   onMessage(fn) {
@@ -295,15 +363,17 @@ class LocalTransport {
 }
 
 export class MqttTransport {
-  constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId()) {
+  constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId(), list = BROKERS) {
     this.kind = 'mqtt';
+    this.list = list;
     /** El servidor principal (el que va en los enlaces); `clients`, todos a los que está conectado. */
     this.client = client;
     this.clients = [{ client, index: brokerIndex }];
+    if (client.isRelay) this._pace(client);
     this.buses = new Set();
-    /** Índice en BROKERS (va en el enlace de invitación) o -1 si es uno propio (brokerUrl). */
+    /** Índice en BROKERS (va en el enlace de invitación), -1 si es uno propio (brokerUrl) o RELAY_INDEX (el repetidor). */
     this.brokerIndex = brokerIndex;
-    this.brokerUrl = brokerUrl || BROKERS[brokerIndex];
+    this.brokerUrl = brokerUrl || list[brokerIndex];
     this.peerId = peerId;
     this.closed = false;
     this._retries = new Map();
@@ -322,16 +392,23 @@ export class MqttTransport {
       return;
     }
     this.clients.push({ client, index });
+    if (client.isRelay) this._pace(client);
     for (const bus of this.buses) bus.attach(client);
+  }
+
+  /** El repetidor va a ritmo lento mientras ningún canal dependa de él. */
+  _pace(client) {
+    client.isSlow = () => ![...this.buses].some((b) => b.needsRelay());
   }
 
   /** Un servidor que no respondió al principio se vuelve a probar cada 45 s. */
   retryLater(index) {
-    if (this.closed || index < 0 || !BROKERS[index] || this._retries.has(index)) return;
+    const isRelay = index === RELAY_INDEX && !!relayUrl();
+    if (this.closed || (!isRelay && (index < 0 || !this.list[index])) || this._retries.has(index)) return;
     const timer = setTimeout(() => {
       this._retries.delete(index);
       if (this.closed || this.clients.some((c) => c.index === index)) return;
-      new MqttClient(BROKERS[index], { clientId: `trinchera-${this.peerId}-${Math.random().toString(36).slice(2, 6)}` })
+      (isRelay ? new RelayClient(relayUrl()) : new MqttClient(this.list[index], { clientId: `trinchera-${this.peerId}-${Math.random().toString(36).slice(2, 6)}` }))
         .connect(5000)
         .then(
           (c) => this.addClient(c, index),

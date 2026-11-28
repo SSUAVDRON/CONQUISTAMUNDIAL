@@ -92,6 +92,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'En línea', title: 'Jugar con amigos, sin fallos de conexión', text: 'Si tu wifi o tu operador bloquea los servidores públicos de salas, el juego ahora usa también un servidor propio de Trinchera en la misma web: si la página carga, podéis encontraros en la cola en línea y entrar por código. En Multijugador ves a qué servidores llegas.', art: 0 },
   { tag: 'Partida', title: 'Asedio a la capital', text: 'El banco de la capital es su guarnición: mientras tenga tropas, nadie toma su zona, y quien la ataca lo va vaciando soldado a soldado; solo con el banco a 0 empieza a entrar. La zona se ajusta a tu tierra (costas, ríos y fronteras) y se ve mejor, y el nivel de cada capital sale en un escudo junto a su nombre. Además, fronteras nítidas y con textura al acercarte, y jugar con amigos en línea es más fiable: si su servidor no te llega, se usa otro que compartáis.', art: 1 },
   { tag: 'Móvil', title: 'Construir es más fácil', text: 'Arrastra un edificio de la bandeja al mapa y suéltalo donde lo quieras. Si tocas un sitio sin hueco, se coloca en el hueco libre más cercano, y los edificios pueden ir más juntos que antes. Al elegir uno sale una franja pequeña en vez de la ficha entera (la ficha, manteniendo pulsado). Además: menús más compactos, pantallas de carga nuevas y el juego va más fluido en el móvil.', art: 0 },
   { tag: 'Partida', title: 'Emojis en la partida', text: 'Pulsa 😀 arriba (o la tecla Y) y manda un emoji a todos: sale en un globo sobre tu nación, también en línea. Desde la ficha de una nación, solo a ella. La IA también contesta y reacciona: se enfada si la atacas, celebra las alianzas y presume al tomar una capital. Hay 10 de serie, más por nivel y por gestas, y 14 en la tienda (Perfil → Aspecto → Emojis).', art: 1 },
@@ -3670,7 +3671,7 @@ export class Home {
       (kind === 'claude'
         ? 'Comparte el código con quien tenga este enlace. Para jugar necesitan permiso de colaborador.'
         : kind === 'mqtt'
-          ? 'Las salas van por un servidor público: entra quien tenga el enlace o el código desde cualquier dispositivo. Las públicas salen aquí.'
+          ? 'Las salas van por varios servidores a la vez (los públicos y el de Trinchera): entra quien tenga el enlace o el código desde cualquier dispositivo. Las públicas salen aquí.'
           : kind === 'local'
             ? 'Prueba entre pestañas: sin conexión con el servidor de salas, solo pueden unirse otras pestañas de este navegador. Copia el código y ábrelo en otra pestaña.'
             : kind === 'connecting'
@@ -3678,6 +3679,28 @@ export class Home {
               : 'Este navegador no permite el modo multijugador.');
     this.renderRooms();
     if (this.view === 'competitivo') this.renderQueue();
+  }
+
+  /**
+   * Diagnóstico de conexión: a qué servidores llegas (nombres) y cuántos
+   * jugadores se oyen solo por el repetidor. Va en la ficha de Multijugador
+   * (y como pista en el chip de estado).
+   */
+  setNetServers(names, relayOnly = 0) {
+    const key = `${names.join(',')}|${relayOnly}`;
+    if (key === this._netServersKey) return;
+    this._netServersKey = key;
+    const chip = $('estado-red');
+    chip.title = names.length ? `Conectado a: ${names.join(', ')}` : '';
+    let box = $('red-servidores');
+    if (!box) {
+      box = el('p', { id: 'red-servidores', class: 'nota red-servidores' });
+      $('nota-red').after(box);
+    }
+    box.hidden = !names.length;
+    const parts = [el('span', { class: 'rs-tit', text: 'Conectado a' }), ...names.map((n) => el('span', { class: `rs-srv${n === 'Trinchera' ? ' rs-propio' : ''}`, text: n }))];
+    if (relayOnly) parts.push(el('span', { class: 'rs-nota', text: `${relayOnly} ${relayOnly === 1 ? 'jugador llega' : 'jugadores llegan'} solo por el servidor de Trinchera` }));
+    box.replaceChildren(...parts);
   }
 
   setRooms(rooms) {

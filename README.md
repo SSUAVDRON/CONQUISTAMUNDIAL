@@ -462,6 +462,28 @@ salas públicas (miniatura, mapa, modo y plazas libres). En la sala:
   el del anfitrión (antes, el invitado acababa en otro servidor y la sala «no
   existía»). Los que fallan al empezar se reintentan cada 45 s. Con
   `?broker=wss://…` se usa solo uno propio.
+- **Repetidor propio** (`api/relay.php` + `src/relay.js`): en la web de
+  Hostinger, el juego también se conecta a un repetidor en la propia web
+  (mismo sitio, puerto 443: llega siempre que cargue la página). Los
+  servidores públicos de EMQX y HiveMQ usan los puertos 8084 y 8884, que
+  bloquean muchas wifis y operadores, y el de Eclipse falla a menudo; antes, un
+  móvil sin ninguno caía en silencio a «solo pestañas». Funciona como un
+  servidor más del canal: cada jugador manda su **presencia** también por el
+  repetidor (sin nadie que dependa de él, uno de cada tres latidos, y lo
+  consulta cada 2 s); si alguien **solo se oye por el repetidor** (no comparte
+  ningún servidor público), o si tú no llegas a ninguno, todos los mensajes de
+  ese canal van también por él y se consulta con espera larga (5 s en el
+  servidor, responde en cuanto llega algo). PHP con una SQLite propia
+  (`trinchera-relay*.sqlite`, fuera de `public_html`; con MySQL configurado,
+  una tabla en ella), mensajes de 64 KB como mucho y 2 minutos de vida, y un
+  límite por IP. Medido con tres jugadores: con los servidores públicos bien,
+  menos de 1 petición por segundo y jugador; con alguien que solo llega por el
+  repetidor, unas 4. Probado con tres navegadores sin ningún servidor público
+  (cola en línea en 14 s, partida sincronizada y entrada por código en 2 s) y
+  con tres que no comparten ninguno. En **Multijugador** se ve a qué servidores
+  llegas («Conectado a EMQX · HiveMQ · Trinchera») y cuántos jugadores llegan
+  solo por el de Trinchera. Para pruebas, `?brokers=ws://…,ws://…` cambia la
+  lista de servidores públicos.
 - **Versiones distintas:** si la sala del enlace usa otra versión del juego, el
   invitado mira si hay una versión nueva publicada (compara la huella de
   `main.js` de la página con la del servidor); si la hay, recarga solo y vuelve

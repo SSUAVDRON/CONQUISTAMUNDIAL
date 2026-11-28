@@ -23,7 +23,7 @@ import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
 import { Tutorial } from './tutorial.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
-import { connectTransport } from './net.js';
+import { connectTransport, RELAY_INDEX, BROKER_NAMES } from './net.js';
 import { NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
 import { MECH_VERSION, PROFILES, startOffsets } from './mecanicas.js';
 import { Diagnostico } from './diagnostico.js';
@@ -2842,7 +2842,9 @@ const startParams = new URLSearchParams(location.search);
 }
 const transportOpts = (() => {
   const b = Number(startParams.get('b'));
-  return { prefer: startParams.get('red') === 'local' ? 'local' : Number.isInteger(b) && startParams.has('b') ? b : null, brokerUrl: startParams.get('broker') };
+  // ?brokers=ws://…,ws://…: otra lista de servidores (pruebas con varios a la vez)
+  const brokers = (startParams.get('brokers') || '').split(',').filter((u) => /^wss?:\/\//.test(u));
+  return { prefer: startParams.get('red') === 'local' ? 'local' : Number.isInteger(b) && startParams.has('b') ? b : null, brokerUrl: startParams.get('broker'), brokers: brokers.length ? brokers : null };
 })();
 
 /** Ficha de una invitación sin sala todavía (buscando, sin conexión o error). */
@@ -2866,6 +2868,22 @@ function openEntry() {
   });
 }
 
+/** Diagnóstico: a qué servidores llega este jugador (y quién solo por el repetidor), cada 2 s. */
+function watchServers(t) {
+  const tick = () => {
+    if (transport !== t || t.closed) return;
+    // Los públicos por su orden y el de Trinchera al final
+    const ids = t.brokers().sort((a, b) => (a === RELAY_INDEX) - (b === RELAY_INDEX) || a - b);
+    const names = ids.map((i) => (i === RELAY_INDEX ? 'Trinchera' : BROKER_NAMES[i] || 'Propio'));
+    const buses = [...t.buses];
+    const relayOnly = new Set(buses.flatMap((b) => b.relayOnlyPeers()));
+    home.setNetServers(names, relayOnly.size);
+    state.netDiag = { servidores: names, soloRepetidor: relayOnly.size };
+  };
+  tick();
+  setInterval(tick, 2000);
+}
+
 let connecting = null;
 function connectNet() {
   if (connecting) return connecting;
@@ -2876,6 +2894,7 @@ function connectNet() {
     state.transport = t;
     home.setNetStatus(t ? t.kind : null);
     if (t) t.lobby.onPeers(() => home.setRooms(openRooms(t)));
+    if (t && t.kind === 'mqtt') watchServers(t);
     if (state.pendingEntry) openEntry();
     return t;
   });
