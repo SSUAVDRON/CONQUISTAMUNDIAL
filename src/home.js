@@ -92,6 +92,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Partida', title: 'Más fluido al final de la partida', text: 'Con cientos de edificios y barcos el final iba a tirones: ahora la simulación es un 40 % más ligera, los barcos y los edificios lejanos se dibujan desde imágenes guardadas (los de otros países, de lejos, como puntos de su color) y, si tu equipo va justo, el juego baja solo los efectos. El oro ya no baja «solo»: las mejoras automáticas usan solo el oro que te sobra, cada pago sale junto a tu oro y se apagan en Ajustes. Y en el competitivo, cada jugador lleva el marco de su liga.', art: 0 },
   { tag: 'Partida', title: 'Edificios que suben solos', text: 'Toca un edificio tuyo para ver su nivel, lo que gana con el siguiente y el botón «Mejorar» (también el antimisiles: más alcance, más disparos y más acierto). Desde el nivel 2 suben solos en cuanto tienes el oro (se pueden pausar), y cada subida del ayuntamiento sale en el centro de la pantalla con lo que te da. Las fábricas unen como mucho 3 estaciones, las vías y los trenes son más finos y el final de partida ya no da tanto oro.', art: 1 },
   { tag: 'Mapa', title: 'Lugares estratégicos con guarnición', text: 'Núcleos, puertos clave, pasos y lugares de interés están defendidos por una guarnición fuerte: conquistar a su alrededor cuesta cinco veces más (el anillo discontinuo marca la zona). Y tomarlos ya no basta: al conquistarlo sale un 💰 con su precio debajo de él en el mapa: hasta que lo pulses y pagues ese oro (más cuanto más ingresas) no da nada, y ya activo aparece arriba a la derecha. Si lo pierdes, el nuevo dueño también tiene que pagar.', art: 2 },
   { tag: 'Partida', title: 'Tu ayuntamiento, a la vista', text: 'Subir la capital ya no es un botón más: tiene su panel con el nivel, un botón grande con lo que cuesta (o lo que te falta), oro, murallas y banco, y popups pequeños al pasar el ratón; «Más» despliega lo que da el siguiente nivel y los premios. Los bonos activos salen arriba a la derecha con su temporizador, y los iconos del mapa ya no son discos: escudos con almenas, rombos, hexágonos y placas.', art: 1 },
@@ -2173,6 +2174,11 @@ export class Home {
     const col = placing ? [196, 170, 120] : k.league.color;
     const band = document.querySelector('.cp-portada');
     band.style.setProperty('--liga', col.join(', '));
+    // (doc-2.4) Tu tarjeta con el marco de tu liga, como las de tu escuadra
+    const yo = $('cp-yo');
+    yo.className = `cp-yo marco-liga liga-${placing ? 'sin' : k.league.id}`;
+    yo.style.setProperty('--liga', col.join(', '));
+    yo.style.setProperty('--liga-osc', (placing ? [80, 66, 40] : k.league.dark).join(', '));
     band.classList.toggle('en-colocacion', placing);
     $('cp-cola-rango').textContent = this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA';
     $('cp-liga').textContent = placing ? 'Sin clasificar' : k.label;
@@ -4114,7 +4120,14 @@ export class Home {
       const rk = hasRank ? rankOf(claim.puntos) : null;
       const li = el(
         'li',
-        { class: `${p.isMe ? 'yo' : ''}${p.stale ? ' desconectado' : ''}${fresh ? ' entra' : ''}${pop ? ' pop' : ''} fila-boton`, tabindex: '0', onclick: card, onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), card()) },
+        {
+          // (doc-2.4) En la sala clasificatoria, cada fila con el marco de su liga
+          class: `${p.isMe ? 'yo' : ''}${p.stale ? ' desconectado' : ''}${fresh ? ' entra' : ''}${pop ? ' pop' : ''}${rankedRoom ? ` marco-liga liga-${rk ? rk.league.id : 'sin'}` : ''} fila-boton`,
+          style: rankedRoom ? `--liga: ${(rk ? rk.league.color : [196, 170, 120]).join(', ')}; --liga-osc: ${(rk ? rk.league.dark : [80, 66, 40]).join(', ')}` : null,
+          tabindex: '0',
+          onclick: card,
+          onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), card()),
+        },
         el('span', { class: 'sala-escudo' }, emblemCanvas(p.emblem, rankedRoom ? 56 : 34)),
         el('span', { class: 'sala-nombre' }, el('strong', { text: `${p.name}${p.isMe ? ' (tú)' : ''}` }), slots[i] ? el('small', { text: slots[i].solo ? 'Nación en solitario' : `Pareja ${slots[i].pair}` }) : el('small', { class: 'sala-nivel', text: `Nv ${p.level}` })),
         hasRank ? el('span', { class: 'sala-rango', style: `--liga: ${rk.league.color.join(', ')}` }, badgeCanvas(claim.puntos, rankedRoom ? 46 : 22), rankedRoom ? el('small', { text: rk.label }) : null) : rankedRoom ? el('span', { class: 'sala-rango sin', text: 'Sin rango' }) : null,

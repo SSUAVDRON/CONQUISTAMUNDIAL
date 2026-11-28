@@ -6,7 +6,7 @@ import { MECH } from './mecanicas.js';
 import { TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
 
 /** Turnos que puede tener el resumen de vecinos con el que decide un bot (ver Game.neighborSummary). */
-const BOT_SUMMARY_AGE = 10;
+const BOT_SUMMARY_AGE = 20; // (doc-2.4: antes 10; al final de la partida, con imperios enormes, recontar su frontera cada segundo pesaba)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 

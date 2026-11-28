@@ -17,6 +17,7 @@ export const SETTINGS_DEFAULTS = {
   banderas: true, // banderas y emblemas junto a los nombres
   // Partida
   infoAvanzada: false, // la información avanzada siempre a la vista (si no, con Mayús)
+  mejorasAuto: true, // tus edificios desde el nivel 2 suben solos con oro de sobra (doc-2.4)
   minimapa: true,
   // Interfaz
   escalaUI: 1, // tamaño de los paneles de la partida
@@ -84,7 +85,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'invertirRueda']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'invertirRueda', 'mejorasAuto']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);
@@ -140,6 +141,7 @@ export const SECTIONS = [
     items: [
       { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
       { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
+      { key: 'mejorasAuto', type: 'toggle', label: 'Mejoras automáticas', desc: 'Tus edificios desde el nivel 2 suben solos al siguiente con el oro que te sobra (nunca más de la mitad del que tienes). Cada pago sale junto a tu oro. Apagado, solo mejoras tú.' },
       { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
     ],
   },

@@ -117,9 +117,11 @@ function adaptQuality(dt) {
   // Móvil con la resolución ya al mínimo y aún lento (más de ~30 ms por
   // fotograma unos segundos): en esta partida, efectos del mapa y partículas
   // al mínimo (como el preajuste «Ahorro», pero sin tocar tus ajustes)
-  if (TOUCH && !quality.lite && quality.level >= steps.length - 1 && quality.ema > 30) {
+  // (doc-2.4) También en el ordenador si va muy justo (más de ~33 ms): al
+  // final de la partida, con cientos de edificios y barcos, pasaba
+  if (!quality.lite && quality.level >= steps.length - 1 && quality.ema > (TOUCH ? 30 : 33)) {
     quality.liteMs += dt;
-    if (quality.liteMs > 3000) {
+    if (quality.liteMs > (TOUCH ? 3000 : 5000)) {
       quality.lite = true;
       applySettings();
     }
@@ -403,6 +405,8 @@ function enterGame(game) {
         ui.flyCoins(sx, sy, evt.weak);
         setTimeout(() => sound.play('coins', 0.9, 0), 850);
       }
+      // Mejora automática pagada: «−oro ⚙️» junto a tu oro, para que se vea en qué se va
+      if (evt.autoUp && !state.demo && evt.tick >= game.ticks - 2) ui.goldSpent(evt.autoUp);
       if (evt.kind === 'request') ui.addRequest(game, evt);
       else ui.pushEvent(evt);
     } catch (err) {
@@ -598,6 +602,7 @@ function applySettings() {
     muteBtn.classList.toggle('silencio', !!a.silencio);
   }
   state.pointerOn = a.puntero !== false;
+  syncAutoUpgrade();
   if (state.renderer) {
     // Modo ligero en pantallas táctiles: sin viñeta y nombres recolocados con menos frecuencia
     state.renderer.lite = TOUCH;
@@ -608,7 +613,7 @@ function applySettings() {
       pointer: state.pointerOn,
       animations: a.efectosMapa !== false && !quality.lite && !matchMedia('(prefers-reduced-motion: reduce)').matches,
       shake: a.temblor !== false,
-      vignette: a.vineta !== false,
+      vignette: a.vineta !== false && !quality.lite,
       names: a.nombres,
       flags: a.banderas !== false,
       nameColor: nameColorOf(profile),
@@ -2161,6 +2166,23 @@ function humanIntent(intent) {
   game.queueIntent({ ...intent, playerId: human.id });
 }
 
+/**
+ * Ajuste «Mejoras automáticas» (doc-2.4): la simulación lo sabe por una
+ * orden (así vale en línea y en las repeticiones). Se manda al empezar cada
+ * partida si está apagado y cada vez que se cambia.
+ */
+function syncAutoUpgrade() {
+  const { game, human } = state;
+  if (!game || !human || state.demo || game.phase === 'ended') return;
+  const on = profile.ajustes.mejorasAuto !== false;
+  if (state.autoSync === game && state.autoSyncOn === on) return;
+  const first = state.autoSync !== game;
+  state.autoSync = game;
+  state.autoSyncOn = on;
+  if (first && on) return; // por defecto ya están activas
+  humanIntent({ type: 'autoUpgrade', all: true, on });
+}
+
 /** Banco de tropas de la capital: 'in' guarda el 25 % de tus soldados (doc-1.8); 'out' lo saca todo. */
 function bankTroops(op) {
   const { game, human } = state;
@@ -2498,6 +2520,7 @@ const NET_SLICE = { ms: SIM_SLICE_MS, behindMs: SIM_SLICE_BEHIND_MS, catchupMs: 
  * errores.js) y la partida sigue; antes, un solo fallo la dejaba congelada.
  */
 function frame(now) {
+  if (state.game && state.autoSync !== state.game) syncAutoUpgrade();
   requestAnimationFrame(frame);
   // Ajuste «Límite de fotogramas»: los que sobran se saltan enteros (con 3 ms
   // de margen, para no perder uno por el temblor del reloj). En el móvil,
@@ -2702,6 +2725,7 @@ document.getElementById('mp-salir').addEventListener('click', () => {
 // Acceso desde la consola del navegador para depurar: __dominia.game, __dominia.human…
 window.__dominia = state;
 window.__trinchera = state;
+state.applySettings = applySettings; // (para las pruebas automáticas)
 // Ctrl+Mayús+D: descarga el diagnóstico de la partida (solo con ?diag=1)
 if (DIAG) {
   window.addEventListener('keydown', (e) => {

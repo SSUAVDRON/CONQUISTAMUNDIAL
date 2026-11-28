@@ -6832,3 +6832,50 @@ body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-to
   #hud .subida-nivel.ver { animation: none; opacity: 1; transform: translate(-50%, 0); }
   #hud .subida-nivel .sn-rayos, #hud .subida-nivel .sn-lista li { animation: none; opacity: 1; }
 }
+
+/* (doc-2.4) Oro que se lleva una mejora automática, bajo tu oro */
+.oro-gastado { position: fixed; z-index: 80; padding: 3px 8px; border-radius: 8px; background: rgba(40, 14, 12, 0.88); border: 1px solid rgba(255, 140, 120, 0.45); color: #ffb4a6; font: 800 12px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); animation: oroGastado 2.6s ease forwards; }
+@keyframes oroGastado { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .oro-gastado { animation: none; } }
+
+/* ===================================================================
+   (doc-2.4) Marcos con el diseño de la liga: en el competitivo, tu tarjeta,
+   las de tu escuadra y las filas de la sala encontrada llevan el color y el
+   acabado de su rango (más brillo cuanto más alta; las de cima, con un
+   destello que recorre el borde)
+   =================================================================== */
+.marco-liga { --liga-osc: 80, 66, 40; --brillo: 0.25; }
+.marco-liga.liga-sin { --brillo: 0.1; }
+.marco-liga.liga-hierro { --brillo: 0.18; }
+.marco-liga.liga-bronce { --brillo: 0.26; }
+.marco-liga.liga-plata { --brillo: 0.32; }
+.marco-liga.liga-oro { --brillo: 0.42; }
+.marco-liga.liga-platino { --brillo: 0.5; }
+.marco-liga.liga-diamante { --brillo: 0.58; }
+.marco-liga.liga-maestro, .marco-liga.liga-granmaestro, .marco-liga.liga-leyenda { --brillo: 0.7; }
+/* Estandartes (escuadra y tu tarjeta): borde de la liga por dentro y una luz que sube */
+.cp-hueco.marco-liga .cp-hueco-est, .cp-yo.marco-liga .cp-comandante {
+  box-shadow: inset 0 0 0 2px rgba(var(--liga), 0.85), inset 0 0 0 4px rgba(var(--liga-osc), 0.9), inset 0 0 26px rgba(var(--liga), calc(var(--brillo) * 0.9)), inset 0 -50px 50px -24px rgba(0, 0, 0, 0.55);
+}
+.cp-hueco.marco-liga::before, .cp-yo.marco-liga::before { background: linear-gradient(180deg, rgb(var(--liga)), rgb(var(--liga-osc)) 70%); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 12px rgba(var(--liga), calc(var(--brillo) * 0.8)); }
+.cp-hueco.marco-liga .cp-hueco-est::after, .cp-yo.marco-liga .cp-comandante::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(0deg, rgba(var(--liga), calc(var(--brillo) * 0.45)), transparent 45%);
+  mix-blend-mode: screen;
+}
+/* Ligas altas: un destello que cruza el estandarte de vez en cuando */
+.marco-liga:is(.liga-diamante, .liga-maestro, .liga-granmaestro, .liga-leyenda) :is(.cp-hueco-est, .cp-comandante)::before {
+  content: ""; position: absolute; inset: -20% -60%; pointer-events: none; z-index: 2;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.35) 50%, transparent 60%);
+  transform: translateX(-60%); animation: marcoDestello 4.5s ease-in-out infinite;
+}
+@keyframes marcoDestello { 0%, 55% { transform: translateX(-60%); } 85%, 100% { transform: translateX(60%); } }
+/* Filas de la sala clasificatoria */
+#sala .sala-jugadores li.marco-liga {
+  border: 1.5px solid rgba(var(--liga), 0.75);
+  background: linear-gradient(90deg, rgba(var(--liga), calc(var(--brillo) * 0.32)), rgba(var(--liga-osc), 0.18) 55%, rgba(255, 255, 255, 0.03));
+  box-shadow: inset 3px 0 0 rgb(var(--liga)), 0 0 14px rgba(var(--liga), calc(var(--brillo) * 0.4));
+}
+#sala .sala-jugadores li.marco-liga.yo { border-width: 2px; }
+#sala .sala-jugadores li.marco-liga.liga-sin { border-color: rgba(255, 255, 255, 0.16); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .marco-liga :is(.cp-hueco-est, .cp-comandante)::before { animation: none; display: none; } }

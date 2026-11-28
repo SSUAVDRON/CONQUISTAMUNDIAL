@@ -1940,7 +1940,20 @@ export class Renderer {
       this._vignette = { w, h, c };
     }
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this._vignette.c, -20, -20, w + 40, h + 40);
+    // (rendimiento, doc-2.4) El centro es transparente: solo las cuatro
+    // franjas del borde (un tercio menos de píxeles que mezclar)
+    const c = this._vignette.c;
+    const W2 = w + 40;
+    const H2 = h + 40;
+    const sx = c.width / W2;
+    const sy = c.height / H2;
+    const ix = Math.round(W2 * 0.24);
+    const iy = Math.round(H2 * 0.24);
+    const part = (dx, dy, dw, dh) => ctx.drawImage(c, dx * sx, dy * sy, dw * sx, dh * sy, dx - 20, dy - 20, dw, dh);
+    part(0, 0, W2, iy);
+    part(0, H2 - iy, W2, iy);
+    part(0, iy, ix, H2 - 2 * iy);
+    part(W2 - ix, iy, ix, H2 - 2 * iy);
   }
 
   /** Anillos que marcan el punto al que ha volado la cámara. */
@@ -1991,6 +2004,52 @@ export class Renderer {
 
   // ------------------------------------------------------------- edificios
 
+  /**
+   * El sprite de un edificio con su sombra debajo, en una sola imagen (se
+   * guarda en el propio sprite). `cy`: dónde cae el centro del icono.
+   */
+  _shadedSprite(spr, size) {
+    if (spr._shaded && spr._shadedSize === size) return spr._shaded;
+    const d = this.dpr;
+    const w = spr.width;
+    const extra = Math.ceil(Math.max(0, size * 0.6 * d - w / 2)) + Math.ceil(2 * d);
+    const c = makeCanvas(w, w + extra);
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    g.beginPath();
+    g.ellipse(w / 2 + size * 0.08 * d, w / 2 + size * 0.42 * d, size * 0.42 * d, size * 0.16 * d, 0, 0, Math.PI * 2);
+    g.fill();
+    g.drawImage(spr, 0, 0);
+    c.cy = w / 2;
+    spr._shaded = c;
+    spr._shadedSize = size;
+    return c;
+  }
+
+  /**
+   * Barco ya pintado (rendimiento, doc-2.4): de lejos los barcos se dibujan
+   * desde una imagen por dueño, tamaño y rumbo (32 rumbos) en vez de pintar
+   * casco, cubierta y estela (con sus degradados) en cada fotograma.
+   * `ext`: medio lado de la imagen en px; `draw(g, cx, cy, ang)` pinta.
+   */
+  _shipSprite(key, ext, ang, draw) {
+    const a = ((Math.round((ang / (Math.PI * 2)) * 32) % 32) + 32) % 32;
+    const k = `${key}|${a}|${this.dpr}`;
+    const cache = (this._shipSprites ??= new Map());
+    let c = cache.get(k);
+    if (!c) {
+      if (cache.size > 2400) cache.clear();
+      const d = this.dpr;
+      const S = Math.ceil(ext * 2 * d);
+      c = makeCanvas(S, S);
+      const g = c.getContext('2d');
+      g.scale(d, d);
+      draw(g, ext, ext, (a / 32) * Math.PI * 2);
+      cache.set(k, c);
+    }
+    return c;
+  }
+
   _buildingSize() {
     // Iconos pequeños y discretos: el mapa manda
     return Math.min(30, Math.max(11, this.camera.zoom * RES * 3));
@@ -2001,26 +2060,54 @@ export class Renderer {
     if (camera.zoom * RES < 1.1 || !game.buildings.length) return;
     const map = game.map;
     const size = this._buildingSize();
+    const detail = size >= 14;
+    // (rendimiento, doc-2.4) De lejos, los edificios de los demás son puntos
+    // de su color (todos los de un país en un solo trazo); los tuyos y los de
+    // tus aliados siguen con su icono. Al final de la partida eran cientos
+    // de iconos de 11 px que solo llenaban el mapa
+    const far = camera.zoom * RES < 2.6;
+    const human = game.human;
+    const dots = far ? (this._bDots ??= new Map()) : null;
+    if (dots) for (const l of dots.values()) l.length = 0;
     for (const b of game.buildings) {
       if (b.kind === 'capital') continue; // aparte (_drawCapitals), también de lejos
       const [sx, sy] = camera.worldToScreen(map.x(b.tile) + 0.5, map.y(b.tile) + 0.5);
       if (sx < -size || sy < -size || sx > camera.viewW + size || sy > camera.viewH + size) continue;
+      if (far && human && b.owner !== human.id && !human.allies.has(b.owner)) {
+        let l = dots.get(b.owner);
+        if (!l) dots.set(b.owner, (l = []));
+        l.push(sx, sy);
+        continue;
+      }
       const p = game.players[b.owner];
-      // Sombra bajo el icono
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(sx + size * 0.08, sy + size * 0.42, size * 0.42, size * 0.16, 0, 0, Math.PI * 2);
-      ctx.fill();
       const building = game.isBuilding ? game.isBuilding(b) : false;
       if (building) ctx.globalAlpha = 0.55;
-      const spr = this._buildingSprite(b.kind, p, size);
+      // (rendimiento, doc-2.4) La sombra va dentro de la imagen guardada:
+      // antes era una elipse más por edificio y fotograma (cientos al final)
+      const spr = this._shadedSprite(this._buildingSprite(b.kind, p, size), size);
       const w = spr.width / this.dpr;
-      ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
+      const h = spr.height / this.dpr;
+      ctx.drawImage(spr, sx - w / 2, sy - spr.cy / this.dpr, w, h);
       ctx.globalAlpha = 1;
       if (building) this._drawConstruction(sx, sy, size, game.buildProgress(b), now);
-      else {
+      else if (detail) {
+        // Recarga y nivel solo cuando el icono se ve (de lejos no se leen)
         if ((b.kind === 'sam' || b.kind === 'silo') && b.level > 0) this._drawReload(sx, sy, size, b);
         if (b.level > 1) this._drawLevel(sx, sy, size, b.level);
+      }
+    }
+    if (dots) {
+      const d = 2.5;
+      for (const [owner, l] of dots) {
+        if (!l.length) continue;
+        const p = game.players[owner];
+        ctx.beginPath();
+        for (let i = 0; i < l.length; i += 2) ctx.rect(Math.round(l[i] - d), Math.round(l[i + 1] - d), d * 2, d * 2);
+        ctx.fillStyle = p ? pcss(p) : '#999999';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(10, 12, 18, 0.8)';
+        ctx.stroke();
       }
     }
   }
@@ -2609,7 +2696,7 @@ export class Renderer {
         ctx.lineWidth = gw * 2.6;
         ctx.strokeStyle = 'rgba(48, 40, 32, 0.3)';
         ctx.stroke();
-        if (zr >= 3) {
+        if (zr >= 5) {
           ctx.setLineDash([gw * 0.7, gw * 1.7]);
           ctx.lineWidth = gw * 2.1;
           ctx.strokeStyle = 'rgba(122, 94, 66, 0.8)';
@@ -2885,7 +2972,18 @@ export class Renderer {
       const moving = clamp((s.speed / RES) * 3, 0, 1);
       const fish = m.kind === 'fish';
       const len = clamp(z * RES * (fish ? 1.9 : 2.6), 6, fish ? 22 : 30);
-      if (fish) drawFishing(ctx, sx, sy, s.ang, len, color, mine, moving, m.phase === 'fishing', this._lastNow || 0);
+      if (z * RES < 4) {
+        // De lejos, desde su imagen guardada (rumbo en 32 pasos)
+        const ext = len * 2.1;
+        const mv = moving > 0.05 ? 1 : 0;
+        const fishing = fish && m.phase === 'fishing';
+        const seed = fish ? 0 : m.id % 2;
+        const spr = this._shipSprite(`${fish ? 'fi' : 'ca'}|${color}|${mine ? 1 : 0}|${Math.round(len)}|${mv}|${fishing ? 1 : 0}|${seed}`, ext, s.ang, (g, cx, cy, ang) => {
+          if (fish) drawFishing(g, cx, cy, ang, len, color, mine, mv, fishing, 0);
+          else drawCargo(g, cx, cy, ang, len, color, mine, mv, seed);
+        });
+        ctx.drawImage(spr, sx - ext, sy - ext, ext * 2, ext * 2);
+      } else if (fish) drawFishing(ctx, sx, sy, s.ang, len, color, mine, moving, m.phase === 'fishing', this._lastNow || 0);
       else drawCargo(ctx, sx, sy, s.ang, len, color, mine, moving, m.id);
       // Su bandera, en cuanto el barco se ve lo bastante grande
       if (len >= 11) this._shipEnsign(p, sx, sy - len * 0.12, Math.round(clamp(len * 0.42, 7, 12)));
@@ -3095,12 +3193,22 @@ export class Renderer {
       if (!this._onScreen(sx, sy, len * 2)) continue;
       const p = game.players[ws.owner];
       const aim = now - st.aimAt < 1600 ? st.aim : null;
-      drawWarship(ctx, sx, sy, s.ang, r, pcss(p), p === game.human, aim, clamp((s.speed / RES) * 3, 0, 1), { look: skinLook('barco', p.skins && p.skins.barco) });
+      const moving = clamp((s.speed / RES) * 3, 0, 1);
+      const look = skinLook('barco', p.skins && p.skins.barco);
+      const mineShip = p === game.human;
+      // (el casco no crece hasta z · RES ≈ 6,9: hasta ahí, la misma imagen)
+      if (z * RES * 1.6 <= 11.5 && aim == null) {
+        // De lejos (y sin disparar), desde su imagen guardada
+        const ext = r * 2.6;
+        const spr = this._shipSprite(`ws|${p.id}|${pcss(p)}|${mineShip ? 1 : 0}|${Math.round(r)}|${moving > 0.05 ? 1 : 0}|${(p.skins && p.skins.barco) || ''}`, ext, s.ang, (g, cx, cy, ang) =>
+          drawWarship(g, cx, cy, ang, r, pcss(p), mineShip, null, moving > 0.05 ? 1 : 0, { look }));
+        ctx.drawImage(spr, sx - ext, sy - ext, ext * 2, ext * 2);
+      } else drawWarship(ctx, sx, sy, s.ang, r, pcss(p), mineShip, aim, moving, { look });
       // Su bandera en el mástil (de quién es, de un vistazo)
       this._shipEnsign(p, sx, sy - r * 0.2, Math.round(clamp(r * 0.78, 10, 15)));
       this._maybeWake(s, len, 10);
-      // Barra de vida, siempre a la vista
-      this._hpBar(sx, sy + r + 6, r * 2, ws.hp / CONFIG.warshipHp);
+      // Barra de vida: de cerca siempre; de lejos, solo si está tocado
+      if (z * RES >= 4 || ws.hp < CONFIG.warshipHp) this._hpBar(sx, sy + r + 6, r * 2, ws.hp / CONFIG.warshipHp);
     }
     for (const [id, st] of this._ships) {
       if (st.gen === gen) continue;

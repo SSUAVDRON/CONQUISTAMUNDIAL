@@ -67,6 +67,7 @@ const RAIL_STATIONS = new Set(['city', 'port', 'factory', 'village', 'capital'])
 /** Edificios que suben solos de nivel desde el 2 (doc-2.4) y cada cuántos turnos se mira. */
 const AUTO_UPGRADE = new Set(['city', 'village', 'port', 'factory', 'fort', 'sam', 'silo']);
 const AUTO_EVERY = 20;
+const AUTO_RESERVE = 2; // solo si tienes al menos el doble de lo que cuesta
 
 export class Game {
   constructor({ map, seed = 1, rules = null }) {
@@ -1684,7 +1685,8 @@ export class Game {
         if (check.ok) this.build(p, it.kind, tile);
         else this._notify(p, check.reason, 'warn');
       } else if (it.type === 'autoUpgrade') {
-        this.setAutoUpgrade(p, it.tile, !!it.on);
+        if (it.all) this.setAutoUpgradeAll(p, !!it.on);
+        else this.setAutoUpgrade(p, it.tile, !!it.on);
       } else if (it.type === 'activate') {
         this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
       } else if (it.type === 'cancelAttack') {
@@ -1988,12 +1990,18 @@ export class Game {
     const map = this.map;
     const x = map.x(t);
     const y = map.y(t);
+    // (rendimiento, doc-2.4: con el radio más grande posible se descartan
+    // los lejanos sin buscar su nivel; mismo resultado)
+    const rMax = this.fortRadius(CONFIG.maxLevel) * (1 + defender.mods.fortRadius);
+    const rMax2 = rMax * rMax;
     for (const f of defender.forts) {
-      const lvl = this.buildingAt.get(f)?.level || 1;
-      const r = this.fortRadius(lvl) * (1 + defender.mods.fortRadius);
       const dx = map.x(f) - x;
       const dy = map.y(f) - y;
-      if (dx * dx + dy * dy <= r * r) best = Math.max(best, CONFIG.fortDefenseMult + CONFIG.fortMultPerLevel * (lvl - 1));
+      const d2 = dx * dx + dy * dy;
+      if (d2 > rMax2) continue;
+      const lvl = this.buildingAt.get(f)?.level || 1;
+      const r = this.fortRadius(lvl) * (1 + defender.mods.fortRadius);
+      if (d2 <= r * r) best = Math.max(best, CONFIG.fortDefenseMult + CONFIG.fortMultPerLevel * (lvl - 1));
     }
     return best;
   }
@@ -2955,7 +2963,7 @@ export class Game {
   _autoUpgrades() {
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
-      if (!p || !p.alive || !p.isHuman || p.weak) continue;
+      if (!p || !p.alive || !p.isHuman || p.weak || p.autoUpgrade === false) continue;
       let best = null;
       let bestCost = Infinity;
       for (const b of this.buildings) {
@@ -2966,10 +2974,18 @@ export class Game {
           bestCost = cost;
         }
       }
-      if (!best || p.gold < bestCost) continue;
+      // Solo con oro de sobra: nunca más de la mitad de lo que tienes (antes
+      // gastaba en cuanto llegaba al precio y parecía que el oro bajaba solo)
+      if (!best || p.gold < bestCost * AUTO_RESERVE) continue;
       const check = this.canBuild(p, best.kind, best.tile);
       if (check.ok && check.upgrade === best) this._startUpgrade(p, best, true);
     }
+  }
+
+  /** Activa o apaga todas las mejoras automáticas de `p` (ajuste «Mejoras automáticas»). */
+  setAutoUpgradeAll(p, on) {
+    p.autoUpgrade = !!on;
+    return true;
   }
 
   /** Pausa (on = false) o reanuda la mejora automática de un edificio propio. */
@@ -2992,7 +3008,7 @@ export class Game {
     b.buildTime = time;
     this.sites.push(b);
     this._recount(p); // el nivel en obras ya cuenta para los precios
-    if (p === this.human) this._emit(`${auto ? '⚙️ Mejora automática: ' : 'Mejorando '}${def.name.toLowerCase()} a nivel ${b.target} (${auto ? `${formatNumber(price)} de oro, ` : ''}${Math.round(time / 10)} s)`, 'info');
+    if (p === this.human) this._emit(`${auto ? '⚙️ Mejora automática: ' : 'Mejorando '}${def.name.toLowerCase()} a nivel ${b.target} (${auto ? `${formatNumber(price)} de oro, ` : ''}${Math.round(time / 10)} s)${auto ? '. Se apaga en Ajustes › Partida' : ''}`, 'info', auto ? { autoUp: { kind: b.kind, level: b.target, price, tile: b.tile } } : null);
     return true;
   }
 
@@ -3714,7 +3730,15 @@ export class Game {
       if (!path) path = this._astarWater(from, to, Math.min(maxNodes, 150000));
     }
     if (cache) {
-      if (this._pathCache.size >= 3000) this._pathCache.clear();
+      // (rendimiento, doc-2.4) Lleno: fuera las 500 más antiguas, no todas
+      // (con muchos puertos se vaciaba entera y se volvían a buscar las rutas)
+      if (this._pathCache.size >= 4000) {
+        let n = 0;
+        for (const k of this._pathCache.keys()) {
+          this._pathCache.delete(k);
+          if (++n >= 500) break;
+        }
+      }
       this._pathCache.set(key, path);
     }
     return path;
@@ -3934,24 +3958,26 @@ export class Game {
       let target = null;
       let kind = '';
       let best = r2 + 1;
+      // (rendimiento, doc-2.4: primero la distancia, que es barata, y solo
+      // si está a tiro si es enemigo; mismo resultado que al revés)
       for (const other of this.warships) {
-        if (other.dead || !this._isEnemy(ws.owner, other.owner)) continue;
+        if (other.dead) continue;
         const d = dist2(other.tile);
-        if (d < best) [best, target, kind] = [d, other, 'warship'];
+        if (d < best && this._isEnemy(ws.owner, other.owner)) [best, target, kind] = [d, other, 'warship'];
       }
       if (!target) {
         for (const b of this.boats) {
-          if (b.done || !this._isEnemy(ws.owner, b.owner)) continue;
+          if (b.done) continue;
           const d = dist2(b.path[b.pos]);
-          if (d < best) [best, target, kind] = [d, b, 'boat'];
+          if (d < best && this._isEnemy(ws.owner, b.owner)) [best, target, kind] = [d, b, 'boat'];
         }
       }
       if (!target) {
         // Barcos automáticos: se capturan, no se hunden
         for (const m of this.merchants) {
-          if (m.done || !this._isEnemy(ws.owner, m.owner)) continue;
+          if (m.done) continue;
           const d = dist2(m.tile);
-          if (d < best) [best, target, kind] = [d, m, 'merchant'];
+          if (d < best && this._isEnemy(ws.owner, m.owner)) [best, target, kind] = [d, m, 'merchant'];
         }
       }
       if (!target) {
@@ -4001,15 +4027,14 @@ export class Game {
     // ¿Algún intruso (buque, transporte o barco civil enemigo) dentro de su zona?
     let prey = -1;
     let best = guard2;
+    const body = map.waterBody[ws.tile];
     const consider = (t, owner) => {
-      if (!this._isEnemy(ws.owner, owner) || map.waterBody[t] !== map.waterBody[ws.tile]) return;
       const dx = (t % W) - cx;
       const dy = ((t / W) | 0) - cy;
       const d = dx * dx + dy * dy;
-      if (d < best) {
-        best = d;
-        prey = t;
-      }
+      if (d >= best || map.waterBody[t] !== body || !this._isEnemy(ws.owner, owner)) return;
+      best = d;
+      prey = t;
     };
     for (const o of this.warships) if (!o.dead) consider(o.tile, o.owner);
     for (const b of this.boats) if (!b.done) consider(b.path[b.pos], b.owner);

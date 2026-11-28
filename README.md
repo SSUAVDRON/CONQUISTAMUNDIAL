@@ -899,6 +899,25 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 - **Oro en pantalla sin amontonarse:** los «+oro» de trenes y pesqueros se
   suman con el que haya cerca (como mucho 5 a la vez, `fx.goldLabel`), y los
   mercantes ya no ponen un aviso cada uno: uno por minuto con el total.
+- **Mejoras automáticas sin sorpresas:** solo con oro de sobra (al menos el
+  doble del precio: nunca más de la mitad de lo que tienes); cada pago sale bajo
+  tu oro («−3M ⚙️ Ciudad nv 3», evento `autoUp`) y se apagan del todo en
+  Ajustes › Partida › Mejoras automáticas (orden `autoUpgrade` con `all`). Antes
+  gastaban en cuanto llegaban al precio y parecía que el oro bajaba solo.
+- **Rendimiento al final de la partida** (medido con 15 naciones, ~800
+  edificios, ~150 mercantes y ~60 buques, minuto 14 del mundo): la simulación
+  pasa de 5,4 a ~3 ms por turno (los buques miran la distancia antes que si es
+  enemigo, los puestos defensivos descartan los lejanos sin buscar su nivel, la
+  caché de rutas por mar ya no se vacía entera y los bots repasan sus vecinos
+  cada 2 s); el dibujo, la sombra de los edificios va dentro de su imagen, los
+  barcos se pintan desde imágenes por dueño, tamaño y rumbo (32) mientras no
+  crecen con el zoom, de lejos los edificios de los demás son puntos de su
+  color, la viñeta solo pinta el borde y las traviesas de las vías solo de
+  cerca. Si aun así el equipo va a más de ~33 ms por fotograma con la
+  resolución al mínimo, se bajan solos los efectos (antes solo en el móvil).
+- **Competitivo:** tu tarjeta, las de tu escuadra y las filas de la sala
+  encontrada llevan el marco de su liga (color, brillo y, desde Diamante, un
+  destello que lo cruza).
 - **Ayuntamiento:** cada subida de nivel sale en el centro de la pantalla con lo
   que otorga (oro, banco, murallas y premio), sin tapar los clics.
 - **Bonos arriba a la derecha:** debajo de cada emoji, el temporizador (m:ss); la

@@ -85,7 +85,7 @@ export function memberCard(p, { points = null, leader = false, fresh = false, on
   const state = p.stale ? ['Reconectando…', 'aviso'] : leader ? ['Líder', 'lider'] : ['En la escuadra', 'listo'];
   const li = el(
     'li',
-    { class: `cp-hueco miembro${fresh ? ' entra' : ''}${p.stale ? ' desconectado' : ''}`, style: `--liga: ${(k ? k.league.color : [196, 170, 120]).join(', ')}`, tabindex: '0' },
+    { class: `cp-hueco miembro marco-liga liga-${k ? k.league.id : 'sin'}${fresh ? ' entra' : ''}${p.stale ? ' desconectado' : ''}`, style: `--liga: ${(k ? k.league.color : [196, 170, 120]).join(', ')}; --liga-osc: ${(k ? k.league.dark : [80, 66, 40]).join(', ')}`, tabindex: '0' },
     el(
       'div',
       { class: `cp-hueco-est est-${banner}` },

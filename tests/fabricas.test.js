@@ -166,3 +166,29 @@ test('desde el nivel 2 los edificios del jugador suben solos al tener el oro (y 
   // Los bots no (tienen su propia lógica)
   assert.equal(b.isHuman, false);
 });
+
+test('las mejoras automáticas solo usan oro de sobra y se apagan todas con el ajuste', () => {
+  const { game, a, ta } = setup();
+  a.gold = 1e10;
+  assert.ok(buildNow(game, a, 'city', ta));
+  assert.ok(buildNow(game, a, 'city', ta), 'nivel 2 a mano');
+  const city = game.buildingAt.get(ta);
+  const cost = game.upgradeCost(a, city);
+  // Le llega para pagarla pero no le sobra: no la paga sola
+  a.gold = cost * 1.5;
+  for (let i = 0; i < 25; i++) game.tick();
+  assert.equal(city.target, 0, 'con menos del doble del precio, no gasta');
+  // Todas apagadas: tampoco con mucho oro
+  game.queueIntent({ type: 'autoUpgrade', all: true, on: false, playerId: a.id });
+  a.gold = 1e10;
+  for (let i = 0; i < 45; i++) game.tick();
+  assert.equal(a.autoUpgrade, false);
+  assert.equal(city.target, 0, 'apagadas: no sube sola');
+  game.queueIntent({ type: 'autoUpgrade', all: true, on: true, playerId: a.id });
+  const events = [];
+  game.onEvent = (e) => events.push(e);
+  for (let i = 0; i < 45; i++) game.tick();
+  assert.equal(city.target, 3, 'encendidas otra vez: sube');
+  const ev = events.find((e) => e.autoUp);
+  assert.ok(ev && ev.autoUp.kind === 'city' && ev.autoUp.level === 3 && ev.autoUp.price > 0, 'el aviso lleva lo pagado (para enseñarlo junto al oro)');
+});
