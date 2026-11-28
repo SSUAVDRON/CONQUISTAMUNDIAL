@@ -419,6 +419,7 @@ export function defaultProfile() {
       monedasGastadas: 0, // en la tienda (las monedas son ganadas − gastadas)
     },
     logros: {}, // id → fecha (ms)
+    medallas: [], // hasta 3 gestas destacadas en la carta del perfil (ids de ACHIEVEMENTS)
     monedas: 0, // se ganan con logros, retos diarios y partidas; se gastan en la tienda
     comprados: {}, // «catálogo:id» → fecha de compra
     diarios: null, // { dia, retos: [ids], progreso: {id: n}, hechos: {id: true}, bonus }
@@ -454,6 +455,13 @@ export function defaultProfile() {
     rangoMigrado: 0, // cuándo se separaron (para avisar una vez)
     actualizado: 0,
   };
+}
+
+/** Gestas destacadas: ids conocidos, sin repetir, como mucho MEDALS_MAX (que las tengas se mira al mostrarlas). */
+export const MEDALS_MAX = 3;
+export function cleanMedals(list) {
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter((id) => typeof id === 'string' && ACHIEVEMENTS.some((a) => a.id === id)))].slice(0, MEDALS_MAX);
 }
 
 /** Emblema válido: la bandera, solo si es un código de país (2-3 letras). */
@@ -494,6 +502,7 @@ function normalizeFields(p, d, pick) {
     emblema: cleanEmblem({ ...d.emblema, ...(p.emblema || {}) }),
     stats: { ...d.stats, ...(p.stats || {}) },
     logros: Object.fromEntries(Object.entries(p.logros || {}).filter(([k, v]) => ACHIEVEMENTS.some((a) => a.id === k) && Number.isFinite(v))),
+    medallas: cleanMedals(p.medallas),
     historial: Array.isArray(p.historial) ? p.historial.slice(0, HISTORY_MAX) : [],
     monedas: Number.isFinite(p.monedas) ? Math.max(0, Math.floor(p.monedas)) : 0,
     comprados: p.comprados && typeof p.comprados === 'object' ? { ...p.comprados } : {},
