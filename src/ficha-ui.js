@@ -38,6 +38,8 @@ const ICONS = {
   falta: svg('<path d="M8 2.2 14.5 13.5h-13zM8 6.5v3.2M8 11.6v.1"/>'),
 };
 
+export const FICHA_ICONS = ICONS;
+
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const seconds = (ticks) => {
   const s = Math.round((ticks * TICK_MS) / 100) / 10;

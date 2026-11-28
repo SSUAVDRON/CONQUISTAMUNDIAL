@@ -31,6 +31,61 @@ function roundedTriangle(ctx, R, r) {
   ctx.closePath();
 }
 
+/** Polígono con las esquinas redondeadas (radio `r`), en el trazo actual. */
+function roundedPoly(ctx, pts, r) {
+  const n = pts.length;
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = mid(pts[n - 1], pts[0]);
+  ctx.moveTo(start[0], start[1]);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const q = pts[(i + 1) % n];
+    ctx.arcTo(p[0], p[1], q[0], q[1], r);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Silueta de una insignia del mapa, de «radio» R (las medidas van en
+ * proporción): 'muralla' (escudo con almenas: la capital), 'rombo' (puntos
+ * estratégicos), 'hex' (lugares de interés), 'placa' (cuadrado redondeado:
+ * edificios), 'escudo' o 'disco'. Antes casi todo eran discos.
+ */
+export function badgePath(ctx, shape, R) {
+  ctx.beginPath();
+  const k = R / 10;
+  if (shape === 'muralla') {
+    // Escudo con tres almenas arriba (el relieve de una muralla)
+    const pts = [
+      [-9.6, 0.6], [-9.6, -10.2], [-5.9, -10.2], [-5.9, -7.4], [-1.9, -7.4], [-1.9, -10.2],
+      [1.9, -10.2], [1.9, -7.4], [5.9, -7.4], [5.9, -10.2], [9.6, -10.2], [9.6, 0.6],
+    ];
+    ctx.moveTo(pts[0][0] * k, pts[0][1] * k);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * k, pts[i][1] * k);
+    ctx.quadraticCurveTo(9.3 * k, 7.6 * k, 0, 10.9 * k);
+    ctx.quadraticCurveTo(-9.3 * k, 7.6 * k, -9.6 * k, 0.6 * k);
+    ctx.closePath();
+  } else if (shape === 'rombo') {
+    roundedPoly(ctx, [[0, -11 * k], [11 * k, 0], [0, 11 * k], [-11 * k, 0]], 2.6 * k);
+  } else if (shape === 'hex') {
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 3;
+      pts.push([Math.cos(a) * 10.6 * k, Math.sin(a) * 10.6 * k]);
+    }
+    roundedPoly(ctx, pts, 2 * k);
+  } else if (shape === 'placa') {
+    ctx.roundRect(-9.2 * k, -9.2 * k, 18.4 * k, 18.4 * k, 4.4 * k);
+  } else if (shape === 'escudo') {
+    ctx.moveTo(-9.4 * k, -9.2 * k);
+    ctx.lineTo(9.4 * k, -9.2 * k);
+    ctx.lineTo(9.4 * k, -1 * k);
+    ctx.quadraticCurveTo(9 * k, 7 * k, 0, 10.6 * k);
+    ctx.quadraticCurveTo(-9 * k, 7 * k, -9.4 * k, -1 * k);
+    ctx.closePath();
+  } else ctx.arc(0, 0, R, 0, TAU);
+}
+
 // ------------------------------------------------------------- emblemas
 
 const EMBLEM_SHAPES = {
@@ -311,7 +366,7 @@ export function drawBuildingReal(ctx, kind, cx, cy, size, { ring = null, outline
   const tri = kind === 'sam' || kind === 'silo';
   ctx.beginPath();
   if (tri) roundedTriangle(ctx, 12.5, 2.4);
-  else ctx.arc(0, 0, 10, 0, TAU);
+  else badgePath(ctx, 'placa', 10);
   ctx.fillStyle = 'rgba(30, 34, 42, 0.62)';
   ctx.fill();
   ctx.lineJoin = 'round';
@@ -354,7 +409,7 @@ function platePath(ctx, kind, shape) {
     ctx.quadraticCurveTo(9, 7, 0, 10.6);
     ctx.quadraticCurveTo(-9, 7, -9.4, -1);
     ctx.closePath();
-  } else ctx.arc(0, 0, 10, 0, TAU);
+  } else badgePath(ctx, 'placa', 10);
 }
 
 /**
@@ -474,37 +529,54 @@ export function drawCapitalEmblem(ctx, cx, cy, size, level, { ring = null, outli
   ctx.translate(cx, cy);
   const k = size / 20;
   ctx.scale(k, k);
+  ctx.lineJoin = 'round';
+  // Sombra debajo
+  ctx.save();
+  ctx.translate(0, 0.9);
+  badgePath(ctx, 'muralla', 10.2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fill();
+  ctx.restore();
   if (outline) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 11.4, 0, TAU);
+    badgePath(ctx, 'muralla', 11.4);
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
   }
   if (ring) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 10.4, 0, TAU);
+    badgePath(ctx, 'muralla', 10.5);
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = ring;
     ctx.stroke();
   }
-  // Medallón de metal con su bisel
-  const grad = ctx.createRadialGradient(-3, -4, 0.5, 0, 0, 10);
+  // Escudo de metal con almenas (la muralla en relieve) y su bisel
+  const grad = ctx.createLinearGradient(-7, -10, 6, 10);
   grad.addColorStop(0, hi);
-  grad.addColorStop(0.55, mid);
+  grad.addColorStop(0.5, mid);
   grad.addColorStop(1, lo);
-  ctx.beginPath();
-  ctx.arc(0, 0, 9.3, 0, TAU);
+  badgePath(ctx, 'muralla', 9.4);
   ctx.fillStyle = grad;
   ctx.fill();
   ctx.lineWidth = 0.9;
   ctx.strokeStyle = lo;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 7.7, 0, TAU);
+  badgePath(ctx, 'muralla', 7.8);
   ctx.lineWidth = 0.6;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.stroke();
+  // Hiladas de piedra muy suaves (textura de muralla)
+  ctx.save();
+  badgePath(ctx, 'muralla', 9.4);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+  ctx.lineWidth = 0.45;
+  for (let y = -4.5; y < 10; y += 3.2) {
+    ctx.beginPath();
+    ctx.moveTo(-10, y);
+    ctx.lineTo(10, y);
+    ctx.stroke();
+  }
+  ctx.restore();
   // Castillo en relieve: sombra clara debajo y el castillo oscuro encima
   ctx.save();
   ctx.translate(0, 0.9);
@@ -582,8 +654,10 @@ export function drawCapitalFx(ctx, cx, cy, size, level, t, { back = true } = {})
       if (f < 0.4) {
         const x = cx - r + (f / 0.4) * r * 2;
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.93, 0, TAU);
+        // (recortada a la silueta del escudo con almenas)
+        ctx.translate(cx, cy);
+        badgePath(ctx, 'muralla', r * 0.94);
+        ctx.translate(-cx, -cy);
         ctx.clip();
         const g = ctx.createLinearGradient(x - r * 0.35, cy - r, x + r * 0.35, cy + r);
         g.addColorStop(0, 'rgba(255, 255, 255, 0)');
@@ -1399,24 +1473,27 @@ function shadeHex(hex, k) {
  * oscuro si no tiene), disco del color de su tipo con brillo y un símbolo
  * blanco con sombra. `symbol(ctx, s)` lo dibuja en (0, 0) con radio `s`.
  */
-export function drawMedallion(ctx, cx, cy, size, color, symbol, { ring = null } = {}) {
+export function drawMedallion(ctx, cx, cy, size, color, symbol, { ring = null, shape = 'rombo' } = {}) {
   const r = size / 2;
+  // (las formas angulosas se ven más pequeñas que un disco del mismo radio)
+  const R = shape === 'disco' ? r : r * 0.98;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.beginPath();
-  ctx.arc(0, r * 0.14, r * 1.04, 0, Math.PI * 2);
+  ctx.lineJoin = 'round';
+  ctx.save();
+  ctx.translate(0, r * 0.14);
+  badgePath(ctx, shape, R * 1.04);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
   ctx.fill();
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 1.04, 0, Math.PI * 2);
+  ctx.restore();
+  badgePath(ctx, shape, R * 1.04);
   ctx.fillStyle = ring || 'rgba(22, 16, 8, 0.92)';
   ctx.fill();
-  const g = ctx.createRadialGradient(-r * 0.32, -r * 0.4, r * 0.08, 0, 0, r * 0.9);
+  const g = ctx.createLinearGradient(-r * 0.6, -r * 0.8, r * 0.5, r * 0.8);
   g.addColorStop(0, shadeHex(color, 0.5));
-  g.addColorStop(0.55, color);
+  g.addColorStop(0.5, color);
   g.addColorStop(1, shadeHex(color, -0.38));
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+  badgePath(ctx, shape, R * 0.8);
   ctx.fillStyle = g;
   ctx.fill();
   ctx.lineWidth = Math.max(1, r * 0.08);
@@ -1436,7 +1513,7 @@ export function drawMedallion(ctx, cx, cy, size, color, symbol, { ring = null } 
  */
 export function drawPointIcon(ctx, kind, cx, cy, size, { ring = null } = {}) {
   const T = POI_TYPES[kind];
-  drawMedallion(ctx, cx, cy, size, T ? T.color : '#f2c14e', (g, s, dark) => {
+  drawMedallion(ctx, cx, cy, size * (kind === 'capital' ? 1.02 : 1.08), T ? T.color : '#f2c14e', (g, s, dark) => {
     g.fillStyle = '#ffffff';
     g.strokeStyle = '#ffffff';
     g.lineJoin = 'round';
@@ -1486,5 +1563,5 @@ export function drawPointIcon(ctx, kind, cx, cy, size, { ring = null } = {}) {
       g.closePath();
       g.fill();
     }
-  }, { ring });
+  }, { ring, shape: kind === 'capital' ? 'muralla' : 'rombo' });
 }

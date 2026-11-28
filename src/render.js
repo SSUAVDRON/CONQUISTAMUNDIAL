@@ -6,7 +6,7 @@
 import { BUILDINGS, CONFIG, RES, TICK_MS } from './config.js';
 import { rgbToCss, shadeRgb, territoryRgb, vividRgb } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatNumber, formatTroops } from './format.js';
-import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
+import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalEmblem, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { forgetTerrain, paintTerrain } from './terreno.js';
 import { MECH, startOffsets } from './mecanicas.js';
@@ -2277,9 +2277,11 @@ export class Renderer {
       // Halo del color de su tipo que late
       ctx.globalAlpha = 0.22 + 0.2 * k;
       ctx.fillStyle = def.color || '#ffd25a';
-      ctx.beginPath();
-      ctx.arc(sx, sy, size * (0.72 + 0.18 * k), 0, Math.PI * 2);
+      ctx.save();
+      ctx.translate(sx, sy);
+      badgePath(ctx, 'hex', size * (0.72 + 0.18 * k));
       ctx.fill();
+      ctx.restore();
       ctx.globalAlpha = 1;
       const spr = this._lugarSprite(l.kind, size);
       const w = spr.width / this.dpr;
@@ -2309,7 +2311,7 @@ export class Renderer {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(def.icon, 0, s * 0.1);
-      });
+      }, { shape: 'hex' });
       this._sprites.set(key, c);
     }
     return c;

@@ -13,6 +13,7 @@
       "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=48a4c39e1c",
       "./src/ajustes.js": "./src/ajustes.js?v=fb21a9a802",
       "./src/attack.js": "./src/attack.js?v=43652095f7",
+      "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=7f1b86f860",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
       "./src/banderas.js": "./src/banderas.js?v=079a0c12a9",
       "./src/barcos.js": "./src/barcos.js?v=c1385c50b7",
@@ -22,7 +23,7 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=7313dda813",
-      "./src/config.js": "./src/config.js?v=6dadb549ea",
+      "./src/config.js": "./src/config.js?v=bd34e547c8",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
       "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=c42820ffba",
       "./src/cuenta.js": "./src/cuenta.js?v=23ae310e71",
@@ -31,16 +32,16 @@
       "./src/emparejamiento.js": "./src/emparejamiento.js?v=af4606d81b",
       "./src/errores.js": "./src/errores.js?v=d6981c22f3",
       "./src/estrategia.js": "./src/estrategia.js?v=3bcf02e99c",
-      "./src/ficha-ui.js": "./src/ficha-ui.js?v=92d7ca1102",
+      "./src/ficha-ui.js": "./src/ficha-ui.js?v=1710325833",
       "./src/fichas.js": "./src/fichas.js?v=b3a10a8dd8",
       "./src/fin.js": "./src/fin.js?v=8ad71316f7",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=3db8335f88",
       "./src/game.js": "./src/game.js?v=f010e03cfd",
-      "./src/guia.js": "./src/guia.js?v=cb5d4cde90",
+      "./src/guia.js": "./src/guia.js?v=fe037bd7fd",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=438f2e62a4",
-      "./src/icons.js": "./src/icons.js?v=177627819a",
+      "./src/home.js": "./src/home.js?v=fb032742bf",
+      "./src/icons.js": "./src/icons.js?v=37d667c198",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
       "./src/input.js": "./src/input.js?v=03eed180fc",
@@ -66,7 +67,7 @@
       "./src/profile.js": "./src/profile.js?v=b70c28701d",
       "./src/rangos.js": "./src/rangos.js?v=eca497afe9",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=cbc7267a90",
+      "./src/render.js": "./src/render.js?v=f09fdc521f",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/resumen.js": "./src/resumen.js?v=8953149f34",
       "./src/reto.js": "./src/reto.js?v=c7d7c47571",
@@ -81,13 +82,13 @@
       "./src/tecnologias.js": "./src/tecnologias.js?v=e5f4d0a332",
       "./src/terreno.js": "./src/terreno.js?v=f092a64d9b",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/tutorial.js": "./src/tutorial.js?v=1f51d9dc6f",
-      "./src/ui.js": "./src/ui.js?v=2566ea2178"
+      "./src/tutorial.js": "./src/tutorial.js?v=f55e6c6094",
+      "./src/ui.js": "./src/ui.js?v=6a8980a925"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=e7550144cf">
+  <link rel="stylesheet" href="css/estilo.css?v=684482b9a4">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -968,7 +969,6 @@
           <small class="bs-ritmo"><span id="pj-cas"></span><span class="av" title="Barcos de transporte en el mar / máximo, y buques de guerra"> · <span id="pj-barcos">0</span> barcos<span id="pj-buques"></span></span></small>
         </div>
       </div>
-      <span id="pj-bonos" class="pj-bonos" aria-label="Bonos activos"></span>
       <span class="bs-hueco"></span>
       <span class="dato bs-reloj" title="Tiempo de partida">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 9V6.2M6.5 2h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -1000,6 +1000,8 @@
         <small class="ep-pie">Más en la tienda (Perfil → Aspecto → Emojis). A una sola nación: desde su ficha.</small>
       </div>
     </div>
+    <!-- Bonos activos: iconos arriba a la derecha, con su tiempo -->
+    <div id="bonos" class="bonos" role="list" aria-label="Bonos activos"></div>
 
     <!-- Puntero: aparece en el borde cuando tu nación queda fuera de la vista -->
     <button type="button" id="puntero" class="puntero" hidden aria-label="Ir a tu nación" title="Ir a tu nación (tecla C)">
@@ -1061,21 +1063,40 @@
     <section id="barra-obras" class="panel barra-obras" aria-label="Construir" hidden></section>
     </div>
       <!-- Capital (doc-1.8): su emblema (abre su ficha de niveles y premios), el banco y el botón para guardar -->
-      <div class="pj-banco panel" id="pj-banco" hidden>
-        <button type="button" class="cap-emblema" id="cap-emblema" aria-label="Tu capital: niveles, mejoras y premios">
-          <canvas id="cap-icono" width="112" height="112" aria-hidden="true"></canvas>
-          <span class="cap-nivel" id="cap-nivel">0</span>
+      <!-- Ayuntamiento (tu capital): fundarla, subirla de nivel y su banco de tropas -->
+      <section class="pj-banco panel ayto" id="pj-banco" hidden aria-label="Tu ayuntamiento">
+        <div class="ayto-cab">
+          <button type="button" class="cap-emblema" id="cap-emblema" aria-label="Tu ayuntamiento: niveles y premios" data-pop="emblema">
+            <canvas id="cap-icono" width="112" height="112" aria-hidden="true"></canvas>
+            <span class="cap-nivel" id="cap-nivel">0</span>
+          </button>
+          <div class="ayto-tit" data-pop="emblema">
+            <small class="ayto-sec">Ayuntamiento</small>
+            <strong id="ayto-nombre">Sin fundar</strong>
+            <span class="ayto-pips" id="ayto-pips" aria-hidden="true"></span>
+          </div>
+          <button type="button" class="ayto-mas" id="ayto-mas" aria-expanded="false" aria-controls="ayto-extra"><span>Más</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+        <button type="button" class="ayto-mejorar" id="ayto-mejorar" data-pop="mejorar">
+          <span class="am-flecha" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 13V4M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="am-txt"><span class="am-tit" id="am-tit">Mejorar</span><span class="am-coste" id="am-coste"></span></span>
+          <span class="am-barra" aria-hidden="true"><span id="am-progreso"></span></span>
         </button>
-        <div class="cap-info">
-          <div class="cap-fila"><span class="banco-etq">Banco</span><span class="cap-def" id="cap-def" title="Defensa dentro de las murallas: cuantas más tropas guardes, más"></span></div>
-          <div class="banco-cifra"><strong id="banco-tropas">0</strong><span class="max"> / <span id="banco-max">0</span></span></div>
+        <div class="ayto-chips" id="ayto-chips">
+          <span class="ayto-chip" data-pop="oro" tabindex="0"><i id="ac-i-oro"></i><b id="ac-oro">+0 %</b></span>
+          <span class="ayto-chip" data-pop="murallas" tabindex="0"><i id="ac-i-muralla"></i><b id="cap-def">×6</b></span>
+          <span class="ayto-chip ac-banco" data-pop="banco" tabindex="0"><i id="ac-i-banco"></i><b><span id="banco-tropas">0</span><small>/<span id="banco-max">0</span></small></b></span>
+        </div>
+        <div class="ayto-banco">
           <span class="banco-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
+          <div class="cap-botones">
+            <button type="button" id="banco-guardar" class="banco-btn" data-pop="guardar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Guardar</span></button>
+            <button type="button" id="banco-sacar" class="banco-btn" data-pop="sacar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.3 8 2.8l3.5 3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Retirar</span></button>
+          </div>
         </div>
-        <div class="cap-botones">
-          <button type="button" id="banco-guardar" class="banco-btn" title="Guarda en la capital el 25 % de tus soldados (tecla X): no atacan, no frenan tu regeneración y hacen más fuertes las murallas"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Guardar</button>
-          <button type="button" id="banco-sacar" class="banco-btn" title="Saca todas las tropas del banco (Mayús + X)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.3 8 2.8l3.5 3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Retirar</button>
-        </div>
-      </div>
+        <div class="ayto-extra" id="ayto-extra" hidden></div>
+        <div class="ayto-pop" id="ayto-pop" role="tooltip" hidden></div>
+      </section>
 
     <div id="columna-derecha">
     <!-- Propuestas de alianza recibidas -->

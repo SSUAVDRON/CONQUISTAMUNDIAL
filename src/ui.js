@@ -9,6 +9,7 @@ import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tec
 import { MECH, regenPerTick, tradeGold } from './mecanicas.js';
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
+import { CapitalPanel } from './ayuntamiento.js';
 import { activeBonuses, shortEffect } from './fichas.js';
 import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
@@ -171,21 +172,16 @@ export class UI {
       if (!(performance.now() - (this._shareSentAt || 0) < 250)) sendShare();
     });
     reparto.addEventListener('change', sendShare);
-    // Banco de tropas de la capital (doc-1.7)
-    $('banco-guardar').addEventListener('click', () => this.handlers.onBank?.('in'));
-    $('banco-sacar').addEventListener('click', () => this.handlers.onBank?.('out'));
-    // El emblema de la capital: su ficha (niveles, mejora y premios)
-    const emblem = $('cap-emblema');
-    emblem.addEventListener('pointerenter', (e) => {
-      if (e.pointerType === 'mouse' && this._game && this._human && this._ficha.cur?.mode !== 'sheet') this._ficha.showBuilding(this._game, this._human, 'capUp', emblem, 'hover');
-    });
-    emblem.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'mouse' && this._ficha.cur?.mode === 'hover') this._ficha.hide();
-    });
-    emblem.addEventListener('click', () => {
-      if (!this._game || !this._human) return;
-      if (this._ficha.cur?.mode === 'sheet') this._ficha.hide();
-      else this._ficha.showBuilding(this._game, this._human, 'capUp', emblem, 'sheet');
+    // Ayuntamiento (tu capital): fundar, mejorar, banco de tropas y su ficha entera
+    this._capPanel = new CapitalPanel({
+      onFound: () => this.handlers.onBuildMode?.('capital'),
+      onUpgrade: () => this.handlers.onUpgradeCapital?.(),
+      onBank: (op) => this.handlers.onBank?.(op),
+      onSheet: (anchor) => {
+        if (!this._game || !this._human) return;
+        if (this._ficha.cur?.mode === 'sheet') this._ficha.hide();
+        else this._ficha.showBuilding(this._game, this._human, 'capUp', anchor, 'sheet');
+      },
     });
 
     $('btn-salir').addEventListener('click', () => this.handlers.onExit?.());
@@ -416,8 +412,8 @@ export class UI {
       iconFor: (k) => {
         this._iconUrls ??= new Map();
         if (!this._iconUrls.has(k)) {
-          // (fundar la capital usa el icono del botón de la capital)
-          const c = this._buildIcons.get(k === 'capital' ? 'capUp' : k);
+          // (la capital y su mejora: el emblema del ayuntamiento)
+          const c = k === 'capital' || k === 'capUp' ? this._capIcon() : this._buildIcons.get(k);
           this._iconUrls.set(k, c ? c.toDataURL() : '');
         }
         return this._iconUrls.get(k);
@@ -433,16 +429,16 @@ export class UI {
       if (f.el.contains(e.target) || (f.cur.anchor && f.cur.anchor.contains(e.target))) return;
       f.hide();
     });
-    // Bonos activos (lugares de interés, capital): en la cabecera del panel
-    $('pj-bonos').addEventListener('pointerover', (e) => {
-      const chip = e.target.closest('.bono');
+    // Bonos activos (lugares de interés, capital, para siempre): iconos arriba a la derecha
+    $('bonos').addEventListener('pointerover', (e) => {
+      const chip = e.target.closest('.bufo');
       if (e.pointerType === 'mouse' && chip) this._showBonus(chip);
     });
-    $('pj-bonos').addEventListener('pointerout', (e) => {
-      if (e.pointerType === 'mouse' && this._ficha.cur?.mode === 'bono' && !e.relatedTarget?.closest?.('.bono')) this._ficha.hide();
+    $('bonos').addEventListener('pointerout', (e) => {
+      if (e.pointerType === 'mouse' && this._ficha.cur?.mode === 'bono' && !e.relatedTarget?.closest?.('.bufo')) this._ficha.hide();
     });
-    $('pj-bonos').addEventListener('click', (e) => {
-      const chip = e.target.closest('.bono');
+    $('bonos').addEventListener('click', (e) => {
+      const chip = e.target.closest('.bufo');
       if (!chip) return;
       if (this._ficha.cur?.mode === 'bono' && this._ficha.cur.anchor === chip) this._ficha.hide();
       else this._showBonus(chip);
@@ -1336,22 +1332,10 @@ export class UI {
     txt('pj-cas', `${formatNumber(human.tiles)} casillas`);
     txt('pj-barcos', `${human.boatCount}/${human.maxBoats()}`);
     txt('pj-buques', human.buildings.warship ? ` · ${human.buildings.warship} buque${human.buildings.warship > 1 ? 's' : ''}` : '');
-    // Banco de la capital: cuánto hay guardado y cuánto cabe
+    // Ayuntamiento (tu capital): nivel, mejora, oro, murallas y banco
     const capB = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
-    const bankBox = $('pj-banco');
-    if (bankBox.hidden !== !capB) bankBox.hidden = !capB;
-    if (capB) {
-      const bankMax = game.bankCap(human);
-      const stored = capB.bank || 0;
-      txt('banco-tropas', fmtTroops(stored));
-      txt('banco-max', fmtTroops(bankMax));
-      cssProp($('banco-relleno'), 'width', `${(Math.min(1, stored / Math.max(1, bankMax)) * 100).toFixed(1)}%`);
-      $('banco-guardar').disabled = !playing || stored >= bankMax - 1 || human.troops < 2;
-      $('banco-sacar').disabled = !playing || stored < 1;
-      txt('cap-nivel', String(capB.up || 0));
-      txt('cap-def', `Murallas ×${(Math.round(game.wallDefense(human) * 10) / 10).toString().replace('.', ',')}`);
-      this._drawCapitalEmblem(capB);
-    }
+    this._capPanel.update(game, human, playing);
+    if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 });
     txt('ratio-valor', `${Math.round(ratio * 100)}%`);
     cssProp($('ratio'), '--valor', `${Math.round(ratio * 100)}%`);
 
@@ -1360,11 +1344,7 @@ export class UI {
     // Sin capital no se construye nada: el botón de la capital sirve para fundarla (late) y el resto espera
     const needCap = !!(game.rules.capitals && !human.weak && !human.capital && human.alive);
     $('construir').classList.toggle('sin-capital', needCap && playing);
-    if (needCap && playing && this._capGame !== game) {
-      // En el móvil, la bandeja de Economía se abre sola con el botón a la vista
-      this._capGame = game;
-      if (!$('hud').classList.contains('escritorio')) this.openGroup('economia');
-    }
+    // (para fundarla está el botón del ayuntamiento, que late mientras tanto)
     for (const [kind, btn] of this._buildButtons) {
       const cost = game.buildCost(human, kind);
       let unavailable = human.gold < cost;
@@ -1428,7 +1408,6 @@ export class UI {
       g.box.hidden = !visible.length;
       g.tab.classList.toggle('listo', playing && visible.some((b) => !b.classList.contains('caro')));
       const active = g.group.kinds.includes(buildMode) ? buildMode : buildMode === 'capital' && g.group.id === 'economia' ? 'capital' : null;
-      g.tab.classList.toggle('fundar', needCap && playing && g.group.id === 'economia');
       g.tab.classList.toggle('activo', !!active);
       const want = active || g.group.icon;
       if (g.shown !== want) {
@@ -1482,17 +1461,82 @@ export class UI {
       const t = btn.classList.contains('fundar') ? 'Murallas y banco' : shortEffect(game, human, kind);
       if (el.textContent !== t) el.textContent = t;
     }
-    // Bonos activos: una pastilla por bono (los de un rato, con su cuenta atrás)
-    const box = $('pj-bonos');
+    // Bonos activos: iconos arriba a la derecha (los de un rato, con su tiempo)
     const list = activeBonuses(game, human);
     this._bonuses = list;
-    const html = list
-      .map((b) => `<button type="button" class="bono${b.left != null ? ' temporal' : ''}" data-id="${b.id}" aria-label="${escapeHtml(`${b.title}: ${b.value}`)}"><span class="bono-ic">${b.icon}</span><span class="bono-v">${escapeHtml(b.value)}</span>${b.left != null ? `<span class="bono-t">${b.left}s</span>` : ''}</button>`)
-      .join('');
-    if (this._bonusHtml !== html) {
-      this._bonusHtml = html;
-      actualizarHtml(box, html);
+    this._renderBuffs(list, game);
+  }
+
+  /**
+   * Iconos de bonos arriba a la derecha: cuadrados con su emoji (el de la
+   * capital, su emblema), un barrido oscuro con el tiempo que ha pasado y lo
+   * que queda debajo; parpadean en los últimos 5 s. Los de para siempre y el
+   * de la capital llevan su cifra. Se crean y quitan uno a uno (sin rehacer
+   * los demás: el ratón encima no pierde el popup).
+   */
+  _renderBuffs(list, game) {
+    void game;
+    const box = $('bonos');
+    const seen = new Set();
+    let prev = null;
+    for (const b of list) {
+      seen.add(b.id);
+      let el = box.querySelector(`[data-id="${CSS.escape(b.id)}"]`);
+      const kind = b.id === 'capital' ? 'capital' : b.left != null ? 'temporal' : 'siempre';
+      if (!el) {
+        el = document.createElement('button');
+        el.type = 'button';
+        el.className = `bufo ${kind} entra`;
+        el.dataset.id = b.id;
+        el.setAttribute('role', 'listitem');
+        const ic = document.createElement('span');
+        ic.className = 'bufo-ic';
+        if (kind === 'capital') {
+          const img = document.createElement('img');
+          img.alt = '';
+          img.src = this._capIcon().toDataURL();
+          ic.append(img);
+        } else ic.textContent = b.icon;
+        const sweep = document.createElement('span');
+        sweep.className = 'bufo-barrido';
+        const t = document.createElement('span');
+        t.className = 'bufo-t';
+        el.append(ic, sweep, t);
+        setTimeout(() => el.classList.remove('entra'), 400);
+      }
+      // En su sitio (el orden de la lista: capital, los de un rato y los de siempre)
+      if (prev ? prev.nextElementSibling !== el : box.firstElementChild !== el) {
+        if (prev) prev.after(el);
+        else box.prepend(el);
+      }
+      prev = el;
+      const label = b.left != null ? (b.left >= 60 ? `${Math.ceil(b.left / 60)}m` : `${b.left}s`) : b.value.replace(/\s*(oro|techo|crecim\.)$/, '');
+      const t = el.lastElementChild;
+      if (t.textContent !== label) t.textContent = label;
+      if (b.left != null && b.total) el.style.setProperty('--f', String(Math.min(1, Math.max(0, 1 - b.left / b.total))));
+      el.classList.toggle('acaba', b.left != null && b.left <= 5);
+      const aria = `${b.title}: ${b.value}${b.left != null ? `, quedan ${b.left} s` : ''}`;
+      if (el.getAttribute('aria-label') !== aria) el.setAttribute('aria-label', aria);
+      if (kind === 'capital' && el.dataset.lvl !== String(this._capIconLvl)) {
+        el.dataset.lvl = String(this._capIconLvl);
+        el.querySelector('img').src = this._capIcon().toDataURL();
+      }
     }
+    for (const el of [...box.children]) if (!seen.has(el.dataset.id)) el.remove();
+  }
+
+  /** El emblema del ayuntamiento en un lienzo (para las fichas), rehecho al cambiar de nivel. */
+  _capIcon() {
+    const lvl = this._human?.capital ? this._human.capital.up || 0 : 0;
+    if (!this._capIconC || this._capIconLvl !== lvl) {
+      this._capIconLvl = lvl;
+      const c = (this._capIconC ??= document.createElement('canvas'));
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 64, 64);
+      drawCapitalEmblem(g, 32, 33, 50, lvl, {});
+    }
+    return this._capIconC;
   }
 
   /**
@@ -1503,10 +1547,7 @@ export class UI {
     const lvl = cap.up || 0;
     const tier = capitalTier(lvl);
     const box = $('pj-banco');
-    if (box.dataset.tier !== String(tier)) {
-      box.dataset.tier = String(tier);
-      box.title = `Capital de ${CAPITAL_TIERS[tier].name.toLowerCase()}`;
-    }
+    if (box.dataset.tier !== String(tier)) box.dataset.tier = String(tier);
     const now = performance.now();
     const animated = CAPITAL_TIERS[tier].glow > 0 && !document.hidden;
     if (this._emblemLvl === lvl && (!animated || now - (this._emblemAt || 0) < 40)) return;

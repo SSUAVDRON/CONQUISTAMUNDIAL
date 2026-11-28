@@ -5595,7 +5595,7 @@ html.info-avanzada body #hud.hud3 .tip-mas { display: none; }
   body #hud.hud3 #barra-superior #btn-salir { padding: 0 8px; font-size: 12px; height: 28px; }
   /* Sonido, desarrollo y tu nación: columna a la derecha, bajo la barra */
   #hud.hud3 .bs-acciones { position: absolute; top: calc(100% + 8px); right: calc(8px + env(safe-area-inset-right, 0px)); flex-direction: column; gap: 6px; }
-  body #hud.hud3 .bs-acciones button { width: 38px; height: 38px; border-radius: 50%; padding: 0; background: rgba(12, 16, 28, 0.92); border: 1px solid rgba(180, 138, 58, 0.45); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
+  body #hud.hud3 .bs-acciones button { width: 38px; height: 38px; border-radius: 11px; padding: 0; background: rgba(12, 16, 28, 0.92); border: 1px solid rgba(180, 138, 58, 0.45); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
   body #hud.hud3 #columna-izquierda { width: 168px; max-height: calc(100vh - var(--hud-top) - var(--pj-alto, 120px) - 160px); }
   body #hud.hud3:has(#clasificacion.lb-ampliada) #columna-izquierda, html.info-avanzada body #hud.hud3 #columna-izquierda { width: min(300px, calc(100vw - 60px)); }
   body #hud.hud3 #lista-clasificacion li { grid-template-columns: 14px 14px minmax(0, 1fr) 42px; font-size: 11.5px; }
@@ -6559,3 +6559,209 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
 .red-servidores .rs-srv { padding: 1px 7px; border-radius: 999px; background: rgba(90, 200, 140, 0.14); color: #8fe0b0; font-weight: 600; }
 .red-servidores .rs-srv.rs-propio { background: rgba(240, 190, 80, 0.16); color: #f2c96b; }
 .red-servidores .rs-nota { color: var(--texto-suave, #9aa7bd); }
+
+/* ===================================================================
+   Ayuntamiento (tu capital): panel propio, abajo a la izquierda.
+   Lo justo a la vista, popups pequeños y «Más» para desplegar.
+   =================================================================== */
+body #hud.hud3 #pj-banco.ayto {
+  position: fixed;
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  width: 272px;
+  margin: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(214, 168, 72, 0.55);
+  background: linear-gradient(180deg, rgba(34, 28, 18, 0.97), rgba(12, 12, 20, 0.97));
+  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.12), inset 0 0 0 1px rgba(0, 0, 0, 0.55), 0 12px 28px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  line-height: 1.2;
+}
+body #hud.hud3 #pj-banco.ayto[hidden] { display: none; }
+body #hud.hud3 #pj-banco.ayto[data-tier="3"], body #hud.hud3 #pj-banco.ayto[data-tier="4"] { border-color: rgba(242, 190, 80, 0.75); }
+body #hud.hud3 #pj-banco.ayto[data-tier="5"] { border-color: rgba(255, 215, 90, 0.9); box-shadow: inset 0 0 22px rgba(255, 200, 80, 0.16), 0 12px 28px rgba(0, 0, 0, 0.5); }
+
+#pj-banco.ayto .ayto-cab { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+body #hud.hud3 #pj-banco.ayto .cap-emblema { position: relative; width: 54px; height: 54px; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; grid-area: auto; }
+body #hud.hud3 #pj-banco.ayto .cap-emblema canvas { width: 58px; height: 58px; margin: -2px; display: block; }
+body #hud.hud3 #pj-banco.ayto .cap-nivel { position: absolute; right: -5px; bottom: -3px; min-width: 21px; height: 19px; padding: 0 4px; display: grid; place-items: center; border-radius: 6px; font-size: 11.5px; font-weight: 900; color: #2a1802; background: linear-gradient(180deg, #ffe08a, #d9982b); border: 1px solid #fff0bf; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+#pj-banco.ayto .ayto-tit { min-width: 0; cursor: pointer; }
+#pj-banco.ayto .ayto-sec { display: block; font-family: var(--serif); font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--oro-200, #e3c27a); }
+#pj-banco.ayto #ayto-nombre { display: block; margin-top: 1px; font-size: 16px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pj-banco.ayto #ayto-nombre small { font-size: 11px; font-weight: 600; color: var(--texto-2, #b9c0cf); }
+#pj-banco.ayto .ayto-pips { display: flex; gap: 2px; margin-top: 5px; }
+#pj-banco.ayto .ayto-pips i { flex: 1 1 0; max-width: 13px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.13); }
+#pj-banco.ayto .ayto-pips i.premio { box-shadow: inset 0 0 0 1px rgba(255, 224, 138, 0.55); }
+#pj-banco.ayto .ayto-pips i.si { background: linear-gradient(180deg, #ffe08a, #e0a634); box-shadow: 0 0 5px rgba(255, 200, 80, 0.45); }
+body #hud.hud3 #pj-banco.ayto .ayto-mas { display: inline-flex; align-items: center; gap: 3px; height: 26px; min-height: 0; padding: 0 8px; margin: 0; border-radius: 8px; font-size: 11px; font-weight: 800; color: var(--oro-200, #e3c27a); background: rgba(227, 194, 122, 0.08); border: 1px solid rgba(227, 194, 122, 0.32); cursor: pointer; }
+#pj-banco.ayto .ayto-mas svg { width: 11px; height: 11px; transition: transform 0.2s ease; }
+#pj-banco.ayto.abierto .ayto-mas svg { transform: rotate(180deg); }
+
+/* Botón grande: fundar, mejorar, en obras o al máximo */
+body #hud.hud3 #pj-banco.ayto .ayto-mejorar { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; min-height: 48px; height: auto; margin: 0; padding: 6px 12px 8px 8px; border-radius: 11px; text-align: left; color: #ece7dc; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: none; cursor: pointer; font: inherit; }
+#pj-banco.ayto .am-flecha { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: rgba(255, 255, 255, 0.08); }
+#pj-banco.ayto .am-flecha svg { width: 17px; height: 17px; }
+#pj-banco.ayto .am-txt { min-width: 0; }
+#pj-banco.ayto .am-tit { display: block; font-size: 14px; font-weight: 900; white-space: nowrap; }
+#pj-banco.ayto .am-coste { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--texto-2, #b9c0cf); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pj-banco.ayto .am-barra { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.35); }
+#pj-banco.ayto #am-progreso { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b8862a, #f2b33d); transition: width 0.3s ease; }
+body #hud.hud3 #pj-banco.ayto .ayto-mejorar.puede { color: #1d1304; background: linear-gradient(180deg, #ffd87a, #e8a52f); border-color: #ffe3a1; box-shadow: 0 4px 14px rgba(242, 179, 61, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+#pj-banco.ayto .ayto-mejorar.puede .am-coste { color: rgba(29, 19, 4, 0.72); }
+#pj-banco.ayto .ayto-mejorar.puede .am-flecha { background: rgba(0, 0, 0, 0.12); }
+#pj-banco.ayto .ayto-mejorar.puede .am-barra { display: none; }
+body #hud.hud3 #pj-banco.ayto .ayto-mejorar.puede:hover { filter: brightness(1.07); }
+#pj-banco.ayto[data-estado="mejorar"] .ayto-mejorar.puede .am-flecha svg { animation: aytoSube 1.4s ease-in-out infinite; }
+@keyframes aytoSube { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-2px); } }
+#pj-banco.ayto[data-estado="fundar"] .ayto-mejorar.puede { animation: obraFundar 1.6s ease-in-out infinite; }
+body #hud.hud3 #pj-banco.ayto[data-estado="obras"] .ayto-mejorar { border-color: rgba(130, 185, 255, 0.45); background: rgba(80, 140, 230, 0.1); }
+#pj-banco.ayto[data-estado="obras"] #am-progreso { background: linear-gradient(90deg, #3b7fd6, #8fc4ff); }
+#pj-banco.ayto[data-estado="obras"] .am-flecha svg { animation: aytoSube 0.9s ease-in-out infinite; }
+#pj-banco.ayto[data-estado="maximo"] .am-barra { display: none; }
+#pj-banco.ayto[data-estado="maximo"] .ayto-mejorar { cursor: default; }
+
+/* Oro, murallas y banco: chips con su popup */
+#pj-banco.ayto .ayto-chips { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 6px; }
+#pj-banco.ayto .ayto-chip { display: flex; align-items: center; gap: 5px; min-width: 0; height: 28px; padding: 0 7px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); white-space: nowrap; overflow: hidden; cursor: help; outline: none; }
+#pj-banco.ayto .ayto-chip:hover, #pj-banco.ayto .ayto-chip:focus-visible { border-color: rgba(227, 194, 122, 0.45); background: rgba(227, 194, 122, 0.08); }
+#pj-banco.ayto .ayto-chip i { display: grid; place-items: center; flex: none; color: var(--oro-200, #e3c27a); }
+#pj-banco.ayto .ayto-chip i svg { width: 14px; height: 14px; }
+#pj-banco.ayto .ayto-chip b { font-size: 12.5px; font-weight: 800; color: #fff; overflow: hidden; text-overflow: ellipsis; }
+#pj-banco.ayto .ayto-chip b small { font-size: 10.5px; font-weight: 600; color: var(--texto-3, #8c94a6); }
+#pj-banco.ayto .ac-banco b span#banco-tropas { color: #ffd27a; }
+
+#pj-banco.ayto .ayto-banco { display: flex; flex-direction: column; gap: 6px; }
+body #hud.hud3 #pj-banco.ayto .banco-barra { display: block; width: 100%; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+body #hud.hud3 #pj-banco.ayto #banco-relleno { display: block; height: 100%; background: linear-gradient(90deg, #b8862a, #f2b33d 60%, #ffe39a); }
+body #hud.hud3 #pj-banco.ayto .cap-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+body #hud.hud3 #pj-banco.ayto .banco-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-height: 0; margin: 0; padding: 0 8px; border-radius: 8px; font-size: 12px; font-weight: 800; }
+body #hud.hud3 #pj-banco.ayto #banco-guardar { color: #2a1a02; background: linear-gradient(180deg, #f6c95e, #d99a2b); border: 1px solid #8a5d14; }
+body #hud.hud3 #pj-banco.ayto #banco-sacar { color: var(--texto-2, #b9c0cf); background: none; border: 1px solid rgba(255, 255, 255, 0.14); }
+#pj-banco.ayto .banco-btn svg { width: 13px; height: 13px; }
+body #hud.hud3 #pj-banco.ayto .banco-btn:disabled { opacity: 0.42; filter: grayscale(0.4); }
+#pj-banco.ayto[data-estado="fundar"] .ayto-chips, #pj-banco.ayto[data-estado="fundar"] .ayto-banco { display: none; }
+
+/* «Más»: lo que da el siguiente nivel y los premios que vienen */
+#pj-banco.ayto .ayto-extra { padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); max-height: min(46vh, 360px); overflow: auto; animation: aytoAbre 0.18s ease-out; }
+#pj-banco.ayto .ayto-extra[hidden] { display: none; }
+@keyframes aytoAbre { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#pj-banco.ayto .ayto-extra h4 { margin: 0 0 4px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--oro-200, #e3c27a); }
+#pj-banco.ayto .ayto-extra ul { list-style: none; margin: 0 0 8px; padding: 0; }
+#pj-banco.ayto .ae-filas li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: baseline; gap: 6px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+#pj-banco.ayto .ae-filas .ae-de, #pj-banco.ayto .ae-filas .ae-fl { color: var(--texto-3, #8c94a6); }
+#pj-banco.ayto .ae-filas b { color: #9be38f; font-weight: 800; }
+#pj-banco.ayto .ae-premios li { display: flex; align-items: center; gap: 8px; padding: 3px 0; color: var(--texto-1, #e6e8ee); }
+#pj-banco.ayto .ae-nv { flex: none; min-width: 22px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-size: 11px; font-weight: 900; color: #ffe08a; background: rgba(255, 224, 138, 0.14); border: 1px solid rgba(255, 224, 138, 0.35); }
+#pj-banco.ayto .ae-txt { margin: 0 0 8px; color: var(--texto-2, #b9c0cf); line-height: 1.38; }
+#pj-banco.ayto .ae-txt b { color: #fff; }
+#pj-banco.ayto .ae-pie { font-size: 11px; color: var(--texto-3, #8c94a6); }
+body #hud.hud3 #pj-banco.ayto .ae-todo { display: block; width: 100%; height: 30px; min-height: 0; margin: 0; border-radius: 8px; border: 1px solid rgba(227, 194, 122, 0.35); background: rgba(227, 194, 122, 0.08); color: var(--oro-200, #e3c27a); font-size: 12px; font-weight: 700; cursor: pointer; }
+
+/* Popup pequeño */
+#pj-banco.ayto .ayto-pop { position: absolute; z-index: 3; width: max-content; max-width: 236px; padding: 7px 9px; border-radius: 9px; background: rgba(10, 12, 20, 0.97); border: 1px solid rgba(227, 194, 122, 0.42); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5); font-size: 11.5px; line-height: 1.32; pointer-events: none; animation: aytoPop 0.12s ease-out; }
+#pj-banco.ayto .ayto-pop[hidden] { display: none; }
+@keyframes aytoPop { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+#pj-banco.ayto .ayto-pop strong { display: block; margin-bottom: 2px; font-size: 12px; color: #ffe08a; }
+#pj-banco.ayto .ayto-pop span { display: block; color: var(--texto-1, #e6e8ee); }
+@media (prefers-reduced-motion: reduce) {
+  #pj-banco.ayto .ayto-extra, #pj-banco.ayto .ayto-pop, #pj-banco.ayto .am-flecha svg, #pj-banco.ayto .ayto-mejorar { animation: none !important; }
+}
+
+/* Móvil y pantallas bajas: una fila (emblema, botón grande, Guardar y «Más»); «Más» lo despliega entero */
+@media (max-width: 720px), (max-height: 500px) {
+  body #hud.hud3 #pj-banco.ayto { left: calc(6px + env(safe-area-inset-left, 0px)); bottom: calc(var(--pj-alto, 110px) + 10px + env(safe-area-inset-bottom, 0px)); width: min(300px, calc(100vw - 12px)); padding: 8px; gap: 7px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) { flex-direction: row; align-items: center; width: auto; max-width: calc(100vw - 12px); padding: 5px; gap: 6px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-cab, body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-banco, body #hud.hud3 #pj-banco.ayto:not(.abierto) .cap-botones { display: contents; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-tit, body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-chips, body #hud.hud3 #pj-banco.ayto:not(.abierto) .banco-barra, body #hud.hud3 #pj-banco.ayto:not(.abierto) #banco-sacar { display: none; }
+  /* Desplegado en el móvil: el minimapa (que va encima) se aparta */
+  body:has(#pj-banco.ayto.abierto) .minimapa { visibility: hidden; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .cap-emblema { order: 1; width: 38px; height: 38px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .cap-emblema canvas { width: 42px; height: 42px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .cap-nivel { min-width: 17px; height: 16px; font-size: 10px; right: -4px; bottom: -2px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-mejorar { order: 2; min-height: 38px; max-width: 176px; padding: 3px 8px 5px 5px; gap: 6px; }
+  #pj-banco.ayto:not(.abierto) .am-flecha { width: 24px; height: 24px; }
+  #pj-banco.ayto:not(.abierto) .am-flecha svg { width: 14px; height: 14px; }
+  #pj-banco.ayto:not(.abierto) .am-tit { font-size: 12px; }
+  #pj-banco.ayto:not(.abierto) .am-coste { font-size: 10.5px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) #banco-guardar { order: 3; width: 38px; height: 38px; padding: 0; }
+  #pj-banco.ayto:not(.abierto) #banco-guardar span { display: none; }
+  #pj-banco.ayto:not(.abierto) #banco-guardar svg { width: 16px; height: 16px; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-mas { order: 4; width: 30px; height: 38px; padding: 0; justify-content: center; }
+  #pj-banco.ayto:not(.abierto) .ayto-mas span { display: none; }
+  #pj-banco.ayto .ayto-pop { max-width: min(236px, calc(100vw - 30px)); }
+}
+body #hud.hud3 #pj-banco.ayto #cap-def { display: inline; }
+
+/* Lo del panel ocupa todo el ancho (algunas reglas viejas lo centraban o lo estrechaban) */
+body #hud.hud3 #pj-banco.ayto .ayto-mejorar, body #hud.hud3 #pj-banco.ayto .ayto-chips, body #hud.hud3 #pj-banco.ayto .ayto-banco, body #hud.hud3 #pj-banco.ayto .cap-botones { align-self: stretch; width: auto; box-sizing: border-box; }
+body #hud.hud3 #pj-banco.ayto .banco-btn { width: auto; }
+@media (max-width: 720px), (max-height: 500px) {
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-mejorar { align-self: center; flex: 0 1 auto; }
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) #banco-guardar { width: 38px; }
+}
+
+/* ===================================================================
+   Bonos activos: iconos arriba a la derecha con su tiempo (barrido y
+   segundos debajo), como los de los juegos de rol
+   =================================================================== */
+#hud .bonos {
+  position: fixed;
+  top: calc(var(--hud-top, 44px) + 10px);
+  right: calc(10px + env(safe-area-inset-right, 0px));
+  z-index: 6;
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-start;
+  gap: 6px 6px;
+  max-width: min(420px, 46vw);
+  pointer-events: none;
+}
+#hud .bonos:empty { display: none; }
+#hud .bufo {
+  --f: 0;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  margin: 0 0 15px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 224, 138, 0.75);
+  background: linear-gradient(180deg, #2b2418, #14110c);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 240, 200, 0.18);
+  overflow: visible;
+  cursor: help;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+#hud .bufo.siempre { border-color: rgba(155, 227, 143, 0.75); }
+#hud .bufo.capital { border-color: rgba(242, 190, 80, 0.9); }
+#hud .bufo .bufo-ic { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; line-height: 1; border-radius: 6px; overflow: hidden; }
+#hud .bufo .bufo-ic img { width: 34px; height: 34px; }
+/* El tiempo que ha pasado, oscurecido en el sentido de las agujas del reloj */
+#hud .bufo .bufo-barrido { position: absolute; inset: 0; border-radius: 6px; pointer-events: none; background: conic-gradient(rgba(0, 0, 0, 0.62) calc(var(--f) * 360deg), transparent 0); }
+#hud .bufo:not(.temporal) .bufo-barrido { display: none; }
+#hud .bufo .bufo-t { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); font: 800 11px/1 system-ui, sans-serif; color: #fff3c4; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+#hud .bufo.siempre .bufo-t, #hud .bufo.capital .bufo-t { color: #b9f0ad; font-size: 10px; }
+#hud .bufo:hover { border-color: #fff0bf; filter: brightness(1.12); }
+#hud .bufo.entra { animation: bufoEntra 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes bufoEntra { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+#hud .bufo.acaba { animation: bufoAcaba 0.8s ease-in-out infinite; }
+@keyframes bufoAcaba { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { #hud .bufo.entra, #hud .bufo.acaba { animation: none; } }
+/* La ficha de la nación y las propuestas bajan si hay bonos */
+body #hud.hud3:has(#bonos:not(:empty)) #columna-derecha { top: calc(var(--hud-top) + 72px); }
+@media (max-width: 720px), (max-height: 500px) {
+  /* En el móvil, a la izquierda de los botones redondos de la derecha */
+  #hud .bonos { top: calc(var(--hud-top, 44px) + 8px); right: calc(54px + env(safe-area-inset-right, 0px)); max-width: calc(100vw - 240px); gap: 4px 5px; }
+  #hud .bufo { width: 32px; height: 32px; margin-bottom: 13px; border-radius: 7px; }
+  #hud .bufo .bufo-ic { font-size: 18px; }
+  #hud .bufo .bufo-ic img { width: 28px; height: 28px; }
+  #hud .bufo .bufo-t { font-size: 10px; }
+}

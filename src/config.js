@@ -304,7 +304,8 @@ export const BUILDING_KINDS = Object.keys(BUILDINGS).filter((k) => !BUILDINGS[k]
  * `icon`: el edificio que la representa en su botón.
  */
 export const BUILD_GROUPS = [
-  { id: 'economia', name: 'Economía', icon: 'city', kinds: ['capUp', 'village', 'city', 'port', 'factory'] },
+  // (la capital tiene su propio panel, el del ayuntamiento: no va en la barra)
+  { id: 'economia', name: 'Economía', icon: 'city', kinds: ['village', 'city', 'port', 'factory'] },
   { id: 'defensa', name: 'Defensa', icon: 'fort', kinds: ['fort', 'sam', 'warship'] },
   { id: 'ataque', name: 'Ataque', icon: 'missile', kinds: ['silo', 'missile', 'hbomb', 'mirv'] },
 ];

@@ -37,9 +37,8 @@ const STEPS = [
     leave: (s, tut) => tut.onStartNow?.(),
   },
   {
-    text: 'Funda tu capital: pulsa «Fundar capital» (en Economía) y haz clic donde quieras dentro de tu territorio. Es gratis y tiene murallas, banco de tropas y escudo antimisiles. Hasta que la tengas no puedes construir nada más; lejos de la frontera es más difícil de tomar.',
-    highlight: '#hud [data-kind="capUp"]',
-    enter: () => openGroup('economia'),
+    text: 'Funda tu ayuntamiento (tu capital): pulsa «Fundar ayuntamiento» en su panel y haz clic donde quieras dentro de tu territorio. Es gratis y tiene murallas, banco de tropas y escudo antimisiles. Hasta que lo tengas no puedes construir nada más; lejos de la frontera es más difícil de tomar.',
+    highlight: '#ayto-mejorar',
     check: (s) => !s.game.rules.capitals || !!s.human.capital,
   },
   {
