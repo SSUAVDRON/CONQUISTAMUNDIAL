@@ -10,7 +10,7 @@
 // Todo esto es solo visual: no afecta a la simulación.
 import { RES, TERRAIN } from './config.js';
 import { hash2, valueNoise } from './noise.js';
-import { scanSoil, terrainSeed } from './suelo.js';
+import { scanSoil, soilClass, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
 
@@ -397,10 +397,12 @@ export function paintMapPreview(canvas, data, crop = null) {
       // Desiertos en la franja subtropical (como en la partida)
       const lat = data.latOf ? Math.abs(data.latOf(ty)) : -1;
       const dry = lat >= 0 ? smooth(10, 17, lat) * (1 - smooth(31, 38, lat)) * 0.9 : 0;
-      flatColor(e, dry, hash2(px, py, 17), 0.5);
-      d[o] = clamp(cr, 0, 255);
-      d[o + 1] = clamp(cg, 0, 255);
-      d[o + 2] = clamp(cb, 0, 255);
+      const speck = hash2(px, py, 17);
+      const c = SOIL_COLORS[soilClass(e + dry * 650 + (speck - 0.5) * 40, dry)];
+      const b = 1 + (speck - 0.5) * 0.02;
+      d[o] = clamp(c[0] * b, 0, 255);
+      d[o + 1] = clamp(c[1] * b, 0, 255);
+      d[o + 2] = clamp(c[2] * b, 0, 255);
     }
   }
   ctx.putImageData(img, 0, 0);

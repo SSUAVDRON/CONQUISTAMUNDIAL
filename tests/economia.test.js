@@ -447,3 +447,34 @@ test('capital: asedio, el ataque vacía el banco 1 a 1 y solo después entra en 
   for (let i = 0; i < 300 && zoneLost() === 0; i++) game.tick();
   assert.ok(zoneLost() > 0, 'con el banco a 0, avanza');
 });
+
+test('el ayuntamiento se muda gratis, conserva nivel y banco, y luego hay que esperar 3 minutos (doc-2.5)', () => {
+  const { game, h, map } = play();
+  const cap = h.capital;
+  cap.up = 3;
+  cap.bank = 1234;
+  const from = cap.tile;
+  // Una casilla propia libre, lejos de la actual
+  const to = [...map.landTiles].find((t) => game.owner[t] === h.id && Math.hypot(map.x(t) - map.x(from), map.y(t) - map.y(from)) > 3 && game.canMoveCapital(h, t).ok);
+  assert.ok(to !== undefined, 'hay sitio');
+  assert.equal(game.canMoveCapital(h, from).ok, false, 'no al mismo sitio');
+  const gold = h.gold;
+  game.queueIntent({ type: 'moveCapital', tile: to, playerId: h.id });
+  game.tick();
+  assert.equal(h.capital, cap, 'el mismo ayuntamiento');
+  assert.equal(cap.tile, to);
+  assert.equal(game.buildingAt.get(to), cap);
+  assert.ok(!game.buildingAt.has(from), 'la casilla vieja queda libre');
+  assert.equal(cap.up, 3, 'conserva el nivel');
+  assert.equal(cap.bank, 1234, 'y el banco');
+  assert.ok(h.gold >= gold, 'gratis');
+  assert.ok(game.effects.some((e) => e.kind === 'capitalMove'));
+  // Y ahora, 3 minutos de espera
+  const again = game.canMoveCapital(h, from);
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /de nuevo en 3:00|de nuevo en 2:5/);
+  assert.equal(CONFIG.capitalMoveCooldown, 1800);
+  for (let i = 0; i < CONFIG.capitalMoveCooldown; i++) game.tick();
+  assert.equal(game.capitalMoveLeft(h), 0);
+  if (game.owner[from] === h.id) assert.ok(game.canMoveCapital(h, from).ok, game.canMoveCapital(h, from).reason);
+});

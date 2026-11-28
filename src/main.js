@@ -2195,6 +2195,18 @@ function setBuildMode(kind) {
     if (kind !== 'capital' && BUILDINGS[kind]?.unit !== 'capital') ui.hint('Primero funda tu capital: elige dónde, dentro de tu territorio', 'warn');
     kind = 'capital';
   }
+  // Mudar el ayuntamiento (doc-2.5): se elige la casilla en el mapa
+  if (kind === 'moveCap') {
+    const left = game.capitalMoveLeft(human);
+    if (!human.capital) return;
+    if (left > 0 && state.buildMode !== 'moveCap') {
+      ui.hint(game.canMoveCapital(human, -1).reason, 'warn');
+      return;
+    }
+    state.buildMode = state.buildMode === 'moveCap' ? null : 'moveCap';
+    ui.update(game, human, state.ratio, state.buildMode);
+    return;
+  }
   // Las mejoras de la capital no se colocan: se piden al momento
   if (BUILDINGS[kind] && BUILDINGS[kind].unit === 'capital') {
     state.buildMode = null;
@@ -2216,6 +2228,21 @@ function placeBuilding(tile, { keep = false } = {}) {
   const { game, human } = state;
   const kind = state.buildMode;
   if (!game || !human || !kind || tile < 0) return false;
+  if (kind === 'moveCap') {
+    const check = game.canMoveCapital(human, tile);
+    if (!check.ok) {
+      state.buildFail = { tile, until: performance.now() + 1800 };
+      ui.hint(check.reason, 'warn');
+      sound.play('error', 0.7, 300);
+      return false;
+    }
+    humanIntent({ type: 'moveCapital', tile });
+    state.buildFail = null;
+    state.buildMode = null;
+    const m = game.map;
+    state.ping = { x: m.x(tile) + 0.5, y: m.y(tile) + 0.5, t: performance.now(), danger: false, small: true };
+    return true;
+  }
   const at = game.snapBuildTile(human, kind, tile);
   const check = game.canBuild(human, kind, at);
   if (!check.ok) {

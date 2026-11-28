@@ -45,6 +45,15 @@ function latitudes(map) {
   return lats;
 }
 
+/** Clase de suelo según la «altura de color» `v` (m), la aridez y el ruido de los claros de arena. */
+export function soilClass(v, dry, sand = 0.5) {
+  if (v < 300) return SOIL.GRASS;
+  if (v < 430) return SOIL.DRY;
+  if (v < 1450) return sand > 0.62 && dry > 0.3 ? SOIL.SAND : SOIL.DESERT;
+  if (v < 2700) return SOIL.ROCK;
+  return SOIL.SNOW;
+}
+
 /**
  * Recorre la tierra del mapa y devuelve la clase de suelo de cada casilla
  * (Uint8Array, ver SOIL). Si se pasa `sink(i, e, ridge, patch, speck)`, lo
@@ -95,12 +104,7 @@ export function scanSoil(map, sink = null) {
       const speck = hash2(x, y, seed + 17);
       const patch = valueNoise(x, y, 3 * RES, seed + 5);
       const v = e + ridge * 300 + dry * 650 + (patch - 0.5) * 260 + (speck - 0.5) * 40;
-      let c;
-      if (v < 300) c = SOIL.GRASS;
-      else if (v < 430) c = SOIL.DRY;
-      else if (v < 1450) c = valueNoise(x, y, 9 * RES, seed + 7) > 0.62 && dry > 0.3 ? SOIL.SAND : SOIL.DESERT;
-      else if (v < 2700) c = SOIL.ROCK;
-      else c = SOIL.SNOW;
+      const c = soilClass(v, dry, v >= 430 && v < 1450 ? valueNoise(x, y, 9 * RES, seed + 7) : 0.5);
       cls[i] = c;
       if (sink) sink(i, e, ridge, patch, speck);
     }

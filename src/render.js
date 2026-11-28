@@ -283,6 +283,12 @@ const pack = (r, g, b, a) => ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
 // Frente de combate (doc-1.6): rojo intenso si es tuyo, algo más apagado si es de otros
 const HOT_MINE = pack(245, 38, 32, 255);
 const HOT_OTHER = pack(214, 52, 44, 235);
+// Tierra arrasada por una bomba (doc-2.5): rojiza, con manchas de ceniza y
+// brasas, hasta que alguien la reconquiste
+// Estela de los misiles: cuánto dura cada tramo en vuelo y la cola entera al caer
+const CONTRAIL_MS = 3800;
+const CONTRAIL_LINGER = 2600;
+const SCORCH = [pack(138, 34, 22, 150), pack(116, 26, 18, 170), pack(164, 52, 26, 138), pack(86, 22, 16, 180), pack(150, 40, 22, 158), pack(70, 24, 20, 190)];
 
 /** Ángulo `a` acercándose a `b` por el camino corto. */
 function turn(a, b, k) {
@@ -359,6 +365,7 @@ export class Renderer {
     this._attackFronts = new WeakMap();
     this._merch = new Map();
     this._missiles = new Map();
+    this._contrails = []; // estelas de misiles que ya cayeron, desvaneciéndose
     this._gen = 0;
     this._tick = game.ticks;
     this._tickAt = 0;
@@ -626,7 +633,13 @@ export class Renderer {
     const s = this.prevOwner;
     const o = s[i];
     if (!o) {
-      this._setTile(i, 0);
+      const sc = this.game.scorched;
+      if (sc && sc[i]) {
+        // Mancha irregular: el tono sale de un hash de la casilla (estable)
+        let h = Math.imul(i ^ (i >>> 7), 0x9e3779b1);
+        h ^= h >>> 15;
+        this._setTile(i, SCORCH[(h >>> 0) % SCORCH.length]);
+      } else this._setTile(i, 0);
       return;
     }
     const W = this.game.map.width;
@@ -3252,6 +3265,15 @@ export class Renderer {
         if (game.human && e.owner === game.human.id) fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital fundada!', '#ffe3a1', 15, 2.6);
         continue;
       }
+      if (e.kind === 'capitalMove') {
+        // Ayuntamiento mudado (doc-2.5): polvo donde estaba y estallido donde llega
+        if (!visible) continue;
+        const p = game.players[e.owner];
+        fx.dust(e.fx, e.fy);
+        fx.capture(e.x, e.y, p ? pcss(p) : '#ffd76a');
+        if (game.human && e.owner === game.human.id) fx.label(e.x, e.y - 2 * RES, '🏰 ¡Ayuntamiento mudado!', '#ffe3a1', 15, 2.6);
+        continue;
+      }
       if (e.kind === 'razed') {
         // Puesto defensivo derribado al tomarlo (doc-2.5): polvo y cascotes
         if (visible) fx.explosion(e.x, e.y, 1.3);
@@ -3354,7 +3376,14 @@ export class Renderer {
         const vy = (ty - fy0) * rate;
         const vz = arc * Math.PI * Math.cos(Math.PI * t) * rate;
         const color = pcss(game.players[m.owner]);
-        this._missiles.set(m.id, { gx, gy, z: alt, vx, vy, vz, color, gen });
+        // Estela (doc-2.5): los puntos por los que ha pasado, para dibujar
+        // una cola de humo larga que se ensancha y se desvanece
+        const prev = this._missiles.get(m.id);
+        const hist = prev ? prev.hist : [];
+        if (!hist.length || now - hist[hist.length - 1].t > 35) hist.push({ x: gx, y: gy, z: alt, t: now });
+        while (hist.length > 2 && now - hist[0].t > CONTRAIL_MS) hist.shift();
+        this._missiles.set(m.id, { gx, gy, z: alt, vx, vy, vz, color, gen, hist, t });
+        if (this.anim) this._drawContrail(hist, now, 0);
 
         const involved = human && (m.owner === human.id || m.targetId === human.id);
         const [sx1, sy1] = camera.worldToScreen(tx, ty);
@@ -3394,13 +3423,111 @@ export class Renderer {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 0.55 + Math.sin(now / 70) * 0.15;
         ctx.drawImage(this.fx.glow, sx - len, sy - len, len * 2, len * 2);
+        // Al caer (último cuarto): entra al rojo vivo, con una cola de fuego
+        // que se alarga hacia atrás y un brillo que crece hasta el impacto
+        const fall = clamp((t - 0.72) / 0.28, 0, 1);
+        if (fall > 0) {
+          const sp = Math.hypot(vx, vy - vz) || 1;
+          const bx = -vx / sp;
+          const by = -(vy - vz) / sp;
+          const tail = len * (1.2 + fall * 2.2);
+          const g = ctx.createLinearGradient(sx, sy, sx + bx * tail, sy + by * tail);
+          g.addColorStop(0, `rgba(255, 236, 190, ${0.85 * fall})`);
+          g.addColorStop(0.25, `rgba(255, 128, 40, ${0.7 * fall})`);
+          g.addColorStop(1, 'rgba(160, 20, 10, 0)');
+          ctx.strokeStyle = g;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(2, len * 0.32) * (0.7 + fall * 0.6);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + bx * tail, sy + by * tail);
+          ctx.stroke();
+          ctx.lineCap = 'butt';
+          ctx.globalAlpha = 0.35 + fall * 0.55;
+          const gl = len * (1 + fall * 1.2);
+          ctx.drawImage(this.fx.glow, sx - gl, sy - gl, gl * 2, gl * 2);
+        }
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
+        // Mira de impacto para todos (cada vez más cerrada) en la caída
+        if (fall > 0 && !involved) {
+          const rr = (m.radius || CONFIG.missileRadius) * z * (1.6 - fall * 0.6);
+          ctx.strokeStyle = `rgba(255, 120, 90, ${0.25 + fall * 0.45})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx1, sy1, rr, 0, Math.PI * 2);
+          for (let q = 0; q < 4; q++) {
+            const a = (q * Math.PI) / 2 + now / 900;
+            ctx.moveTo(sx1 + Math.cos(a) * rr * 0.7, sy1 + Math.sin(a) * rr * 0.7);
+            ctx.lineTo(sx1 + Math.cos(a) * rr * 1.15, sy1 + Math.sin(a) * rr * 1.15);
+          }
+          ctx.stroke();
+        }
         const owner = game.players[m.owner];
         drawMissileSprite(ctx, sx, sy, Math.atan2(vy - vz, vx), len, color, now / 1000, skinLook('bomba', owner && owner.skins && owner.skins.bomba));
       }
     }
-    for (const [id, m] of this._missiles) if (m.gen !== gen) this._missiles.delete(id);
+    for (const [id, m] of this._missiles) {
+      if (m.gen === gen) continue;
+      // Ya cayó (o lo derribaron): su estela se queda un rato en el aire
+      if (this.anim && m.hist.length > 1) this._contrails.push({ hist: m.hist, end: now });
+      this._missiles.delete(id);
+    }
+    if (this._contrails.length) {
+      let n = 0;
+      for (const c of this._contrails) {
+        const age = now - c.end;
+        if (age > CONTRAIL_LINGER) continue;
+        this._drawContrail(c.hist, now, age / CONTRAIL_LINGER);
+        this._contrails[n++] = c;
+      }
+      this._contrails.length = n;
+    }
+  }
+
+  /**
+   * Cola de humo de un misil: una cinta por los puntos por los que pasó, más
+   * ancha y transparente cuanto más vieja (y toda más tenue con `fade`, cuando
+   * el misil ya no está). Por tramos, para que cada uno lleve su opacidad.
+   */
+  _drawContrail(hist, now, fade) {
+    const n = hist.length;
+    if (n < 2) return;
+    const { ctx, camera } = this;
+    const z = camera.zoom;
+    const step = n > 48 ? 3 : n > 24 ? 2 : 1;
+    let [px, py] = camera.worldToScreen(hist[0].x, hist[0].y - hist[0].z);
+    ctx.lineCap = 'round';
+    for (let k = step; k < n; k += step) {
+      const p = hist[Math.min(n - 1, k)];
+      const [qx, qy] = camera.worldToScreen(p.x, p.y - p.z);
+      const age = clamp((now - p.t) / CONTRAIL_MS, 0, 1);
+      const a = (1 - age) * (1 - fade) * 0.42;
+      if (a > 0.01) {
+        ctx.strokeStyle = `rgba(226, 222, 214, ${a.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, (0.5 + age * 2.4) * Math.min(3, z) * RES * 0.55);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(qx, qy);
+        ctx.stroke();
+      }
+      px = qx;
+      py = qy;
+    }
+    // El tramo más nuevo, caliente: blanco amarillento y fino
+    if (!fade) {
+      const last = hist[n - 1];
+      const prev = hist[Math.max(0, n - 4)];
+      const [ax, ay] = camera.worldToScreen(prev.x, prev.y - prev.z);
+      const [bx, by] = camera.worldToScreen(last.x, last.y - last.z);
+      ctx.strokeStyle = 'rgba(255, 232, 180, 0.7)';
+      ctx.lineWidth = Math.max(1, Math.min(3, z) * RES * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
   }
 
   /**
@@ -3576,11 +3703,63 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
+  /**
+   * Mudar el ayuntamiento (doc-2.5): una flecha desde donde está, sus
+   * murallas y afueras en el sitio nuevo y el edificio en verde (o rojo).
+   */
+  _drawMovePreview(tile) {
+    const { ctx, game, camera } = this;
+    const human = game.human;
+    const cap = human && human.capital;
+    if (!cap) return;
+    const map = game.map;
+    const ok = game.canMoveCapital(human, tile).ok;
+    const color = ok ? '#5fd38d' : '#ff6b6b';
+    const [fx, fy] = camera.worldToScreen(map.x(cap.tile) + 0.5, map.y(cap.tile) + 0.5);
+    const [sx, sy] = camera.worldToScreen(map.x(tile) + 0.5, map.y(tile) + 0.5);
+    const { wall, outer } = game.capitalRadii(cap);
+    ctx.beginPath();
+    ctx.arc(sx, sy, outer * camera.zoom, 0, Math.PI * 2);
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.6;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(sx, sy, wall * camera.zoom, 0, Math.PI * 2);
+    ctx.fillStyle = ok ? 'rgba(255, 224, 138, 0.12)' : 'rgba(255, 107, 107, 0.08)';
+    ctx.fill();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ok ? '#ffe08a' : color;
+    ctx.stroke();
+    // Flecha del traslado
+    if (Math.hypot(sx - fx, sy - fy) > 12) {
+      const a = Math.atan2(sy - fy, sx - fx);
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -performance.now() / 40;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(sx - Math.cos(a) * 14, sy - Math.sin(a) * 14);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(255, 224, 138, 0.85)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    }
+    const size = Math.max(18, this._buildingSize());
+    ctx.globalAlpha = 0.9;
+    drawBuildingReal(ctx, 'capital', sx, sy, size, { ring: color });
+    ctx.globalAlpha = 1;
+  }
+
   _drawBuildPreview(kind, tile) {
     const { ctx, game, camera } = this;
     const human = game.human;
     if (!human) return;
     const map = game.map;
+    if (kind === 'moveCap') return this._drawMovePreview(tile);
     tile = game.snapBuildTile(human, kind, tile); // el puerto se pega a la orilla
     const check = game.canBuild(human, kind, tile);
     const ok = check.ok;

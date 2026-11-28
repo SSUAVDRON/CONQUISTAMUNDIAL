@@ -76,6 +76,12 @@ export class Game {
     this.owner = new Uint16Array(map.size); // 0 = nadie
     /** Suelo de cada casilla (1 hierba, 2 tierra, 3 roca, 4 nieve): lo que cuesta conquistarla (doc-2.5). */
     this.soil = soilKinds(map);
+    /**
+     * Tierra arrasada por una bomba (doc-2.5): queda sin dueño y rojiza hasta
+     * que alguien la vuelve a conquistar. Solo la usa el dibujo (no entra en
+     * el hash), pero sale de la simulación para que todos la vean igual.
+     */
+    this.scorched = new Uint8Array(map.size);
     this.players = [null]; // el índice coincide con el id; 0 está reservado
     this.bots = [];
     this.attacks = [];
@@ -793,6 +799,70 @@ export class Game {
     return !!b;
   }
 
+  /** Turnos que le quedan a `p` para poder mudar otra vez su ayuntamiento (0: ya puede). */
+  capitalMoveLeft(p) {
+    if (p.capitalMovedAt == null) return 0;
+    return Math.max(0, p.capitalMovedAt + CONFIG.capitalMoveCooldown - this.ticks);
+  }
+
+  /**
+   * ¿Puede `p` mudar su ayuntamiento a `tile`? (doc-2.5) Gratis, a una
+   * casilla propia libre (como al fundarlo), sin obras en marcha y, después
+   * de mudarlo, no otra vez hasta pasados 3 minutos.
+   */
+  canMoveCapital(p, tile) {
+    const cap = p.capital;
+    if (!cap) return { ok: false, reason: 'Aún no tienes ayuntamiento' };
+    if (this.phase !== 'playing') return { ok: false, reason: 'Espera a que empiece la conquista' };
+    if (cap.work) return { ok: false, reason: 'Espera a que acaben las obras del ayuntamiento' };
+    const left = this.capitalMoveLeft(p);
+    if (left > 0) {
+      const s = Math.ceil((left * TICK_MS) / 1000);
+      return { ok: false, reason: `Podrás mudarlo de nuevo en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, wait: left };
+    }
+    const map = this.map;
+    if (tile == null || tile < 0 || tile >= map.size || this.owner[tile] !== p.id) return { ok: false, reason: 'Múdalo dentro de tu territorio' };
+    if (tile === cap.tile) return { ok: false, reason: 'Tu ayuntamiento ya está ahí' };
+    if (this.pointAt.has(tile)) return { ok: false, reason: 'Ahí hay un lugar de interés: elige otra casilla' };
+    const x = map.x(tile);
+    const y = map.y(tile);
+    for (const b of this.buildings) {
+      if (b === cap) continue;
+      const dx = map.x(b.tile) - x;
+      const dy = map.y(b.tile) - y;
+      if (dx * dx + dy * dy < CONFIG.buildingMinDist * CONFIG.buildingMinDist) return { ok: false, reason: `Demasiado cerca de otro edificio (${BUILDINGS[b.kind].name})` };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  /** Muda el ayuntamiento de `p` a `tile`: conserva su nivel, su banco y su escudo. */
+  moveCapital(p, tile) {
+    const check = this.canMoveCapital(p, tile);
+    if (!check.ok) return false;
+    const cap = p.capital;
+    const map = this.map;
+    const from = cap.tile;
+    this.buildingAt.delete(from);
+    cap.tile = tile;
+    this.buildingAt.set(tile, cap);
+    p.capitalMovedAt = this.ticks;
+    // Su punto estratégico («Capital de…») se muda con él
+    const pt = this.pointAt.get(from);
+    if (pt && pt.kind === 'capital' && pt.nation === p.id) {
+      this.pointAt.delete(from);
+      pt.tile = tile;
+      pt.x = map.x(tile);
+      pt.y = map.y(tile);
+      this.pointAt.set(tile, pt);
+      p.capitalTile = tile;
+    }
+    this._computeCapitalZone(cap);
+    this._refreshMods(p);
+    this.effects.push({ kind: 'capitalMove', x: map.x(tile) + 0.5, y: map.y(tile) + 0.5, fx: map.x(from) + 0.5, fy: map.y(from) + 0.5, owner: p.id, tick: this.ticks });
+    if (p === this.human) this._emit('🏰 Ayuntamiento mudado: conserva su nivel y su banco. Podrás moverlo otra vez en 3 minutos', 'good', { tile });
+    return true;
+  }
+
   /** `up`: nivel de la mejora (0-10); `bank`: tropas guardadas; `ammo`/`readyAt`: su escudo antimisiles. */
   _newCapital(p, tile, up) {
     const b = { id: this._nextBuildingId++, kind: 'capital', tile, owner: p.id, level: 1, target: 0, up, bank: 0, work: null, ammo: null, readyAt: 0 };
@@ -1490,6 +1560,7 @@ export class Game {
     const map = this.map;
     owner[t] = newId;
     this.ownerVersion++;
+    if (newId && this.scorched[t]) this.scorched[t] = 0; // reconquistada: ya no está arrasada
     if (oldId) {
       // Conquistar casillas no da oro (documento, 04.1): solo eliminar a un rival entero
       const op = this.players[oldId];
@@ -1681,6 +1752,12 @@ export class Game {
         const tile = this.snapBuildTile(p, it.kind, it.tile);
         const check = this.canBuild(p, it.kind, tile);
         if (check.ok) this.build(p, it.kind, tile);
+        else this._notify(p, check.reason, 'warn');
+      } else if (it.type === 'moveCapital') {
+        // Mudar el ayuntamiento (doc-2.5)
+        if (this.phase !== 'playing') continue;
+        const check = this.canMoveCapital(p, it.tile);
+        if (check.ok) this.moveCapital(p, it.tile);
         else this._notify(p, check.reason, 'warn');
       } else if (it.type === 'activate') {
         this.activate(p, it.what === 'point' ? 'point' : 'lugar', it.id);
@@ -3551,6 +3628,21 @@ export class Game {
           continue;
         }
         this.setOwner(t, 0); // los edificios de esas casillas se destruyen
+      }
+    }
+    // La zona arrasada (doc-2.5): la tierra que queda sin dueño se queda
+    // rojiza hasta que alguien la reconquiste (también la que ya era libre)
+    for (let dy = -R; dy <= R; dy++) {
+      for (let dx = -R; dx <= R; dx++) {
+        if (dx * dx + dy * dy > R * R) continue;
+        const x = cx + dx;
+        const y = cy + dy;
+        if (!map.inBounds(x, y)) continue;
+        const t = map.index(x, y);
+        if (this.owner[t] || !map.isLand(t) || this.scorched[t]) continue;
+        this.scorched[t] = 1;
+        if (this.trackDirty && this.dirty.length < DIRTY_MAX) this.dirty.push(t);
+        else if (this.trackDirty) this.dirtyOverflow = true;
       }
     }
     for (const [o, n] of lost) {

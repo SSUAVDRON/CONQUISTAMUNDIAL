@@ -75,6 +75,12 @@ test('sin silo no hay misiles; con silo, el misil arrasa la zona y quita tropas'
   assert.ok(b.troops < troopsBefore, 'y tropas');
   assert.equal(game.owner[tb], 0, 'el centro del impacto queda libre');
   assert.ok(game.effects.some((e) => e.kind === 'boom'));
+  // doc-2.5: la zona queda arrasada (rojiza) hasta que alguien la reconquista
+  assert.equal(game.scorched[tb], 1, 'el centro, arrasado');
+  const burnt = [...map.landTiles].filter((t) => game.scorched[t]);
+  assert.ok(burnt.length > 100 && burnt.every((t) => game.owner[t] === 0), 'toda la zona arrasada está sin dueño');
+  game.setOwner(tb, b.id);
+  assert.equal(game.scorched[tb], 0, 'al reconquistarla deja de estar arrasada');
   // El silo vuelve a estar listo tras recargar
   for (let i = 0; i < CONFIG.siloReload; i++) game.tick();
   assert.ok(game.readySilo(a, [...b.border][0]));

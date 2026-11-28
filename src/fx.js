@@ -361,6 +361,19 @@ export class Fx {
       this.add({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, life: rnd(1.5, 3), s0: rnd(0.25, 0.5), min: 2, sprite: 'fire', a0: 0.7, fadeIn: 0.3 });
     }
     this.decals.push({ x, y, r: R * 1.25 * RES, age: 0, life: 14, a: 0.9, sprite: 'scorch' });
+    // Rescoldo (doc-2.5): la zona arrasada sigue ardiendo unos segundos, con
+    // un resplandor rojizo, brasas por toda ella y hilos de humo
+    this.add({ x, y, life: 7, s0: R * 2.3, s1: R * 2.5, min: 40, sprite: 'red', a0: 0.32, fadeIn: 0.12 });
+    for (let k = 0; k < 28; k++) {
+      const a = rnd(0, TAU);
+      const d = Math.sqrt(Math.random()) * R * RES * 0.95;
+      this.add({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, life: rnd(4, 9), s0: rnd(0.2, 0.45), min: 2, sprite: Math.random() < 0.35 ? 'red' : 'fire', a0: rnd(0.45, 0.85), fadeIn: 0.25 });
+    }
+    for (let k = 0; k < 9; k++) {
+      const a = rnd(0, TAU);
+      const d = Math.sqrt(Math.random()) * R * RES * 0.8;
+      this.add({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, z: 0.2, vx: rnd(0.1, 0.5), vy: rnd(-0.3, 0.1), vz: rnd(0.4, 1), drag: 0.2, life: rnd(5, 8), s0: R * 0.15, s1: R * 0.7, min: 5, sprite: 'smoke', a0: 0.3, fadeIn: 0.3 });
+    }
   }
 
   /** Estallido en el aire (misil derribado) a altura z. */

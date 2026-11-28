@@ -11,12 +11,35 @@ import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { buildingCard, minSec } from './fichas.js';
 import { fmtTroops, formatNumber } from './format.js';
 import { FICHA_ICONS } from './ficha-ui.js';
-import { TICK_MS } from './config.js';
+import { BUILDINGS, CONFIG, TICK_MS, UNLOCK_LEVEL } from './config.js';
+import { drawBuildingReal } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const pct = (x) => `${Math.round(x * 100)} %`;
 const dec = (x) => (Math.round(x * 10) / 10).toString().replace('.', ',');
+const clock = (ticks) => {
+  const sec = Math.ceil((ticks * TICK_MS) / 1000);
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+};
+
+/** Lo que desbloquea cada nivel del ayuntamiento (doc-2.5): { nivel: [tipos] }. */
+const UNLOCKS = {};
+for (const [k, l] of Object.entries(UNLOCK_LEVEL)) (UNLOCKS[l] ||= []).push(k);
+const UNLOCK_LEVELS = Object.keys(UNLOCKS).map(Number).sort((a, b) => a - b);
+
+/** Icono de un edificio como imagen (se dibuja una vez y se reutiliza). */
+const ICON_URL = {};
+function iconUrl(kind) {
+  if (!ICON_URL[kind]) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 40;
+    drawBuildingReal(c.getContext('2d'), kind, 20, 20, 34);
+    ICON_URL[kind] = c.toDataURL();
+  }
+  return ICON_URL[kind];
+}
+const nameOf = (k) => BUILDINGS[k].short || BUILDINGS[k].name;
 
 export class CapitalPanel {
   /**
@@ -38,6 +61,12 @@ export class CapitalPanel {
       else this._showPop($('ayto-mejorar'), true);
     });
     $('ayto-mas').addEventListener('click', () => this.toggle());
+    // Mudar el ayuntamiento (doc-2.5): gratis, luego 3 minutos de espera
+    $('ayto-mover').addEventListener('click', () => {
+      if (this._moveLeft > 0) this._showPop($('ayto-mover'), true);
+      else this.h.onMove?.();
+    });
+    this._buildCamino();
     $('banco-guardar').addEventListener('click', () => this.h.onBank?.('in'));
     $('banco-sacar').addEventListener('click', () => this.h.onBank?.('out'));
     // Emblema y título: en el ordenador, popup; al tocar, abre/cierra «Más»
@@ -62,6 +91,45 @@ export class CapitalPanel {
     });
   }
 
+  /** Camino de niveles: 12 tramos y, encima, el icono de lo que desbloquea cada nivel. */
+  _buildCamino() {
+    const C = MECH.capital;
+    const box = $('ayto-camino');
+    let html = '<span class="ac-tramos">';
+    for (let i = 1; i <= C.maxLevel; i++) html += `<i data-l="${i}"${C.perks.some((p) => p.level === i) ? ' class="premio"' : ''}></i>`;
+    html += '</span>';
+    for (const l of UNLOCK_LEVELS) {
+      const k = UNLOCKS[l][0];
+      html += `<b class="ac-hito" data-l="${l}" style="left:${(((l - 0.5) / C.maxLevel) * 100).toFixed(2)}%"><img src="${iconUrl(k)}" alt=""></b>`;
+    }
+    box.innerHTML = html;
+  }
+
+  _paintCamino(lvl) {
+    const box = $('ayto-camino');
+    for (const el of box.querySelectorAll('[data-l]')) {
+      const l = Number(el.dataset.l);
+      el.classList.toggle('si', lvl >= l);
+      el.classList.toggle('sig', lvl + 1 === l);
+    }
+  }
+
+  /** «Nivel N desbloquea: …» con los iconos (o «Todo desbloqueado»). */
+  _paintNext(lvl, rules) {
+    const box = $('ayto-sig');
+    const next = UNLOCK_LEVELS.find((l) => l > lvl);
+    box.hidden = !rules || lvl < 0;
+    if (box.hidden) return;
+    if (next == null) {
+      box.className = 'ayto-sig todo';
+      box.innerHTML = '<span class="as-tit">Todo desbloqueado</span>';
+      return;
+    }
+    box.className = 'ayto-sig';
+    const items = UNLOCKS[next].map((k) => `<span class="as-it"><img src="${iconUrl(k)}" alt="">${esc(nameOf(k))}</span>`).join('');
+    box.innerHTML = `<span class="as-tit">Nivel ${next}<small>desbloquea</small></span><span class="as-items">${items}</span>`;
+  }
+
   /** Abre o cierra la parte de «Más». */
   toggle(force) {
     this.open = force ?? !this.open;
@@ -75,7 +143,7 @@ export class CapitalPanel {
   }
 
   /** Cada fotograma (barato: solo toca lo que cambia). */
-  update(game, human, playing) {
+  update(game, human, playing, moveMode = false) {
     const rules = game.rules.capitals && !human.weak && human.alive;
     const cap = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
     const show = !!(rules && (cap || playing));
@@ -102,7 +170,20 @@ export class CapitalPanel {
     this._set('nombre', cap ? `${lvl}|${tier.name}` : '-', () => {
       $('ayto-nombre').innerHTML = cap ? `Nivel ${lvl}<small> · ${esc(tier.name)}</small>` : 'Sin fundar';
       $('cap-nivel').textContent = String(lvl);
-      $('ayto-pips').innerHTML = Array.from({ length: C.maxLevel }, (_, i) => `<i class="${i < lvl ? 'si' : ''}${C.perks.some((p) => p.level === i + 1) ? ' premio' : ''}"></i>`).join('');
+      this._paintCamino(cap ? lvl : -1);
+      this._paintNext(cap ? lvl : -1, !!game.rules.capitals);
+    });
+    // Mudarlo: el botón dice cuánto falta si aún no se puede
+    const left = cap ? game.capitalMoveLeft(human) : 0;
+    this._moveLeft = left;
+    const mv = !cap ? 'off' : cap.work ? 'obras' : left > 0 ? clock(left) : 'ok';
+    this._set('mover', `${mv}|${moveMode ? 1 : 0}`, () => {
+      const b = $('ayto-mover');
+      b.hidden = !cap;
+      b.classList.toggle('espera', left > 0 || !!(cap && cap.work));
+      b.classList.toggle('activo', !!moveMode);
+      $('ayto-mover-t').textContent = left > 0 ? clock(left) : moveMode ? 'Cancelar' : 'Mover';
+      b.setAttribute('aria-label', left > 0 ? `Podrás mudar el ayuntamiento en ${clock(left)}` : 'Mudar el ayuntamiento');
     });
     // Botón grande: fundar, mejorar (con su coste y lo que falta), en obras (con su avance) o al máximo
     const btn = $('ayto-mejorar');
@@ -129,12 +210,14 @@ export class CapitalPanel {
       const needG = gold - human.gold;
       const needT = troops - human.troops;
       can = playing && needG <= 0 && needT <= 0;
-      sub = can ? `${formatNumber(gold)} oro · ${fmtTroops(troops)} tropas` : needG > 0 ? `Te faltan ${formatNumber(needG)} de oro` : `Te faltan ${fmtTroops(needT)} tropas`;
+      // Coste en dos fichas (oro y tropas); la que falta, en rojo con lo que falta
+      sub = `<span class="am-c${needG > 0 ? ' falta' : ''}">${FICHA_ICONS.oro}${needG > 0 ? `faltan ${formatNumber(needG)}` : formatNumber(gold)}</span><span class="am-c${needT > 0 ? ' falta' : ''}">${FICHA_ICONS.tropas}${needT > 0 ? `faltan ${fmtTroops(needT)}` : fmtTroops(troops)}</span>`;
       prog = Math.min(1, human.gold / Math.max(1, gold));
     }
     this._set('btn', `${title}|${sub}|${can}`, () => {
       $('am-tit').textContent = title;
-      $('am-coste').textContent = sub;
+      if (sub.startsWith('<')) $('am-coste').innerHTML = sub;
+      else $('am-coste').textContent = sub;
       btn.classList.toggle('puede', can);
       btn.setAttribute('aria-disabled', can || state === 'obras' ? 'false' : 'true');
     });
@@ -227,6 +310,16 @@ export class CapitalPanel {
           lines.push(`Cuesta ${formatNumber(game.buildCost(human, 'capUp'))} de oro y ${fmtTroops(game.capitalTroopCost(human))} tropas · tecla Z`);
         }
         break;
+      case 'mover':
+        title = 'Mudar el ayuntamiento';
+        lines = this._moveLeft > 0 ? [`Podrás moverlo otra vez en ${clock(this._moveLeft)}.`] : ['Gratis: elige una casilla de tu territorio. Conserva su nivel y su banco.', `Después, ${Math.round((CONFIG.capitalMoveCooldown * TICK_MS) / 60000)} minutos sin poder moverlo.`];
+        break;
+      case 'camino':
+      case 'desbloqueo': {
+        title = 'Lo que desbloquea cada nivel';
+        lines = UNLOCK_LEVELS.map((l) => `${lvl >= l ? '✓' : '🔒'} Nivel ${l}: ${UNLOCKS[l].map(nameOf).join(', ')}`);
+        break;
+      }
       case 'oro':
         title = 'Oro pasivo';
         lines = [`+${pct(C.gold * lvl + capitalPerks(lvl).gold)} gracias al ayuntamiento (+${pct(C.gold)} por nivel).`];

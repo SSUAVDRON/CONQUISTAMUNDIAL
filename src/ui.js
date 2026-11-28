@@ -175,6 +175,7 @@ export class UI {
     // Ayuntamiento (tu capital): fundar, mejorar, banco de tropas y su ficha entera
     this._capPanel = new CapitalPanel({
       onFound: () => this.handlers.onBuildMode?.('capital'),
+      onMove: () => this.handlers.onBuildMode?.('moveCap'),
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
       onBank: (op) => this.handlers.onBank?.(op),
       onSheet: (anchor) => {
@@ -1239,7 +1240,11 @@ export class UI {
       // el estado de la red tiene prioridad
     } else if (game.phase === 'spawn') {
       ocultar(aviso, { y: -6, base: 'translateX(-50%)' });
-    } else if (buildMode && !$('hud').classList.contains('escritorio') && BUILDINGS[buildMode].unit !== 'capital') {
+    } else if (buildMode === 'moveCap') {
+      // Mudar el ayuntamiento (doc-2.5)
+      setAviso('Toca dentro de tu territorio para mudar tu ayuntamiento (gratis; conserva nivel y banco). Después, 3 minutos sin poder moverlo. Esc para cancelar');
+      mostrar(aviso, { y: -6, base: 'translateX(-50%)' });
+    } else if (buildMode && !$('hud').classList.contains('escritorio') && BUILDINGS[buildMode]?.unit !== 'capital') {
       // Móvil y pantallas estrechas: la ficha del edificio, encima del panel, hace de aviso
       ocultar(aviso, { y: -6, base: 'translateX(-50%)' });
     } else if (buildMode) {
@@ -1337,7 +1342,7 @@ export class UI {
     txt('pj-buques', human.buildings.warship ? ` · ${human.buildings.warship} buque${human.buildings.warship > 1 ? 's' : ''}` : '');
     // Ayuntamiento (tu capital): nivel, mejora, oro, murallas y banco
     const capB = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
-    this._capPanel.update(game, human, playing);
+    this._capPanel.update(game, human, playing, buildMode === 'moveCap');
     if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 });
     txt('ratio-valor', `${Math.round(ratio * 100)}%`);
     cssProp($('ratio'), '--valor', `${Math.round(ratio * 100)}%`);
@@ -1450,7 +1455,7 @@ export class UI {
   _updateFichas(game, human, buildMode) {
     const f = this._ficha;
     const desk = $('hud').classList.contains('escritorio');
-    const dock = buildMode && !desk && BUILDINGS[buildMode].unit !== 'capital' && game.phase === 'playing' && human.alive;
+    const dock = buildMode && BUILDINGS[buildMode] && !desk && BUILDINGS[buildMode].unit !== 'capital' && game.phase === 'playing' && human.alive;
     if (dock && !(f.cur && f.cur.mode === 'dock' && f.cur.kind === buildMode) && !(f.cur && f.cur.mode === 'press')) {
       f.showBuilding(game, human, buildMode, null, 'dock');
     } else if (!dock && f.cur && f.cur.mode === 'dock') {
