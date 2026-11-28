@@ -13,7 +13,8 @@ import { installFlagSprite, loadFlags } from './icons.js';
 import { hashString } from './rng.js';
 import { fmtTroops, formatNumber, formatPercent, formatTime } from './format.js';
 
-import { grantAchievement, levelInfo, loadProfile, mergeProfiles, ownedEmojis, recordGame, saveProfile, titleName, nameColorOf } from './profile.js';
+import { grantAchievement, levelInfo, loadProfile, mergeProfiles, ownedEmojis, saveProfile, titleName, nameColorOf } from './profile.js';
+import { ingresoExterno, registrarPartida } from './economia.js';
 import { bootLoader, withLoading } from './loading.js';
 import { loadMapData } from './mapas-carga.js';
 import { paintTerrain } from './terreno.js';
@@ -751,7 +752,7 @@ function toggleMatchmaking() {
   }
   const r = profile.rangoOnline;
   const reward = ensureSeason(r);
-  if (reward) grantSeasonReward(reward);
+  if (reward) grantSeasonReward(reward, r);
   state.mm = new Matchmaker(transport, {
     version: RULES_FINGERPRINT,
     mmr: r.mmr,
@@ -1414,7 +1415,7 @@ function finishGame({ interrupted = false } = {}) {
   applyRanked(result);
   // Abandonos tuyos de menos de un minuto no cuentan
   if (!interrupted && game.phase !== 'ended' && human.alive && result.seconds < 60) return null;
-  const out = recordGame(profile, result);
+  const out = registrarPartida(profile, result);
   scheduleCloudSync(0);
   for (const a of out.achievements) ui.pushEvent({ text: `${a.icon} Logro: ${a.name}`, kind: 'good' });
   return { ...out, level: levelInfo(profile.xp).level };
@@ -1451,7 +1452,7 @@ function pushRankRow() {
 function startRanked() {
   const r = profile.rango;
   const reward = ensureSeason(r);
-  if (reward) grantSeasonReward(reward);
+  if (reward) grantSeasonReward(reward, r);
   const difficulty = aiDifficultyFor(r);
   state.rankedMatch = `ia.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}`;
   r.pendiente = { tipo: 'ia', inicio: Date.now(), partida: state.rankedMatch };
@@ -1469,10 +1470,8 @@ function startRanked() {
 }
 
 /** Recompensa de la temporada anterior (al cambiar de temporada). */
-function grantSeasonReward(reward) {
-  profile.monedas = (profile.monedas || 0) + reward.coins;
-  profile.stats.monedasGanadas = (profile.stats.monedasGanadas || 0) + reward.coins;
-  saveProfile(profile);
+function grantSeasonReward(reward, r) {
+  ingresoExterno(profile, `liga:${r.modalidad || 'ia'}:${r.temporada}`, reward.coins, `Premio de liga: ${reward.league.name}`);
   home.flash?.(`Nueva temporada. Por tu ${reward.league.name} de la anterior: +🪙 ${reward.coins}`, true);
 }
 
@@ -1514,7 +1513,7 @@ function applyRanked(result) {
 function settlePendingRanked() {
   for (const r of [profile.rango, profile.rangoOnline]) {
     const reward = ensureSeason(r);
-    if (reward) grantSeasonReward(reward);
+    if (reward) grantSeasonReward(reward, r);
     if (!r.pendiente) continue;
     const { tipo, partida } = r.pendiente;
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez

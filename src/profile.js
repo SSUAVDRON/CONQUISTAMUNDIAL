@@ -9,6 +9,8 @@ import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS } from './skins.js';
 import { newRank, normalizeRank, splitRanks } from './rangos.js';
 import { Rng, hashString } from './rng.js';
 import { EMOJI_ITEMS } from './emojis.js';
+import { COFRES, IMPULSOS, NIVEL_MAX, xpParaNivel } from './catalogo.js';
+import { gastar, normalizarCartera, saldo, unirCarteras } from './cartera.js';
 
 // (Las claves conservan el nombre de la primera versión para no perder perfiles.)
 const KEY = 'dominia.perfil.v1';
@@ -344,9 +346,7 @@ export function ensureDaily(profile, day = dayKey()) {
 /** Compra un objeto de la tienda con monedas. Devuelve true si se compró. */
 export function buyItem(profile, item) {
   if (!item || !item.unlock || !item.unlock.price || isUnlocked(profile, item)) return false;
-  if ((profile.monedas || 0) < item.unlock.price) return false;
-  profile.monedas -= item.unlock.price;
-  profile.stats.monedasGastadas = (profile.stats.monedasGastadas || 0) + item.unlock.price;
+  if (!gastar(profile, `compra:${itemKey(item)}`, item.unlock.price)) return false;
   profile.comprados[itemKey(item)] = Date.now();
   saveProfile(profile);
   return true;
@@ -365,12 +365,18 @@ export function rewardsOf(achId) {
 
 // --------------------------------------------------------- nivel y XP
 
-/** Nivel n a partir de 60·(n-1)² de experiencia. */
+/**
+ * Nivel a partir de la experiencia (curva de catalogo.js: 60·(n−1)² hasta el
+ * 20 y más suave después; tope en el 100). `next`: experiencia del siguiente.
+ */
 export function levelInfo(xp) {
-  const level = Math.floor(Math.sqrt(Math.max(0, xp) / 60)) + 1;
-  const start = 60 * (level - 1) ** 2;
-  const next = 60 * level ** 2;
-  return { level, xp, start, next, progress: (xp - start) / (next - start) };
+  xp = Math.max(0, Number(xp) || 0);
+  let level = Math.min(NIVEL_MAX, Math.floor(Math.sqrt(xp / 60)) + 1);
+  while (level > 1 && xpParaNivel(level) > xp) level--;
+  while (level < NIVEL_MAX && xpParaNivel(level + 1) <= xp) level++;
+  const start = xpParaNivel(level);
+  const next = level >= NIVEL_MAX ? start : xpParaNivel(level + 1);
+  return { level, xp, start, next, progress: next > start ? (xp - start) / (next - start) : 1, max: level >= NIVEL_MAX };
 }
 
 export function xpForGame(r) {
@@ -424,7 +430,16 @@ export function defaultProfile() {
     comprados: {}, // «catálogo:id» → fecha de compra
     diarios: null, // { dia, retos: [ids], progreso: {id: n}, hechos: {id: true}, bonus }
     semanales: null, // lo mismo por semana: { semana, retos, progreso, hechos, bonus }
-    cofre: 0, // cuándo se recogió el cofre de monedas por última vez (ms); 0 = nunca: empieza lleno
+    cofre: 0, // cuándo se abrió el cofre de suministros por última vez (ms); 0 = nunca: empieza lleno
+    // Economía (doc-2.5, economia.js): monedero con sus movimientos, cofres por
+    // abrir, impulsos de experiencia, misiones y temporada
+    economia: 2,
+    cartera: { refs: {} },
+    cofres: [], // { ref (de dónde sale), tipo, t }
+    impulsos: [], // { id, hasta }
+    misiones: { dias: {}, semanas: {} },
+    temporada: null, // { id, n, xp, especiales, inicio, fin }
+    temporadaAnterior: null,
     historial: [], // { fecha, resultado, pct, duracion, mapa, rivales, online }
     ajustes: {
       bots: 70,
@@ -486,7 +501,36 @@ export function normalizeProfile(p) {
   }
   st.monedasGanadas = Math.max(0, Math.floor(Number(st.monedasGanadas) || 0));
   st.monedasGastadas = Math.max(0, Math.floor(Number(st.monedasGastadas) || 0));
+  normalizeEconomy(out, p);
+  out.monedas = saldo(out);
   return out;
+}
+
+/**
+ * Economía (doc-2.5): monedero, cofres, impulsos, misiones y temporada. Un
+ * perfil de antes se migra una vez: conserva su nivel, sus monedas, sus gestas
+ * y sus objetos, y los premios de nivel y de gestas que ya tenía cuentan como
+ * recogidos (sus monedas ya se dieron con el sistema anterior).
+ */
+function normalizeEconomy(out, p) {
+  out.cartera = normalizarCartera(p.cartera);
+  out.cofres = Array.isArray(p.cofres) ? p.cofres.filter((c) => c && typeof c.ref === 'string' && COFRES[c.tipo]).map((c) => ({ ref: c.ref, tipo: c.tipo, t: Number(c.t) || 0 })).slice(0, 60) : [];
+  out.impulsos = Array.isArray(p.impulsos) ? p.impulsos.filter((x) => x && IMPULSOS.some((d) => d.id === x.id) && Number.isFinite(x.hasta)).map((x) => ({ id: x.id, hasta: x.hasta })) : [];
+  const m = p.misiones;
+  out.misiones = m && typeof m === 'object' && m.dias && typeof m.dias === 'object' && m.semanas && typeof m.semanas === 'object' ? { dias: { ...m.dias }, semanas: { ...m.semanas } } : { dias: {}, semanas: {} };
+  const temp = (t) => (t && typeof t === 'object' && typeof t.id === 'string' ? { ...t, xp: Math.max(0, Number(t.xp) || 0), especiales: { ...(t.especiales || {}) } } : null);
+  out.temporada = temp(p.temporada);
+  out.temporadaAnterior = temp(p.temporadaAnterior);
+  // Los retos diarios y semanales de antes se sustituyen por las misiones
+  delete out.diarios;
+  delete out.semanales;
+  if ((Number(p.economia) || 0) < 2) {
+    const refs = out.cartera.refs;
+    const nivel = levelInfo(out.xp).level;
+    for (let n = 2; n <= nivel; n++) refs[`nivel:${n}`] = refs[`nivel:${n}`] || [0, 0];
+    for (const id of Object.keys(out.logros)) refs[`gesta:${id}`] = refs[`gesta:${id}`] || [0, 0];
+  }
+  out.economia = 2;
 }
 
 function normalizeFields(p, d, pick) {
@@ -618,8 +662,41 @@ export function mergeProfiles(a, b) {
   // (sus monedas ya están en monedasGanadas, que se une por máximos): así no
   // se puede recoger otra vez en el otro dispositivo
   out.cofre = Math.max(a.cofre || 0, b.cofre || 0);
-  // Monedas: lo ganado menos lo gastado (los dos, máximos de cada copia)
-  out.monedas = Math.max(0, out.stats.monedasGanadas - out.stats.monedasGastadas);
+  // Monedas: cada copia aporta los movimientos que la otra no tiene (cartera.js)
+  const w = unirCarteras(a, b);
+  out.cartera = w.cartera;
+  out.stats.monedasGanadas = w.ganadas;
+  out.stats.monedasGastadas = w.gastadas;
+  out.monedas = saldo(out);
+  // Cofres por abrir: los de las dos, menos los ya abiertos en cualquiera
+  const cofres = new Map();
+  for (const c of [...a.cofres, ...b.cofres]) if (!Object.hasOwn(out.cartera.refs, `cofre:${c.ref}`) && !cofres.has(c.ref)) cofres.set(c.ref, c);
+  out.cofres = [...cofres.values()];
+  // Impulsos: los de las dos (sin repetir)
+  const imp = new Map();
+  for (const x of [...a.impulsos, ...b.impulsos]) imp.set(`${x.id}:${x.hasta}`, x);
+  out.impulsos = [...imp.values()];
+  // Misiones: el progreso más alto de cada una, día a día y semana a semana
+  const unirP = (x = {}, y = {}) => {
+    const r = { ...x };
+    for (const [k, v] of Object.entries(y)) r[k] = Math.max(r[k] || 0, v || 0);
+    return r;
+  };
+  const unirMapa = (x, y) => {
+    const r = {};
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      const u = x[k];
+      const v = y[k];
+      r[k] = !u ? { ...v } : !v ? { ...u } : { ...u, p: unirP(u.p, v.p), partidas: Math.max(u.partidas || 0, v.partidas || 0) };
+    }
+    return r;
+  };
+  out.misiones = { dias: unirMapa(a.misiones.dias, b.misiones.dias), semanas: unirMapa(a.misiones.semanas, b.misiones.semanas) };
+  // Temporada: la más reciente; si es la misma, lo más avanzado de las dos
+  const unirT = (x, y) => (!x ? y : !y ? x : x.id !== y.id ? ((x.n || 0) > (y.n || 0) ? x : y) : { ...x, xp: Math.max(x.xp, y.xp), especiales: unirP(x.especiales, y.especiales) });
+  out.temporada = unirT(a.temporada, b.temporada);
+  out.temporadaAnterior = unirT(a.temporadaAnterior, b.temporadaAnterior);
+  if (out.temporadaAnterior && out.temporada && out.temporadaAnterior.id === out.temporada.id) out.temporadaAnterior = null;
   const seen = new Set();
   out.historial = [...a.historial, ...b.historial]
     .sort((x, y) => y.fecha - x.fecha)
@@ -654,9 +731,8 @@ export function grantAchievement(profile, id) {
   if (hasAchievement(profile, id)) return null;
   const ach = ACHIEVEMENTS.find((a) => a.id === id);
   if (!ach) return null;
+  // Sus monedas se reclaman en Progreso (economia.js)
   profile.logros[id] = Date.now();
-  profile.monedas = (profile.monedas || 0) + (ach.coins || 0);
-  profile.stats.monedasGanadas = (profile.stats.monedasGanadas || 0) + (ach.coins || 0);
   saveProfile(profile);
   return ach;
 }
@@ -735,7 +811,7 @@ export function titleName(profile) {
  * Anota una partida terminada en el perfil. Devuelve la experiencia ganada,
  * los logros nuevos y si se ha subido de nivel.
  */
-export function recordGame(profile, r) {
+export function recordGame(profile, r, { mult = 1 } = {}) {
   const before = levelInfo(profile.xp).level;
   const s = profile.stats;
   s.partidas++;
@@ -749,63 +825,19 @@ export function recordGame(profile, r) {
   s.tiempoJugado += Math.round(r.seconds);
   if (r.won && (s.mejorTiempo == null || r.seconds < s.mejorTiempo)) s.mejorTiempo = Math.round(r.seconds);
 
-  const gained = xpForGame(r);
+  // Experiencia (con el impulso activo, si lo hay: `mult`). Las monedas, las
+  // misiones y las gestas se reclaman en Progreso (economia.js registrarPartida)
+  const gained = Math.round(xpForGame(r) * Math.max(1, Number(mult) || 1));
   profile.xp += gained;
-  // Monedas: un poco por jugar (según la partida), más por logros y retos diarios
-  let coins = 10 + Math.floor(gained / 6);
-
-  // Retos de hoy: suman lo de esta partida
-  const daily = ensureDaily(profile);
-  const doneDaily = [];
-  for (const id of daily.retos) {
-    const d = DAILY.find((x) => x.id === id);
-    if (!d || daily.hechos[id]) continue;
-    daily.progreso[id] = Math.min(d.need, (daily.progreso[id] || 0) + Math.max(0, d.step(r) || 0));
-    if (daily.progreso[id] >= d.need) {
-      daily.hechos[id] = true;
-      coins += d.coins;
-      s.retosDiarios = (s.retosDiarios || 0) + 1;
-      doneDaily.push(d);
-    }
-  }
-  let dailyBonus = 0;
-  if (!daily.bonus && daily.retos.every((id) => daily.hechos[id])) {
-    daily.bonus = true;
-    dailyBonus = DAILY_BONUS;
-    coins += DAILY_BONUS;
-  }
-
-  // Retos de la semana
-  const weekly = ensureWeekly(profile);
-  const doneWeekly = [];
-  for (const id of weekly.retos) {
-    const w = WEEKLY.find((x) => x.id === id);
-    if (!w || weekly.hechos[id]) continue;
-    weekly.progreso[id] = Math.min(w.need, (weekly.progreso[id] || 0) + Math.max(0, w.step(r) || 0));
-    if (weekly.progreso[id] >= w.need) {
-      weekly.hechos[id] = true;
-      coins += w.coins;
-      s.retosSemanales = (s.retosSemanales || 0) + 1;
-      doneWeekly.push(w);
-    }
-  }
-  if (!weekly.bonus && weekly.retos.every((id) => weekly.hechos[id])) {
-    weekly.bonus = true;
-    coins += WEEKLY_BONUS;
-    doneWeekly.push({ icon: '🗓️', name: '¡Los tres de la semana!', coins: WEEKLY_BONUS });
-  }
 
   const fresh = [];
   for (const a of ACHIEVEMENTS) {
     if (hasAchievement(profile, a.id)) continue;
     if (a.check(r, profile)) {
       profile.logros[a.id] = Date.now();
-      coins += a.coins || 0;
       fresh.push(a);
     }
   }
-  profile.monedas = (profile.monedas || 0) + coins;
-  s.monedasGanadas = (s.monedasGanadas || 0) + coins;
 
   profile.historial.unshift({
     fecha: Date.now(),
@@ -830,5 +862,5 @@ export function recordGame(profile, r) {
   profile.historial.length = Math.min(profile.historial.length, HISTORY_MAX);
   saveProfile(profile);
 
-  return { xp: gained, coins, daily: doneDaily, dailyBonus, weekly: doneWeekly, achievements: fresh, levelUp: levelInfo(profile.xp).level > before };
+  return { xp: gained, achievements: fresh, levelUp: levelInfo(profile.xp).level > before };
 }

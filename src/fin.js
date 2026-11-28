@@ -192,10 +192,15 @@ export class PantallaFin {
       li.style.setProperty('--i', String(i++));
       box.append(li);
     };
-    for (const d of progress.daily || []) line(`${d.icon} Reto diario: ${d.name} (+${d.coins} 🪙)`);
-    if (progress.dailyBonus) line(`📅 ¡Los tres retos de hoy! (+${progress.dailyBonus} 🪙)`);
-    for (const w of progress.weekly || []) line(`${w.icon} Reto semanal: ${w.name} (+${w.coins} 🪙)`);
-    for (const a of progress.achievements) line(`${a.icon} Logro conseguido: ${a.name}${a.coins ? ` (+${a.coins} 🪙)` : ''}`);
+    if (progress.coins && progress.motivoMonedas) line(`🪙 ${progress.motivoMonedas}: +${progress.coins}`);
+    else if (progress.valida === false) line('Partida demasiado corta o sin actividad: no da monedas');
+    if (progress.topeDiario) line('Has llegado al tope de partidas con monedas de hoy');
+    if (progress.impulso) line(`🚀 ${progress.impulso.nombre}: experiencia ×${String(progress.impulso.mult).replace('.', ',')}`);
+    if (progress.rango) line(`🎖️ ¡Nuevo rango: ${progress.rango.nombre}!`);
+    const tipos = { diaria: 'Misión del día', semanal: 'Misión de la semana', especial: 'Misión de temporada' };
+    for (const m of progress.misiones || []) line(`✔ ${tipos[m.tipo] || 'Misión'}: ${m.name} (+${m.coins} 🪙 en Progreso)`);
+    for (const a of progress.achievements) line(`${a.icon} Gesta conseguida: ${a.name} (recógela en Progreso)`);
+    if (progress.pasosTemporada > 0) line(`⭐ Temporada: +${progress.pasosTemporada} ${progress.pasosTemporada === 1 ? 'paso' : 'pasos'} en el camino`);
     setTimeout(() => {
       contar(nXp, progress.xp, { de: 0, ms: 900, formato: (n) => `+${Math.round(n)}` });
       contar(nCoins, progress.coins || 0, { de: 0, ms: 900, formato: (n) => `+${Math.round(n)}` });

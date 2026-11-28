@@ -878,8 +878,8 @@ export class UI {
   }
 
   /**
-   * Fin de partida. `progress`: { xp, coins, level, levelUp, achievements,
-   * daily, dailyBonus } o null. `extra`: { rec, game, human, place, stats,
+   * Fin de partida. `progress`: lo que devuelve registrarPartida (economia.js:
+   * xp, coins, level, levelUp, achievements, misiones, rango…) o null. `extra`: { rec, game, human, place, stats,
    * outcome, renderRank } (ver fin.js).
    */
   showEnd(title, text, progress = null, extra = {}) {

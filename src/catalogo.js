@@ -22,8 +22,11 @@ export const ECONOMIA = {
   // Las misiones y recompensas hechas se pueden reclamar hasta tantos días
   // después de terminar su día o su semana
   graciaDias: 3,
-  // Historial de movimientos que se guarda en el perfil
-  movimientosMax: 120,
+  // Partidas al día que dan monedas en cada dispositivo (contra el «farmeo»)
+  partidasDiaMax: 20,
+  // Una partida sin hacer nada (ni construir, ni eliminar, ni pactar, ni
+  // pasar de esta parte de la tierra) no cuenta: contra jugar en «piloto automático»
+  inactivaPct: 0.003,
 };
 
 /** ¿Cuenta la partida para las recompensas? */
@@ -33,6 +36,8 @@ export function partidaValida(r) {
   if ((r.seconds || 0) < ECONOMIA.partidaMinSegundos && !(r.won || r.alliedWin)) return false;
   // Abandonar con la partida en marcha (en pie y sin terminar) no da premio de partida
   if (r.alive && !r.ended && !r.won) return false;
+  // Inactiva: ni construir, ni eliminar, ni pactar, ni crecer
+  if (!r.won && !r.alliedWin && !(r.built > 0) && !(r.kills > 0) && !(r.alliances > 0) && (r.maxShare || 0) < ECONOMIA.inactivaPct) return false;
   return true;
 }
 
@@ -169,6 +174,16 @@ export const CATEGORIAS_GESTAS = [
   { id: 'trayectoria', nombre: 'Trayectoria', icon: 'insignia' },
 ];
 
+/** Categoría de cada gesta (las que no están, Trayectoria). */
+export const GESTA_CATEGORIA = {
+  gran_victoria: 'conquista', relampago: 'conquista', medio_mundo: 'conquista', imperio: 'conquista', capitalino: 'conquista', estratega: 'conquista', emperador: 'conquista', marino: 'conquista', remontada: 'conquista', resistente: 'conquista',
+  verdugo: 'guerra', tormenta: 'guerra', centurion: 'guerra', lluvia_fuego: 'guerra', almirante: 'guerra', saqueador: 'guerra', superviviente: 'guerra', aguante: 'guerra',
+  arquitecto: 'economia', metropolis: 'economia', urbanista: 'economia', industrial: 'economia', constructor: 'economia', tesoro: 'economia', millonario: 'economia', magnate_oro: 'economia', magnate_mundial: 'economia', cientifico: 'economia', coleccionista: 'economia',
+  alianza_victoriosa: 'diplomacia', diplomatico: 'diplomacia', diplomatico_total: 'diplomacia', pacificador: 'diplomacia', traidor: 'diplomacia', cooperativo: 'diplomacia', en_compania: 'diplomacia',
+  clasificado: 'clasificacion', liga_bronce: 'clasificacion', liga_plata: 'clasificacion', liga_oro: 'clasificacion', liga_platino: 'clasificacion', liga_diamante: 'clasificacion', liga_maestro: 'clasificacion', racha: 'clasificacion', top10: 'clasificacion', podio: 'clasificacion',
+};
+export const categoriaGesta = (id) => GESTA_CATEGORIA[id] || 'trayectoria';
+
 /** Monedas de una gesta según las que tenga definidas (entre 100 y 1.500). */
 export function monedasGesta(a) {
   return Math.max(100, Math.min(1500, Math.round(((a && a.coins) || 100) * 1.5 / 10) * 10));
@@ -182,7 +197,7 @@ export function monedasGesta(a) {
  * (`probabilidades`, por rareza). Un objeto repetido se cambia por monedas.
  */
 export const COFRES = {
-  suministros: { id: 'suministros', nombre: 'Cofre de suministros', desc: 'Gratis cada 4 horas', cadaMs: 4 * 3600 * 1000, monedas: [60, 100], probObjeto: 0.15, probabilidades: { comun: 0.7, poco: 0.25, raro: 0.05 }, color: '#c98a3a' },
+  suministros: { id: 'suministros', nombre: 'Cofre de suministros', desc: 'Gratis cada 4 horas', cadaMs: 4 * 3600 * 1000, monedas: [60, 100], probObjeto: 0.15, probabilidades: { poco: 0.75, raro: 0.22, epico: 0.03 }, color: '#c98a3a' },
   campana: { id: 'campana', nombre: 'Cofre de campaña', desc: 'Al completar las misiones de la semana', monedas: [150, 250], probObjeto: 1, probabilidades: { poco: 0.6, raro: 0.3, epico: 0.1 }, color: '#4f8fd6' },
   comandante: { id: 'comandante', nombre: 'Cofre de comandante', desc: 'En los niveles redondos (5, 10, 15…)', monedas: [200, 300], probObjeto: 1, probabilidades: { raro: 0.7, epico: 0.25, legendario: 0.05 }, color: '#b866ff' },
   temporada: { id: 'temporada', nombre: 'Cofre de temporada', desc: 'En el camino de la temporada', monedas: [250, 400], probObjeto: 1, probabilidades: { raro: 0.5, epico: 0.4, legendario: 0.1 }, color: '#ff9d2e' },
@@ -270,5 +285,7 @@ export const LIMITES_RECLAMO = {
   gesta: 1500,
   cofre: Math.max(...Object.values(COFRES).map((c) => c.monedas[1])) + Math.max(...Object.values(COMPENSACION_REPETIDO)),
   temporada: 200,
+  // Premio de la liga al cambiar de temporada de la clasificatoria (rangos.js)
+  liga: 1000,
   migracion: 1000000,
 };

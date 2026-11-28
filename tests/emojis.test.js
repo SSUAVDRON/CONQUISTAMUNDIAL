@@ -33,9 +33,9 @@ test('emojis: los tuyos crecen con el nivel y con lo que compras', () => {
   assert.ok(lvl.includes('saludo') && lvl.includes('chulo') && !lvl.includes('susto'));
   // Comprar el dragón (300) con monedas
   const dragon = EMOJI_ITEMS.find((x) => x.id === 'dragon');
-  p.monedas = 299;
+  p.stats.monedasGanadas = 299;
   assert.equal(buyItem(p, dragon), false, 'sin monedas suficientes');
-  p.monedas = 500;
+  p.stats.monedasGanadas = 500;
   assert.ok(buyItem(p, dragon));
   assert.equal(p.monedas, 200);
   assert.ok(Object.hasOwn(p.comprados, itemKey(dragon)));
