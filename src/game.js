@@ -4711,8 +4711,11 @@ export class Game {
   }
 
   _totalIncome(p) {
-    const i = p.income;
-    return i.base + i.bonus + i.workers + i.trade + i.conquest + i.loot + i.gifts;
+    // Todas las fuentes (antes faltaban el territorio y la pesca: el oro por
+    // minuto de la clasificación y de la victoria económica salía por debajo)
+    let sum = 0;
+    for (const v of Object.values(p.income)) sum += v;
+    return sum;
   }
 
   /** Puntuación de supervivencia: territorio, eliminaciones y oro ganado. */

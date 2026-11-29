@@ -478,3 +478,9 @@ test('el ayuntamiento se muda gratis, conserva nivel y banco, y luego hay que es
   assert.equal(game.capitalMoveLeft(h), 0);
   if (game.owner[from] === h.id) assert.ok(game.canMoveCapital(h, from).ok, game.canMoveCapital(h, from).reason);
 });
+
+test('el oro por minuto (clasificación y victoria económica) cuenta todas las fuentes, también el territorio y la pesca', () => {
+  const { game, h } = play();
+  h.income = { base: 100, tax: 50, bonus: 10, workers: 0, trade: 5, fishing: 7, conquest: 0, loot: 3, gifts: 2 };
+  assert.equal(game._totalIncome(h), 177);
+});

@@ -7,7 +7,8 @@
 // mundo con 90 naciones de la IA, sus colonias y la dificultad normal):
 //   · Expansión: todo a crecer (un 25 % de las tropas a tierra libre cada vez
 //     que no hay frente abierto) y ninguna obra.
-//   · Economía: pueblos en cuanto se pueden pagar y un 15 % a crecer.
+//   · Economía: el ayuntamiento a nivel 1 en cuanto se puede y después
+//     ciudades en cuanto se pueden pagar, y un 15 % a crecer.
 //   · Banco y defensa: guarda el 40 % en la capital cada 15 s, la mejora en
 //     cuanto puede y un 15 % a crecer.
 // Cada semilla se juega con dos salidas: la recomendada (game.recommendSpawn,
@@ -91,8 +92,8 @@ function randomSpawn(game, h, seed) {
   return game.findSpawnTile();
 }
 
-/** Casilla propia para un pueblo (no en la frontera), recorriendo su territorio desde la capital. */
-function villageTile(game, h) {
+/** Casilla propia para una obra (no en la frontera), recorriendo su territorio desde la capital. */
+function buildTile(game, h, kind) {
   const map = game.map;
   const start = h.capital ? h.capital.tile : -1;
   if (start < 0) return -1;
@@ -101,7 +102,7 @@ function villageTile(game, h) {
   const nb = new Int32Array(4);
   for (let head = 0; head < queue.length && head < 4000; head++) {
     const t = queue[head];
-    if (!h.border.has(t) && game.canBuild(h, 'village', t).ok) return t;
+    if (!h.border.has(t) && game.canBuild(h, kind, t).ok) return t;
     const c = map.neighbors(t, nb);
     for (let i = 0; i < c; i++) {
       const v = nb[i];
@@ -129,9 +130,12 @@ function orders(strategy, game, h, s, log) {
     return true;
   };
   if (strategy === 'economia') {
-    if (h.gold >= game.buildCost(h, 'village')) {
-      const t = villageTile(game, h);
-      if (t >= 0) tryBuild('village', t);
+    // Las ciudades se desbloquean con el ayuntamiento a nivel 1 (doc-2.5)
+    const cap = h.capital;
+    if (cap && !cap.work && (cap.up || 0) < 1 && game.canBuild(h, 'capUp').ok) tryBuild('capUp', -1);
+    else if (cap && (cap.up || 0) >= 1 && h.gold >= game.buildCost(h, 'city')) {
+      const t = buildTile(game, h, 'city');
+      if (t >= 0) tryBuild('city', t);
     }
   } else if (strategy === 'banco') {
     if (s >= 5 && s % 15 === 5) game.bankDeposit(h, 0.4);
@@ -218,7 +222,7 @@ md();
 md(`**Aperturas**`);
 md();
 md(`- **Expansión:** un 25 % de las tropas a tierra libre cada vez que no hay frente abierto; ninguna obra.`);
-md(`- **Economía:** un pueblo en cuanto se puede pagar (en una casilla propia que no sea frontera) y un 15 % a crecer.`);
+md(`- **Economía:** el ayuntamiento a nivel 1 en cuanto se puede y después ciudades en cuanto se pueden pagar (en una casilla propia que no sea frontera), y un 15 % a crecer.`);
 md(`- **Banco y defensa:** guarda el 40 % de las tropas en la capital a los 5 s y luego cada 15 s, mejora la capital en cuanto puede (oro y tropas) y un 15 % a crecer.`);
 md();
 md(`**Salidas:** «Recomendada» = la del botón «Elegir por mí» (\`recommendSpawn\`: zona inicial completa, sitio libre, lejos de las naciones); «Al azar» = una casilla válida al azar, repetible por semilla.`);
@@ -291,7 +295,7 @@ for (const profile of PROFILE_LIST) {
 md(`## Cómo leerlo`);
 md();
 md(`- Antes de cambiar un multiplicador, se vuelve a generar este informe con las mismas semillas y se comparan las tres aperturas: un cambio de fórmula dice qué medida quiere corregir (por ejemplo, el territorio de la expansión a los 60 s) y qué les pasa a las otras dos.`);
-md(`- La amortización que muestran las fichas (coste ÷ oro por segundo, más el tiempo de obra) es orientativa: con +300/s y 40k, el pueblo se paga en ~133 s de funcionamiento. La columna «Ingreso» de la apertura de economía muestra cuánto suben de verdad los pueblos en estas partidas.`);
+md(`- La amortización que muestran las fichas (coste ÷ oro por segundo, más el tiempo de obra) es orientativa. La columna «Ingreso» de la apertura de economía muestra cuánto sube de verdad el oro con el ayuntamiento a nivel 1 en estas partidas.`);
 md(`- Los ataques que entran antes del primer minuto y las zonas incompletas comparan las salidas recomendadas con las de al azar en las mismas partidas.`);
 md();
 

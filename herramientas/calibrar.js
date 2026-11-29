@@ -176,7 +176,7 @@ for (const profile of ['clasico', 'trinchera']) {
   md();
   table(['t', 'Reserva', 'Techo', 'Regeneración', 'Oro', 'Oro pasivo'], rows);
 }
-md(`En Clásico el oro pasivo es exactamente 1000/s (sin bono de capital: el perfil no tiene puntos estratégicos), como las lecturas de FrontWars (8,90k a 9 s, 35,1k a 35 s, 53,7k a 53 s).`);
+md(`En Clásico la base del oro pasivo es 1000/s, como las lecturas de FrontWars (8,90k a 9 s, 35,1k a 35 s, 53,7k a 53 s). La columna «Oro pasivo» suma además las reglas explícitas de esta compilación: el territorio (regla \`taxes\`, doc-1.6) y el ayuntamiento fundado (su bono). El desglose por fuente y la cuenta completa están en docs/economia-apertura.md (pruebas E01–E05).`);
 md();
 
 // ------------------------------------------------------------------ C. tierra libre
@@ -418,7 +418,7 @@ table(
     ['paceRegen', fmt(PROFILES.clasico.paceRegen, 2), regenOk ? 'cerrado (A dentro de tolerancia)' : 'abierto'],
     ['paceNeutral', fmt(PROFILES.clasico.paceNeutral, 2), `provisional (barrido C: el más cercano al indicador es ${fmt(best, 2)})`],
     ['pacePvp', fmt(PROFILES.clasico.pacePvp, 2), 'provisional (D: sin muestra comparable)'],
-    ['Oro pasivo', '1000/s', 'cuadra con FrontWars (B)'],
+    ['Oro pasivo (base)', '1000/s', 'cuadra con FrontWars (B); territorio y ayuntamiento, aparte'],
     ['Primera ciudad', '125.000', 'precio igual; delta de techo pendiente de medir en FrontWars'],
   ],
 );
