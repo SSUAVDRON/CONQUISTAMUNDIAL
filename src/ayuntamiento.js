@@ -1,10 +1,10 @@
 // Panel del ayuntamiento (tu capital) en la partida: abajo a la izquierda en
 // el ordenador y encima del panel de abajo en el móvil. Lo justo a la vista
-// (nivel, botón grande de fundar o mejorar con su coste, oro, murallas y
-// banco con Guardar y Retirar), popups pequeños al pasar el ratón (o al
-// tocar) y «Más» para desplegar lo que da el siguiente nivel y los premios
-// que vienen. Las cifras salen de fichas.js y de la partida; aquí solo se
-// pinta y se escucha.
+// (nivel, botón grande de fundar o mejorar con su coste, oro, murallas y la
+// reserva con su ocupación, que abre su ficha: reserva-ui.js), popups
+// pequeños al pasar el ratón (o al tocar) y «Más» para desplegar lo que da
+// el siguiente nivel y los premios que vienen. Las cifras salen de fichas.js
+// y de la partida; aquí solo se pinta y se escucha.
 
 import { MECH, capitalPerks } from './mecanicas.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
@@ -43,7 +43,7 @@ const nameOf = (k) => BUILDINGS[k].short || BUILDINGS[k].name;
 
 export class CapitalPanel {
   /**
-   * @param handlers  { onFound(), onUpgrade(), onBank(op), onSheet(anchor) }
+   * @param handlers  { onFound(), onUpgrade(), onReserve(opener), onSheet(anchor) }
    */
   constructor(handlers) {
     this.h = handlers;
@@ -67,8 +67,8 @@ export class CapitalPanel {
       else this.h.onMove?.();
     });
     this._buildCamino();
-    $('banco-guardar').addEventListener('click', () => this.h.onBank?.('in'));
-    $('banco-sacar').addEventListener('click', () => this.h.onBank?.('out'));
+    // La reserva (el banco de tropas): abre su ficha, la misma que desde las tropas
+    $('ayto-reserva').addEventListener('click', () => this.h.onReserve?.($('ayto-reserva')));
     // Emblema y título: en el ordenador, popup; al tocar, abre/cierra «Más»
     for (const el of [$('cap-emblema'), this.box.querySelector('.ayto-tit')]) el.addEventListener('click', () => this.toggle());
     // Popups pequeños: ratón encima (o foco); en el móvil, al tocar un chip
@@ -228,11 +228,10 @@ export class CapitalPanel {
     this._set('prog', (prog * 100).toFixed(0), () => {
       $('am-progreso').style.width = `${(prog * 100).toFixed(1)}%`;
     });
-    // Chips: oro, murallas y banco
+    // Chips: oro y murallas; y la reserva (cifras del motor)
     if (cap) {
       const gold = C.gold * lvl + capitalPerks(lvl).gold;
-      const bankMax = game.bankCap(human);
-      const stored = cap.bank || 0;
+      const rs = game.bankStatus(human);
       const wall = game.wallDefense(human);
       this._set('oro', gold, () => {
         $('ac-oro').textContent = `+${pct(gold)}`;
@@ -240,15 +239,16 @@ export class CapitalPanel {
       this._set('muro', dec(wall), () => {
         $('cap-def').textContent = `×${dec(wall)}`;
       });
-      this._set('banco', `${fmtTroops(stored)}|${fmtTroops(bankMax)}`, () => {
-        $('banco-tropas').textContent = fmtTroops(stored);
-        $('banco-max').textContent = fmtTroops(bankMax);
+      this._set('banco', `${fmtTroops(rs.reserve)}|${fmtTroops(rs.capacity)}|${pct(rs.fill)}`, () => {
+        $('banco-tropas').textContent = fmtTroops(rs.reserve);
+        $('banco-max').textContent = fmtTroops(rs.capacity);
+        $('banco-pct').textContent = pct(rs.fill);
+        $('ayto-reserva').setAttribute('aria-label', `Reserva del ayuntamiento: ${fmtTroops(rs.reserve)} de ${fmtTroops(rs.capacity)} (${pct(rs.fill)}). Abrir para guardar o retirar soldados`);
       });
-      this._set('bancoW', (Math.min(1, stored / Math.max(1, bankMax)) * 100).toFixed(1), (w) => {
+      this._set('bancoW', (rs.fill * 100).toFixed(1), (w) => {
         $('banco-relleno').style.width = `${w}%`;
       });
-      $('banco-guardar').disabled = !playing || stored >= bankMax - 1 || human.troops < 2;
-      $('banco-sacar').disabled = !playing || stored < 1;
+      $('ayto-reserva').classList.toggle('llena', rs.fill >= 0.999);
     }
     if (this.open) this._renderExtra(game, human, cap, playing);
     // El popup abierto se mantiene al día (p. ej. «te faltan…»)
@@ -274,7 +274,7 @@ export class CapitalPanel {
       } else if (lvl >= C.maxLevel) html += `<p class="ae-txt">${esc(card.have)}</p>`;
       const next = C.perks.filter((p) => p.level > lvl).slice(0, 3);
       if (next.length) html += `<h4>Premios que vienen</h4><ul class="ae-premios">${next.map((p) => `<li><span class="ae-nv">${p.level}</span>${esc(p.text)}</li>`).join('')}</ul>`;
-      html += `<p class="ae-txt ae-pie">Guardar mete el 25 % de tus soldados en el banco (tecla X): mientras tenga tropas, nadie entra en la zona de tu capital.</p>`;
+      html += `<p class="ae-txt ae-pie">La <b>reserva</b> guarda soldados que defienden tu capital: mientras tenga tropas, nadie entra en su zona. Ábrela para guardar o retirar (la tecla X guarda el 25 %).</p>`;
     }
     html += `<button type="button" class="ae-todo" id="ayto-todo">Todos los niveles y premios</button>`;
     this.extra.innerHTML = html;
@@ -331,18 +331,6 @@ export class CapitalPanel {
       case 'murallas':
         title = 'Murallas';
         lines = [`Conquistar dentro de ellas cuesta ×${dec(game.wallDefense(human))} de tiempo y bajas, una vez vaciado el banco.`];
-        break;
-      case 'banco':
-        title = 'Banco de tropas';
-        lines = [`${fmtTroops(cap?.bank || 0)} guardadas de ${fmtTroops(game.bankCap(human))}.`, 'Mientras tenga tropas, nadie entra en la zona de tu capital.'];
-        break;
-      case 'guardar':
-        title = 'Guardar (X)';
-        lines = ['Mete el 25 % de tus soldados en el banco. No atacan ni frenan tu regeneración.'];
-        break;
-      case 'sacar':
-        title = 'Retirar (Mayús + X)';
-        lines = ['Devuelve todo el banco a tus soldados al momento.'];
         break;
       default:
         return;

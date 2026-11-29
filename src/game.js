@@ -1104,30 +1104,127 @@ export class Game {
     return p.maxTroops() * bankShare(cap.up || 0);
   }
 
-  /** Guarda en la capital la parte `ratio` de sus soldados (lo que quepa). Devuelve cuántos. */
-  bankDeposit(p, ratio = 1) {
-    const cap = p.capital;
-    if (!cap || this.buildingAt.get(cap.tile) !== cap) return 0;
-    const room = Math.max(0, this.bankCap(p) - cap.bank);
-    const amount = Math.min(room, Math.floor(p.troops * clamp(ratio, 0, 1)));
-    if (amount < 1) {
-      if (room < 1) this._notify(p, 'El banco de la capital está lleno: mejórala para que quepan más', 'warn');
-      return 0;
-    }
-    p.troops -= amount;
-    cap.bank += amount;
-    return amount;
+  /** ¿Tiene `p` su ayuntamiento en pie (fundado, suyo y en su casilla)? */
+  _capitalPlaced(p) {
+    const cap = p && p.capital;
+    return !!(cap && cap.owner === p.id && this.buildingAt.get(cap.tile) === cap);
   }
 
-  /** Saca del banco la parte `ratio` de lo guardado (vuelven a sus soldados). Devuelve cuántos. */
-  bankWithdraw(p, ratio = 1) {
+  /**
+   * Reserva del ayuntamiento (el banco de tropas) de `p`, tal como la aplica
+   * el motor (plan de pulido P0-01): soldados disponibles, lo guardado, el
+   * sitio, lo máximo que se puede guardar o retirar ahora y, si no se puede,
+   * por qué. La interfaz no recalcula nada: lo pinta.
+   */
+  bankStatus(p) {
+    const placed = this._capitalPlaced(p);
+    const reserve = placed ? Math.floor(p.capital.bank || 0) : 0;
+    const capacity = placed ? Math.floor(this.bankCap(p)) : 0;
+    const available = Math.max(0, Math.floor(p ? p.troops : 0));
+    const room = Math.max(0, capacity - reserve);
+    const common = !p || !p.alive ? 'Has sido derrotado' : this.phase !== 'playing' ? 'La partida aún no ha empezado' : !placed ? 'Funda el ayuntamiento para tener reserva' : '';
+    const depositReason = common || (room < 1 ? 'La reserva está llena: mejora el ayuntamiento para que quepan más' : available < 1 ? 'No tienes soldados disponibles' : '');
+    const withdrawReason = common || (reserve < 1 ? 'La reserva está vacía' : '');
+    return {
+      placed,
+      available,
+      reserve,
+      capacity,
+      room,
+      fill: capacity > 0 ? Math.min(1, reserve / capacity) : 0,
+      maxDeposit: depositReason ? 0 : Math.min(available, room),
+      maxWithdraw: withdrawReason ? 0 : reserve,
+      canDeposit: !depositReason,
+      canWithdraw: !withdrawReason,
+      depositReason,
+      withdrawReason,
+      workers: !!p && p.economy === 'workers',
+      last: (p && p.bankLast) || null,
+    };
+  }
+
+  /**
+   * Cómo quedaría todo tras guardar (`op` 'in') o retirar ('out') `amount`
+   * soldados, ajustado a lo que se puede. Con trabajadores, ya con el reparto
+   * del turno siguiente (la población se reparte según el deslizador).
+   */
+  bankPreview(p, op, amount) {
+    const s = this.bankStatus(p);
+    const max = op === 'out' ? s.maxWithdraw : s.maxDeposit;
+    const want = Math.max(0, Math.floor(Number(amount) || 0));
+    const q = Math.min(max, want);
+    const d = op === 'out' ? q : -q;
+    let available = s.available + d;
+    let workers = Math.floor(p.workers || 0);
+    if (p.economy === 'workers') {
+      const P = Math.max(0, p.troops + p.workers + d);
+      workers = Math.round(P * (1 - p.soldierShare));
+      available = Math.max(0, Math.floor(P - workers));
+    }
+    return { amount: q, adjusted: q !== want, available, workers, reserve: s.reserve - d, capacity: s.capacity };
+  }
+
+  /**
+   * Guarda en la capital `amount` soldados (o, sin cantidad, la parte `ratio`
+   * de los disponibles), lo que quepa. Devuelve cuántos.
+   */
+  bankDeposit(p, ratio = 1, amount = null) {
+    if (!this._capitalPlaced(p)) return 0;
     const cap = p.capital;
-    if (!cap) return 0;
-    const amount = Math.floor(cap.bank * clamp(ratio, 0, 1));
-    if (amount < 1) return 0;
-    cap.bank -= amount;
-    p.troops += amount;
-    return amount;
+    const room = Math.max(0, Math.floor(this.bankCap(p) - cap.bank));
+    const want = amount != null ? Math.floor(amount) : Math.floor(p.troops * clamp(ratio, 0, 1));
+    const q = Math.min(room, Math.floor(Math.max(0, p.troops)), Math.max(0, want));
+    if (q < 1) return 0;
+    p.troops -= q;
+    cap.bank += q;
+    return q;
+  }
+
+  /** Saca de la reserva `amount` soldados (o la parte `ratio` de lo guardado). Devuelve cuántos. */
+  bankWithdraw(p, ratio = 1, amount = null) {
+    if (!this._capitalPlaced(p)) return 0;
+    const cap = p.capital;
+    const stored = Math.floor(cap.bank || 0);
+    const want = amount != null ? Math.floor(amount) : Math.floor(cap.bank * clamp(ratio, 0, 1));
+    const q = Math.min(stored, Math.max(0, want));
+    if (q < 1) return 0;
+    cap.bank -= q;
+    p.troops += q;
+    return q;
+  }
+
+  /**
+   * Orden de la reserva (intención 'bank'): `op` 'in' o 'out', con cantidad
+   * exacta (`amount`) o una parte (`ratio`). Se aplica una sola vez: una
+   * orden con `seq` ya visto (repetida por la red o por un doble clic) no
+   * hace nada. Guarda el resultado en `p.bankLast` y responde al jugador.
+   */
+  _bankOrder(p, it) {
+    const op = it.op === 'out' ? 'out' : 'in';
+    if (it.seq != null) {
+      if (!Number.isSafeInteger(it.seq) || it.seq <= (p.bankSeq || 0)) return;
+      p.bankSeq = it.seq;
+    }
+    const s = this.bankStatus(p);
+    const hasAmount = it.amount != null;
+    const requested = hasAmount ? it.amount : null;
+    let reason = op === 'out' ? s.withdrawReason : s.depositReason;
+    if (!reason && hasAmount && !(Number.isSafeInteger(it.amount) && it.amount > 0)) reason = 'Cantidad no válida';
+    let amount = 0;
+    if (!reason) {
+      amount = op === 'out' ? this.bankWithdraw(p, it.ratio ?? 1, requested) : this.bankDeposit(p, it.ratio ?? 1, requested);
+      if (amount < 1) reason = op === 'out' ? 'La reserva está vacía' : 'No hay soldados que guardar';
+    }
+    const cap = p.capital;
+    p.bankLast = { seq: it.seq ?? null, op, requested, amount, reason, tick: this.ticks };
+    if (reason) {
+      this._notify(p, reason, 'warn');
+      return;
+    }
+    const left = `${fmtTroops(cap.bank)} / ${fmtTroops(this.bankCap(p))}`;
+    const cut = hasAmount && amount < requested ? (op === 'out' ? ` (solo había ${fmtTroops(amount)})` : ` (solo cabían ${fmtTroops(amount)})`) : '';
+    if (op === 'out') this._notify(p, `🏰 Retirados ${fmtTroops(amount)} soldados de la reserva${cut}: ya pueden atacar · reserva ${left}`, 'good');
+    else this._notify(p, `🏰 Guardados ${fmtTroops(amount)} soldados en la reserva${cut} · reserva ${left}`, 'good');
   }
 
   /**
@@ -1743,10 +1840,8 @@ export class Game {
       } else if (it.type === 'share') {
         this.setSoldierShare(p, it.share);
       } else if (it.type === 'bank') {
-        // Banco de tropas de la capital (doc-1.7): guardar o sacar
-        if (this.phase !== 'playing') continue;
-        if (it.op === 'out') this.bankWithdraw(p, it.ratio ?? 1);
-        else this.bankDeposit(p, it.ratio ?? 1);
+        // Reserva del ayuntamiento (banco de tropas): guardar o retirar
+        this._bankOrder(p, it);
       } else if (it.type === 'build') {
         if (this.phase !== 'playing') continue;
         const tile = this.snapBuildTile(p, it.kind, it.tile);

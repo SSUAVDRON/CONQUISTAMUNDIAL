@@ -16,9 +16,11 @@ import { cleanSkins } from './skins.js';
  * la partida lleva su ronda (revancha en la misma sala) y el anfitrión avisa
  * al salir (DEV05). 3: salas de hasta 32 (DEV06): el anfitrión concede las
  * plazas, el inicio viaja en fragmentos con acuse de recibo y las órdenes de
- * cada turno se reparten entre los emisores.
+ * cada turno se reparten entre los emisores. 4: la reserva del ayuntamiento
+ * con cantidad y número de orden, mudar el ayuntamiento y activar lugares
+ * viajan por la red, y la huella incluye oro, reserva y edificios.
  */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 /**
  * Huella de los parámetros del motor (MECH, perfiles, CONFIG y edificios) y
@@ -937,11 +939,11 @@ export class Sala {
 
 // ------------------------------------------------------------- lockstep
 
-const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank']);
+export const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank', 'activate', 'moveCapital']);
 const SAFE_ID = /^[a-z]{2,16}$/;
 
 /** Solo deja pasar campos conocidos y con tipos válidos. */
-function cleanIntent(raw) {
+export function cleanIntent(raw) {
   if (!raw || typeof raw !== 'object' || !INTENT_TYPES.has(raw.type)) return null;
   const out = { type: raw.type };
   const int = (v) => (Number.isInteger(v) && v >= 0 && v < 1e7 ? v : undefined);
@@ -955,7 +957,13 @@ function cleanIntent(raw) {
   if (typeof raw.on === 'boolean') out.on = raw.on;
   if (typeof raw.tribute === 'number' && raw.tribute >= 0 && raw.tribute <= 0.5) out.tribute = raw.tribute;
   if (typeof raw.accept === 'boolean') out.accept = raw.accept;
-  if (raw.op === 'in' || raw.op === 'out') out.op = raw.op; // banco de tropas de la capital
+  if (raw.op === 'in' || raw.op === 'out') out.op = raw.op; // reserva del ayuntamiento
+  // Cantidad exacta de la reserva y número de orden (cada orden se aplica una vez)
+  if (Number.isSafeInteger(raw.amount) && raw.amount > 0 && raw.amount < 1e12) out.amount = raw.amount;
+  if (Number.isSafeInteger(raw.seq) && raw.seq > 0) out.seq = raw.seq;
+  // Activar un lugar de interés o un punto estratégico
+  if (raw.what === 'point' || raw.what === 'lugar') out.what = raw.what;
+  if (int(raw.id) !== undefined) out.id = raw.id;
   // Lo que se puede pedir desde la barra (la tabla de edificios; la capital nace con la nación)
   // (también «capital»: cada jugador funda la suya)
   if (typeof raw.kind === 'string' && (BUILDING_KINDS.includes(raw.kind) || raw.kind === 'capital')) out.kind = raw.kind;
@@ -975,7 +983,16 @@ export function stateHash(game) {
   let h = 2166136261 >>> 0;
   const owner = game.owner;
   for (let i = 0; i < owner.length; i += 3) h = Math.imul(h ^ owner[i], 16777619);
-  for (const p of game.players) if (p) h = Math.imul(h ^ (Math.floor(p.troops) & 0xffffff), 16777619);
+  // Por jugador: soldados, oro, reserva del ayuntamiento y su nivel (plan de pulido P0-03)
+  for (const p of game.players) {
+    if (!p) continue;
+    h = Math.imul(h ^ (Math.floor(p.troops) & 0xffffff), 16777619);
+    h = Math.imul(h ^ (Math.floor(p.gold) & 0xffffff), 16777619);
+    const cap = p.capital;
+    if (cap) h = Math.imul(h ^ ((Math.floor(cap.bank || 0) & 0xfffff) ^ ((cap.up || 0) << 20)), 16777619);
+  }
+  // Y los edificios (cuántos y sus niveles)
+  for (const b of game.buildings) h = Math.imul(h ^ ((b.tile & 0xffffff) ^ ((b.level || 0) << 24)), 16777619);
   return h >>> 0;
 }
 

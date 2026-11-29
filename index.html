@@ -15,7 +15,7 @@
       "./src/arte-hud.js": "./src/arte-hud.js?v=f26c211640",
       "./src/arte-progreso.js": "./src/arte-progreso.js?v=94fa06f903",
       "./src/attack.js": "./src/attack.js?v=43652095f7",
-      "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=f2ca4a1cd9",
+      "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=7bd0e67c6e",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
       "./src/banderas.js": "./src/banderas.js?v=079a0c12a9",
       "./src/barcos.js": "./src/barcos.js?v=c1385c50b7",
@@ -43,7 +43,7 @@
       "./src/fin.js": "./src/fin.js?v=7dd122e544",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=cdb016216e",
-      "./src/game.js": "./src/game.js?v=c2b9bc3ce6",
+      "./src/game.js": "./src/game.js?v=59bbcf8f09",
       "./src/guia.js": "./src/guia.js?v=0f6c88de0d",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
       "./src/home.js": "./src/home.js?v=928549f6bd",
@@ -54,7 +54,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cd1bc1beef",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=fca3b1fb8d",
+      "./src/main.js": "./src/main.js?v=94be20dad8",
       "./src/map.js": "./src/map.js?v=3ed7498ca2",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=e7f298c37c",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=87bade7d81",
@@ -62,7 +62,7 @@
       "./src/minimapa.js": "./src/minimapa.js?v=8c32732756",
       "./src/movimiento.js": "./src/movimiento.js?v=ab2918104e",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
-      "./src/multiplayer.js": "./src/multiplayer.js?v=86f3aa96e9",
+      "./src/multiplayer.js": "./src/multiplayer.js?v=f9483fbcae",
       "./src/musica.js": "./src/musica.js?v=1c7e053d4e",
       "./src/names.js": "./src/names.js?v=a3419d11bb",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
@@ -78,6 +78,7 @@
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
       "./src/render.js": "./src/render.js?v=1a1adf5e06",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
+      "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
       "./src/resumen.js": "./src/resumen.js?v=8953149f34",
       "./src/reto.js": "./src/reto.js?v=c7d7c47571",
       "./src/rios.js": "./src/rios.js?v=b86a44b097",
@@ -94,12 +95,12 @@
       "./src/tienda.js": "./src/tienda.js?v=5585dda6e3",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
       "./src/tutorial.js": "./src/tutorial.js?v=caff46945c",
-      "./src/ui.js": "./src/ui.js?v=6563cef67c"
+      "./src/ui.js": "./src/ui.js?v=3ed7e20854"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=4a08ac8221">
+  <link rel="stylesheet" href="css/estilo.css?v=07328c47fe">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -976,6 +977,11 @@
           <small class="bs-ritmo"><span id="pj-crec"></span><span id="pj-comprometidas" class="sub-comp av" title="Tropas en tus ataques y barcos: ya no defienden"></span></small>
           <div class="barra bs-barra" title="Tropas / techo (con trabajadores: dorado soldados, verde azulado trabajadores). Se regeneran más rápido hacia el 42 % del techo"><div id="pj-barra"></div></div>
         </div>
+        <button type="button" class="bs-reserva" id="bs-reserva" hidden aria-haspopup="dialog" aria-controls="reserva" title="Reserva del ayuntamiento (banco de tropas): ver y mover soldados">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 14V6.5l2 1.2V5l1.5 1V3.5l2 1.3 2-1.3V6l1.5-1v2.7l2-1.2V14z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 14v-3h3v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+          <small class="bs-etq">Reserva</small>
+          <span class="bs-valor" id="bs-reserva-v">0</span>
+        </button>
         <div class="bs-dato cifra-soldados" title="Soldados: atacan y defienden. Trabajadores: producen oro extra (cada trabajador, ~1 de oro por segundo)">
           <svg class="bs-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 L11 5 M5 14 L13 6 M10.5 3.5 L13.5 2.5 L12.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <small class="bs-etq">Soldados</small>
@@ -1128,19 +1134,66 @@
         <div class="ayto-chips" id="ayto-chips">
           <span class="ayto-chip" data-pop="oro" tabindex="0"><i id="ac-i-oro"></i><span class="ac-txt"><b id="ac-oro">+0 %</b><small>oro</small></span></span>
           <span class="ayto-chip" data-pop="murallas" tabindex="0"><i id="ac-i-muralla"></i><span class="ac-txt"><b id="cap-def">×6</b><small>murallas</small></span></span>
-          <span class="ayto-chip ac-banco" data-pop="banco" tabindex="0"><i id="ac-i-banco"></i><span class="ac-txt"><b><span id="banco-tropas">0</span><small>/<span id="banco-max">0</span></small></b><small>banco</small></span></span>
         </div>
+        <!-- Reserva del ayuntamiento (el banco de tropas): abre su ficha (también desde las tropas, arriba) -->
         <div class="ayto-banco">
-          <span class="banco-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
-          <div class="cap-botones">
-            <button type="button" id="banco-guardar" class="banco-btn" data-pop="guardar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Guardar</span></button>
-            <button type="button" id="banco-sacar" class="banco-btn" data-pop="sacar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.3 8 2.8l3.5 3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Retirar</span></button>
-          </div>
+          <button type="button" class="ayto-reserva" id="ayto-reserva" aria-haspopup="dialog" aria-controls="reserva" aria-expanded="false">
+            <i id="ac-i-banco" aria-hidden="true"></i>
+            <span class="ar-txt"><small>Reserva</small><b><span id="banco-tropas">0</span><small> / <span id="banco-max">0</span></small></b></span>
+            <span class="ar-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
+            <span class="ar-pct" id="banco-pct">0 %</span>
+            <svg class="ar-flecha" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
         <div class="ayto-extra" id="ayto-extra" hidden></div>
         <div class="ayto-pop" id="ayto-pop" role="tooltip" hidden></div>
       </section>
     </div>
+
+    <!-- Reserva del ayuntamiento (banco de tropas): una sola ficha, desde el ayuntamiento o desde las tropas (plan P0-01) -->
+    <section id="reserva" class="reserva" role="dialog" aria-modal="false" aria-labelledby="rs-titulo" hidden>
+      <span class="rs-asa" aria-hidden="true"></span>
+      <header class="rs-cab">
+        <span class="rs-ic" id="rs-ic" aria-hidden="true"></span>
+        <div class="rs-tit"><strong id="rs-titulo">Reserva del ayuntamiento</strong><small id="rs-sub">Banco de tropas</small></div>
+        <button type="button" class="rs-cerrar" id="rs-cerrar" aria-label="Cerrar la reserva">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="rs-cifras">
+        <div class="rs-cifra"><small>Disponibles</small><b id="rs-disp">0</b><span>atacan y defienden</span></div>
+        <div class="rs-cifra rs-res"><small>En reserva</small><b><span id="rs-res">0</span><small> / <span id="rs-cap">0</span></small></b><span id="rs-pct">0 % ocupado</span></div>
+      </div>
+      <div class="rs-barra" aria-hidden="true"><span class="rs-lleno" id="rs-relleno"></span><span class="rs-cambio" id="rs-cambio"></span></div>
+      <div class="rs-modo" role="tablist" aria-label="Qué hacer">
+        <button type="button" role="tab" data-op="in" aria-selected="true">Guardar</button>
+        <button type="button" role="tab" data-op="out" aria-selected="false">Retirar</button>
+      </div>
+      <div class="rs-cant">
+        <label class="rs-etq" for="rs-rango">Cantidad</label>
+        <input id="rs-rango" type="range" min="0" max="100" step="1" value="25" aria-describedby="rs-num">
+        <output id="rs-num" for="rs-rango">0</output>
+      </div>
+      <div class="rs-rapidos" role="group" aria-label="Cantidades rápidas">
+        <button type="button" data-f="0.25">25 %</button><button type="button" data-f="0.5">50 %</button><button type="button" data-f="1">Todo</button>
+      </div>
+      <dl class="rs-previa" id="rs-previa" aria-live="polite"></dl>
+      <button type="button" class="rs-ok" id="rs-ok">Guardar</button>
+      <p class="rs-estado" id="rs-estado" role="status"></p>
+      <details class="rs-ayuda" id="rs-ayuda">
+        <summary>Cómo funciona</summary>
+        <ul>
+          <li><b>Solo atacan los disponibles</b>: la fuerza de ataque envía su porcentaje de ellos.</li>
+          <li><b>Lo guardado defiende la capital</b>: un enemigo tiene que vaciar la reserva (un soldado suyo por cada uno tuyo) antes de entrar en su zona.</li>
+          <li><b>No cuenta para tu techo</b>: tus soldados se siguen regenerando como si no estuviera.</li>
+          <li><b>Capacidad</b>: una parte de tu techo de tropas que sube con el nivel del ayuntamiento. Si tu techo baja, lo guardado se queda, pero no cabe más.</li>
+          <li>Con tus tropas al tope, el ayuntamiento <b>recluta solo</b> hacia la reserva.</li>
+          <li>Al mejorar o mudar el ayuntamiento se conserva. Si te lo toman, el enemigo se lleva la mitad y el resto se pierde.</li>
+          <li id="rs-ayuda-trab" hidden>Con trabajadores, la población se vuelve a repartir según tu deslizador en el turno siguiente: la vista previa ya lo cuenta.</li>
+          <li class="rs-atajos">Atajos: <kbd>X</kbd> guarda el 25 % de tus disponibles · <kbd>Mayús</kbd>+<kbd>X</kbd> retira todo.</li>
+        </ul>
+      </details>
+    </section>
 
     <div id="columna-derecha">
     <!-- Propuestas de alianza recibidas -->
@@ -1453,6 +1506,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=fca3b1fb8d"></script>
+  <script type="module" src="./src/main.js?v=94be20dad8"></script>
 </body>
 </html>

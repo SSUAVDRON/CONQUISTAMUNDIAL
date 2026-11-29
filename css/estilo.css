@@ -7859,3 +7859,145 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
 @media (max-width: 1439px) {
   html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-botones { grid-template-columns: minmax(0, 1fr) 34px; }
 }
+
+/* ===================== Reserva del ayuntamiento (plan P0-01) ===================== */
+/* Botón del ayuntamiento: reserva, ocupación y «›» (abre la ficha) */
+#pj-banco.ayto .ayto-chips { grid-template-columns: 1fr 1fr; }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto 5px; align-items: center; column-gap: 7px; row-gap: 4px;
+  width: 100%; min-height: 40px; margin: 0; padding: 5px 8px; border-radius: 9px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(214, 170, 80, 0.45); background: linear-gradient(180deg, rgba(233, 185, 85, 0.14), rgba(233, 185, 85, 0.04)); color: #fff3cf; font: inherit;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva:hover { border-color: var(--hud-oro, #ffd36b); background: linear-gradient(180deg, rgba(233, 185, 85, 0.24), rgba(233, 185, 85, 0.08)); }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva:active { transform: scale(0.98); }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva[aria-expanded="true"] { border-color: var(--hud-oro, #ffd36b); box-shadow: 0 0 12px rgba(255, 211, 107, 0.3); }
+#pj-banco.ayto .ayto-reserva > i { grid-row: 1 / 3; display: grid; place-items: center; color: var(--hud-oro, #ffd36b); }
+#pj-banco.ayto .ayto-reserva > i svg { width: 18px; height: 18px; }
+#pj-banco.ayto .ayto-reserva .ar-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
+#pj-banco.ayto .ayto-reserva .ar-txt > small { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hud-oro, #ffd36b); }
+#pj-banco.ayto .ayto-reserva .ar-txt b { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pj-banco.ayto .ayto-reserva .ar-txt b small { font-size: 10.5px; font-weight: 600; color: var(--texto-3, #8c94a6); }
+#pj-banco.ayto .ayto-reserva .ar-barra { grid-column: 2 / 4; grid-row: 2; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.4); overflow: hidden; }
+#pj-banco.ayto .ayto-reserva .ar-barra > span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #d99a2b, #ffd87a); transition: width 0.3s; }
+#pj-banco.ayto .ayto-reserva.llena .ar-barra > span { background: linear-gradient(90deg, #4fbf6a, #9be7a8); }
+#pj-banco.ayto .ayto-reserva .ar-pct { grid-row: 1; font-size: 11px; font-weight: 800; color: var(--texto-2, #b9c0cf); font-variant-numeric: tabular-nums; }
+#pj-banco.ayto .ayto-reserva .ar-flecha { grid-row: 1 / 3; width: 12px; height: 12px; color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-banco { align-self: stretch; display: flex; }
+/* Móvil (fila corta): castillo, mejorar, «Reserva» y «Más» */
+@media (max-width: 720px), (max-height: 500px) {
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-reserva { order: 3; width: auto; min-height: 38px; grid-template-columns: auto auto; column-gap: 5px; padding: 3px 7px; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-pct, #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-flecha { display: none; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-barra { grid-column: 2; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-txt b small { display: none; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-txt b { font-size: 12px; }
+}
+
+/* Píldora de la reserva en la barra de arriba (ordenador) y las tropas, que la abren */
+html body #hud.hud3 .bs-reserva {
+  display: inline-grid; grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 7px; align-self: center;
+  height: 40px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: inherit;
+  border: 1px solid rgba(214, 170, 80, 0.45); background: linear-gradient(180deg, rgba(233, 185, 85, 0.13), rgba(233, 185, 85, 0.03)); color: #fff3cf;
+}
+html body #hud.hud3 .bs-reserva[hidden] { display: none; }
+html body #hud.hud3 .bs-reserva:hover, html body #hud.hud3 .bs-reserva[aria-expanded="true"] { border-color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3 .bs-reserva svg { grid-row: 1 / 3; width: 18px; height: 18px; color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3 .bs-reserva .bs-etq { font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hud-oro, #ffd36b); line-height: 1; }
+html body #hud.hud3 .bs-reserva .bs-valor { font-size: 14px; font-weight: 800; color: #fff; line-height: 1.1; }
+html body #hud.hud3 .cifra-pob.abre-reserva { cursor: pointer; }
+html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid var(--hud-oro, #ffd36b); outline-offset: 2px; border-radius: 8px; }
+@media (max-width: 1239px) {
+  html body #hud.hud3 .bs-reserva { display: none; }
+}
+
+/* La ficha: encima del ayuntamiento en el ordenador; panel inferior en el móvil */
+#hud .reserva {
+  position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 10px;
+  width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--hud-top, 60px) - 24px); overflow: auto; overscroll-behavior: contain;
+  left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(16px + var(--banco-alto, 220px) + 12px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 16px 16px; border-radius: 16px; border: 1px solid var(--hud-filete, rgba(214, 170, 80, 0.5));
+  background: linear-gradient(180deg, rgba(24, 31, 52, 0.98), rgba(10, 14, 26, 0.98)); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 190, 0.07);
+  color: var(--texto-1, #e6e8ee); pointer-events: auto; touch-action: pan-y;
+}
+#hud .reserva[hidden] { display: none; }
+#hud .reserva.entra { animation: reservaEntra 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes reservaEntra { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.reserva .rs-asa { display: none; }
+.reserva .rs-cab { display: flex; align-items: center; gap: 10px; }
+.reserva .rs-ic { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: rgba(233, 185, 85, 0.14); color: var(--hud-oro, #ffd36b); }
+.reserva .rs-ic svg { width: 20px; height: 20px; }
+.reserva .rs-tit { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.reserva .rs-tit strong { font-family: var(--serif, Georgia, serif); font-size: 16px; letter-spacing: 0.03em; color: #fff3cf; }
+.reserva .rs-tit small { font-size: 11.5px; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cerrar { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--texto-2, #b9c0cf); cursor: pointer; }
+.reserva .rs-cerrar:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.reserva .rs-cerrar svg { width: 16px; height: 16px; }
+.reserva .rs-cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reserva .rs-cifra { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+.reserva .rs-cifra.rs-res { border-color: rgba(214, 170, 80, 0.4); background: rgba(233, 185, 85, 0.08); }
+.reserva .rs-cifra > small { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cifra.rs-res > small { color: var(--hud-oro, #ffd36b); }
+.reserva .rs-cifra b { font-size: 20px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.reserva .rs-cifra b small { font-size: 12px; font-weight: 700; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cifra > span { font-size: 11px; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-barra { position: relative; height: 8px; border-radius: 5px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.reserva .rs-barra .rs-lleno { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px; background: linear-gradient(90deg, #d99a2b, #ffd87a); transition: width 0.25s; }
+.reserva .rs-barra .rs-cambio { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: repeating-linear-gradient(135deg, rgba(120, 230, 150, 0.95) 0 5px, rgba(80, 190, 110, 0.95) 5px 10px); transition: left 0.2s, width 0.2s; }
+.reserva[data-op="out"] .rs-barra .rs-cambio { background: repeating-linear-gradient(135deg, rgba(255, 170, 90, 0.95) 0 5px, rgba(220, 120, 60, 0.95) 5px 10px); }
+.reserva .rs-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, 0.35); }
+.reserva .rs-modo button { height: 36px; border: 0; border-radius: 9px; background: none; color: var(--texto-2, #b9c0cf); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.reserva .rs-modo button[aria-selected="true"] { background: linear-gradient(180deg, rgba(233, 185, 85, 0.3), rgba(233, 185, 85, 0.12)); color: #fff3cf; box-shadow: inset 0 0 0 1px rgba(255, 211, 107, 0.55); }
+.reserva .rs-cant { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.reserva .rs-etq { font-size: 12px; font-weight: 700; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-cant input { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: var(--hud-oro, #ffd36b); touch-action: pan-x; }
+.reserva .rs-cant output { min-width: 56px; font-size: 16px; font-weight: 900; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.reserva .rs-rapidos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.reserva .rs-rapidos button { height: 34px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--texto-1, #e6e8ee); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.reserva .rs-rapidos button.activo { border-color: rgba(255, 211, 107, 0.7); color: #fff3cf; background: rgba(233, 185, 85, 0.16); }
+.reserva .rs-previa { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 11px; background: rgba(0, 0, 0, 0.28); }
+.reserva .rs-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.reserva .rs-fila dt { color: var(--texto-2, #b9c0cf); }
+.reserva .rs-fila dd { margin: 0; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reserva .rs-fila dd span { color: var(--texto-3, #8c94a6); }
+.reserva .rs-fila dd i { font-style: normal; color: var(--texto-3, #8c94a6); }
+.reserva .rs-fila dd b { color: #fff; font-weight: 800; }
+.reserva .rs-fila dd small { color: var(--texto-3, #8c94a6); font-size: 11px; }
+.reserva .rs-ok { height: 46px; border-radius: 12px; border: 1px solid #8a5d14; background: linear-gradient(180deg, #f6c95e, #d99a2b); color: #2a1a02; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(242, 179, 61, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.reserva[data-op="out"] .rs-ok { background: linear-gradient(180deg, #e8edf7, #b9c3d6); border-color: #6c768a; color: #141a26; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+.reserva .rs-ok:hover:not(:disabled) { filter: brightness(1.07); }
+.reserva .rs-ok:disabled { opacity: 0.45; filter: grayscale(0.5); cursor: not-allowed; }
+.reserva .rs-ok:focus-visible, .reserva button:focus-visible, .reserva input:focus-visible, .reserva summary:focus-visible { outline: 2px solid var(--hud-oro, #ffd36b); outline-offset: 2px; }
+.reserva .rs-estado { min-height: 18px; margin: -4px 0 0; font-size: 12.5px; color: var(--texto-2, #b9c0cf); text-align: center; }
+.reserva .rs-estado.bien { color: #8fe3a3; font-weight: 700; }
+.reserva .rs-estado.aviso { color: #ffb37a; font-weight: 700; }
+.reserva .rs-ayuda { font-size: 12.5px; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-ayuda summary { cursor: pointer; font-weight: 800; color: #fff3cf; padding: 4px 0; }
+.reserva .rs-ayuda ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; line-height: 1.35; }
+.reserva .rs-ayuda b { color: #fff; }
+.reserva .rs-ayuda kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); font: inherit; font-size: 11px; font-weight: 800; text-align: center; }
+@media (hover: none) { .reserva .rs-ayuda .rs-atajos { display: none; } }
+/* Móvil: panel inferior deslizante que deja ver el mapa */
+@media (max-width: 720px), (max-height: 500px) {
+  #hud .reserva {
+    left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); width: auto; max-width: none;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px)); max-height: min(62vh, calc(100vh - var(--hud-top, 56px) - 16px));
+    padding: 8px 14px 14px; gap: 9px; border-radius: 18px 18px 14px 14px;
+  }
+  #hud .reserva.entra { animation: reservaSube 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .reserva .rs-asa { display: block; width: 40px; height: 4px; margin: 0 auto; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+  .reserva .rs-cifra b { font-size: 18px; }
+  .reserva .rs-ok { height: 48px; }
+  .reserva .rs-rapidos button, .reserva .rs-modo button { height: 44px; }
+  .reserva .rs-cerrar { width: 44px; height: 44px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud .reserva { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); width: min(380px, 60vw); max-height: calc(100vh - 16px); bottom: 8px; }
+}
+@keyframes reservaSube { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #hud .reserva.entra { animation: none; }
+  .reserva .rs-barra .rs-lleno, .reserva .rs-barra .rs-cambio, #pj-banco.ayto .ayto-reserva .ar-barra > span { transition: none; }
+}
+/* El relleno de la reserva va dentro de su barrita (una regla vieja lo estiraba por todo el panel) */
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra { position: relative; }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { position: absolute; inset: 0 auto 0 0; height: 100%; max-width: 100%; }

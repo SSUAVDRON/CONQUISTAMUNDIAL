@@ -12,6 +12,7 @@ import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecani
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { CapitalPanel } from './ayuntamiento.js';
+import { ReservaUI } from './reserva-ui.js';
 import { activeBonuses, ownedCard, shortEffect } from './fichas.js';
 import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
@@ -188,12 +189,31 @@ export class UI {
       onFound: () => this.handlers.onBuildMode?.('capital'),
       onMove: () => this.handlers.onBuildMode?.('moveCap'),
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
-      onBank: (op) => this.handlers.onBank?.(op),
+      onReserve: (opener) => this.reserva.toggle(null, opener),
       onSheet: (anchor) => {
         if (!this._game || !this._human) return;
         if (this._ficha.cur?.mode === 'sheet') this._ficha.hide();
         else this._ficha.showBuilding(this._game, this._human, 'capUp', anchor, 'sheet');
       },
+    });
+
+    // Reserva del ayuntamiento (banco de tropas): una ficha, desde el
+    // ayuntamiento, la píldora de la barra de arriba o las propias tropas
+    this.reserva = new ReservaUI({ onOrder: (op, amount) => this.handlers.onBankOrder?.(op, amount) ?? null });
+    $('bs-reserva').addEventListener('click', (e) => this.reserva.toggle(null, e.currentTarget));
+    const pob = $('pj-pob').closest('.cifra-pob');
+    pob.classList.add('abre-reserva');
+    pob.setAttribute('role', 'button');
+    pob.tabIndex = 0;
+    const openFromTroops = () => {
+      if (this._human?.capital) this.reserva.toggle(null, pob);
+    };
+    pob.addEventListener('click', openFromTroops);
+    pob.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openFromTroops();
+      }
     });
 
     $('btn-salir').addEventListener('click', () => this.handlers.onExit?.());
@@ -730,6 +750,7 @@ export class UI {
 
   /** Oculta la interfaz de partida (al volver al inicio). */
   hideHud() {
+    this.reserva?.close();
     // Solo los diálogos de la partida (los del menú, como la guía abierta desde el inicio, siguen)
     cerrarDialogos((el) => ['fin', 'confirmar', 'menu-partida'].includes(el.id));
     $('hud').hidden = true;
@@ -1444,7 +1465,7 @@ export class UI {
     for (const b of game.boats) if (b.owner === human.id) committed += b.troops;
     const banked = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital.bank || 0 : 0;
     txt('pj-comprometidas', committed >= 1 ? `⚔ ${fmtTroops(committed)}` : '');
-    const troopsTitle = `Disponibles: ${fmtTroops(human.troops)} (atacan y defienden) · En ataques y barcos: ${fmtTroops(committed)} · En el banco: ${fmtTroops(banked)} · Techo: ${fmtTroops(max)}. El techo se reparte: cuanto más cerca del 42 %, más rápido se regeneran`;
+    const troopsTitle = `Disponibles: ${fmtTroops(human.troops)} (atacan y defienden) · En ataques y barcos: ${fmtTroops(committed)} · En la reserva del ayuntamiento: ${fmtTroops(banked)} · Techo: ${fmtTroops(max)}. Se regeneran más rápido cerca del 42 % del techo.${human.capital ? ' Pulsa para abrir la reserva' : ''}`;
     const pobBox = $('pj-pob').closest('.cifra-pob');
     if (pobBox.title !== troopsTitle) pobBox.title = troopsTitle;
     txt('pj-trab', `${fmtTroops(human.workers)} trab.`);
@@ -1469,6 +1490,13 @@ export class UI {
     // Ayuntamiento (tu capital): nivel, mejora, oro, murallas y banco
     const capB = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
     this._capPanel.update(game, human, playing, buildMode === 'moveCap');
+    // La reserva: su píldora arriba (ordenador) y su ficha si está abierta
+    const rs = capB ? game.bankStatus(human) : null;
+    const pill = $('bs-reserva');
+    if (pill.hidden !== !rs) pill.hidden = !rs;
+    if (rs) txt('bs-reserva-v', fmtTroops(rs.reserve));
+    if (!rs && this.reserva.isOpen && !human.capital) this.reserva.close();
+    this.reserva.update(game, human, ratio);
     if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 }, !!capB);
     txt('ratio-valor', `${Math.round(ratio * 100)}%`);
     cssProp($('ratio'), '--valor', `${Math.round(ratio * 100)}%`);
@@ -2668,7 +2696,7 @@ export class UI {
     lines.push(`<div class="tip-orden ${targetId ? 'ataque' : 'expansion'}">${targetId ? '⚔' : '➜'} ${fmtTroops(pv.send)} · ~${formatNumber(pv.tiles)} cas.${targetId ? ` · riesgo ${pv.risk}` : ''}<span class="av"> · te quedan ${fmtTroops(pv.reserve)} en casa${pv.uncertain ? ' · previsión incierta' : ''}</span></div>`);
     const mods = defenseText(pv.defense);
     if (mods) lines.push(`<div class="tip-mods av">${targetId ? 'Defensa aquí' : 'Terreno'}: ${mods}</div>`);
-    if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tu reserva no les alcanza' : `exposición ${pv.exposure}`}</div>`);
+    if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tus soldados no les alcanzan' : `exposición ${pv.exposure}`}</div>`);
     lines.push('<div class="tip-mas">Mayús: más datos</div>');
     return lines.join('');
   }

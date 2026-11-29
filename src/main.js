@@ -2220,25 +2220,52 @@ function roleAllows(role, intent) {
 /** Toda acción del jugador pasa por aquí: local o por la red. */
 function humanIntent(intent) {
   const { game, human } = state;
-  if (state.demo || !human) return;
+  if (state.demo || !human) return false;
   const role = state.coop?.role;
   if (!roleAllows(role, intent)) {
     const other = role === 'militar' ? 'economia' : 'militar';
     ui.hint(`Eso lo decide ${state.coop.partnerName} (${ROLE_NAMES[other]})`, 'warn');
-    return;
+    return false;
   }
   if (state.net) {
     state.net.localIntent(intent);
-    return;
+    return true;
   }
   game.queueIntent({ ...intent, playerId: human.id });
+  return true;
 }
 
-/** Banco de tropas de la capital: 'in' guarda el 25 % de tus soldados (doc-1.8); 'out' lo saca todo. */
-function bankTroops(op) {
+/**
+ * Número de cada orden de la reserva: crece siempre (también tras recargar,
+ * porque parte del reloj), y el motor aplica cada número una sola vez.
+ */
+let lastBankSeq = 0;
+function nextBankSeq() {
+  lastBankSeq = Math.max(lastBankSeq + 1, Date.now());
+  return lastBankSeq;
+}
+
+/**
+ * Reserva del ayuntamiento (banco de tropas): guardar ('in') o retirar ('out')
+ * `amount` soldados, o sin cantidad la parte de siempre (teclas: X guarda el
+ * 25 % de tus disponibles, Mayús+X retira todo). Mientras una orden espera su
+ * turno, no sale otra (doble clic o la tecla a la vez). Devuelve su número.
+ */
+function bankOrder(op, amount = null) {
   const { game, human } = state;
-  if (state.demo || !human || !human.alive || game.phase !== 'playing' || !human.capital) return;
-  humanIntent({ type: 'bank', op, ratio: op === 'in' ? BANK_STEP : 1 });
+  if (state.demo || !human || !human.alive || game.phase !== 'playing' || !human.capital) return null;
+  if (ui.reserva.busy()) return null;
+  const seq = nextBankSeq();
+  const intent = { type: 'bank', op, seq };
+  if (amount != null) intent.amount = Math.floor(amount);
+  else intent.ratio = op === 'in' ? BANK_STEP : 1;
+  if (!humanIntent(intent)) return null;
+  ui.reserva.sent(seq, op);
+  return seq;
+}
+
+function bankTroops(op) {
+  bankOrder(op);
 }
 
 /** ¿Le falta al jugador fundar su capital? (sin ella no se construye nada) */
@@ -2462,7 +2489,7 @@ const input = new Input(canvas, camera, {
         // Envío y reserva; previsión; y, aparte, tu exposición si te atacan (DEV04)
         const pv = g.attackPreview(h, tile, troops);
         const who = o ? g.players[o].name : 'Tierra libre';
-        const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tu reserva no basta)' : ''}` : '';
+        const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tus soldados no bastan)' : ''}` : '';
         ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
       }
     }
@@ -2506,8 +2533,8 @@ ui.on({
   onZoom: (f) => camera.zoomToward(camera.viewW / 2, camera.viewH / 2, f),
   onRatio: setRatio,
   onShare: (share) => humanIntent({ type: 'share', share }),
-  // Banco de tropas de la capital: guarda el 25 % de tus soldados o lo saca todo
-  onBank: bankTroops,
+  // Reserva del ayuntamiento: la ficha manda una cantidad exacta
+  onBankOrder: bankOrder,
   onUpgradeCapital: () => setBuildMode('capUp'),
   onBuildDrag: buildDrag,
   // Desarrollo y diplomacia ampliada
