@@ -1340,10 +1340,8 @@ export class Home {
     const g = this.profile.historial[0];
     const box = $('ultima-partida');
     if (!g) {
-      box.replaceChildren(
-        el('p', { class: 'nota', text: 'Aún no has terminado ninguna partida. ¡Empieza la primera!' }),
-        el('button', { type: 'button', class: 'secundario', onclick: () => this._mode('rapida'), text: 'Partida rápida' }),
-      );
+      // (sin otro botón de jugar: la acción principal es «Jugar rápido», arriba)
+      box.replaceChildren(el('p', { class: 'nota', text: 'Aún no has terminado ninguna partida. Pulsa «Jugar rápido» para empezar la primera.' }));
       return;
     }
     const win = g.resultado.startsWith('victoria');
@@ -3237,7 +3235,11 @@ export class Home {
     }
     else if (this.table === 'global') box.replaceChildren(...this._globalTable());
     else if (this.table === 'records') box.replaceChildren(...this._recordsTable());
-    else box.replaceChildren(...this._historyTable());
+    else {
+      // (el historial de partidas vive en Perfil › Historial: aquí no se repite)
+      this.table = 'rangos';
+      box.replaceChildren(...this._ranksTable());
+    }
   }
 
   _globalTable() {
@@ -3247,7 +3249,7 @@ export class Home {
       this.renderTable(true);
     }, text: 'Ver tus récords' });
     if (!g.available) {
-      return [emptyState('🌐', 'La tabla global estará disponible pronto', 'Mientras tanto, aquí tienes tus récords y tu historial.', records())];
+      return [emptyState('🌐', 'La tabla global estará disponible pronto', 'Mientras tanto, aquí tienes tus récords.', records())];
     }
     const out = [];
     if (g.error) out.push(el('p', { class: 'nota', text: g.error }));
@@ -3301,13 +3303,12 @@ export class Home {
     const out = [records, el('h3', { text: 'Mejores partidas' })];
     if (!best.length) out.push(emptyState('🏆', 'Sin récords todavía', 'Juega una partida para ver aquí tus mejores marcas.'));
     else out.push(this._gamesTable(best));
+    // Todas tus partidas, con filtros: en el perfil (un solo «Historial»)
+    out.push(el('p', { class: 'nota nota-enlace' }, el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
+      this._profileTab('historial', false);
+      this.go('perfil');
+    }, text: 'Ver todas tus partidas en Perfil › Historial ›' })));
     return out;
-  }
-
-  _historyTable() {
-    const h = this.profile.historial;
-    if (!h.length) return [emptyState('📜', 'Aún no has terminado ninguna partida', 'Cuando acabes una, saldrá aquí con su resultado, territorio y duración.', el('button', { type: 'button', class: 'principal', onclick: () => this._mode('rapida'), text: 'Partida rápida' }))];
-    return [this._gamesTable(h)];
   }
 
   _gamesTable(games) {

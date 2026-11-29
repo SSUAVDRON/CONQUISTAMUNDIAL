@@ -8008,3 +8008,22 @@ html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { po
 .cu-enlace { padding: 6px 4px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .cu-enlace:hover { color: #fff3cf; }
 .cu-enlace:focus-visible { outline: 2px solid var(--oro-200, #e3c27a); outline-offset: 2px; border-radius: 4px; }
+
+/* Portada: Jugar rápido y tres accesos (Competitivo, Multijugador, Crear partida) */
+.heroe .portada-accesos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; flex: 1 0 100%; }
+.heroe .portada-accesos .btn-entrada { justify-content: flex-start; gap: 10px; min-width: 0; padding: 10px 14px !important; text-align: left; }
+.heroe .portada-accesos .btn-entrada svg { width: 20px; height: 20px; flex: none; }
+.heroe .portada-accesos .be-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.heroe .portada-accesos .be-tit { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heroe .portada-accesos .be-sub { font-size: 11.5px; font-weight: 600; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .heroe .portada-accesos { gap: 8px; }
+  .heroe .portada-accesos .btn-entrada { flex-direction: column; justify-content: center; gap: 4px; padding: 10px 6px !important; text-align: center; }
+  .heroe .portada-accesos .be-txt { align-items: center; }
+  .heroe .portada-accesos .be-tit { font-size: 13.5px; }
+  .heroe .portada-accesos .be-sub { font-size: 10.5px; max-width: 100%; }
+}
+/* Enlace del texto (Clasificación → Perfil › Historial; Aspecto → Tienda) */
+.nota-enlace { margin: 12px 0 0; text-align: center; }
+.nota-enlace .btn-enlace, .aspecto-tienda .btn-enlace { padding: 6px 8px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.nota-enlace .btn-enlace:hover, .aspecto-tienda .btn-enlace:hover { color: #fff3cf; }

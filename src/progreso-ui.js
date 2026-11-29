@@ -997,7 +997,10 @@ export class ProgresoUI {
     root.replaceChildren(
       el('div', { class: 'pz-tienda-cab' },
         el('div', { class: 'pz-bolsa' }, img('monedas', 44, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' }))),
-        el('p', { class: 'pz-nota', text: 'Todo es aspecto: nada de la tienda da ventaja en la partida. Lo que compras se equipa en Perfil › Aspecto.' })),
+        el('p', { class: 'pz-nota nota-enlace' }, 'Todo es aspecto: nada de la tienda da ventaja en la partida. Lo que compras se equipa en ', el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
+          this.home._profileTab?.('aspecto', false);
+          this.home.go?.('perfil');
+        }, text: 'Perfil › Aspecto' }), '.')),
       grupos,
       el('div', { class: 'pz-tienda-filtros' }, rar, ocultar),
       lista.length ? rejilla : el('p', { class: 'pz-vacio', text: 'No hay nada con estos filtros.' }),

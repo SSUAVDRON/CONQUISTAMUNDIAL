@@ -55,6 +55,19 @@ const STEPS = [
     check: (s) => Math.abs(s.ratio - 0.2) > 0.04,
   },
   {
+    text: 'Tu ayuntamiento tiene una reserva: soldados guardados que defienden tu capital (un enemigo tiene que vaciarla antes de entrar en su zona) y que no cuentan para tu techo. Pulsa «Reserva» en su panel (o tus tropas, arriba), mira cuánto cabe y guarda algunos: verás cómo bajan tus disponibles y tu próximo envío. Atajo: X.',
+    highlight: '#ayto-reserva',
+    check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'in' && s.human.bankLast.amount > 0),
+  },
+  {
+    text: 'Lo guardado no ataca. Retíralo cuando lo necesites: en la reserva, «Retirar» → «Todo» (o Mayús + X). Vuelven a tus disponibles al momento y el próximo envío sube.',
+    highlight: '#reserva .rs-modo',
+    enter: (s) => {
+      if (!document.getElementById('reserva')?.hidden) document.querySelector('#reserva .rs-modo [data-op="out"]')?.click();
+    },
+    check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'out' && s.human.bankLast.amount > 0) || !s.human.capital?.bank,
+  },
+  {
     text: 'Sube tu ayuntamiento a nivel 1 con el botón grande de su panel: cada nivel desbloquea edificios (el 1, la ciudad y el puesto defensivo). Te damos el oro; la obra tarda unos segundos.',
     highlight: '#ayto-mejorar',
     enter: (s) => {

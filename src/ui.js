@@ -13,6 +13,8 @@ import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { CapitalPanel } from './ayuntamiento.js';
 import { ReservaUI } from './reserva-ui.js';
+import { AdviceLog, idleAdvice } from './consejos.js';
+import { reportError } from './errores.js';
 import { activeBonuses, ownedCard, shortEffect } from './fichas.js';
 import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
@@ -774,6 +776,10 @@ export class UI {
   }
 
   showHud() {
+    // Los consejos empiezan de cero en cada partida
+    this._advice?.reset();
+    this._fullSince = 0;
+    this._idleSince = 0;
     cerrarDialogos();
     $('hud').hidden = false;
     $('fin').hidden = true;
@@ -1607,7 +1613,12 @@ export class UI {
     this._updateOrders(game, human);
     this._sampleEconomy(game, human);
     if (!$('panel-desarrollo').hidden) this._renderDev(game, human);
-    this._advise(game, human);
+    // Un fallo en los consejos no para el HUD (queda registrado con el turno y la fase)
+    try {
+      this._advise(game, human);
+    } catch (err) {
+      reportError(err, 'consejos');
+    }
     this._updateFichas(game, human, buildMode);
   }
 
@@ -2035,10 +2046,9 @@ export class UI {
     const now = performance.now();
     if (now - (this._adviceAt || 0) < 1000) return;
     this._adviceAt = now;
-    const last = (this._adviceLast ??= {}); // (no _tipLast: ese es el texto del tooltip)
+    const log = (this._advice ??= new AdviceLog());
     const say = (key, text, every) => {
-      if (now - (last[key] || -Infinity) < every) return false;
-      last[key] = now;
+      if (!log.allow(key, now, every)) return false;
       this.pushEvent({ text: `💡 ${text}`, kind: 'warn', tick: game.ticks });
       return true;
     };
@@ -2056,15 +2066,17 @@ export class UI {
     }
     let attacking = false;
     for (const [id, atk] of h.attacks) if (id && !atk.done) attacking = true;
-    this._idleSince = !attacking && h.soldierShare >= 0.7 && pop >= max * 0.8 ? this._idleSince || now : 0;
-    if (this._idleSince && now - this._idleSince > 60000 && say('ociosos', 'Muchos soldados sin usar: pasa parte a trabajadores (Reparto) para ganar más oro', 150000)) return;
+    // (el consejo depende de la economía: sin trabajadores no hay «Reparto»)
+    const workers = h.economy === 'workers';
+    this._idleSince = !attacking && (!workers || h.soldierShare >= 0.7) && pop >= max * 0.8 ? this._idleSince || now : 0;
+    if (this._idleSince && now - this._idleSince > 60000 && say('ociosos', idleAdvice(h.economy, !!h.capital), 150000)) return;
     const home = h.capitalTile >= 0 ? h.capitalTile : h.spawnTile;
     if (home >= 0) {
       for (const pt of game.points) {
-        if (game.owner[pt.tile] !== 0 || last[`p${pt.id}`]) continue;
+        if (game.owner[pt.tile] !== 0 || log.seen(`p${pt.id}`)) continue;
         const d2 = (pt.x - game.map.x(home)) ** 2 + (pt.y - game.map.y(home)) ** 2;
         if (d2 < (40 * RES) ** 2) {
-          last[`p${pt.id}`] = now;
+          log.mark(`p${pt.id}`, now);
           say(`punto${pt.id}`, `Hay un ${POI_TYPES[pt.kind].name.toLowerCase()} libre cerca: haz clic en él para conquistarlo (${POI_TYPES[pt.kind].desc.toLowerCase()})`, 0);
           return;
         }
