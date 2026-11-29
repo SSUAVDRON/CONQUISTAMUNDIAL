@@ -14,6 +14,10 @@
 //                  409 { perfil, version } si otro dispositivo guardó antes
 //   proveedores    {}                               → { proveedores: [] }
 //   borrar_cuenta  { token, password }              → { ok }  (todo lo de la cuenta, también amigos, clan y cartera)
+//   recuperar      { email }                        → { ok, mensaje }  (siempre la misma respuesta: no
+//                  dice si la cuenta existe; si existe, manda por correo un enlace #/recuperar/<token>)
+//   restablecer    { token, password }              → { token, cuenta, mensaje }  (contraseña nueva;
+//                  el enlace vale una vez y 30 minutos, y se cierran las demás sesiones)
 //
 // Amigos y clanes: social.php. Monedas y objetos de la cuenta: progreso.php.
 //
@@ -21,6 +25,13 @@
 // mínimo; el token de sesión es aleatorio (32 bytes) y se guarda solo su
 // sha-256 con la sal; las sesiones caducan a los 180 días sin uso. Límites
 // por IP y por correo para registros y entradas. Perfil de 64 KB como mucho.
+//
+// Recuperar la contraseña: token aleatorio de 32 bytes del que se guarda solo
+// su sha-256 con la sal, de un uso, que caduca a los 30 minutos (pedir otro
+// anula el anterior); límites por conexión y por correo; el enlace se arma
+// con la dirección pública configurada (nunca con la cabecera Host que manda
+// el navegador) y el correo sale con mail() del servidor. En pruebas,
+// TRINCHERA_CORREO_ARCHIVO=/ruta guarda los correos en ese archivo.
 //
 // Google y Apple: la tabla cuenta_proveedores (proveedor, sujeto → cuenta)
 // ya existe; «proveedores» dirá cuáles están activos cuando se configuren.
@@ -41,6 +52,63 @@ const ENTRADAS_CORREO_15MIN = 10;
 // Hash de relleno (de una contraseña que nadie tiene) para los correos que no existen
 const DUMMY_HASH = '$2y$10$YZkO2steD8kdIz.v/Z9htuMas/IOsQp2FoSaydnQAr3DeoAmh3lLe';
 define('GUARDADOS_CUENTA_HORA', max(1, (int) (getenv('TRINCHERA_GUARDADOS_HORA') ?: 240)));
+const RECUPERAR_MIN = 30;              // minutos que vale un enlace para cambiar la contraseña
+const RECUPERAR_IP_HORA = 10;
+const RECUPERAR_CORREO_HORA = 3;
+const RESTABLECER_IP_HORA = 20;
+const RECUPERAR_MENSAJE = 'Si hay una cuenta con ese correo, te hemos enviado un enlace para elegir otra contraseña. Caduca en 30 minutos; mira también en «correo no deseado».';
+
+/** Tabla de los enlaces para cambiar la contraseña (solo el hash del token). */
+function preparar_recuperacion(PDO $pdo): void {
+    $charset = es_mysql($pdo) ? ' DEFAULT CHARSET=utf8mb4' : '';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS recuperaciones (
+        token CHAR(64) PRIMARY KEY,
+        cuenta_id BIGINT NOT NULL,
+        creado BIGINT NOT NULL,
+        caduca BIGINT NOT NULL
+    )$charset");
+}
+
+function hash_recuperacion(array $c, string $token): string {
+    return hash('sha256', ($c['sal'] ?? '') . 'recuperar:' . $token);
+}
+
+/**
+ * Dirección pública del juego para los enlaces del correo: la configurada
+ * (`url` en trinchera-config.php o TRINCHERA_URL) o la de este servidor si su
+ * nombre está en la lista de permitidos. Nunca una que pueda inventar quien
+ * hace la petición (la cabecera Host), para que nadie mande enlaces a su web.
+ */
+function url_publica(array $c): string {
+    $fija = !empty($c['url']) ? $c['url'] : (getenv('TRINCHERA_URL') ?: '');
+    if ($fija) return rtrim($fija, '/') . '/';
+    $hosts = ['blue-snake-656209.hostingersite.com'];
+    if (!empty($c['hosts']) && is_array($c['hosts'])) $hosts = array_merge($hosts, $c['hosts']);
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if (!in_array($host, $hosts, true)) $host = $hosts[0];
+    // La carpeta del juego: la de api/ hacia arriba (…/prueba/ en la de pruebas)
+    $dir = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/api/cuentas.php')))), '/');
+    return 'https://' . $host . $dir . '/';
+}
+
+/** Manda un correo de texto (o lo guarda en un archivo, en pruebas). */
+function enviar_correo(array $c, string $para, string $asunto, string $texto): bool {
+    $archivo = getenv('TRINCHERA_CORREO_ARCHIVO');
+    if ($archivo) {
+        return file_put_contents($archivo, json_encode(['para' => $para, 'asunto' => $asunto, 'texto' => $texto], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX) !== false;
+    }
+    if (!function_exists('mail')) return false;
+    $host = parse_url(url_publica($c), PHP_URL_HOST) ?: 'localhost';
+    $de = !empty($c['correo']) ? $c['correo'] : 'Trinchera <no-responder@' . $host . '>';
+    $cabeceras = implode("\r\n", [
+        'From: ' . $de,
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+        'Auto-Submitted: auto-generated',
+    ]);
+    return @mail($para, '=?UTF-8?B?' . base64_encode($asunto) . '?=', $texto, $cabeceras);
+}
 
 function correo_valido($v): string {
     $e = is_string($v) ? mb_strtolower(trim($v)) : '';
@@ -172,8 +240,9 @@ switch ($accion) {
         // commit fallaría
         preparar_social($pdo);
         preparar_progreso($pdo);
+        preparar_recuperacion($pdo);
         $pdo->beginTransaction();
-        foreach (['perfiles', 'sesiones', 'cuenta_proveedores'] as $tabla) $pdo->prepare("DELETE FROM $tabla WHERE cuenta_id = ?")->execute([$cuenta['id']]);
+        foreach (['perfiles', 'sesiones', 'cuenta_proveedores', 'recuperaciones'] as $tabla) $pdo->prepare("DELETE FROM $tabla WHERE cuenta_id = ?")->execute([$cuenta['id']]);
         // Y lo social: amigos, invitaciones, su ficha y su clan (que pasa a otro o se disuelve)
         borrar_social($pdo, $cuenta['id']);
         // Y su cartera: monedas, movimientos y objetos
@@ -181,6 +250,62 @@ switch ($accion) {
         $pdo->prepare('DELETE FROM cuentas WHERE id = ?')->execute([$cuenta['id']]);
         $pdo->commit();
         responder(200, ['ok' => true]);
+    }
+
+    case 'recuperar': {
+        // La misma respuesta exista o no la cuenta (no se puede averiguar quién juega)
+        $email = correo_valido($cuerpo['email'] ?? null);
+        if (!dentro_del_limite($pdo, 'rec:' . $ip, 3600, RECUPERAR_IP_HORA)) responder(429, ['error' => 'Demasiadas peticiones desde esta conexión. Prueba más tarde.']);
+        $neutral = ['ok' => true, 'mensaje' => RECUPERAR_MENSAJE];
+        if (!dentro_del_limite($pdo, 'recc:' . substr(hash('sha256', $email), 0, 40), 3600, RECUPERAR_CORREO_HORA)) responder(200, $neutral);
+        preparar_recuperacion($pdo);
+        $st = $pdo->prepare('SELECT id, nombre FROM cuentas WHERE email = ?');
+        $st->execute([$email]);
+        $f = una($st);
+        $token = bin2hex(random_bytes(32));
+        $h = hash_recuperacion($c, $token);
+        if ($f) {
+            $ahora = time();
+            // Un enlace nuevo anula los anteriores (y de paso se limpian los caducados)
+            $pdo->prepare('DELETE FROM recuperaciones WHERE cuenta_id = ? OR caduca < ?')->execute([$f['id'], $ahora]);
+            $pdo->prepare('INSERT INTO recuperaciones (token, cuenta_id, creado, caduca) VALUES (?, ?, ?, ?)')->execute([$h, $f['id'], $ahora, $ahora + RECUPERAR_MIN * 60]);
+            $url = url_publica($c) . '#/recuperar/' . $token;
+            $texto = "Hola, {$f['nombre']}:\n\nAlguien (seguramente tú) ha pedido cambiar la contraseña de tu cuenta de Trinchera.\n\nPara elegir una nueva, abre este enlace en los próximos " . RECUPERAR_MIN . " minutos:\n\n$url\n\nSolo sirve una vez. Al cambiarla se cerrará la sesión en tus otros dispositivos.\n\nSi no lo has pedido tú, no hagas nada: tu contraseña sigue igual.\n\n— Trinchera";
+            if (!enviar_correo($c, $email, 'Cambia tu contraseña de Trinchera', $texto)) error_log('[trinchera] no se pudo enviar el correo de recuperación');
+        }
+        responder(200, $neutral);
+    }
+
+    case 'restablecer': {
+        $token = $cuerpo['token'] ?? '';
+        if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token)) responder(400, ['error' => 'Ese enlace no es válido: pide otro.', 'codigo' => 'enlace']);
+        $password = contrasena($cuerpo['password'] ?? null, true);
+        if (!dentro_del_limite($pdo, 'res:' . $ip, 3600, RESTABLECER_IP_HORA)) responder(429, ['error' => 'Demasiados intentos desde esta conexión. Prueba más tarde.']);
+        preparar_recuperacion($pdo);
+        $h = hash_recuperacion($c, $token);
+        $ahora = time();
+        $pdo->beginTransaction();
+        $st = $pdo->prepare('SELECT cuenta_id, caduca FROM recuperaciones WHERE token = ?');
+        $st->execute([$h]);
+        $f = una($st);
+        // De un solo uso: se gasta al borrarlo (si dos peticiones llegan a la vez, solo una lo borra)
+        $gastado = $f ? $pdo->prepare('DELETE FROM recuperaciones WHERE token = ?') : null;
+        if ($gastado) $gastado->execute([$h]);
+        if (!$f || $gastado->rowCount() !== 1 || (int) $f['caduca'] < $ahora) {
+            $pdo->commit();
+            responder(400, ['error' => 'El enlace ha caducado o ya se usó: pide otro desde «¿Olvidaste la contraseña?».', 'codigo' => 'caducado']);
+        }
+        $id = (int) $f['cuenta_id'];
+        // Los demás enlaces de la cuenta dejan de valer, y también todas sus sesiones
+        $pdo->prepare('DELETE FROM recuperaciones WHERE cuenta_id = ?')->execute([$id]);
+        $pdo->prepare('UPDATE cuentas SET hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+        $pdo->prepare('DELETE FROM sesiones WHERE cuenta_id = ?')->execute([$id]);
+        $nuevo = nueva_sesion($pdo, $c, $id);
+        $pdo->commit();
+        $st = $pdo->prepare('SELECT email, nombre FROM cuentas WHERE id = ?');
+        $st->execute([$id]);
+        $cu = una($st);
+        responder(200, ['token' => $nuevo, 'cuenta' => publica($cu), 'mensaje' => 'Contraseña cambiada. Se ha cerrado la sesión en tus otros dispositivos.']);
     }
 
     default:
