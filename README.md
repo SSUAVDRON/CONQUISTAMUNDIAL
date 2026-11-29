@@ -24,6 +24,37 @@ inicio móvil con las tres entradas a la vista y configurador común con
 borrador del anfitrión, salas de hasta 32 humanos (`herramientas/carga-salas.js`
 → `docs/carga-salas.md`) y rangos separados contra la IA y en línea.
 
+## Plan de pulido del núcleo (29/11/2026)
+
+Lo hecho del documento «Trinchera: pulido del núcleo jugable», por prioridad
+(detalle en cada apartado de este README):
+
+- **P0-01 Reserva del ayuntamiento:** ficha única con cantidad, vista previa y
+  resultado real; motor como única fuente (`bankStatus`, `bankPreview`); órdenes
+  con cantidad y número (una sola vez); pruebas B01–B07 (`tests/reserva.test.js`)
+  y B08 en el navegador.
+- **P0-02 Economía:** pruebas E01–E05 con la cuenta del oro
+  (`docs/economia-apertura.md`); sin renta oculta. El oro por minuto
+  (clasificación «Economía», victoria económica) contaba sin el territorio ni la
+  pesca: corregido (+3-4 %). Observación sin tocar: en una partida de 90
+  naciones la victoria económica se alcanza hacia el minuto 5, sobre todo por
+  botín.
+- **P0-03 Red:** 10 cortes por escenario (`tests/reconexion.test.js`); mudar
+  el ayuntamiento y activar lugares se perdían en línea (arreglado; protocolo
+  4); la huella incluye oro, reserva y edificios. Límite que queda: recargar
+  la página en una partida en línea no recupera el asiento (los turnos se
+  guardan 5 minutos, sin instantánea del estado).
+- **P1-01 Contraseña:** recuperación por correo (ver «Cuentas»).
+- **P1-02/03:** consejos sin el fallo «fuerte34» (registro propio, prueba);
+  inicio con una acción principal («Jugar rápido») y tres accesos
+  (Competitivo, Multijugador, Crear partida); un solo «Historial» (el del
+  perfil); Tienda ↔ Aspecto enlazados; tutorial con la reserva.
+- **P1-04/P2:** zonas táctiles de ~44 px y matriz de gestos comprobada;
+  contraste ≥ 4,5:1 medido, movimiento reducido y foco visible; «Borrar los
+  datos de este dispositivo» (distinto de cerrar sesión y de borrar la
+  cuenta); perfilado (`docs/rendimiento-perfil.md`; CLS del móvil de 0,28 a
+  0,074); estadísticas anónimas agregadas con su ajuste.
+
 ## Pantallas
 
 **Al abrir el juego**, una pantalla de carga (ya en el HTML, se ve desde el
@@ -707,8 +738,33 @@ hora y conexión, y de intentos de entrar por conexión y por correo; perfiles d
 El token va en el cuerpo JSON (Hostinger quita la cabecera `Authorization`).
 Cada cuenta se puede borrar con `borrar_cuenta` (token y contraseña: se va
 todo lo suyo, también sus amistades, invitaciones, su ficha pública y su sitio
-en el clan, que pasa a otro o se disuelve). Recuperar la contraseña por correo llegará más adelante. Para
-comprobarla:
+en el clan, que pasa a otro o se disuelve).
+
+**Recuperar la contraseña** (plan P1-01): `recuperar { email }` responde
+siempre lo mismo (no dice si la cuenta existe) y, si existe, manda un correo
+con un enlace `#/recuperar/<token>`: token aleatorio de 32 bytes del que se
+guarda solo el sha-256 con la sal, de un solo uso, que caduca a los 30 minutos
+y anula los anteriores (tabla `recuperaciones`). Límites: 10 peticiones por
+conexión y 3 por correo cada hora. `restablecer { token, password }` cambia la
+contraseña, cierra todas las sesiones de la cuenta y entra con una nueva. El
+enlace se arma con la dirección configurada (`url` en `trinchera-config.php` o
+`TRINCHERA_URL`) o con este servidor si su nombre está en la lista de
+permitidos (`hosts`), nunca con la cabecera Host del navegador. El correo sale
+con `mail()` del hosting desde `no-responder@<dominio>` (o `correo` en la
+configuración); en pruebas, `TRINCHERA_CORREO_ARCHIVO` lo guarda en un
+archivo. En el juego: «¿Olvidaste la contraseña?» en Entrar, y el enlace (al
+abrirlo o pegado en la pestaña) pide la contraseña nueva y se borra de la
+dirección.
+
+**Estadísticas anónimas** (`api/telemetria.php`, plan P2-02): solo recuentos
+por día de (evento, tramo): modo de partida, tiempo hasta elegir la salida,
+casillas al minuto, fundación del ayuntamiento, primera orden de la reserva,
+primera mejora y final. Sin cuenta, nombre, IP ni identificador. El cliente
+(`src/telemetria.js`) solo manda en la web, con el ajuste «Estadísticas
+anónimas» encendido y sin «No rastrear» ni GPC. Resumen:
+`curl -X POST -d '{"accion":"resumen","dias":30}' https://tu-web/api/telemetria.php`.
+
+Para comprobar las cuentas:
 `curl -X POST -d '{"accion":"proveedores"}' https://tu-web/api/cuentas.php`
 debe responder `{"proveedores":[]}`.
 
@@ -806,8 +862,27 @@ en `src/lugares.js`.
   máximo de regeneración. Desde `doc-2.2` es la **guarnición** de la zona de
   la capital (ver «Asedio de la capital»). Es una
   orden más del multijugador (`bank`, con `op` «in»/«out»); en el cooperativo
-  con roles la da el mando militar. En el panel: una fila «Banco» con lo
-  guardado, lo que cabe, su barra y los dos botones.
+  con roles la da el mando militar.
+- **Reserva del ayuntamiento** (plan de pulido P0-01; el banco de tropas con
+  nombre nuevo). Una sola ficha (`src/reserva-ui.js`), que se abre desde el
+  botón «Reserva» del ayuntamiento, la píldora «Reserva» de la barra de arriba
+  (ordenador) o las propias tropas: **disponibles** (atacan y defienden) y **en
+  reserva** por separado, su ocupación, **Guardar / Retirar** con cantidad
+  (25 %, 50 %, Todo o deslizador) y una **vista previa** de disponibles,
+  reserva y próximo envío con la fuerza de ataque (con trabajadores, ya con el
+  reparto del turno siguiente). El botón dice la cantidad o, deshabilitado, el
+  motivo (sin fundar, llena, vacía, sin soldados, fuera de partida); mientras
+  la orden espera su turno dice «Guardando…» y después el **resultado real**
+  del motor («Guardados 1,6k soldados», «solo cabían…»). En el ordenador sale
+  sobre el ayuntamiento; en el móvil, panel inferior que deja ver el mapa (se
+  cierra con ✕ o Escape, sin tocar el mapa). X guarda el 25 % y Mayús+X retira
+  todo, como antes. El motor es la única fuente: `game.bankStatus(p)` y
+  `game.bankPreview(p, op, n)`; la orden admite cantidad exacta (`amount`,
+  entera y positiva; se ajusta a lo que cabe o hay, y lo dice) y número de
+  orden (`seq`: una orden repetida —doble clic, tecla a la vez, la red— se
+  aplica una sola vez) y deja su resultado en `p.bankLast`. Si el techo baja
+  por debajo de lo guardado, se conserva pero no cabe más. Pruebas B01–B07 en
+  `tests/reserva.test.js` (y B07–B08 en el navegador: dos clientes, giro).
 - **Pueblos:** ya no existen (doc-2.5). En su lugar, el ayuntamiento desbloquea
   los edificios por nivel (ver «Ayuntamiento que desbloquea»).
 - **Puertos.** Lanzan **pesqueros** (tantos como su nivel, hasta 3) a sus
@@ -1275,6 +1350,26 @@ de 5 minutos.
 
 El test de multijugador simula una red que pierde el 30 % de los mensajes y
 comprueba que anfitrión e invitado acaban con exactamente el mismo estado.
+`tests/reconexion.test.js` corta la red del invitado 5, 30 y 60 s (10 cortes
+por escenario) durante un ataque, con órdenes de la reserva dadas sin red y
+mientras se mejora el ayuntamiento: al volver, mismo turno, misma huella
+(tropas, oro, reserva, nivel y edificios) y cada orden aplicada una vez. Otra
+prueba comprueba que el filtro de órdenes de la red conoce todas las del motor
+(antes se perdían «mudar el ayuntamiento» y «activar lugar» en línea).
+
+Mediciones (no son tests; regeneran su informe en `docs/`):
+
+- `node herramientas/economia-apertura.js` → `docs/economia-apertura.md`:
+  pruebas E01–E05 (sin acciones, expansión, reparto 90/10-70/30-50/50 frente
+  a oro fijo, fundación y mejora, reserva) con un registro cada 5 s de 0 a
+  120 s y la cuenta del oro (lo que sube menos lo ingresado por fuentes más lo
+  gastado: 0, sin renta oculta).
+- `node herramientas/perfilado.cjs` → `docs/rendimiento-perfil.md`:
+  fotogramas p50/p95/p99, tareas largas, simulación y dibujo, memoria, LCP,
+  CLS y respuesta a un toque, en ordenador y en móvil con la CPU ×4 más lenta
+  (con el juego servido en el puerto 8081).
+- `node herramientas/aperturas.js` y `node herramientas/calibrar.js`, como
+  antes.
 
 Para depurar en el navegador, el estado está en la consola como
 `window.__dominia` (`__dominia.game`, `__dominia.human`, `__dominia.profile`…).
