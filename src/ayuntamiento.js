@@ -184,6 +184,8 @@ export class CapitalPanel {
       b.hidden = !cap;
       b.classList.toggle('espera', left > 0 || !!(cap && cap.work));
       b.classList.toggle('activo', !!moveMode);
+      // En el ordenador, solo el icono salvo con la espera o «Cancelar»
+      b.classList.toggle('con-texto', left > 0 || !!moveMode);
       $('ayto-mover-t').textContent = left > 0 ? clock(left) : moveMode ? 'Cancelar' : 'Mover';
       b.setAttribute('aria-label', left > 0 ? `Podrás mudar el ayuntamiento en ${clock(left)}` : 'Mudar el ayuntamiento');
     });

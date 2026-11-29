@@ -7635,8 +7635,9 @@ html body #hud.hud3 #ayto-nombre .ayto-nv { color: var(--hud-oro); }
 html body #hud.hud3 .ayto-sig .as-mas { color: var(--texto-3); font-weight: 700; margin: 0 2px; }
 
 /* =========================== Ordenador =========================== */
-html body #hud.hud3.escritorio { --hud-top: calc(60px + env(safe-area-inset-top, 0px)); --dock-w: 500px; --mm-w: 300px; }
-@media (max-width: 1439px) { html body #hud.hud3.escritorio { --dock-w: 450px; --mm-w: 250px; } }
+html body #hud.hud3.escritorio { --hud-top: calc(60px + env(safe-area-inset-top, 0px)); --dock-w: 460px; }
+@media (max-width: 1599px) { html body #hud.hud3.escritorio { --dock-w: 440px; } }
+@media (max-width: 1439px) { html body #hud.hud3.escritorio { --dock-w: 400px; } }
 html body #hud.hud3.escritorio #barra-superior { gap: 14px; padding-left: calc(20px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
 html body #hud.hud3.escritorio .bs-marca { font-size: 21px; padding-right: 18px; }
 html body #hud.hud3.escritorio .bs-nacion { max-width: 280px; gap: 10px; }
@@ -7663,15 +7664,15 @@ html body #hud.hud3.escritorio .lb-modo button { height: 28px; font-size: 12.5px
 html body #hud.hud3.escritorio:not(.x) #lista-clasificacion li { grid-template-columns: 20px 22px minmax(0, 1fr) 56px; gap: 6px; padding: 5px 6px; font-size: 13.5px; }
 html body #hud.hud3.escritorio .lb-pie { padding: 7px 4px 0; }
 html body #hud.hud3.escritorio .lb-ver { padding: 4px 10px; border: 1px solid rgba(233, 185, 85, 0.55); border-radius: 8px; font-size: 12px; }
-/* Abajo a la izquierda: ayuntamiento y grupos de edificios */
+/* Abajo a la izquierda: el ayuntamiento */
 html body #hud.hud3.escritorio .dock-izq { display: flex; flex-direction: column; position: fixed; z-index: 5; left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); width: var(--dock-w); pointer-events: none; }
 html body #hud.hud3.escritorio .dock-izq > * { pointer-events: auto; }
 html body #hud.hud3.escritorio .dock-izq #pj-banco {
   position: relative; left: auto; bottom: auto; width: auto; margin: 0;
   display: grid; grid-template-columns: 136px minmax(0, 1fr) auto; grid-template-areas: "em tit acc" "em sig sig" "em btn btn" "chips chips banco" "extra extra extra";
   align-items: center; gap: 8px 12px; padding: 12px 14px 12px 10px;
-  border-radius: 14px 14px 0 0; border: 1px solid var(--hud-filete); border-bottom: 0; background: var(--hud-fondo);
-  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.07), 0 -4px 20px rgba(0, 0, 0, 0.35);
+  border-radius: 14px; border: 1px solid var(--hud-filete); background: var(--hud-fondo);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.07), 0 10px 26px rgba(0, 0, 0, 0.45);
 }
 html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-cab { display: contents; }
 html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-emblema { grid-area: em; width: 136px; height: 136px; align-self: start; margin-top: -26px; }
@@ -7688,34 +7689,8 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-chips { grid-area: chip
 html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-banco { grid-area: banco; margin: 0; }
 html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-extra { grid-area: extra; }
 html body #hud.hud3.escritorio .dock-izq #pj-banco[data-estado="fundar"] .ayto-chips, html body #hud.hud3.escritorio .dock-izq #pj-banco[data-estado="fundar"] .ayto-banco { display: none; }
-html body #hud.hud3.escritorio .dock-izq #pj-banco[hidden] + .grupos-obras { border-radius: 14px; border-top: 1px solid var(--hud-filete); }
-html body #hud.hud3.escritorio .grupos-obras { position: relative; margin: 0; padding: 10px; border-radius: 0 0 14px 14px; border: 1px solid var(--hud-filete); border-top: 1px solid rgba(214, 170, 80, 0.2); background: var(--hud-fondo); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); }
-html body #hud.hud3.escritorio .grupos-obras[hidden] { display: none; }
-html body #hud.hud3.escritorio .grupos-obras .pj-obras { margin: 0; opacity: 1; height: auto; pointer-events: auto; }
-html body #hud.hud3.escritorio .grupos-obras #construir.agrupado { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
-html body #hud.hud3.escritorio .grupos-obras #construir.agrupado .grupo-obras { display: block; padding: 0; border: 0; }
-html body #hud.hud3.escritorio .grupos-obras #construir.agrupado .grupo-obras .g-items { display: none; }
-html body #hud.hud3.escritorio .grupos-obras .g-tab {
-  pointer-events: auto; width: 100%; height: 62px; display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 8px;
-  padding: 6px 10px; border-radius: 12px; border: 1px solid rgba(214, 170, 80, 0.35); background: linear-gradient(180deg, rgba(36, 44, 70, 0.9), rgba(14, 18, 32, 0.9));
-  font-size: 15px; font-weight: 800; letter-spacing: 0; text-transform: none; color: #fff3cf; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.07);
-}
-html body #hud.hud3.escritorio .grupos-obras .g-tab:hover { border-color: rgba(233, 185, 85, 0.8); }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-icono { display: block; grid-row: 1 / 3; width: 46px; height: 46px; padding: 0; background: none; }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-nombre { align-self: end; }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-cuenta { align-self: start; font-size: 12px; font-weight: 700; color: var(--texto-3); }
-html body #hud.hud3.escritorio .grupos-obras .g-tab.listo .g-cuenta { color: var(--ok); }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-punto { display: none; }
-html body #hud.hud3.escritorio .grupos-obras .g-tab::after { display: none; }
-html body #hud.hud3.escritorio .grupos-obras .grupo-obras.abierto .g-tab, html body #hud.hud3.escritorio .grupos-obras .g-tab.activo { border-color: var(--hud-oro); background: linear-gradient(180deg, rgba(233, 185, 85, 0.26), rgba(233, 185, 85, 0.08)); box-shadow: 0 0 16px rgba(255, 211, 107, 0.3); }
-/* Bandeja del ordenador: sobre los grupos */
-.bandeja-obras.escritorio { border-color: rgba(214, 170, 80, 0.5); }
-.bandeja-obras.escritorio .g-items { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
-#hud .bandeja-obras.escritorio .obra { min-height: 84px; }
-#hud .bandeja-obras.escritorio .obra canvas { width: 36px; height: 36px; }
-#hud .bandeja-obras.escritorio .obra .b-tecla { display: block; position: absolute; top: 4px; left: 6px; font-size: 10px; color: var(--texto-3); }
-/* Fuerza de ataque: abajo en el centro, entre el ayuntamiento y el minimapa */
-html body #hud.hud3.escritorio .pie-centro { left: calc(32px + var(--dock-w)); right: calc(32px + var(--mm-w) + 60px); transform: none; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); align-items: center; }
+/* Fuerza de ataque y edificios: abajo en el centro, entre el ayuntamiento y el minimapa */
+html body #hud.hud3.escritorio .pie-centro { left: calc(32px + var(--dock-w)); right: calc(32px + var(--mm-ancho, 290px)); transform: none; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); align-items: center; }
 html body #hud.hud3.escritorio #pie-centro #panel-jugador { padding: 12px 22px; border-radius: 14px; border-color: var(--hud-filete); background: var(--hud-fondo); }
 html body #hud.hud3.escritorio #panel-jugador .ratio-titulo { font-size: 13px; color: #fff3cf; }
 html body #hud.hud3.escritorio #panel-jugador .ratio-titulo::before { font-size: 16px; }
@@ -7798,8 +7773,6 @@ html body #hud.hud3.escritorio #panel-jugador .ratio input { flex: 1 1 auto; wid
   html body #hud.hud3 #panel-jugador .g-tab .g-punto { display: none; }
   html body #hud.hud3 #panel-jugador .grupo-obras.abierto .g-tab, html body #hud.hud3 #panel-jugador .g-tab.activo { border-color: var(--hud-oro); box-shadow: 0 0 12px rgba(255, 211, 107, 0.35); }
 }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-nombre { font-size: 15px; }
-html body #hud.hud3.escritorio .grupos-obras .g-tab .g-cuenta { font-size: 12.5px; }
 @media (max-width: 720px) {
   html body #hud.hud3 #clasificacion.plegado .cab-plegable { justify-content: flex-start; }
   html body #hud.hud3 #clasificacion.plegado .cab-extra { margin-left: 2px; }
@@ -7843,4 +7816,46 @@ html body #hud.hud3.escritorio .dock-izq #ayto-nombre { font-size: 16.5px; }
   /* Móvil estrecho: solo tu bandera, para que quepan las tres cifras */
   html body #hud.hud3 #pj-nombre { display: none; }
   html body #hud.hud3 .bs-reloj { padding: 0 2px; }
+}
+/* Ordenador: los edificios a la vista en la barra del centro, bajo la fuerza de ataque */
+html body #hud.hud3.escritorio #pie-centro { gap: 8px; }
+html body #hud.hud3.escritorio #pie-centro #barra-obras { padding: 9px 14px 10px; border-radius: 14px; border-color: var(--hud-filete); background: var(--hud-fondo); box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.07), 0 10px 26px rgba(0, 0, 0, 0.45); }
+html body #hud.hud3.escritorio #barra-obras .g-tab { font-size: 11px; }
+html body #hud.hud3.escritorio #barra-obras .g-tab .g-cuenta { display: none; }
+html body #hud.hud3.escritorio #barra-obras .obra { border-color: rgba(214, 170, 80, 0.28); }
+/* Ayuntamiento más estrecho (deja sitio a la barra del centro): castillo
+   algo menor, «Mover» solo con su icono y las cifras sin rótulo */
+html body #hud.hud3.escritorio .dock-izq #pj-banco { --castillo: 128px; grid-template-columns: var(--castillo) minmax(0, 1fr) auto; }
+html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-emblema, html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-emblema canvas { width: var(--castillo); height: var(--castillo); }
+html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-tit { padding-right: 68px; }
+html body #hud.hud3.escritorio .dock-izq #ayto-mover:not(.con-texto) { width: 28px; padding: 0; justify-content: center; }
+html body #hud.hud3.escritorio .dock-izq #ayto-mover:not(.con-texto) #ayto-mover-t { display: none; }
+html body #hud.hud3.escritorio .dock-izq #ayto-mover svg { width: 14px; height: 14px; flex: none; }
+@media (max-width: 1599px) {
+  html body #hud.hud3.escritorio .dock-izq #pj-banco { --castillo: 118px; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-emblema { margin-top: -20px; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: none; }
+}
+@media (max-width: 1439px) {
+  html body #hud.hud3.escritorio .dock-izq #pj-banco { --castillo: 100px; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-emblema { margin-top: -14px; }
+  html body #hud.hud3.escritorio .dock-izq #ayto-nombre { font-size: 15px; }
+  html body #hud.hud3.escritorio .bs-marca > span { display: none; }
+  html body #hud.hud3.escritorio .bs-marca { padding-right: 10px; }
+}
+@media (max-width: 1365px) {
+  html body #hud.hud3.escritorio .bs-terr .bs-ritmo { display: none; }
+}
+@media (max-width: 1599px) {
+  html body #hud.hud3.escritorio .dock-izq #ayto-nombre { font-size: 16px; letter-spacing: 0.03em; }
+}
+@media (max-width: 1439px) {
+  html body #hud.hud3.escritorio .dock-izq #ayto-nombre { font-size: 14px; }
+  html body #hud.hud3.escritorio .dock-izq #banco-sacar span { display: none; }
+  html body #hud.hud3.escritorio .dock-izq #banco-sacar { padding: 0 9px; }
+}
+/* Cifras del ayuntamiento: icono y valor (su rótulo sale al pasar el ratón) */
+html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: none; }
+@media (max-width: 1439px) {
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-botones { grid-template-columns: minmax(0, 1fr) 34px; }
 }

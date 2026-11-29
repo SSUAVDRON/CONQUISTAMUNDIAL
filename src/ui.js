@@ -534,13 +534,12 @@ export class UI {
     const wide = window.matchMedia?.('(min-width: 1240px) and (min-height: 620px) and (hover: hover) and (pointer: fine)');
     const layout = () => {
       const desk = !!wide?.matches;
-      this.openGroup(null);
+      if (desk) this.openGroup(null);
       $('hud').classList.toggle('escritorio', desk);
-      // En el ordenador (doc-2.6), los tres grupos van bajo el ayuntamiento,
-      // abajo a la izquierda, y su bandeja sube encima; en el móvil, en el panel
-      $('barra-obras').hidden = true;
-      $('grupos-obras').hidden = !desk;
-      if (desk && obras.parentElement !== $('grupos-obras')) $('grupos-obras').append(obras);
+      // En el ordenador, los edificios a la vista en la barra del centro, bajo
+      // la fuerza de ataque; en el móvil, los grupos en el panel y su bandeja
+      $('barra-obras').hidden = !desk;
+      if (desk && obras.parentElement !== $('barra-obras')) $('barra-obras').append(obras);
       else if (!desk && obras.parentElement !== panel) panel.append(obras);
     };
     layout();
@@ -1823,6 +1822,8 @@ export class UI {
    */
   openGroup(id) {
     id = id || null;
+    // En el ordenador los grupos se ven enteros: no hay bandeja
+    if ($('hud').classList.contains('escritorio')) id = null;
     if (id === this._openGroup) return;
     this._openGroup = id;
     const bar = $('construir');
@@ -1849,12 +1850,10 @@ export class UI {
     for (const o of this._groups) if (o !== g && o.list.parentElement !== o.box) o.box.append(o.list);
     tray.dataset.grupo = id;
     tray.replaceChildren(g.list);
-    // Encima de los grupos (en el ordenador, abajo a la izquierda) o del panel, con su mismo ancho
-    const desk = $('hud').classList.contains('escritorio');
-    const r = (desk ? $('grupos-obras') : $('panel-jugador')).getBoundingClientRect();
-    tray.classList.toggle('escritorio', desk);
+    // Encima del panel, con su mismo ancho
+    const r = $('panel-jugador').getBoundingClientRect();
     tray.style.left = `${Math.round(r.left)}px`;
-    tray.style.width = `${Math.round(Math.max(r.width, desk ? 360 : 0))}px`;
+    tray.style.width = `${Math.round(r.width)}px`;
     tray.style.bottom = `${Math.round(window.innerHeight - r.top + 8)}px`;
     const wasHidden = tray.hidden;
     tray.hidden = false;

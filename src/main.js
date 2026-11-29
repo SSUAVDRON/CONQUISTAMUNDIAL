@@ -362,10 +362,11 @@ const minimap = new Minimap(document.getElementById('minimapa-lienzo'), (wx, wy,
   else camera.centerOn(wx, wy);
 });
 const minimapBox = document.getElementById('minimapa');
-// Su altura, para que la clasificación (arriba a la izquierda) no la pise
+// Su tamaño, para que la clasificación y la barra del centro no lo pisen
 if (typeof ResizeObserver !== 'undefined') {
   new ResizeObserver(() => {
     document.documentElement.style.setProperty('--mm-alto', `${Math.round(minimapBox.offsetHeight)}px`);
+    document.documentElement.style.setProperty('--mm-ancho', `${Math.round(minimapBox.offsetWidth)}px`);
   }).observe(minimapBox);
 }
 function setMinimapFolded(folded) {
@@ -387,7 +388,7 @@ function enterGame(game) {
   const small = TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
   // En el ordenador, del ancho del panel de la izquierda (va justo encima)
   const desk = document.getElementById('hud').classList.contains('escritorio');
-  minimap.setMaxSize(small ? 132 : desk ? 300 : 220, small ? 96 : desk ? 140 : 170);
+  minimap.setMaxSize(small ? 132 : desk ? (window.innerWidth >= 1600 ? 300 : 250) : 220, small ? 96 : desk ? 140 : 170);
   minimap.setGame(game, state.renderer, camera);
   setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajustes.minimapa === false);
   state.demo = false;
