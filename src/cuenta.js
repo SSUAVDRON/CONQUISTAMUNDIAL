@@ -119,6 +119,20 @@ export class Account {
     return this._start('entrar', { email, password }, profile);
   }
 
+  /**
+   * Pide el enlace para cambiar la contraseña. El servidor responde lo mismo
+   * exista o no la cuenta; devuelve su mensaje.
+   */
+  async requestReset(email) {
+    const body = await this._post('recuperar', { email });
+    return body.mensaje || 'Si hay una cuenta con ese correo, te hemos enviado un enlace.';
+  }
+
+  /** Contraseña nueva con el token del enlace del correo: entra (las demás sesiones se cierran). */
+  resetPassword(token, password, profile) {
+    return this._start('restablecer', { token, password }, profile);
+  }
+
   /** Cierra la sesión (el progreso se queda también en este dispositivo). */
   async signOut() {
     const token = this.session?.token;

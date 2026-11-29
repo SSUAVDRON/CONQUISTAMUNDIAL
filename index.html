@@ -30,8 +30,8 @@
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=000a65c2c4",
       "./src/config.js": "./src/config.js?v=8a5a2f6697",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
-      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=1bbdc916f8",
-      "./src/cuenta.js": "./src/cuenta.js?v=01bf2e33a2",
+      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=97055a5fb8",
+      "./src/cuenta.js": "./src/cuenta.js?v=10c3332a55",
       "./src/diagnostico.js": "./src/diagnostico.js?v=e5a8fdb869",
       "./src/economia.js": "./src/economia.js?v=0869b29d46",
       "./src/emojis.js": "./src/emojis.js?v=ef56f6a09b",
@@ -43,7 +43,7 @@
       "./src/fin.js": "./src/fin.js?v=7dd122e544",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=cdb016216e",
-      "./src/game.js": "./src/game.js?v=59bbcf8f09",
+      "./src/game.js": "./src/game.js?v=f1cacb1c99",
       "./src/guia.js": "./src/guia.js?v=0f6c88de0d",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
       "./src/home.js": "./src/home.js?v=928549f6bd",
@@ -54,7 +54,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cd1bc1beef",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=94be20dad8",
+      "./src/main.js": "./src/main.js?v=51178b6f72",
       "./src/map.js": "./src/map.js?v=3ed7498ca2",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=e7f298c37c",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=87bade7d81",
@@ -100,7 +100,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=07328c47fe">
+  <link rel="stylesheet" href="css/estilo.css?v=1185d85d8e">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -1363,12 +1363,14 @@
             <span>Nombre de comandante</span>
             <input id="cu-nombre" type="text" autocomplete="nickname" maxlength="18" placeholder="Como te verán en la tabla">
           </label>
-          <label class="cu-campo">
+          <p class="cu-intro" data-solo="recuperar">Escribe el correo de tu cuenta y te enviaremos un enlace para elegir otra contraseña.</p>
+          <p class="cu-intro" data-solo="nueva">Elige una contraseña nueva. Al guardarla entrarás en tu cuenta y se cerrará la sesión en tus otros dispositivos.</p>
+          <label class="cu-campo" data-solo="entrar crear recuperar">
             <span>Correo electrónico</span>
             <input id="cu-email" type="email" autocomplete="email" inputmode="email" required placeholder="tu@correo.com">
           </label>
-          <label class="cu-campo">
-            <span>Contraseña</span>
+          <label class="cu-campo" data-solo="entrar crear nueva">
+            <span id="cu-password-etq">Contraseña</span>
             <span class="cu-clave">
               <input id="cu-password" type="password" autocomplete="current-password" required minlength="8" placeholder="Al menos 8 caracteres">
               <button type="button" id="cu-ver" class="cu-ver" aria-label="Mostrar la contraseña" aria-pressed="false">
@@ -1376,14 +1378,15 @@
               </button>
             </span>
           </label>
-          <div class="cu-fuerza" data-solo="crear" aria-live="polite"><span class="cu-fuerza-barra"><span id="cu-fuerza"></span></span><small id="cu-fuerza-txt"></small></div>
+          <div class="cu-fuerza" data-solo="crear nueva" aria-live="polite"><span class="cu-fuerza-barra"><span id="cu-fuerza"></span></span><small id="cu-fuerza-txt"></small></div>
           <p id="cu-error" class="cu-error" role="alert"></p>
           <button type="submit" id="cu-enviar" class="principal grande cu-enviar">
             <span class="cu-enviar-txt">Entrar</span>
             <span class="cu-spinner" aria-hidden="true"></span>
           </button>
           <div class="cu-proveedores" id="cu-proveedores" hidden></div>
-          <p class="cu-nota" data-solo="entrar">¿Olvidaste la contraseña? Pronto podrás recuperarla por correo.</p>
+          <p class="cu-nota" data-solo="entrar"><button type="button" class="cu-enlace" id="cu-olvide">¿Olvidaste la contraseña?</button></p>
+          <p class="cu-nota" data-solo="recuperar"><button type="button" class="cu-enlace" id="cu-volver">Volver a «Entrar»</button></p>
           <p class="cu-nota" data-solo="crear">Lo que llevas en este dispositivo (nivel, monedas, aspecto y rango) se une a tu cuenta.</p>
         </form>
         <div class="cu-hecho" id="cu-hecho" hidden>
@@ -1506,6 +1509,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=94be20dad8"></script>
+  <script type="module" src="./src/main.js?v=51178b6f72"></script>
 </body>
 </html>

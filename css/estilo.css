@@ -8001,3 +8001,10 @@ html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid v
 /* El relleno de la reserva va dentro de su barrita (una regla vieja lo estiraba por todo el panel) */
 html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra { position: relative; }
 html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { position: absolute; inset: 0 auto 0 0; height: 100%; max-width: 100%; }
+
+/* Recuperar la contraseña (diálogo de la cuenta) */
+.cu-intro { margin: 0 0 2px; font-size: 13.5px; line-height: 1.4; color: var(--texto-2); }
+.cu-intro[hidden] { display: none; }
+.cu-enlace { padding: 6px 4px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cu-enlace:hover { color: #fff3cf; }
+.cu-enlace:focus-visible { outline: 2px solid var(--oro-200, #e3c27a); outline-offset: 2px; border-radius: 4px; }

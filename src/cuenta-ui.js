@@ -87,6 +87,22 @@ export class AccountUI {
       e.preventDefault();
       this.submit();
     });
+    // Recuperar la contraseña: pedir el enlace y volver
+    $('cu-olvide')?.addEventListener('click', () => {
+      const email = $('cu-email').value;
+      this.setMode('recuperar');
+      $('cu-email').value = email;
+      $('cu-email').focus({ preventScroll: true });
+    });
+    $('cu-volver')?.addEventListener('click', () => this.setMode('entrar'));
+  }
+
+  /** El enlace del correo (#/recuperar/<token>): pide la contraseña nueva. */
+  openReset(token) {
+    if (!this.available || !/^[0-9a-f]{64}$/.test(token || '')) return false;
+    this._resetToken = token;
+    this.open('nueva');
+    return true;
   }
 
   /** ¿Hay cuentas aquí? (lo dice main.js tras preguntar al servidor) */
@@ -103,22 +119,27 @@ export class AccountUI {
     for (const id of ['cu-email', 'cu-password', 'cu-nombre']) $(id).classList.remove('mal');
     $('cu-form').hidden = false;
     $('cu-hecho').hidden = true;
-    document.querySelector('.cu-pestanas').hidden = false;
     this.setMode(mode, { animate: false });
     if (mode === 'crear' && this.profile && this.profile.nombre) $('cu-nombre').value = this.profile.nombre.slice(0, 18);
-    abrirDialogo($('dialogo-cuenta'), { foco: mode === 'crear' && !$('cu-nombre').value ? '#cu-nombre' : '#cu-email' });
+    abrirDialogo($('dialogo-cuenta'), { foco: mode === 'nueva' ? '#cu-password' : mode === 'crear' && !$('cu-nombre').value ? '#cu-nombre' : '#cu-email' });
   }
 
   setMode(mode, { animate = true } = {}) {
     const box = $('dialogo-cuenta');
     const body = $('cu-cuerpo');
     const before = body.offsetHeight;
-    this.mode = mode === 'crear' ? 'crear' : 'entrar';
+    this.mode = ['crear', 'recuperar', 'nueva'].includes(mode) ? mode : 'entrar';
     box.dataset.modo = this.mode;
     for (const tab of document.querySelectorAll('.cu-pestanas [role="tab"]')) tab.setAttribute('aria-selected', tab.dataset.modo === this.mode ? 'true' : 'false');
-    for (const el of box.querySelectorAll('[data-solo]')) el.hidden = el.dataset.solo !== this.mode;
-    $('cu-password').setAttribute('autocomplete', this.mode === 'crear' ? 'new-password' : 'current-password');
-    box.querySelector('.cu-enviar-txt').textContent = this.mode === 'crear' ? 'Crear cuenta' : 'Entrar';
+    // Recuperar y la contraseña nueva van sin las pestañas
+    document.querySelector('.cu-pestanas').hidden = this.mode === 'recuperar' || this.mode === 'nueva';
+    for (const el of box.querySelectorAll('[data-solo]')) el.hidden = !el.dataset.solo.split(' ').includes(this.mode);
+    const fresh = this.mode === 'crear' || this.mode === 'nueva';
+    $('cu-password').setAttribute('autocomplete', fresh ? 'new-password' : 'current-password');
+    $('cu-password-etq').textContent = this.mode === 'nueva' ? 'Contraseña nueva' : 'Contraseña';
+    if (!this._title) this._title = $('dcu-titulo')?.textContent || 'Tu cuenta';
+    if ($('dcu-titulo')) $('dcu-titulo').textContent = this.mode === 'recuperar' ? 'Recuperar la contraseña' : this.mode === 'nueva' ? 'Contraseña nueva' : this._title;
+    box.querySelector('.cu-enviar-txt').textContent = { crear: 'Crear cuenta', recuperar: 'Enviarme el enlace', nueva: 'Guardar y entrar' }[this.mode] || 'Entrar';
     this._error('');
     this._strength();
     // La caja cambia de alto con suavidad (Crear cuenta tiene un campo más)
@@ -133,11 +154,23 @@ export class AccountUI {
     const email = $('cu-email').value.trim();
     const password = $('cu-password').value;
     const name = $('cu-nombre').value.trim();
-    if (!EMAIL_RE.test(email)) return this._error('Escribe un correo válido.', 'cu-email');
-    if (this.mode === 'crear' && password.length < 8) return this._error('La contraseña tiene que tener al menos 8 caracteres.', 'cu-password');
-    if (!password) return this._error('Escribe tu contraseña.', 'cu-password');
+    if (this.mode !== 'nueva' && !EMAIL_RE.test(email)) return this._error('Escribe un correo válido.', 'cu-email');
+    if ((this.mode === 'crear' || this.mode === 'nueva') && password.length < 8) return this._error('La contraseña tiene que tener al menos 8 caracteres.', 'cu-password');
+    if (this.mode !== 'recuperar' && !password) return this._error('Escribe tu contraseña.', 'cu-password');
     this._busy(true);
     try {
+      if (this.mode === 'recuperar') {
+        const msg = await this.account.requestReset(email);
+        this._done('Revisa tu correo', msg);
+        return;
+      }
+      if (this.mode === 'nueva') {
+        const state = await this.account.resetPassword(this._resetToken, password, this.profile);
+        this._resetToken = null;
+        this.onSynced();
+        this._done('Contraseña cambiada', `Ya has entrado como ${state.email}. Se ha cerrado la sesión en tus otros dispositivos.`);
+        return;
+      }
       if (this.mode === 'crear') await this.account.register({ email, password, name }, this.profile);
       else await this.account.signIn({ email, password }, this.profile);
       this.onSynced();
@@ -270,10 +303,10 @@ export class AccountUI {
     else hide();
   }
 
-  _done() {
+  _done(title = '', text = '') {
     const fresh = this.mode === 'crear';
-    $('cu-hecho-titulo').textContent = fresh ? '¡Cuenta creada, comandante!' : '¡Bienvenido de vuelta!';
-    $('cu-hecho-texto').textContent = fresh ? 'Tu progreso de este dispositivo ya está en tu cuenta. Entra con ella en cualquier otro y lo tendrás todo.' : 'Tu progreso se ha unido al de tu cuenta.';
+    $('cu-hecho-titulo').textContent = title || (fresh ? '¡Cuenta creada, comandante!' : '¡Bienvenido de vuelta!');
+    $('cu-hecho-texto').textContent = text || (fresh ? 'Tu progreso de este dispositivo ya está en tu cuenta. Entra con ella en cualquier otro y lo tendrás todo.' : 'Tu progreso se ha unido al de tu cuenta.');
     $('cu-form').hidden = true;
     document.querySelector('.cu-pestanas').hidden = true;
     $('cu-hecho').hidden = false;

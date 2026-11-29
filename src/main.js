@@ -1249,6 +1249,23 @@ function scheduleCloudSync(delay = 2500) {
 }
 
 // Cuenta (solo en la web, con la API de cuentas): el perfil entero en el servidor
+/**
+ * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se
+ * guarda y se quita de la dirección al momento (que no quede en el historial
+ * ni se comparta por error); al acabar el arranque se pide la contraseña nueva.
+ */
+let resetToken = null;
+{
+  const m = /^#\/recuperar\/([0-9a-f]{64})$/.exec(typeof location !== 'undefined' ? location.hash || '' : '');
+  if (m) {
+    resetToken = m[1];
+    try {
+      history.replaceState(history.state, '', location.pathname + location.search);
+    } catch {
+      /* marcos aislados: se queda en la dirección */
+    }
+  }
+}
 const account = Account.available()
   ? new Account({
       onChange: (st) => {
@@ -2995,10 +3012,32 @@ async function boot() {
   }
 }
 /** Al arrancar: ¿hay cuentas en este servidor? Y, con sesión, trae el perfil guardado. */
+// El mismo enlace pegado en la pestaña del juego ya abierta (sin recargar)
+window.addEventListener('hashchange', () => {
+  const m = /^#\/recuperar\/([0-9a-f]{64})$/.exec(location.hash || '');
+  if (!m) return;
+  try {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  } catch {
+    /* marcos aislados */
+  }
+  if (state.booted && accountUI.available) accountUI.openReset(m[1]);
+  else resetToken = m[1];
+});
+
 async function syncAtBoot() {
-  if (!account) return;
+  const openReset = (ok) => {
+    if (!resetToken) return;
+    const tok = resetToken;
+    resetToken = null;
+    whenBooted(() => {
+      if (!ok || !accountUI.openReset(tok)) home.flash?.('Este enlace para cambiar la contraseña solo funciona en la web del juego, con conexión.', true);
+    });
+  };
+  if (!account) return openReset(false);
   const ok = await account.probe();
   accountUI.setAvailable(ok);
+  openReset(ok);
   socialUI.setAvailable(ok);
   if (ok && account.signedIn) {
     await account.sync(profile).catch(() => {});

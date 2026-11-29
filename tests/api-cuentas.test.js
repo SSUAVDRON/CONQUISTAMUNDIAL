@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ let dir;
 before(async () => {
   if (!hasPhp) return;
   dir = mkdtempSync(join(tmpdir(), 'cuentas-'));
-  server = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', ROOT], { env: { ...process.env, TRINCHERA_DSN: `sqlite:${join(dir, 'c.db')}`, TRINCHERA_SAL: 'x' }, stdio: 'ignore' });
+  server = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', ROOT], { env: { ...process.env, TRINCHERA_DSN: `sqlite:${join(dir, 'c.db')}`, TRINCHERA_SAL: 'x', TRINCHERA_CORREO_ARCHIVO: join(dir, 'correos.jsonl'), TRINCHERA_URL: `http://127.0.0.1:${PORT}/` }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try {
       await fetch(URL, { method: 'POST', body: '{"accion":"proveedores"}' });
@@ -117,6 +117,63 @@ test('borrar la cuenta (con la contraseña): se van la sesión, el perfil y el c
   assert.equal((await call('borrar_cuenta', { token, password: 'trinchera123' })).status, 200);
   assert.equal((await call('yo', { token })).status, 401);
   assert.equal((await call('entrar', { email, password: 'trinchera123' })).status, 401);
+});
+
+/** Correos «enviados» (en pruebas van a un archivo). */
+const correos = () => (existsSync(join(dir, 'correos.jsonl')) ? readFileSync(join(dir, 'correos.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const tokenDe = (m) => (m.texto.match(/#\/recuperar\/([0-9a-f]{64})/) || [])[1];
+
+test('recuperar la contraseña: respuesta neutral, enlace de un uso por correo, cierra las demás sesiones', { skip }, async () => {
+  const email = correo();
+  const reg = await call('registro', { email, password: 'antigua-123', nombre: 'Olvidona' });
+  const otra = (await call('entrar', { email, password: 'antigua-123' })).body.token;
+  // Exista o no la cuenta, la misma respuesta
+  const si = await call('recuperar', { email });
+  const no = await call('recuperar', { email: `nadie${Date.now()}@ejemplo.com` });
+  assert.equal(si.status, 200);
+  assert.deepEqual(si.body, no.body, 'no se distingue si la cuenta existe');
+  const mios = correos().filter((m) => m.para === email);
+  assert.equal(mios.length, 1, 'un correo, solo para la cuenta que existe');
+  const token = tokenDe(mios[0]);
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.ok(mios[0].texto.startsWith('Hola, Olvidona'), 'saluda con el nombre');
+  assert.ok(mios[0].texto.includes(`http://127.0.0.1:${PORT}/#/recuperar/`), 'el enlace va a la dirección configurada');
+  // Contraseña corta: no
+  assert.equal((await call('restablecer', { token, password: 'corta' })).status, 400);
+  // Cambiarla: entra con una sesión nueva y cierra las demás
+  const ok = await call('restablecer', { token, password: 'nueva-clave-99' });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.match(ok.body.token, /^[0-9a-f]{64}$/);
+  assert.equal(ok.body.cuenta.email, email);
+  assert.equal((await call('yo', { token: reg.body.token })).status, 401, 'la sesión vieja se cierra');
+  assert.equal((await call('yo', { token: otra })).status, 401, 'y la de otro dispositivo');
+  assert.equal((await call('yo', { token: ok.body.token })).status, 200);
+  assert.equal((await call('entrar', { email, password: 'antigua-123' })).status, 401, 'la contraseña vieja ya no vale');
+  assert.equal((await call('entrar', { email, password: 'nueva-clave-99' })).status, 200);
+  // El enlace no vale dos veces
+  const again = await call('restablecer', { token, password: 'otra-mas-123' });
+  assert.equal(again.status, 400);
+  assert.equal(again.body.codigo, 'caducado');
+  // Pedir otro anula el anterior; uno caducado tampoco vale
+  await call('recuperar', { email });
+  await call('recuperar', { email });
+  const [t1, t2] = correos().filter((m) => m.para === email).slice(-2).map(tokenDe);
+  assert.notEqual(t1, t2);
+  assert.equal((await call('restablecer', { token: t1, password: 'otra-mas-123' })).status, 400, 'el primero ya no vale');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dir, 'c.db'));
+  db.exec('UPDATE recuperaciones SET caduca = 0');
+  db.close();
+  assert.equal((await call('restablecer', { token: t2, password: 'otra-mas-123' })).status, 400, 'caducado');
+  // Un token inventado
+  assert.equal((await call('restablecer', { token: 'f'.repeat(64), password: 'otra-mas-123' })).status, 400);
+  assert.equal((await call('restablecer', { token: 'nada', password: 'otra-mas-123' })).status, 400);
+  // Límite por correo: más de 3 en una hora no manda más (y responde igual)
+  const antes = correos().filter((m) => m.para === email).length;
+  const r = await call('recuperar', { email });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, si.body);
+  assert.equal(correos().filter((m) => m.para === email).length, antes, 'sin más correos');
 });
 
 test('límite de cuentas nuevas desde una misma conexión', { skip }, async () => {
