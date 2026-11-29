@@ -126,8 +126,9 @@ export class CapitalPanel {
       return;
     }
     box.className = 'ayto-sig';
-    const items = UNLOCKS[next].map((k) => `<span class="as-it"><img src="${iconUrl(k)}" alt="">${esc(nameOf(k))}</span>`).join('');
-    box.innerHTML = `<span class="as-tit">Nivel ${next}<small>desbloquea</small></span><span class="as-items">${items}</span>`;
+    // «Próximos desbloqueos: ⚓ Puerto + 🚢 Buque» (doc-2.6)
+    const items = UNLOCKS[next].map((k) => `<span class="as-it"><img src="${iconUrl(k)}" alt="">${esc(nameOf(k))}</span>`).join('<span class="as-mas" aria-hidden="true">+</span>');
+    box.innerHTML = `<span class="as-tit">Próximos desbloqueos<small> · nivel ${next}</small></span><span class="as-items">${items}</span>`;
   }
 
   /** Abre o cierra la parte de «Más». */
@@ -168,7 +169,8 @@ export class CapitalPanel {
       this.box.dataset.tier = String(capitalTier(lvl));
     });
     this._set('nombre', cap ? `${lvl}|${tier.name}` : '-', () => {
-      $('ayto-nombre').innerHTML = cap ? `Nivel ${lvl}<small> · ${esc(tier.name)}</small>` : 'Sin fundar';
+      $('ayto-nombre').innerHTML = cap ? `Ayuntamiento<span class="ayto-nv"> · Nv. ${lvl}</span>` : 'Ayuntamiento';
+      this.box.querySelector('.ayto-sec').textContent = cap ? tier.name : 'Sin fundar';
       $('cap-nivel').textContent = String(lvl);
       this._paintCamino(cap ? lvl : -1);
       this._paintNext(cap ? lvl : -1, !!game.rules.capitals);

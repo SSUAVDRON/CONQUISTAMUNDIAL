@@ -18,6 +18,7 @@ export const SETTINGS_DEFAULTS = {
   // Partida
   infoAvanzada: false, // la información avanzada siempre a la vista (si no, con Mayús)
   minimapa: true,
+  minimapaMovil: false, // en el móvil, plegado al empezar (se abre con el globo)
   // Interfaz
   escalaUI: 1, // tamaño de los paneles de la partida
   // Sonido
@@ -84,7 +85,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'invertirRueda']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'invertirRueda']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);

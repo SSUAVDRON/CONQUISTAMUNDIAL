@@ -2612,8 +2612,19 @@ export class Renderer {
         ctx.fill();
       }
       if (!capital && chips) this._garrisonRing(sx, sy, POI_TYPES[pt.kind].color);
+      // (doc-2.6) Con la etiqueta: una píldora oscura con filete dorado que
+      // nace del icono, con su nombre y lo que da (como en la maqueta)
+      const pill = !capital && chips && !(mine && pt.active !== human.id);
+      if (pill) {
+        const T = POI_TYPES[pt.kind];
+        const state = mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5';
+        const ps = this._poiPill(named || zr >= 1.8 ? T.name : '', T.short, state, mine, Math.round(size * 0.55));
+        const pw = ps.width / this.dpr;
+        const ph = ps.height / this.dpr;
+        ctx.drawImage(ps, Math.round(sx - size * 0.55 - 2), Math.round(sy - ph / 2), pw, ph);
+      }
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
-      if (capital) continue;
+      if (capital || pill) continue;
       // (doc-2.3) Tuyo sin activar: la etiqueta para pagar, a cualquier zoom
       if (mine && pt.active !== human.id) {
         this._activateChip(sx, sy + size * 0.6, game.activationCost(human, 'point'), human.gold, 'point', pt.id);
@@ -2629,6 +2640,63 @@ export class Renderer {
       }
       this._blitChip(this._chipSprite(T.short, T.color, mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5'), sx, y);
     }
+  }
+
+  /**
+   * Píldora de un lugar de interés (doc-2.6): fondo oscuro, filete dorado (o
+   * verde si es tuyo), hueco a la izquierda para su icono y, a la derecha, su
+   * nombre en dorado y lo que da en blanco (con su estado al lado).
+   */
+  _poiPill(name, effect, state, mine, pad) {
+    const d = this.dpr;
+    const key = `poipill|${name}|${effect}|${state}|${mine ? 1 : 0}|${pad}|${d}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (c) return c;
+    if (this._sprites.size > 600) this._sprites.clear();
+    const fName = `800 ${9.5 * d}px system-ui, sans-serif`;
+    const fEff = `800 ${10.5 * d}px system-ui, sans-serif`;
+    const fState = `600 ${9 * d}px system-ui, sans-serif`;
+    const m = makeCanvas(1, 1).getContext('2d');
+    m.font = fName;
+    const nw = name ? m.measureText(name).width : 0;
+    m.font = fEff;
+    const ew = m.measureText(effect).width;
+    m.font = fState;
+    const sw = state ? m.measureText(state).width + 6 * d : 0;
+    const left = (pad * 2 + 6) * d;
+    const h = (name ? 30 : 20) * d;
+    const w = Math.ceil(left + Math.max(nw, ew + sw) + 10 * d);
+    c = makeCanvas(w + 2 * d, h + 2 * d);
+    const g = c.getContext('2d');
+    g.translate(d, d);
+    g.beginPath();
+    g.roundRect(0, 0, w, h, Math.min(h / 2, 10 * d));
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, 'rgba(22, 28, 44, 0.94)');
+    bg.addColorStop(1, 'rgba(8, 11, 20, 0.94)');
+    g.fillStyle = bg;
+    g.fill();
+    g.lineWidth = 1.2 * d;
+    g.strokeStyle = mine ? 'rgba(120, 230, 150, 0.9)' : 'rgba(214, 170, 80, 0.85)';
+    g.stroke();
+    g.textBaseline = 'middle';
+    if (name) {
+      g.font = fName;
+      g.fillStyle = '#f6d27a';
+      g.fillText(name, left, h * 0.32);
+    }
+    const ey = name ? h * 0.7 : h / 2 + 0.5 * d;
+    g.font = fEff;
+    g.fillStyle = '#ffffff';
+    g.fillText(effect, left, ey);
+    if (state) {
+      g.font = fState;
+      g.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      g.fillText(state, left + ew + 6 * d, ey);
+    }
+    this._sprites.set(key, c);
+    return c;
   }
 
   _pointSprite(kind, p, size) {
@@ -4259,7 +4327,7 @@ export class Renderer {
     const lift = (nameSize ? nameSize * 1.1 : 0) + 18 + Math.sin(now / 260) * 3;
     // El globo se dibuja una vez (por color y resolución) y se copia
     const d = this.dpr;
-    const key = `${human.color}|${d}`;
+    const key = `verde|${d}`;
     if (this._youKey !== key) {
       this._youKey = key;
       const W = 40;
@@ -4274,13 +4342,20 @@ export class Renderer {
       g.moveTo(x - 5, y + 3);
       g.lineTo(x, y + 9);
       g.lineTo(x + 5, y + 3);
-      g.fillStyle = rgbToCss(human.color);
+      // (doc-2.6) Verde, como en la maqueta: se distingue de cualquier nación
+      const grad = g.createLinearGradient(0, y - 15, 0, y + 9);
+      grad.addColorStop(0, '#5fe07a');
+      grad.addColorStop(1, '#1f9a3e');
+      g.fillStyle = grad;
       g.fill();
       g.lineWidth = 2;
-      g.strokeStyle = '#ffffff';
+      g.strokeStyle = '#eaffef';
       g.stroke();
       g.fillStyle = '#ffffff';
+      g.shadowColor = 'rgba(0, 60, 20, 0.6)';
+      g.shadowBlur = 2;
       g.fillText('TÚ', x, y - 6 + 0.5);
+      g.shadowBlur = 0;
     }
     const c = this._youCanvas;
     ctx.drawImage(c, Math.round((sx - 20) * d) / d, Math.round((sy - lift - 22) * d) / d, c.width / d, c.height / d);

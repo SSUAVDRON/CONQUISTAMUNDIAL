@@ -3,7 +3,9 @@
 import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, UNLOCK_LEVEL } from './config.js';
 import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
-import { drawBuildingReal, flagCss, hasFlag } from './icons.js';
+import { drawBuildingReal, drawEmblem, drawFlag, flagCss, hasFlag } from './icons.js';
+import { drawReward } from './arte-progreso.js';
+import { drawCastillo } from './arte-hud.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
 import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecanicas.js';
@@ -138,6 +140,15 @@ export function defenseText(d) {
   const out = d.parts.map((p) => `${p.label} ${x(p.mult)}`);
   if (d.terrain && Math.abs(d.terrain.cost - 1) > 0.01) out.push(`${(TERRAIN_NAMES[d.terrain.kind] || 'terreno').toLowerCase()} ${x(d.terrain.cost)}`);
   return out.join(' · ');
+}
+
+/** Dibujo de cada grupo de edificios (monedas, escudo, espadas) para su botón. */
+const GROUP_ART = { economia: 'monedas', defensa: 'escudo', ataque: 'espadas' };
+function drawGroupArt(canvas, group) {
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  const kind = GROUP_ART[group.id];
+  if (!kind || !drawReward(g, kind, canvas.width / 2, canvas.height / 2, canvas.width * 0.92)) drawBuildingReal(g, group.icon, canvas.width / 2, canvas.height / 2, canvas.width * 0.88);
 }
 
 export class UI {
@@ -290,17 +301,20 @@ export class UI {
       tab.setAttribute('aria-expanded', 'false');
       tab.title = group.name;
       const gIcon = document.createElement('canvas');
-      gIcon.width = 40;
-      gIcon.height = 40;
+      gIcon.width = 80;
+      gIcon.height = 80;
       gIcon.className = 'g-icono';
-      drawBuildingReal(gIcon.getContext('2d'), group.icon, 20, 20, 36);
+      drawGroupArt(gIcon, group);
       const gName = document.createElement('span');
       gName.className = 'g-nombre';
       gName.textContent = group.name;
+      // Cuántos de sus edificios puedes pagar ahora («(2)»)
+      const gCount = document.createElement('span');
+      gCount.className = 'g-cuenta';
       const dot = document.createElement('span');
       dot.className = 'g-punto';
       dot.setAttribute('aria-hidden', 'true');
-      tab.append(gIcon, gName, dot);
+      tab.append(gIcon, gName, gCount, dot);
       tab.addEventListener('click', () => this.openGroup(this._openGroup === group.id ? null : group.id));
       const list = document.createElement('div');
       list.className = 'g-items';
@@ -406,7 +420,7 @@ export class UI {
       }
       box.append(tab, list);
       bar.append(box);
-      this._groups.push({ group, box, tab, list, icon: gIcon, shown: group.icon });
+      this._groups.push({ group, box, tab, list, icon: gIcon, count: gCount, shown: group.icon });
     }
     // Ficha de lo que da cada cosa (doc-1.7)
     this._ficha = new FichaUI($('hud'), {
@@ -520,10 +534,13 @@ export class UI {
     const wide = window.matchMedia?.('(min-width: 1240px) and (min-height: 620px) and (hover: hover) and (pointer: fine)');
     const layout = () => {
       const desk = !!wide?.matches;
-      if (desk) this.openGroup(null);
+      this.openGroup(null);
       $('hud').classList.toggle('escritorio', desk);
-      $('barra-obras').hidden = !desk;
-      if (desk && obras.parentElement !== $('barra-obras')) $('barra-obras').append(obras);
+      // En el ordenador (doc-2.6), los tres grupos van bajo el ayuntamiento,
+      // abajo a la izquierda, y su bandeja sube encima; en el móvil, en el panel
+      $('barra-obras').hidden = true;
+      $('grupos-obras').hidden = !desk;
+      if (desk && obras.parentElement !== $('grupos-obras')) $('grupos-obras').append(obras);
       else if (!desk && obras.parentElement !== panel) panel.append(obras);
     };
     layout();
@@ -588,9 +605,54 @@ export class UI {
       if (this._game && this._human) this._updateLeaderboard(this._game, this._human, this._game.map.landCount);
     });
 
-    // Zoom con botones (junto al minimapa)
+    // Controles del mapa (doc-2.6): zoom, tu nación, pantalla completa y minimapa
     $('zoom-mas')?.addEventListener('click', () => this.handlers.onZoom?.(1.45));
     $('zoom-menos')?.addEventListener('click', () => this.handlers.onZoom?.(1 / 1.45));
+    $('btn-centrar')?.addEventListener('click', () => $('btn-mi-nacion')?.click());
+    $('btn-minimapa')?.addEventListener('click', () => $('minimapa-plegar')?.click());
+    const fsBtn = $('btn-pantalla');
+    if (fsBtn) {
+      const root = document.documentElement;
+      if (!root.requestFullscreen && !root.webkitRequestFullscreen) fsBtn.hidden = true;
+      fsBtn.addEventListener('click', () => {
+        const on = document.fullscreenElement || document.webkitFullscreenElement;
+        try {
+          if (on) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+          else (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root)?.catch?.(() => {});
+        } catch {
+          /* el navegador no deja: nada */
+        }
+      });
+      document.addEventListener('fullscreenchange', () => fsBtn.classList.toggle('activo', !!document.fullscreenElement));
+    }
+    // Avisos: los que llegan salen arriba a la derecha (bajo las propuestas
+    // de alianza) y la campana guarda los últimos
+    $('columna-derecha').append($('avisos'));
+    this._history = [];
+    const hist = $('avisos-historial');
+    const bell = $('btn-avisos');
+    const closeHist = () => {
+      hist.hidden = true;
+      bell.setAttribute('aria-expanded', 'false');
+    };
+    bell.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!hist.hidden) return closeHist();
+      this._renderHistory();
+      hist.hidden = false;
+      bell.setAttribute('aria-expanded', 'true');
+      this._setUnread(0);
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!hist.hidden && !hist.contains(e.target) && !bell.contains(e.target)) closeHist();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !hist.hidden) closeHist();
+    });
+    $('ah-silenciar').addEventListener('click', () => {
+      $('avisos').querySelector('.cab-plegable').click();
+      this._renderHistory();
+    });
 
     // Información avanzada: mientras se mantiene Mayús (en el móvil, el botón
     // «Detalles» de cada ficha). Lo marcado con .av solo se ve entonces
@@ -966,6 +1028,9 @@ export class UI {
     }
     const el = document.createElement('div');
     const cat = eventCategory(evt.text);
+    this._history?.unshift({ text: stripLeadingEmoji(evt.text), kind: evt.kind || 'info', cat, tick: evt.tick ?? this._game?.ticks ?? 0 });
+    if (this._history && this._history.length > 15) this._history.length = 15;
+    if (!$('avisos-historial').hidden) this._renderHistory();
     el.className = `evento ${evt.kind || 'info'} cat-${cat}`;
     el.style.setProperty('--dur', `${EVENT_MS}ms`);
     const icon = document.createElement('span');
@@ -1034,8 +1099,39 @@ export class UI {
     $('avisos').classList.toggle('vacio', !$('eventos').children.length && !this._unread);
   }
 
+  /** Lista de los últimos avisos (la campana). */
+  _renderHistory() {
+    const list = $('ah-lista');
+    const items = (this._history || []).map((h) => {
+      const li = document.createElement('li');
+      li.className = `ah-item ${h.kind} cat-${h.cat}`;
+      const icon = document.createElement('span');
+      icon.className = 'ev-icono';
+      icon.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${EVENT_ICONS[h.cat]}</svg>`;
+      const text = document.createElement('span');
+      text.className = 'ah-texto';
+      text.textContent = h.text;
+      const when = document.createElement('small');
+      when.className = 'ah-cuando';
+      when.textContent = formatTime(Math.max(0, ((h.tick - CONFIG.spawnTicks) * TICK_MS) / 1000));
+      li.append(icon, text, when);
+      return li;
+    });
+    list.replaceChildren(...items);
+    $('ah-vacio').hidden = items.length > 0;
+    const muted = $('avisos').classList.contains('plegado');
+    const b = $('ah-silenciar');
+    b.textContent = muted ? 'Mostrar en pantalla' : 'Ocultar en pantalla';
+    b.setAttribute('aria-pressed', String(muted));
+  }
+
   _setUnread(n) {
     this._unread = n;
+    const dot = $('avisos-punto');
+    if (dot) {
+      dot.hidden = !n;
+      dot.textContent = n > 9 ? '9+' : n ? String(n) : '';
+    }
     const badge = $('cab-avisos');
     badge.textContent = n ? String(n) : '';
     badge.classList.toggle('nuevos', n > 0);
@@ -1061,14 +1157,27 @@ export class UI {
       }
       onChange?.(folded);
     };
-    let folded = false;
+    // En el móvil, la clasificación empieza plegada (una píldora con tu puesto) si no se eligió otra cosa
+    const smallDefault = section.dataset.plegable === 'clasificacion' && typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
+    let folded = smallDefault;
     try {
-      folded = localStorage.getItem(key) === '1';
+      const saved = localStorage.getItem(smallDefault ? `${key}.movil` : key);
+      if (saved != null) folded = saved === '1';
     } catch {
-      folded = false;
+      // sin almacenamiento
     }
     set(folded, false);
-    btn.addEventListener('click', () => set(!section.classList.contains('plegado')));
+    btn.addEventListener('click', () => {
+      const f = !section.classList.contains('plegado');
+      set(f, !smallDefault);
+      if (smallDefault) {
+        try {
+          localStorage.setItem(`${key}.movil`, f ? '1' : '0');
+        } catch {
+          // sin almacenamiento
+        }
+      }
+    });
   }
 
   /**
@@ -1286,6 +1395,24 @@ export class UI {
       $('pj-color').style.background = pc;
       $('panel-jugador').style.setProperty('--pj-color', pc);
     }
+    // Su bandera (o su emblema) junto al nombre
+    const flagCode = human.flag || human.emblem?.flag || '';
+    const flagKey = `${flagCode}|${JSON.stringify(human.emblem || null)}`;
+    if (this._pjFlag !== flagKey) {
+      const c = $('pj-bandera');
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, c.width, c.height);
+      let ok = false;
+      if (flagCode && hasFlag(flagCode)) ok = drawFlag(g, flagCode, c.width / 2, c.height / 2, c.height - 4) !== false;
+      else if (human.emblem) {
+        drawEmblem(g, human.emblem, c.width / 2, c.height / 2, c.height - 2);
+        ok = true;
+      }
+      c.hidden = !ok;
+      $('pj-color').hidden = ok;
+      // (si la bandera aún no ha cargado, se vuelve a intentar)
+      if (ok || !flagCode) this._pjFlag = flagKey;
+    }
     txt('pj-nombre', human.name);
     const max = human.maxTroops();
     const coop = this.coop;
@@ -1343,7 +1470,7 @@ export class UI {
     // Ayuntamiento (tu capital): nivel, mejora, oro, murallas y banco
     const capB = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
     this._capPanel.update(game, human, playing, buildMode === 'moveCap');
-    if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 });
+    if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 }, !!capB);
     txt('ratio-valor', `${Math.round(ratio * 100)}%`);
     cssProp($('ratio'), '--valor', `${Math.round(ratio * 100)}%`);
 
@@ -1422,15 +1549,25 @@ export class UI {
       const btns = g.group.kinds.map((k) => this._buildButtons.get(k));
       const visible = btns.filter((b) => !b.hidden);
       g.box.hidden = !visible.length;
-      g.tab.classList.toggle('listo', playing && visible.some((b) => !b.classList.contains('caro')));
+      const affordable = playing ? visible.filter((b) => !b.classList.contains('caro')).length : 0;
+      g.tab.classList.toggle('listo', affordable > 0);
+      const cnt = `(${affordable})`;
+      if (g.count.textContent !== cnt) {
+        g.count.textContent = cnt;
+        g.count.dataset.n = String(affordable);
+        g.count.classList.toggle('cero', !affordable);
+      }
       const active = g.group.kinds.includes(buildMode) ? buildMode : buildMode === 'capital' && g.group.id === 'economia' ? 'capital' : null;
       g.tab.classList.toggle('activo', !!active);
       const want = active || g.group.icon;
       if (g.shown !== want) {
         g.shown = want;
-        const ctx = g.icon.getContext('2d');
-        ctx.clearRect(0, 0, 40, 40);
-        drawBuildingReal(ctx, want, 20, 20, 36);
+        if (want === g.group.icon) drawGroupArt(g.icon, g.group);
+        else {
+          const ctx = g.icon.getContext('2d');
+          ctx.clearRect(0, 0, 80, 80);
+          drawBuildingReal(ctx, want, 40, 40, 70);
+        }
       }
     }
 
@@ -1614,22 +1751,24 @@ export class UI {
    * Emblema de la capital en el panel (doc-1.8): el medallón de su metal,
    * con su resplandor, brillo, chispas y rayos (unas 25 veces por segundo).
    */
-  _drawCapitalEmblem(cap) {
+  _drawCapitalEmblem(cap, founded = true) {
     const lvl = cap.up || 0;
     const tier = capitalTier(lvl);
     const box = $('pj-banco');
     if (box.dataset.tier !== String(tier)) box.dataset.tier = String(tier);
     const now = performance.now();
     const animated = CAPITAL_TIERS[tier].glow > 0 && !document.hidden;
-    if (this._emblemLvl === lvl && (!animated || now - (this._emblemAt || 0) < 40)) return;
+    if (this._emblemLvl === lvl && this._emblemFounded === founded && (!animated || now - (this._emblemAt || 0) < 40)) return;
     this._emblemAt = now;
     const c = $('cap-icono');
-    if (this._emblemLvl !== lvl || !this._emblemSprite) {
+    if (this._emblemLvl !== lvl || this._emblemFounded !== founded || !this._emblemSprite) {
       this._emblemLvl = lvl;
+      this._emblemFounded = founded;
+      // El castillo del ayuntamiento (doc-2.6), en gris si aún no está fundado
       const s = document.createElement('canvas');
       s.width = c.width;
       s.height = c.height;
-      drawCapitalEmblem(s.getContext('2d'), s.width / 2, s.height / 2 + 2, s.width * 0.52, lvl, {});
+      drawCastillo(s.getContext('2d'), s.width / 2, s.height / 2, s.width * 0.98, lvl, { fundado: founded });
       this._emblemSprite = s;
       // El botón de mejorar la capital de la barra lleva el mismo emblema
       const icon = this._buildIcons.get('capUp');
@@ -1642,10 +1781,10 @@ export class UI {
     }
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
-    const size = c.width * 0.52;
-    if (animated) drawCapitalFx(g, c.width / 2, c.height / 2 + 2, size, lvl, now, { back: true });
+    const size = c.width * 0.42;
+    if (animated && founded) drawCapitalFx(g, c.width / 2, c.height * 0.46, size, lvl, now, { back: true });
     g.drawImage(this._emblemSprite, 0, 0);
-    if (animated) drawCapitalFx(g, c.width / 2, c.height / 2 + 2, size, lvl, now, { back: false });
+    if (animated && founded) drawCapitalFx(g, c.width / 2, c.height * 0.46, size, lvl, now, { back: false });
   }
 
   /**
@@ -1684,8 +1823,6 @@ export class UI {
    */
   openGroup(id) {
     id = id || null;
-    // En el ordenador los grupos se ven enteros: no hay bandeja
-    if ($('hud').classList.contains('escritorio')) id = null;
     if (id === this._openGroup) return;
     this._openGroup = id;
     const bar = $('construir');
@@ -1712,10 +1849,12 @@ export class UI {
     for (const o of this._groups) if (o !== g && o.list.parentElement !== o.box) o.box.append(o.list);
     tray.dataset.grupo = id;
     tray.replaceChildren(g.list);
-    // Encima del panel, con su mismo ancho
-    const r = $('panel-jugador').getBoundingClientRect();
+    // Encima de los grupos (en el ordenador, abajo a la izquierda) o del panel, con su mismo ancho
+    const desk = $('hud').classList.contains('escritorio');
+    const r = (desk ? $('grupos-obras') : $('panel-jugador')).getBoundingClientRect();
+    tray.classList.toggle('escritorio', desk);
     tray.style.left = `${Math.round(r.left)}px`;
-    tray.style.width = `${Math.round(r.width)}px`;
+    tray.style.width = `${Math.round(Math.max(r.width, desk ? 360 : 0))}px`;
     tray.style.bottom = `${Math.round(window.innerHeight - r.top + 8)}px`;
     const wasHidden = tray.hidden;
     tray.hidden = false;
@@ -2300,8 +2439,20 @@ export class UI {
     const rank = alive.indexOf(human);
     if (rank >= 10) rows.push(human);
     const pl = placement(game, human);
-    $('cab-puesto').textContent = byValue ? (rank >= 0 ? `${rank + 1}.º` : '—') : `${pl.place}.º`;
-    const verTxt = $('clasificacion').classList.contains('lb-ampliada') ? 'Ver menos ‹' : `Ver las ${alive.length} naciones ›`;
+    // «91.º» y, plegada (la píldora del móvil), «/ 91»
+    const puesto = byValue ? (rank >= 0 ? `${rank + 1}.º` : '—') : `${pl.place}.º`;
+    const cabKey = `${puesto}|${alive.length}`;
+    if ($('cab-puesto').dataset.k !== cabKey) {
+      $('cab-puesto').dataset.k = cabKey;
+      $('cab-puesto').innerHTML = `${puesto}<small class="cab-de"> / ${alive.length}</small>`;
+    }
+    const verTxt = $('clasificacion').classList.contains('lb-ampliada') ? 'Ver menos ‹' : 'Ver todas ›';
+    const enPartida = `${alive.length} naciones`;
+    const ep = $('lb-en-partida');
+    if (ep && ep.dataset.n !== enPartida) {
+      ep.dataset.n = enPartida;
+      ep.innerHTML = `En partida: <b>${enPartida}</b>`;
+    }
     if (this._lbVerTxt !== verTxt) {
       this._lbVerTxt = verTxt;
       $('lb-ver').textContent = verTxt;
@@ -2328,7 +2479,7 @@ export class UI {
         const mark = li.querySelector('.marca-pais');
         if (hasFlag(p.flag)) {
           mark.className = 'marca-pais bandera';
-          mark.style.cssText = flagCss(p.flag, 16);
+          mark.style.cssText = flagCss(p.flag, 20);
         } else {
           mark.className = 'marca-pais muestra';
           mark.style.background = rgbToCss(p.color);

@@ -373,10 +373,13 @@ function setMinimapFolded(folded) {
   box.classList.toggle('plegado', folded);
   document.getElementById('minimapa-plegar').setAttribute('aria-label', folded ? 'Mostrar el minimapa' : 'Ocultar el minimapa');
 }
+/** Pantalla pequeña (móvil): el minimapa empieza plegado y se abre con el botón del globo (doc-2.6). */
+const smallScreen = () => TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
 document.getElementById('minimapa-plegar').addEventListener('click', () => {
   const folded = !document.getElementById('minimapa').classList.contains('plegado');
   setMinimapFolded(folded);
-  profile.ajustes.minimapa = !folded;
+  if (smallScreen()) profile.ajustes.minimapaMovil = !folded;
+  else profile.ajustes.minimapa = !folded;
   saveProfile(profile);
 });
 
@@ -386,7 +389,7 @@ function enterGame(game) {
   const desk = document.getElementById('hud').classList.contains('escritorio');
   minimap.setMaxSize(small ? 132 : desk ? 300 : 220, small ? 96 : desk ? 140 : 170);
   minimap.setGame(game, state.renderer, camera);
-  setMinimapFolded(profile.ajustes.minimapa === false);
+  setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajustes.minimapa === false);
   state.demo = false;
   socialUI.hideToast(); // una invitación no saca a nadie de su partida
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
