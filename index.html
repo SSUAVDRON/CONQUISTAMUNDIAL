@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="00632c1 2026-11-29 17:15 UTC">
+<meta name="trinchera-build" content="f09a0f1 2026-11-29 18:55 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -7869,6 +7869,202 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
   html body #hud.hud3.escritorio .dock-izq #pj-banco .cap-botones { grid-template-columns: minmax(0, 1fr) 34px; }
 }
 
+/* ===================== Reserva del ayuntamiento (plan P0-01) ===================== */
+/* Botón del ayuntamiento: reserva, ocupación y «›» (abre la ficha) */
+#pj-banco.ayto .ayto-chips { grid-template-columns: 1fr 1fr; }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto 5px; align-items: center; column-gap: 7px; row-gap: 4px;
+  width: 100%; min-height: 40px; margin: 0; padding: 5px 8px; border-radius: 9px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(214, 170, 80, 0.45); background: linear-gradient(180deg, rgba(233, 185, 85, 0.14), rgba(233, 185, 85, 0.04)); color: #fff3cf; font: inherit;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva:hover { border-color: var(--hud-oro, #ffd36b); background: linear-gradient(180deg, rgba(233, 185, 85, 0.24), rgba(233, 185, 85, 0.08)); }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva:active { transform: scale(0.98); }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva[aria-expanded="true"] { border-color: var(--hud-oro, #ffd36b); box-shadow: 0 0 12px rgba(255, 211, 107, 0.3); }
+#pj-banco.ayto .ayto-reserva > i { grid-row: 1 / 3; display: grid; place-items: center; color: var(--hud-oro, #ffd36b); }
+#pj-banco.ayto .ayto-reserva > i svg { width: 18px; height: 18px; }
+#pj-banco.ayto .ayto-reserva .ar-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
+#pj-banco.ayto .ayto-reserva .ar-txt > small { font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hud-oro, #ffd36b); }
+#pj-banco.ayto .ayto-reserva .ar-txt b { font-size: 13px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pj-banco.ayto .ayto-reserva .ar-txt b small { font-size: 10.5px; font-weight: 600; color: var(--texto-3, #8c94a6); }
+#pj-banco.ayto .ayto-reserva .ar-barra { grid-column: 2 / 4; grid-row: 2; height: 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.4); overflow: hidden; }
+#pj-banco.ayto .ayto-reserva .ar-barra > span { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #d99a2b, #ffd87a); transition: width 0.3s; }
+#pj-banco.ayto .ayto-reserva.llena .ar-barra > span { background: linear-gradient(90deg, #4fbf6a, #9be7a8); }
+#pj-banco.ayto .ayto-reserva .ar-pct { grid-row: 1; font-size: 11px; font-weight: 800; color: var(--texto-2, #b9c0cf); font-variant-numeric: tabular-nums; }
+#pj-banco.ayto .ayto-reserva .ar-flecha { grid-row: 1 / 3; width: 12px; height: 12px; color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-banco { align-self: stretch; display: flex; }
+/* Móvil (fila corta): castillo, mejorar, «Reserva» y «Más» */
+@media (max-width: 720px), (max-height: 500px) {
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-reserva { order: 3; width: auto; min-height: 38px; grid-template-columns: auto auto; column-gap: 5px; padding: 3px 7px; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-pct, #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-flecha { display: none; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-barra { grid-column: 2; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-txt b small { display: none; }
+  #pj-banco.ayto:not(.abierto) .ayto-reserva .ar-txt b { font-size: 12px; }
+}
+
+/* Píldora de la reserva en la barra de arriba (ordenador) y las tropas, que la abren */
+html body #hud.hud3 .bs-reserva {
+  display: inline-grid; grid-template-columns: auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 7px; align-self: center;
+  height: 40px; padding: 0 11px; border-radius: 10px; cursor: pointer; font: inherit;
+  border: 1px solid rgba(214, 170, 80, 0.45); background: linear-gradient(180deg, rgba(233, 185, 85, 0.13), rgba(233, 185, 85, 0.03)); color: #fff3cf;
+}
+html body #hud.hud3 .bs-reserva[hidden] { display: none; }
+html body #hud.hud3 .bs-reserva:hover, html body #hud.hud3 .bs-reserva[aria-expanded="true"] { border-color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3 .bs-reserva svg { grid-row: 1 / 3; width: 18px; height: 18px; color: var(--hud-oro, #ffd36b); }
+html body #hud.hud3 .bs-reserva .bs-etq { font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--hud-oro, #ffd36b); line-height: 1; }
+html body #hud.hud3 .bs-reserva .bs-valor { font-size: 14px; font-weight: 800; color: #fff; line-height: 1.1; }
+html body #hud.hud3 .cifra-pob.abre-reserva { cursor: pointer; }
+html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid var(--hud-oro, #ffd36b); outline-offset: 2px; border-radius: 8px; }
+@media (max-width: 1239px) {
+  html body #hud.hud3 .bs-reserva { display: none; }
+}
+
+/* La ficha: encima del ayuntamiento en el ordenador; panel inferior en el móvil */
+#hud .reserva {
+  position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 10px;
+  width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--hud-top, 60px) - 24px); overflow: auto; overscroll-behavior: contain;
+  left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(16px + var(--banco-alto, 220px) + 12px + env(safe-area-inset-bottom, 0px));
+  padding: 14px 16px 16px; border-radius: 16px; border: 1px solid var(--hud-filete, rgba(214, 170, 80, 0.5));
+  background: linear-gradient(180deg, rgba(24, 31, 52, 0.98), rgba(10, 14, 26, 0.98)); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 190, 0.07);
+  color: var(--texto-1, #e6e8ee); pointer-events: auto; touch-action: pan-y;
+}
+#hud .reserva[hidden] { display: none; }
+#hud .reserva.entra { animation: reservaEntra 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes reservaEntra { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.reserva .rs-asa { display: none; }
+.reserva .rs-cab { display: flex; align-items: center; gap: 10px; }
+.reserva .rs-ic { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: rgba(233, 185, 85, 0.14); color: var(--hud-oro, #ffd36b); }
+.reserva .rs-ic svg { width: 20px; height: 20px; }
+.reserva .rs-tit { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.reserva .rs-tit strong { font-family: var(--serif, Georgia, serif); font-size: 16px; letter-spacing: 0.03em; color: #fff3cf; }
+.reserva .rs-tit small { font-size: 11.5px; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cerrar { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--texto-2, #b9c0cf); cursor: pointer; }
+.reserva .rs-cerrar:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.reserva .rs-cerrar svg { width: 16px; height: 16px; }
+.reserva .rs-cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reserva .rs-cifra { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+.reserva .rs-cifra.rs-res { border-color: rgba(214, 170, 80, 0.4); background: rgba(233, 185, 85, 0.08); }
+.reserva .rs-cifra > small { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cifra.rs-res > small { color: var(--hud-oro, #ffd36b); }
+.reserva .rs-cifra b { font-size: 20px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; }
+.reserva .rs-cifra b small { font-size: 12px; font-weight: 700; color: var(--texto-3, #8c94a6); }
+.reserva .rs-cifra > span { font-size: 11px; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-barra { position: relative; height: 8px; border-radius: 5px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.reserva .rs-barra .rs-lleno { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 5px; background: linear-gradient(90deg, #d99a2b, #ffd87a); transition: width 0.25s; }
+.reserva .rs-barra .rs-cambio { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: repeating-linear-gradient(135deg, rgba(120, 230, 150, 0.95) 0 5px, rgba(80, 190, 110, 0.95) 5px 10px); transition: left 0.2s, width 0.2s; }
+.reserva[data-op="out"] .rs-barra .rs-cambio { background: repeating-linear-gradient(135deg, rgba(255, 170, 90, 0.95) 0 5px, rgba(220, 120, 60, 0.95) 5px 10px); }
+.reserva .rs-modo { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(0, 0, 0, 0.35); }
+.reserva .rs-modo button { height: 36px; border: 0; border-radius: 9px; background: none; color: var(--texto-2, #b9c0cf); font: inherit; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.reserva .rs-modo button[aria-selected="true"] { background: linear-gradient(180deg, rgba(233, 185, 85, 0.3), rgba(233, 185, 85, 0.12)); color: #fff3cf; box-shadow: inset 0 0 0 1px rgba(255, 211, 107, 0.55); }
+.reserva .rs-cant { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.reserva .rs-etq { font-size: 12px; font-weight: 700; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-cant input { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: var(--hud-oro, #ffd36b); touch-action: pan-x; }
+.reserva .rs-cant output { min-width: 56px; font-size: 16px; font-weight: 900; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.reserva .rs-rapidos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.reserva .rs-rapidos button { height: 34px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--texto-1, #e6e8ee); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.reserva .rs-rapidos button.activo { border-color: rgba(255, 211, 107, 0.7); color: #fff3cf; background: rgba(233, 185, 85, 0.16); }
+.reserva .rs-previa { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 10px; border-radius: 11px; background: rgba(0, 0, 0, 0.28); }
+.reserva .rs-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.reserva .rs-fila dt { color: var(--texto-2, #b9c0cf); }
+.reserva .rs-fila dd { margin: 0; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reserva .rs-fila dd span { color: var(--texto-3, #8c94a6); }
+.reserva .rs-fila dd i { font-style: normal; color: var(--texto-3, #8c94a6); }
+.reserva .rs-fila dd b { color: #fff; font-weight: 800; }
+.reserva .rs-fila dd small { color: var(--texto-3, #8c94a6); font-size: 11px; }
+.reserva .rs-ok { height: 46px; border-radius: 12px; border: 1px solid #8a5d14; background: linear-gradient(180deg, #f6c95e, #d99a2b); color: #2a1a02; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(242, 179, 61, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.reserva[data-op="out"] .rs-ok { background: linear-gradient(180deg, #e8edf7, #b9c3d6); border-color: #6c768a; color: #141a26; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+.reserva .rs-ok:hover:not(:disabled) { filter: brightness(1.07); }
+.reserva .rs-ok:disabled { opacity: 0.45; filter: grayscale(0.5); cursor: not-allowed; }
+.reserva .rs-ok:focus-visible, .reserva button:focus-visible, .reserva input:focus-visible, .reserva summary:focus-visible { outline: 2px solid var(--hud-oro, #ffd36b); outline-offset: 2px; }
+.reserva .rs-estado { min-height: 18px; margin: -4px 0 0; font-size: 12.5px; color: var(--texto-2, #b9c0cf); text-align: center; }
+.reserva .rs-estado.bien { color: #8fe3a3; font-weight: 700; }
+.reserva .rs-estado.aviso { color: #ffb37a; font-weight: 700; }
+.reserva .rs-ayuda { font-size: 12.5px; color: var(--texto-2, #b9c0cf); }
+.reserva .rs-ayuda summary { cursor: pointer; font-weight: 800; color: #fff3cf; padding: 4px 0; }
+.reserva .rs-ayuda ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; line-height: 1.35; }
+.reserva .rs-ayuda b { color: #fff; }
+.reserva .rs-ayuda kbd { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); font: inherit; font-size: 11px; font-weight: 800; text-align: center; }
+@media (hover: none) { .reserva .rs-ayuda .rs-atajos { display: none; } }
+/* Móvil: panel inferior deslizante que deja ver el mapa */
+@media (max-width: 720px), (max-height: 500px) {
+  #hud .reserva {
+    left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); width: auto; max-width: none;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px)); max-height: min(62vh, calc(100vh - var(--hud-top, 56px) - 16px));
+    padding: 8px 14px 14px; gap: 9px; border-radius: 18px 18px 14px 14px;
+  }
+  #hud .reserva.entra { animation: reservaSube 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .reserva .rs-asa { display: block; width: 40px; height: 4px; margin: 0 auto; border-radius: 2px; background: rgba(255, 255, 255, 0.25); }
+  .reserva .rs-cifra b { font-size: 18px; }
+  .reserva .rs-ok { height: 48px; }
+  .reserva .rs-rapidos button, .reserva .rs-modo button { height: 44px; }
+  .reserva .rs-cerrar { width: 44px; height: 44px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud .reserva { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); width: min(380px, 60vw); max-height: calc(100vh - 16px); bottom: 8px; }
+}
+@keyframes reservaSube { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #hud .reserva.entra { animation: none; }
+  .reserva .rs-barra .rs-lleno, .reserva .rs-barra .rs-cambio, #pj-banco.ayto .ayto-reserva .ar-barra > span { transition: none; }
+}
+/* El relleno de la reserva va dentro de su barrita (una regla vieja lo estiraba por todo el panel) */
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra { position: relative; }
+html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { position: absolute; inset: 0 auto 0 0; height: 100%; max-width: 100%; }
+
+/* Recuperar la contraseña (diálogo de la cuenta) */
+.cu-intro { margin: 0 0 2px; font-size: 13.5px; line-height: 1.4; color: var(--texto-2); }
+.cu-intro[hidden] { display: none; }
+.cu-enlace { padding: 6px 4px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.cu-enlace:hover { color: #fff3cf; }
+.cu-enlace:focus-visible { outline: 2px solid var(--oro-200, #e3c27a); outline-offset: 2px; border-radius: 4px; }
+
+/* Portada: Jugar rápido y tres accesos (Competitivo, Multijugador, Crear partida) */
+.heroe .portada-accesos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; flex: 1 0 100%; }
+.heroe .portada-accesos .btn-entrada { justify-content: flex-start; gap: 10px; min-width: 0; padding: 10px 14px !important; text-align: left; }
+.heroe .portada-accesos .btn-entrada svg { width: 20px; height: 20px; flex: none; }
+.heroe .portada-accesos .be-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.heroe .portada-accesos .be-tit { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.heroe .portada-accesos .be-sub { font-size: 11.5px; font-weight: 600; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .heroe .portada-accesos { gap: 8px; }
+  .heroe .portada-accesos .btn-entrada { flex-direction: column; justify-content: center; gap: 4px; padding: 10px 6px !important; text-align: center; }
+  .heroe .portada-accesos .be-txt { align-items: center; }
+  .heroe .portada-accesos .be-tit { font-size: 13.5px; }
+  .heroe .portada-accesos .be-sub { font-size: 10.5px; max-width: 100%; }
+}
+/* Enlace del texto (Clasificación → Perfil › Historial; Aspecto → Tienda) */
+.nota-enlace { margin: 12px 0 0; text-align: center; }
+.nota-enlace .btn-enlace, .aspecto-tienda .btn-enlace { padding: 6px 8px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.nota-enlace .btn-enlace:hover, .aspecto-tienda .btn-enlace:hover { color: #fff3cf; }
+
+/* Móvil: zona táctil de al menos ~44 px en las acciones de la partida sin
+   cambiar cómo se ven (plan P1-04: meta 44-48 px en acciones críticas) */
+@media (pointer: coarse) {
+  html body #hud.hud3 .btn-avisos, html body #hud.hud3 #btn-salir, html body #hud.hud3 #btn-emojis,
+  html body #hud.hud3 .mapa-controles button, html body #hud.hud3 .bs-acciones button,
+  html body #hud.hud3 #pj-banco .ayto-mas, html body #hud.hud3 #pj-banco .ayto-mover, html body #hud.hud3 #clasificacion .cab-plegable {
+    position: relative;
+  }
+  html body #hud.hud3 .btn-avisos::after, html body #hud.hud3 #btn-salir::after, html body #hud.hud3 #btn-emojis::after {
+    content: ""; position: absolute; inset: -7px -4px;
+  }
+  html body #hud.hud3 .mapa-controles button::after, html body #hud.hud3 .bs-acciones button::after {
+    content: ""; position: absolute; inset: -3px -4px;
+  }
+  html body #hud.hud3 #pj-banco .ayto-mas::after { content: ""; position: absolute; inset: -4px -6px; }
+  /* El deslizador de la fuerza de ataque: más alto para el dedo */
+  html body #hud.hud3 #panel-jugador .ratio input { min-height: 36px; }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-mejorar, body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-reserva { min-height: 44px; }
+}
+.dbl-lista { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.4; color: var(--texto-2); }
+.dbl-lista b { color: var(--texto-1); }
+
+/* Mientras arranca (pantalla de carga delante), el menú se prepara invisible:
+   así sus cambios de tamaño al rellenarse no cuentan como saltos (CLS) */
+body.arrancando #inicio { visibility: hidden; }
+
 </style>
 <link rel="preload" href="mapas-6c16c49b00a7.json" as="fetch" crossorigin="anonymous">
 </head>
@@ -8021,9 +8217,12 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="currentColor"/></svg>
                 Jugar rápido
               </button>
-              <!-- Las tres entradas principales (DEV10): rápida, personalizada y multijugador, sin desplazar -->
-              <button type="button" class="secundario btn-heroe btn-entrada" id="btn-personalizar" data-ir="crear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M10.5 2.3v3.4M5.5 10.3v3.4M2 8h4M9 8h5M7.5 6.3v3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Personalizar</button>
-              <button type="button" class="secundario btn-heroe btn-entrada" id="btn-multijugador" data-ir="multijugador"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.2" cy="5.6" r="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 13.2c0-2.6 1.8-4.1 4-4.1s4 1.5 4 4.1M9.6 9.4c.5-.2 1-.3 1.6-.3 1.9 0 3.3 1.3 3.3 3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Multijugador</button>
+              <!-- Una acción principal (Jugar rápido) y tres accesos: Competitivo, Multijugador y Crear partida (plan de pulido P1) -->
+              <div class="portada-accesos">
+                <button type="button" class="secundario btn-heroe btn-entrada" id="btn-competitivo" data-ir="competitivo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5 h7 v3 a3.5 3.5 0 0 1 -7 0 z M4.5 3.5 H2.5 a2 2 0 0 0 2.4 2.6 M11.5 3.5 h2 a2 2 0 0 1 -2.4 2.6 M8 9 v3 M5.5 13.5 h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="be-txt"><span class="be-tit">Competitivo</span><small class="be-sub" id="modo-corto-competitivo">Tu rango</small></span></button>
+                <button type="button" class="secundario btn-heroe btn-entrada" id="btn-multijugador" data-ir="multijugador"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.2" cy="5.6" r="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 13.2c0-2.6 1.8-4.1 4-4.1s4 1.5 4 4.1M9.6 9.4c.5-.2 1-.3 1.6-.3 1.9 0 3.3 1.3 3.3 3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="be-txt"><span class="be-tit">Multijugador</span><small class="be-sub">Salas y amigos</small></span></button>
+                <button type="button" class="secundario btn-heroe btn-entrada" id="btn-personalizar" data-ir="crear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M10.5 2.3v3.4M5.5 10.3v3.4M2 8h4M9 8h5M7.5 6.3v3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="be-txt"><span class="be-tit">Crear partida</span><small class="be-sub">Mapa y reglas</small></span></button>
+              </div>
               <div class="portada-mas">
                 <button type="button" class="btn-mini" id="btn-repetir" title="Repetir la configuración de tu última partida (mismo mapa, rivales y reglas; reparto nuevo)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8.6 A5.3 5.3 0 1 1 11.6 4.2 M12.2 1.6 V4.8 H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Repetir partida</button>
                 <button type="button" class="btn-mini" id="btn-tutorial"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6 L8 3 L15 6 L8 9 Z M4 7.5 V11 c1 1 2.5 1.5 4 1.5 s3 -0.5 4 -1.5 V7.5 M14 6.5 V10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Tutorial</button>
@@ -8047,46 +8246,6 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
           </div>
           <button type="button" class="tcu-cerrar" id="tcu-cerrar" aria-label="Ahora no">✕</button>
         </section>
-
-        <h2 class="titulo-seccion"><span>Elige cómo jugar</span></h2>
-        <div class="modos">
-          <button type="button" class="modo modo-destacado" data-modo="rapida" style="--i:0">
-            <canvas class="modo-arte" width="360" height="200" aria-hidden="true"></canvas>
-            <span class="modo-etiqueta">★ Recomendado</span>
-            <svg class="modo-icono" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5 L3.5 9 H7.5 L6.5 14.5 L12.5 6.5 H8.5 Z" fill="currentColor"/></svg>
-            <span class="modo-titulo">Partida rápida</span>
-            <span class="modo-texto">Una partida equilibrada en el mundo, lista para jugar.</span>
-            <span class="modo-corto" id="modo-corto-rapida">El mundo, 90 naciones</span>
-            <svg class="modo-flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button type="button" class="modo " data-modo="competitivo" style="--i:1">
-            <canvas class="modo-arte" width="360" height="200" aria-hidden="true"></canvas>
-            <span class="modo-etiqueta">🏆 Temporada</span>
-            
-            <svg class="modo-icono" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5 h7 v3 a3.5 3.5 0 0 1 -7 0 z M4.5 3.5 H2.5 a2 2 0 0 0 2.4 2.6 M11.5 3.5 h2 a2 2 0 0 1 -2.4 2.6 M8 9 v3 M5.5 13.5 h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="modo-titulo">Competitivo</span>
-            <span class="modo-texto">Sube de liga en la temporada y demuestra quién manda.</span>
-            <span class="modo-corto" id="modo-corto-competitivo">Tu rango y buscar partida</span>
-            <svg class="modo-flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button type="button" class="modo " data-modo="crear" style="--i:2">
-            <canvas class="modo-arte" width="360" height="200" aria-hidden="true"></canvas>
-            <svg class="modo-icono" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10 a2 2 0 1 0 0 -4 a2 2 0 1 0 0 4 M8 1.5 v2 M8 12.5 v2 M1.5 8 h2 M12.5 8 h2 M3.4 3.4 l1.4 1.4 M11.2 11.2 l1.4 1.4 M3.4 12.6 l1.4 -1.4 M11.2 4.8 l1.4 -1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span class="modo-titulo">Crear partida</span>
-            <span class="modo-texto">Contra la IA: tú eliges mapa, rivales, dificultad y reglas.</span>
-            <span class="modo-corto" id="modo-corto-crear">Mapa, rivales y reglas</span>
-            <svg class="modo-flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <button type="button" class="modo " data-modo="online" style="--i:3">
-            <canvas class="modo-arte" width="360" height="200" aria-hidden="true"></canvas>
-            <span class="modo-etiqueta">🔥 Popular</span>
-            <svg class="modo-icono" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5" r="2.2" fill="currentColor"/><circle cx="3.5" cy="6" r="1.7" fill="currentColor"/><circle cx="12.5" cy="6" r="1.7" fill="currentColor"/><path d="M4.5 13.5 c0 -2.5 1.6 -4 3.5 -4 s3.5 1.5 3.5 4 Z M0.8 13 c0 -2 1.2 -3.2 2.7 -3.2 c0.6 0 1 0.1 1.4 0.3 M15.2 13 c0 -2 -1.2 -3.2 -2.7 -3.2 c-0.6 0 -1 0.1 -1.4 0.3" fill="currentColor"/></svg>
-            <span class="modo-titulo">Multijugador</span>
-            <span class="modo-texto">Compite con otros jugadores en tiempo real.</span>
-            <span class="modo-corto" id="modo-corto-online">Salas y amigos</span>
-            <svg class="modo-flecha" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 L10.5 8 L6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
 
         <div class="ini-fila">
           <section class="tarjeta-ini" aria-labelledby="misiones-titulo">
@@ -8200,7 +8359,7 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
             <div id="cp-grafica" class="cp-grafica"></div>
           </section>
           <section class="bloque cp-historial" aria-labelledby="cp-hist-tit">
-            <h2 id="cp-hist-tit">Historial</h2>
+            <h2 id="cp-hist-tit">Partidas clasificatorias</h2>
             <ol id="cp-historial" class="cp-partidas"></ol>
           </section>
         </div>
@@ -8316,7 +8475,7 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
                 <div class="pf-xp-cuerpo"><div class="pf-xp-barra"><span id="tp-xp-barra"></span></div><small id="tp-xp"></small></div>
               </div>
               <div class="pf-carta-acciones">
-                <button type="button" class="btn-sec pf-personalizar" id="pf-personalizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6 13.4 5.2 5.6 13 2.6 13.4 3 10.4zM9.5 3.9l2.6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>Personalizar</button>
+                <button type="button" class="btn-sec pf-personalizar" id="pf-personalizar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6 13.4 5.2 5.6 13 2.6 13.4 3 10.4zM9.5 3.9l2.6 2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>Cambiar aspecto</button>
                 <button type="button" class="btn-sec pf-compartir" id="pf-compartir" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5M7 4.6l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7L10.7 8.3M9 11.4l-1.3 1.3A2.6 2.6 0 0 1 4 9l1.3-1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Compartir perfil</button>
               </div>
             </div>
@@ -8334,6 +8493,7 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
             <span class="bolsa-monedas" id="bolsa-monedas"></span>
             <span class="col-total" id="col-total"></span>
             <span class="bolsa-texto">Lo marcado con 🪙 se compra; lo que tiene 🔒 se gana con gestas o subiendo de nivel. Pasa el ratón (o mantén pulsado) sobre cualquier objeto para ver su ficha.</span>
+            <span class="aspecto-tienda"><button type="button" class="btn-enlace" data-ir="tienda">Ver la tienda ›</button></span>
           </div>
           <div class="col-barra">
             <div class="sub-pestanas col-pestanas" id="col-pestanas" role="tablist" aria-label="Colección"></div>
@@ -8458,14 +8618,13 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
       <section class="vista pagina" data-vista="clasificacion" aria-labelledby="pg-clas-h1" hidden>
         <header class="pagina-cab">
           <button type="button" class="volver" data-volver><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Volver</span></button>
-          <div class="pagina-titulos"><small>Rangos, récords e historial</small><h1 id="pg-clas-h1">Clasificación</h1></div>
+          <div class="pagina-titulos"><small>Liga, global, temporada y récords</small><h1 id="pg-clas-h1">Clasificación</h1></div>
         </header>
         <div class="bloque">
           <div class="sub-pestanas" id="tabla-pestanas" role="tablist" aria-label="Tabla">
             <button type="button" role="tab" data-tabla="rangos" aria-selected="true" aria-controls="tabla-clasificacion">Rangos</button>
             <button type="button" role="tab" data-tabla="global" aria-selected="false" aria-controls="tabla-clasificacion">Global</button>
             <button type="button" role="tab" data-tabla="records" aria-selected="false" aria-controls="tabla-clasificacion">Tus récords</button>
-            <button type="button" role="tab" data-tabla="historial" aria-selected="false" aria-controls="tabla-clasificacion">Historial</button>
           </div>
           <div id="tabla-clasificacion" class="tabla-envoltura" role="tabpanel"></div>
         </div>
@@ -8518,6 +8677,10 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
                 <div class="aj-fila">
                   <div class="aj-texto"><span class="aj-titulo">Restablecer todo</span><span class="aj-desc">Todos los ajustes como venían. Tu perfil, tus monedas y tu rango no cambian.</span></div>
                   <div class="aj-control"><button type="button" id="aj-restablecer" class="btn-peligro">Restablecer ajustes</button></div>
+                </div>
+                <div class="aj-fila">
+                  <div class="aj-texto"><span class="aj-titulo">Borrar los datos de este dispositivo</span><span class="aj-desc">Quita de este navegador tu perfil, tus ajustes y la sesión. No toca tu cuenta (si tienes).</span></div>
+                  <div class="aj-control"><button type="button" id="aj-borrar-local" class="btn-peligro">Borrar este dispositivo…</button></div>
                 </div>
               </div>
               <p class="nota aj-creditos">Créditos: mapas de Natural Earth (dominio público) y banderas de flag-icons (licencia MIT).</p>
@@ -8747,6 +8910,11 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
           <small class="bs-ritmo"><span id="pj-crec"></span><span id="pj-comprometidas" class="sub-comp av" title="Tropas en tus ataques y barcos: ya no defienden"></span></small>
           <div class="barra bs-barra" title="Tropas / techo (con trabajadores: dorado soldados, verde azulado trabajadores). Se regeneran más rápido hacia el 42 % del techo"><div id="pj-barra"></div></div>
         </div>
+        <button type="button" class="bs-reserva" id="bs-reserva" hidden aria-haspopup="dialog" aria-controls="reserva" title="Reserva del ayuntamiento (banco de tropas): ver y mover soldados">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 14V6.5l2 1.2V5l1.5 1V3.5l2 1.3 2-1.3V6l1.5-1v2.7l2-1.2V14z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.5 14v-3h3v3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+          <small class="bs-etq">Reserva</small>
+          <span class="bs-valor" id="bs-reserva-v">0</span>
+        </button>
         <div class="bs-dato cifra-soldados" title="Soldados: atacan y defienden. Trabajadores: producen oro extra (cada trabajador, ~1 de oro por segundo)">
           <svg class="bs-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 L11 5 M5 14 L13 6 M10.5 3.5 L13.5 2.5 L12.5 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <small class="bs-etq">Soldados</small>
@@ -8899,19 +9067,66 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
         <div class="ayto-chips" id="ayto-chips">
           <span class="ayto-chip" data-pop="oro" tabindex="0"><i id="ac-i-oro"></i><span class="ac-txt"><b id="ac-oro">+0 %</b><small>oro</small></span></span>
           <span class="ayto-chip" data-pop="murallas" tabindex="0"><i id="ac-i-muralla"></i><span class="ac-txt"><b id="cap-def">×6</b><small>murallas</small></span></span>
-          <span class="ayto-chip ac-banco" data-pop="banco" tabindex="0"><i id="ac-i-banco"></i><span class="ac-txt"><b><span id="banco-tropas">0</span><small>/<span id="banco-max">0</span></small></b><small>banco</small></span></span>
         </div>
+        <!-- Reserva del ayuntamiento (el banco de tropas): abre su ficha (también desde las tropas, arriba) -->
         <div class="ayto-banco">
-          <span class="banco-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
-          <div class="cap-botones">
-            <button type="button" id="banco-guardar" class="banco-btn" data-pop="guardar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.2 8 10.7l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Guardar</span></button>
-            <button type="button" id="banco-sacar" class="banco-btn" data-pop="sacar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 11V3M4.5 6.3 8 2.8l3.5 3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Retirar</span></button>
-          </div>
+          <button type="button" class="ayto-reserva" id="ayto-reserva" aria-haspopup="dialog" aria-controls="reserva" aria-expanded="false">
+            <i id="ac-i-banco" aria-hidden="true"></i>
+            <span class="ar-txt"><small>Reserva</small><b><span id="banco-tropas">0</span><small> / <span id="banco-max">0</span></small></b></span>
+            <span class="ar-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
+            <span class="ar-pct" id="banco-pct">0 %</span>
+            <svg class="ar-flecha" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
         <div class="ayto-extra" id="ayto-extra" hidden></div>
         <div class="ayto-pop" id="ayto-pop" role="tooltip" hidden></div>
       </section>
     </div>
+
+    <!-- Reserva del ayuntamiento (banco de tropas): una sola ficha, desde el ayuntamiento o desde las tropas (plan P0-01) -->
+    <section id="reserva" class="reserva" role="dialog" aria-modal="false" aria-labelledby="rs-titulo" hidden>
+      <span class="rs-asa" aria-hidden="true"></span>
+      <header class="rs-cab">
+        <span class="rs-ic" id="rs-ic" aria-hidden="true"></span>
+        <div class="rs-tit"><strong id="rs-titulo">Reserva del ayuntamiento</strong><small id="rs-sub">Banco de tropas</small></div>
+        <button type="button" class="rs-cerrar" id="rs-cerrar" aria-label="Cerrar la reserva">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="rs-cifras">
+        <div class="rs-cifra"><small>Disponibles</small><b id="rs-disp">0</b><span>atacan y defienden</span></div>
+        <div class="rs-cifra rs-res"><small>En reserva</small><b><span id="rs-res">0</span><small> / <span id="rs-cap">0</span></small></b><span id="rs-pct">0 % ocupado</span></div>
+      </div>
+      <div class="rs-barra" aria-hidden="true"><span class="rs-lleno" id="rs-relleno"></span><span class="rs-cambio" id="rs-cambio"></span></div>
+      <div class="rs-modo" role="tablist" aria-label="Qué hacer">
+        <button type="button" role="tab" data-op="in" aria-selected="true">Guardar</button>
+        <button type="button" role="tab" data-op="out" aria-selected="false">Retirar</button>
+      </div>
+      <div class="rs-cant">
+        <label class="rs-etq" for="rs-rango">Cantidad</label>
+        <input id="rs-rango" type="range" min="0" max="100" step="1" value="25" aria-describedby="rs-num">
+        <output id="rs-num" for="rs-rango">0</output>
+      </div>
+      <div class="rs-rapidos" role="group" aria-label="Cantidades rápidas">
+        <button type="button" data-f="0.25">25 %</button><button type="button" data-f="0.5">50 %</button><button type="button" data-f="1">Todo</button>
+      </div>
+      <dl class="rs-previa" id="rs-previa" aria-live="polite"></dl>
+      <button type="button" class="rs-ok" id="rs-ok">Guardar</button>
+      <p class="rs-estado" id="rs-estado" role="status"></p>
+      <details class="rs-ayuda" id="rs-ayuda">
+        <summary>Cómo funciona</summary>
+        <ul>
+          <li><b>Solo atacan los disponibles</b>: la fuerza de ataque envía su porcentaje de ellos.</li>
+          <li><b>Lo guardado defiende la capital</b>: un enemigo tiene que vaciar la reserva (un soldado suyo por cada uno tuyo) antes de entrar en su zona.</li>
+          <li><b>No cuenta para tu techo</b>: tus soldados se siguen regenerando como si no estuviera.</li>
+          <li><b>Capacidad</b>: una parte de tu techo de tropas que sube con el nivel del ayuntamiento. Si tu techo baja, lo guardado se queda, pero no cabe más.</li>
+          <li>Con tus tropas al tope, el ayuntamiento <b>recluta solo</b> hacia la reserva.</li>
+          <li>Al mejorar o mudar el ayuntamiento se conserva. Si te lo toman, el enemigo se lleva la mitad y el resto se pierde.</li>
+          <li id="rs-ayuda-trab" hidden>Con trabajadores, la población se vuelve a repartir según tu deslizador en el turno siguiente: la vista previa ya lo cuenta.</li>
+          <li class="rs-atajos">Atajos: <kbd>X</kbd> guarda el 25 % de tus disponibles · <kbd>Mayús</kbd>+<kbd>X</kbd> retira todo.</li>
+        </ul>
+      </details>
+    </section>
 
     <div id="columna-derecha">
     <!-- Propuestas de alianza recibidas -->
@@ -9081,12 +9296,14 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
             <span>Nombre de comandante</span>
             <input id="cu-nombre" type="text" autocomplete="nickname" maxlength="18" placeholder="Como te verán en la tabla">
           </label>
-          <label class="cu-campo">
+          <p class="cu-intro" data-solo="recuperar">Escribe el correo de tu cuenta y te enviaremos un enlace para elegir otra contraseña.</p>
+          <p class="cu-intro" data-solo="nueva">Elige una contraseña nueva. Al guardarla entrarás en tu cuenta y se cerrará la sesión en tus otros dispositivos.</p>
+          <label class="cu-campo" data-solo="entrar crear recuperar">
             <span>Correo electrónico</span>
             <input id="cu-email" type="email" autocomplete="email" inputmode="email" required placeholder="tu@correo.com">
           </label>
-          <label class="cu-campo">
-            <span>Contraseña</span>
+          <label class="cu-campo" data-solo="entrar crear nueva">
+            <span id="cu-password-etq">Contraseña</span>
             <span class="cu-clave">
               <input id="cu-password" type="password" autocomplete="current-password" required minlength="8" placeholder="Al menos 8 caracteres">
               <button type="button" id="cu-ver" class="cu-ver" aria-label="Mostrar la contraseña" aria-pressed="false">
@@ -9094,14 +9311,15 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
               </button>
             </span>
           </label>
-          <div class="cu-fuerza" data-solo="crear" aria-live="polite"><span class="cu-fuerza-barra"><span id="cu-fuerza"></span></span><small id="cu-fuerza-txt"></small></div>
+          <div class="cu-fuerza" data-solo="crear nueva" aria-live="polite"><span class="cu-fuerza-barra"><span id="cu-fuerza"></span></span><small id="cu-fuerza-txt"></small></div>
           <p id="cu-error" class="cu-error" role="alert"></p>
           <button type="submit" id="cu-enviar" class="principal grande cu-enviar">
             <span class="cu-enviar-txt">Entrar</span>
             <span class="cu-spinner" aria-hidden="true"></span>
           </button>
           <div class="cu-proveedores" id="cu-proveedores" hidden></div>
-          <p class="cu-nota" data-solo="entrar">¿Olvidaste la contraseña? Pronto podrás recuperarla por correo.</p>
+          <p class="cu-nota" data-solo="entrar"><button type="button" class="cu-enlace" id="cu-olvide">¿Olvidaste la contraseña?</button></p>
+          <p class="cu-nota" data-solo="recuperar"><button type="button" class="cu-enlace" id="cu-volver">Volver a «Entrar»</button></p>
           <p class="cu-nota" data-solo="crear">Lo que llevas en este dispositivo (nivel, monedas, aspecto y rango) se une a tu cuenta.</p>
         </form>
         <div class="cu-hecho" id="cu-hecho" hidden>
@@ -9212,6 +9430,22 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
     </div>
   </div>
 
+  <!-- Borrar los datos de este dispositivo (no la cuenta): dice antes qué se conserva y qué se pierde -->
+  <div id="dialogo-borrar-local" class="pantalla dialogo" role="alertdialog" aria-labelledby="dbl-titulo" hidden>
+    <div class="dialogo-caja dialogo-pequeno">
+      <header class="dialogo-cab"><h2 id="dbl-titulo">¿Borrar los datos de este dispositivo?</h2></header>
+      <div class="dialogo-cuerpo">
+        <p class="nota" id="dbl-texto"></p>
+        <ul class="dbl-lista">
+          <li><b>Cerrar sesión</b> (Ajustes › Cuenta): sales de tu cuenta; tu progreso se queda en este dispositivo y en la cuenta.</li>
+          <li><b>Borrar la cuenta</b>: se borra lo guardado en el servidor; este dispositivo conserva lo suyo.</li>
+          <li><b>Borrar este dispositivo</b>: se borra lo de este navegador; tu cuenta, si tienes, se queda intacta.</li>
+        </ul>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>Cancelar</button><button type="button" id="dbl-si" class="btn-peligro">Borrar este dispositivo</button></div>
+    </div>
+  </div>
+
   <!-- Confirmación para salir (los diálogos del navegador no funcionan en todas partes) -->
   <div id="confirmar" class="pantalla" role="alertdialog" aria-labelledby="conf-titulo" hidden>
     <div class="tarjeta">
@@ -9223,7 +9457,7 @@ html body #hud.hud3.escritorio .dock-izq #pj-banco .ac-txt > small { display: no
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "00632c1 2026-11-29 17:15 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "f09a0f1 2026-11-29 18:55 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = "mapas-6c16c49b00a7.json";</script>
 <script>
 (function () {
@@ -9537,6 +9771,7 @@ banderas: true,
 infoAvanzada: false,
 minimapa: true,
 minimapaMovil: false,
+estadisticas: true,
 escalaUI: 1,
 volGeneral: 1,
 velCamara: 1,
@@ -9580,7 +9815,7 @@ pick('nombres', ['todos', 'grandes', 'jugadores']);
 pick('escalaUI', [0.9, 1, 1.1, 1.25]);
 pick('velCamara', [0.6, 1, 1.6]);
 pick('zoomRueda', [0.6, 1, 1.6]);
-for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'invertirRueda']) {
+for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda']) {
 if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
 }
 const v = Number(a.volGeneral);
@@ -9631,6 +9866,7 @@ items: [
 { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
 { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
 { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
+{ key: 'estadisticas', type: 'toggle', label: 'Estadísticas anónimas', desc: 'Recuentos por día de cómo empiezan las partidas (salida, fundación, primera reserva, primera mejora y final), en tramos y sin tu nombre, cuenta ni dirección. Ayudan a equilibrar el juego. Si tu navegador pide «No rastrear», no se manda nada.' },
 ],
 },
 {
@@ -11893,8 +12129,7 @@ if (this._moveLeft > 0) this._showPop($('ayto-mover'), true);
 else this.h.onMove?.();
 });
 this._buildCamino();
-$('banco-guardar').addEventListener('click', () => this.h.onBank?.('in'));
-$('banco-sacar').addEventListener('click', () => this.h.onBank?.('out'));
+$('ayto-reserva').addEventListener('click', () => this.h.onReserve?.($('ayto-reserva')));
 for (const el of [$('cap-emblema'), this.box.querySelector('.ayto-tit')]) el.addEventListener('click', () => this.toggle());
 this.box.addEventListener('pointerover', (e) => {
 const t = e.target.closest('[data-pop]');
@@ -12040,8 +12275,7 @@ $('am-progreso').style.width = `${(prog * 100).toFixed(1)}%`;
 });
 if (cap) {
 const gold = C.gold * lvl + capitalPerks(lvl).gold;
-const bankMax = game.bankCap(human);
-const stored = cap.bank || 0;
+const rs = game.bankStatus(human);
 const wall = game.wallDefense(human);
 this._set('oro', gold, () => {
 $('ac-oro').textContent = `+${pct(gold)}`;
@@ -12049,15 +12283,16 @@ $('ac-oro').textContent = `+${pct(gold)}`;
 this._set('muro', dec(wall), () => {
 $('cap-def').textContent = `×${dec(wall)}`;
 });
-this._set('banco', `${fmtTroops(stored)}|${fmtTroops(bankMax)}`, () => {
-$('banco-tropas').textContent = fmtTroops(stored);
-$('banco-max').textContent = fmtTroops(bankMax);
+this._set('banco', `${fmtTroops(rs.reserve)}|${fmtTroops(rs.capacity)}|${pct(rs.fill)}`, () => {
+$('banco-tropas').textContent = fmtTroops(rs.reserve);
+$('banco-max').textContent = fmtTroops(rs.capacity);
+$('banco-pct').textContent = pct(rs.fill);
+$('ayto-reserva').setAttribute('aria-label', `Reserva del ayuntamiento: ${fmtTroops(rs.reserve)} de ${fmtTroops(rs.capacity)} (${pct(rs.fill)}). Abrir para guardar o retirar soldados`);
 });
-this._set('bancoW', (Math.min(1, stored / Math.max(1, bankMax)) * 100).toFixed(1), (w) => {
+this._set('bancoW', (rs.fill * 100).toFixed(1), (w) => {
 $('banco-relleno').style.width = `${w}%`;
 });
-$('banco-guardar').disabled = !playing || stored >= bankMax - 1 || human.troops < 2;
-$('banco-sacar').disabled = !playing || stored < 1;
+$('ayto-reserva').classList.toggle('llena', rs.fill >= 0.999);
 }
 if (this.open) this._renderExtra(game, human, cap, playing);
 if (this._popFor && !this.pop.hidden && performance.now() - (this._popAt || 0) > 400) this._showPop(this._popFor, this._popSticky);
@@ -12080,7 +12315,7 @@ html += `<h4>${esc(card.next.title)}</h4><ul class="ae-filas">${card.next.rows.m
 } else if (lvl >= C.maxLevel) html += `<p class="ae-txt">${esc(card.have)}</p>`;
 const next = C.perks.filter((p) => p.level > lvl).slice(0, 3);
 if (next.length) html += `<h4>Premios que vienen</h4><ul class="ae-premios">${next.map((p) => `<li><span class="ae-nv">${p.level}</span>${esc(p.text)}</li>`).join('')}</ul>`;
-html += `<p class="ae-txt ae-pie">Guardar mete el 25 % de tus soldados en el banco (tecla X): mientras tenga tropas, nadie entra en la zona de tu capital.</p>`;
+html += `<p class="ae-txt ae-pie">La <b>reserva</b> guarda soldados que defienden tu capital: mientras tenga tropas, nadie entra en su zona. Ábrela para guardar o retirar (la tecla X guarda el 25 %).</p>`;
 }
 html += `<button type="button" class="ae-todo" id="ayto-todo">Todos los niveles y premios</button>`;
 this.extra.innerHTML = html;
@@ -12135,18 +12370,6 @@ break;
 case 'murallas':
 title = 'Murallas';
 lines = [`Conquistar dentro de ellas cuesta ×${dec(game.wallDefense(human))} de tiempo y bajas, una vez vaciado el banco.`];
-break;
-case 'banco':
-title = 'Banco de tropas';
-lines = [`${fmtTroops(cap?.bank || 0)} guardadas de ${fmtTroops(game.bankCap(human))}.`, 'Mientras tenga tropas, nadie entra en la zona de tu capital.'];
-break;
-case 'guardar':
-title = 'Guardar (X)';
-lines = ['Mete el 25 % de tus soldados en el banco. No atacan ni frenan tu regeneración.'];
-break;
-case 'sacar':
-title = 'Retirar (Mayús + X)';
-lines = ['Devuelve todo el banco a tus soldados al momento.'];
 break;
 default:
 return;
@@ -14495,6 +14718,37 @@ reglas: { ...DEFAULT_RULES, ...(migrateRules(src.reglas ?? fallback.reglas) || {
 
 return { settingsDiff, seatsSummary, coopSlots, normalizeConfig };
 });
+__define('consejos', function () {
+class AdviceLog {
+constructor() {
+this.last = new Map();
+}
+allow(key, now, every) {
+const k = String(key);
+const prev = this.last.get(k);
+if (prev !== undefined && now - prev < every) return false;
+this.last.set(k, now);
+return true;
+}
+seen(key) {
+return this.last.has(String(key));
+}
+mark(key, now) {
+this.last.set(String(key), now);
+}
+reset() {
+this.last.clear();
+}
+}
+function idleAdvice(economy, hasCapital) {
+if (economy === 'workers') return 'Muchos soldados sin usar: pasa parte a trabajadores (Reparto) para ganar más oro';
+return hasCapital
+? 'Muchos soldados sin usar: lanza un ataque o guarda una parte en la reserva del ayuntamiento (tecla X)'
+: 'Muchos soldados sin usar: lanza un ataque o funda tu ayuntamiento para guardarlos en su reserva';
+}
+
+return { AdviceLog, idleAdvice };
+});
 __define('cuenta-ui', function () {
 const { abrirDialogo, cerrarDialogo, sinMovimiento } = __require('movimiento');
 const $ = (id) => document.getElementById(id);
@@ -14567,6 +14821,19 @@ $('cu-form').addEventListener('submit', (e) => {
 e.preventDefault();
 this.submit();
 });
+$('cu-olvide')?.addEventListener('click', () => {
+const email = $('cu-email').value;
+this.setMode('recuperar');
+$('cu-email').value = email;
+$('cu-email').focus({ preventScroll: true });
+});
+$('cu-volver')?.addEventListener('click', () => this.setMode('entrar'));
+}
+openReset(token) {
+if (!this.available || !/^[0-9a-f]{64}$/.test(token || '')) return false;
+this._resetToken = token;
+this.open('nueva');
+return true;
 }
 setAvailable(on) {
 this.available = !!(on && this.account);
@@ -14580,21 +14847,25 @@ $('cu-ver').setAttribute('aria-pressed', 'false');
 for (const id of ['cu-email', 'cu-password', 'cu-nombre']) $(id).classList.remove('mal');
 $('cu-form').hidden = false;
 $('cu-hecho').hidden = true;
-document.querySelector('.cu-pestanas').hidden = false;
 this.setMode(mode, { animate: false });
 if (mode === 'crear' && this.profile && this.profile.nombre) $('cu-nombre').value = this.profile.nombre.slice(0, 18);
-abrirDialogo($('dialogo-cuenta'), { foco: mode === 'crear' && !$('cu-nombre').value ? '#cu-nombre' : '#cu-email' });
+abrirDialogo($('dialogo-cuenta'), { foco: mode === 'nueva' ? '#cu-password' : mode === 'crear' && !$('cu-nombre').value ? '#cu-nombre' : '#cu-email' });
 }
 setMode(mode, { animate = true } = {}) {
 const box = $('dialogo-cuenta');
 const body = $('cu-cuerpo');
 const before = body.offsetHeight;
-this.mode = mode === 'crear' ? 'crear' : 'entrar';
+this.mode = ['crear', 'recuperar', 'nueva'].includes(mode) ? mode : 'entrar';
 box.dataset.modo = this.mode;
 for (const tab of document.querySelectorAll('.cu-pestanas [role="tab"]')) tab.setAttribute('aria-selected', tab.dataset.modo === this.mode ? 'true' : 'false');
-for (const el of box.querySelectorAll('[data-solo]')) el.hidden = el.dataset.solo !== this.mode;
-$('cu-password').setAttribute('autocomplete', this.mode === 'crear' ? 'new-password' : 'current-password');
-box.querySelector('.cu-enviar-txt').textContent = this.mode === 'crear' ? 'Crear cuenta' : 'Entrar';
+document.querySelector('.cu-pestanas').hidden = this.mode === 'recuperar' || this.mode === 'nueva';
+for (const el of box.querySelectorAll('[data-solo]')) el.hidden = !el.dataset.solo.split(' ').includes(this.mode);
+const fresh = this.mode === 'crear' || this.mode === 'nueva';
+$('cu-password').setAttribute('autocomplete', fresh ? 'new-password' : 'current-password');
+$('cu-password-etq').textContent = this.mode === 'nueva' ? 'Contraseña nueva' : 'Contraseña';
+if (!this._title) this._title = $('dcu-titulo')?.textContent || 'Tu cuenta';
+if ($('dcu-titulo')) $('dcu-titulo').textContent = this.mode === 'recuperar' ? 'Recuperar la contraseña' : this.mode === 'nueva' ? 'Contraseña nueva' : this._title;
+box.querySelector('.cu-enviar-txt').textContent = { crear: 'Crear cuenta', recuperar: 'Enviarme el enlace', nueva: 'Guardar y entrar' }[this.mode] || 'Entrar';
 this._error('');
 this._strength();
 if (animate && !sinMovimiento() && body.animate) {
@@ -14607,11 +14878,23 @@ if (this.busy || !this.account) return;
 const email = $('cu-email').value.trim();
 const password = $('cu-password').value;
 const name = $('cu-nombre').value.trim();
-if (!EMAIL_RE.test(email)) return this._error('Escribe un correo válido.', 'cu-email');
-if (this.mode === 'crear' && password.length < 8) return this._error('La contraseña tiene que tener al menos 8 caracteres.', 'cu-password');
-if (!password) return this._error('Escribe tu contraseña.', 'cu-password');
+if (this.mode !== 'nueva' && !EMAIL_RE.test(email)) return this._error('Escribe un correo válido.', 'cu-email');
+if ((this.mode === 'crear' || this.mode === 'nueva') && password.length < 8) return this._error('La contraseña tiene que tener al menos 8 caracteres.', 'cu-password');
+if (this.mode !== 'recuperar' && !password) return this._error('Escribe tu contraseña.', 'cu-password');
 this._busy(true);
 try {
+if (this.mode === 'recuperar') {
+const msg = await this.account.requestReset(email);
+this._done('Revisa tu correo', msg);
+return;
+}
+if (this.mode === 'nueva') {
+const state = await this.account.resetPassword(this._resetToken, password, this.profile);
+this._resetToken = null;
+this.onSynced();
+this._done('Contraseña cambiada', `Ya has entrado como ${state.email}. Se ha cerrado la sesión en tus otros dispositivos.`);
+return;
+}
 if (this.mode === 'crear') await this.account.register({ email, password, name }, this.profile);
 else await this.account.signIn({ email, password }, this.profile);
 this.onSynced();
@@ -14732,10 +15015,10 @@ note.hidden = true;
 if (note.animate && !sinMovimiento()) note.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 180, easing: 'ease-in' }).finished.then(hide, hide);
 else hide();
 }
-_done() {
+_done(title = '', text = '') {
 const fresh = this.mode === 'crear';
-$('cu-hecho-titulo').textContent = fresh ? '¡Cuenta creada, comandante!' : '¡Bienvenido de vuelta!';
-$('cu-hecho-texto').textContent = fresh ? 'Tu progreso de este dispositivo ya está en tu cuenta. Entra con ella en cualquier otro y lo tendrás todo.' : 'Tu progreso se ha unido al de tu cuenta.';
+$('cu-hecho-titulo').textContent = title || (fresh ? '¡Cuenta creada, comandante!' : '¡Bienvenido de vuelta!');
+$('cu-hecho-texto').textContent = text || (fresh ? 'Tu progreso de este dispositivo ya está en tu cuenta. Entra con ella en cualquier otro y lo tendrás todo.' : 'Tu progreso se ha unido al de tu cuenta.');
 $('cu-form').hidden = true;
 document.querySelector('.cu-pestanas').hidden = true;
 $('cu-hecho').hidden = false;
@@ -14882,6 +15165,13 @@ return this._start('registro', { email, password, nombre: name || '' }, profile)
 }
 signIn({ email, password }, profile) {
 return this._start('entrar', { email, password }, profile);
+}
+async requestReset(email) {
+const body = await this._post('recuperar', { email });
+return body.mensaje || 'Si hay una cuenta con ese correo, te hemos enviado un enlace.';
+}
+resetPassword(token, password, profile) {
+return this._start('restablecer', { token, password }, profile);
 }
 async signOut() {
 const token = this.session?.token;
@@ -18296,27 +18586,99 @@ const cap = p && p.capital;
 if (!cap) return 0;
 return p.maxTroops() * bankShare(cap.up || 0);
 }
-bankDeposit(p, ratio = 1) {
-const cap = p.capital;
-if (!cap || this.buildingAt.get(cap.tile) !== cap) return 0;
-const room = Math.max(0, this.bankCap(p) - cap.bank);
-const amount = Math.min(room, Math.floor(p.troops * clamp(ratio, 0, 1)));
-if (amount < 1) {
-if (room < 1) this._notify(p, 'El banco de la capital está lleno: mejórala para que quepan más', 'warn');
-return 0;
+_capitalPlaced(p) {
+const cap = p && p.capital;
+return !!(cap && cap.owner === p.id && this.buildingAt.get(cap.tile) === cap);
 }
-p.troops -= amount;
-cap.bank += amount;
-return amount;
+bankStatus(p) {
+const placed = this._capitalPlaced(p);
+const reserve = placed ? Math.floor(p.capital.bank || 0) : 0;
+const capacity = placed ? Math.floor(this.bankCap(p)) : 0;
+const available = Math.max(0, Math.floor(p ? p.troops : 0));
+const room = Math.max(0, capacity - reserve);
+const common = !p || !p.alive ? 'Has sido derrotado' : this.phase !== 'playing' ? 'La partida aún no ha empezado' : !placed ? 'Funda el ayuntamiento para tener reserva' : '';
+const depositReason = common || (room < 1 ? 'La reserva está llena: mejora el ayuntamiento para que quepan más' : available < 1 ? 'No tienes soldados disponibles' : '');
+const withdrawReason = common || (reserve < 1 ? 'La reserva está vacía' : '');
+return {
+placed,
+available,
+reserve,
+capacity,
+room,
+fill: capacity > 0 ? Math.min(1, reserve / capacity) : 0,
+maxDeposit: depositReason ? 0 : Math.min(available, room),
+maxWithdraw: withdrawReason ? 0 : reserve,
+canDeposit: !depositReason,
+canWithdraw: !withdrawReason,
+depositReason,
+withdrawReason,
+workers: !!p && p.economy === 'workers',
+last: (p && p.bankLast) || null,
+};
 }
-bankWithdraw(p, ratio = 1) {
+bankPreview(p, op, amount) {
+const s = this.bankStatus(p);
+const max = op === 'out' ? s.maxWithdraw : s.maxDeposit;
+const want = Math.max(0, Math.floor(Number(amount) || 0));
+const q = Math.min(max, want);
+const d = op === 'out' ? q : -q;
+let available = s.available + d;
+let workers = Math.floor(p.workers || 0);
+if (p.economy === 'workers') {
+const P = Math.max(0, p.troops + p.workers + d);
+workers = Math.round(P * (1 - p.soldierShare));
+available = Math.max(0, Math.floor(P - workers));
+}
+return { amount: q, adjusted: q !== want, available, workers, reserve: s.reserve - d, capacity: s.capacity };
+}
+bankDeposit(p, ratio = 1, amount = null) {
+if (!this._capitalPlaced(p)) return 0;
 const cap = p.capital;
-if (!cap) return 0;
-const amount = Math.floor(cap.bank * clamp(ratio, 0, 1));
-if (amount < 1) return 0;
-cap.bank -= amount;
-p.troops += amount;
-return amount;
+const room = Math.max(0, Math.floor(this.bankCap(p) - cap.bank));
+const want = amount != null ? Math.floor(amount) : Math.floor(p.troops * clamp(ratio, 0, 1));
+const q = Math.min(room, Math.floor(Math.max(0, p.troops)), Math.max(0, want));
+if (q < 1) return 0;
+p.troops -= q;
+cap.bank += q;
+return q;
+}
+bankWithdraw(p, ratio = 1, amount = null) {
+if (!this._capitalPlaced(p)) return 0;
+const cap = p.capital;
+const stored = Math.floor(cap.bank || 0);
+const want = amount != null ? Math.floor(amount) : Math.floor(cap.bank * clamp(ratio, 0, 1));
+const q = Math.min(stored, Math.max(0, want));
+if (q < 1) return 0;
+cap.bank -= q;
+p.troops += q;
+return q;
+}
+_bankOrder(p, it) {
+const op = it.op === 'out' ? 'out' : 'in';
+if (it.seq != null) {
+if (!Number.isSafeInteger(it.seq) || it.seq <= (p.bankSeq || 0)) return;
+p.bankSeq = it.seq;
+}
+const s = this.bankStatus(p);
+const hasAmount = it.amount != null;
+const requested = hasAmount ? it.amount : null;
+let reason = op === 'out' ? s.withdrawReason : s.depositReason;
+if (!reason && hasAmount && !(Number.isSafeInteger(it.amount) && it.amount > 0)) reason = 'Cantidad no válida';
+let amount = 0;
+if (!reason) {
+amount = op === 'out' ? this.bankWithdraw(p, it.ratio ?? 1, requested) : this.bankDeposit(p, it.ratio ?? 1, requested);
+if (amount < 1) reason = op === 'out' ? 'La reserva está vacía' : 'No hay soldados que guardar';
+}
+const cap = p.capital;
+p.bankLast = { seq: it.seq ?? null, op, requested, amount, reason, tick: this.ticks };
+if (reason) {
+this._notify(p, reason, 'warn');
+return;
+}
+const left = `${fmtTroops(cap.bank)} / ${fmtTroops(this.bankCap(p))}`;
+const cut = hasAmount && amount < requested ? (op === 'out' ? ` (solo había ${fmtTroops(amount)})` : ` (solo cabían ${fmtTroops(amount)})`) : '';
+if (op === 'out') this._notify(p, `🏰 Retirados ${fmtTroops(amount)} soldados de la reserva${cut}: ya pueden atacar · reserva ${left}`, 'good');
+else this._notify(p, `🏰 Guardados ${fmtTroops(amount)} soldados en la reserva${cut} · reserva ${left}`, 'good');
 }
 _siegeBank(atk, target, cap, t) {
 const C = MECH.capital;
@@ -18810,9 +19172,7 @@ this._handleAttackIntent(p, it.tile, it.ratio);
 } else if (it.type === 'share') {
 this.setSoldierShare(p, it.share);
 } else if (it.type === 'bank') {
-if (this.phase !== 'playing') continue;
-if (it.op === 'out') this.bankWithdraw(p, it.ratio ?? 1);
-else this.bankDeposit(p, it.ratio ?? 1);
+this._bankOrder(p, it);
 } else if (it.type === 'build') {
 if (this.phase !== 'playing') continue;
 const tile = this.snapBuildTile(p, it.kind, it.tile);
@@ -21120,8 +21480,9 @@ if (!h || h.length < 2) return 0;
 return ((h[h.length - 1] - h[0]) * 6) / (h.length - 1);
 }
 _totalIncome(p) {
-const i = p.income;
-return i.base + i.bonus + i.workers + i.trade + i.conquest + i.loot + i.gifts;
+let sum = 0;
+for (const v of Object.values(p.income)) sum += v;
+return sum;
 }
 survivalScore(p) {
 if (!p.alive) return 0;
@@ -22539,6 +22900,25 @@ $('aj-tutorial').addEventListener('click', () => this.h.onTutorial?.());
 $('aj-guia').addEventListener('click', () => abrirGuia());
 $('btn-guia').addEventListener('click', () => abrirGuia());
 $('aj-restablecer').addEventListener('click', () => abrirDialogo($('dialogo-restablecer'), { foco: '[data-cerrar]' }));
+$('aj-borrar-local').addEventListener('click', () => {
+const st = this.h.accountState?.() || null;
+$('dbl-texto').textContent = st && st.signedIn
+? `Tienes sesión con ${st.email}: tu cuenta y lo guardado en ella no se borran. Al volver a entrar, tu progreso vuelve. Se borran de este navegador tu perfil local, tus ajustes y la sesión.`
+: 'No tienes cuenta en este dispositivo: tu nivel, tus monedas, tu aspecto, tu rango y tu historial se perderán para siempre. Si quieres conservarlos, crea antes una cuenta.';
+abrirDialogo($('dialogo-borrar-local'), { foco: '[data-cerrar]' });
+});
+$('dbl-si').addEventListener('click', () => {
+try {
+const keys = [];
+for (let i = 0; i < localStorage.length; i++) {
+const k = localStorage.key(i);
+if (k && /^(trinchera|dominia)[.\-]/.test(k)) keys.push(k);
+}
+for (const k of keys) localStorage.removeItem(k);
+} catch {
+}
+location.reload();
+});
 $('aj-error-copiar').addEventListener('click', async () => {
 try {
 await navigator.clipboard.writeText(errorReport());
@@ -22935,10 +23315,7 @@ renderLastGame() {
 const g = this.profile.historial[0];
 const box = $('ultima-partida');
 if (!g) {
-box.replaceChildren(
-el('p', { class: 'nota', text: 'Aún no has terminado ninguna partida. ¡Empieza la primera!' }),
-el('button', { type: 'button', class: 'secundario', onclick: () => this._mode('rapida'), text: 'Partida rápida' }),
-);
+box.replaceChildren(el('p', { class: 'nota', text: 'Aún no has terminado ninguna partida. Pulsa «Jugar rápido» para empezar la primera.' }));
 return;
 }
 const win = g.resultado.startsWith('victoria');
@@ -24567,7 +24944,10 @@ if (anim) this.h.onLadderRefresh?.();
 }
 else if (this.table === 'global') box.replaceChildren(...this._globalTable());
 else if (this.table === 'records') box.replaceChildren(...this._recordsTable());
-else box.replaceChildren(...this._historyTable());
+else {
+this.table = 'rangos';
+box.replaceChildren(...this._ranksTable());
+}
 }
 _globalTable() {
 const g = this.global;
@@ -24576,7 +24956,7 @@ this.table = 'records';
 this.renderTable(true);
 }, text: 'Ver tus récords' });
 if (!g.available) {
-return [emptyState('🌐', 'La tabla global estará disponible pronto', 'Mientras tanto, aquí tienes tus récords y tu historial.', records())];
+return [emptyState('🌐', 'La tabla global estará disponible pronto', 'Mientras tanto, aquí tienes tus récords.', records())];
 }
 const out = [];
 if (g.error) out.push(el('p', { class: 'nota', text: g.error }));
@@ -24629,12 +25009,11 @@ const records = el(
 const out = [records, el('h3', { text: 'Mejores partidas' })];
 if (!best.length) out.push(emptyState('🏆', 'Sin récords todavía', 'Juega una partida para ver aquí tus mejores marcas.'));
 else out.push(this._gamesTable(best));
+out.push(el('p', { class: 'nota nota-enlace' }, el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
+this._profileTab('historial', false);
+this.go('perfil');
+}, text: 'Ver todas tus partidas en Perfil › Historial ›' })));
 return out;
-}
-_historyTable() {
-const h = this.profile.historial;
-if (!h.length) return [emptyState('📜', 'Aún no has terminado ninguna partida', 'Cuando acabes una, saldrá aquí con su resultado, territorio y duración.', el('button', { type: 'button', class: 'principal', onclick: () => this._mode('rapida'), text: 'Partida rápida' }))];
-return [this._gamesTable(h)];
 }
 _gamesTable(games) {
 const table = el('table', { class: 'tabla' });
@@ -27920,6 +28299,7 @@ const { loadMapData } = __require('mapas-carga');
 const { paintTerrain } = __require('terreno');
 const { Account } = __require('cuenta');
 const { AccountUI } = __require('cuenta-ui');
+const { Telemetry, privacyRequested } = __require('telemetria');
 const { Social } = __require('social');
 const { SocialUI } = __require('social-ui');
 const { Tutorial } = __require('tutorial');
@@ -28155,6 +28535,7 @@ return game;
 }
 function backToMenu({ background = false } = {}) {
 state.holdSim = false;
+telemetry.finish(state.game && !state.demo && state.game.phase === 'playing' ? 'abandono' : null);
 if (!background) {
 leaveOnline();
 home.closeLayer('partida');
@@ -28203,6 +28584,7 @@ minimap.setMaxSize(small ? 132 : desk ? (window.innerWidth >= 1600 ? 300 : 250) 
 minimap.setGame(game, state.renderer, camera);
 setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajustes.minimapa === false);
 state.demo = false;
+telemetry.start(game, state.net ? 'online' : state.config?.modo === 'ia' && game.rules?.profile === 'clasico' && state.config?.mapSize === 'mundo' && state.config?.bots === 90 ? 'rapida' : state.config?.modo || 'ia');
 socialUI.hideToast();
 state.holdSim = false;
 state.acc = 0;
@@ -28896,6 +29278,18 @@ pushProfile(cloud, profile);
 pushLeaderboard(cloud, profile);
 }, delay);
 }
+const telemetry = new Telemetry({ enabled: () => Account.available() && profile.ajustes.estadisticas !== false && !privacyRequested() });
+let resetToken = null;
+{
+const m = /^#\/recuperar\/([0-9a-f]{64})$/.exec(typeof location !== 'undefined' ? location.hash || '' : '');
+if (m) {
+resetToken = m[1];
+try {
+history.replaceState(history.state, '', location.pathname + location.search);
+} catch {
+}
+}
+}
 const account = Account.available()
 ? new Account({
 onChange: (st) => {
@@ -29280,6 +29674,7 @@ const seconds = (Math.max(0, game.ticks - CONFIG.spawnTicks) * TICK_MS) / 1000;
 const land = game.map.landCount;
 if (game.phase === 'ended' && !state.endShown) {
 state.endShown = true;
+telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.endReason === 'tiempo' ? 'tiempo' : 'derrota');
 const progress = finishGame();
 let title;
 let text;
@@ -29311,6 +29706,7 @@ watchRematch();
 endFanfare(progress, 2600);
 } else if (!human.alive && !state.defeatShown && game.phase !== 'ended') {
 state.defeatShown = true;
+telemetry.finish('derrota');
 const progress = finishGame();
 const extra = endExtra('derrota');
 extra.actions = onlineEndActions(false);
@@ -29321,6 +29717,7 @@ endFanfare(progress, 4200);
 }
 }
 const home = new Home(profile, {
+accountState: () => (account ? account.state : null),
 onProfileChange(identity) {
 saveProfile(profile);
 if (identity) scheduleCloudSync();
@@ -29714,23 +30111,39 @@ return ROLE_TYPES[role].has(intent.type);
 }
 function humanIntent(intent) {
 const { game, human } = state;
-if (state.demo || !human) return;
+if (state.demo || !human) return false;
 const role = state.coop?.role;
 if (!roleAllows(role, intent)) {
 const other = role === 'militar' ? 'economia' : 'militar';
 ui.hint(`Eso lo decide ${state.coop.partnerName} (${ROLE_NAMES[other]})`, 'warn');
-return;
+return false;
 }
 if (state.net) {
 state.net.localIntent(intent);
-return;
+return true;
 }
 game.queueIntent({ ...intent, playerId: human.id });
+return true;
+}
+let lastBankSeq = 0;
+function nextBankSeq() {
+lastBankSeq = Math.max(lastBankSeq + 1, Date.now());
+return lastBankSeq;
+}
+function bankOrder(op, amount = null) {
+const { game, human } = state;
+if (state.demo || !human || !human.alive || game.phase !== 'playing' || !human.capital) return null;
+if (ui.reserva.busy()) return null;
+const seq = nextBankSeq();
+const intent = { type: 'bank', op, seq };
+if (amount != null) intent.amount = Math.floor(amount);
+else intent.ratio = op === 'in' ? BANK_STEP : 1;
+if (!humanIntent(intent)) return null;
+ui.reserva.sent(seq, op);
+return seq;
 }
 function bankTroops(op) {
-const { game, human } = state;
-if (state.demo || !human || !human.alive || game.phase !== 'playing' || !human.capital) return;
-humanIntent({ type: 'bank', op, ratio: op === 'in' ? BANK_STEP : 1 });
+bankOrder(op);
 }
 function needsCapital(game, p) {
 return !!(game && p && game.rules.capitals && !p.weak && !p.capital && p.alive);
@@ -29907,7 +30320,7 @@ const troops = ui.nextSend(h);
 if (troops >= 1) {
 const pv = g.attackPreview(h, tile, troops);
 const who = o ? g.players[o].name : 'Tierra libre';
-const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tu reserva no basta)' : ''}` : '';
+const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tus soldados no bastan)' : ''}` : '';
 ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
 }
 }
@@ -29948,7 +30361,7 @@ ui.on({
 onZoom: (f) => camera.zoomToward(camera.viewW / 2, camera.viewH / 2, f),
 onRatio: setRatio,
 onShare: (share) => humanIntent({ type: 'share', share }),
-onBank: bankTroops,
+onBankOrder: bankOrder,
 onUpgradeCapital: () => setBuildMode('capUp'),
 onBuildDrag: buildDrag,
 onSpec: (spec) => humanIntent({ type: 'spec', spec }),
@@ -30092,6 +30505,7 @@ reportError(err, 'paneles');
 }
 try {
 checkEnd();
+telemetry.watch(state.game, state.human);
 } catch (err) {
 reportError(err, 'final de partida');
 }
@@ -30327,10 +30741,29 @@ reportError(err, 'tras el arranque');
 }
 }
 }
+window.addEventListener('hashchange', () => {
+const m = /^#\/recuperar\/([0-9a-f]{64})$/.exec(location.hash || '');
+if (!m) return;
+try {
+history.replaceState(history.state, '', location.pathname + location.search);
+} catch {
+}
+if (state.booted && accountUI.available) accountUI.openReset(m[1]);
+else resetToken = m[1];
+});
 async function syncAtBoot() {
-if (!account) return;
+const openReset = (ok) => {
+if (!resetToken) return;
+const tok = resetToken;
+resetToken = null;
+whenBooted(() => {
+if (!ok || !accountUI.openReset(tok)) home.flash?.('Este enlace para cambiar la contraseña solo funciona en la web del juego, con conexión.', true);
+});
+};
+if (!account) return openReset(false);
 const ok = await account.probe();
 accountUI.setAvailable(ok);
+openReset(ok);
 socialUI.setAvailable(ok);
 if (ok && account.signedIn) {
 await account.sync(profile).catch(() => {});
@@ -32244,7 +32677,7 @@ const { BUILDINGS, BUILDING_KINDS, CONFIG, MAP_IDS, TICK_MS, cleanFlag, cleanRul
 const { MECH, PROFILES, rulesetId } = __require('mecanicas');
 const { selfPeer } = __require('net');
 const { cleanSkins } = __require('skins');
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 const FINGERPRINT = (() => {
 const s = JSON.stringify([PROTOCOL, MECH, PROFILES, CONFIG, BUILDINGS, MAP_IDS]);
 let h = 2166136261;
@@ -32933,7 +33366,7 @@ if (this.isHost) this._advertise();
 if (room) await room.leave().catch(() => {});
 }
 }
-const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank']);
+const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank', 'activate', 'moveCapital']);
 const SAFE_ID = /^[a-z]{2,16}$/;
 function cleanIntent(raw) {
 if (!raw || typeof raw !== 'object' || !INTENT_TYPES.has(raw.type)) return null;
@@ -32950,6 +33383,10 @@ if (typeof raw.on === 'boolean') out.on = raw.on;
 if (typeof raw.tribute === 'number' && raw.tribute >= 0 && raw.tribute <= 0.5) out.tribute = raw.tribute;
 if (typeof raw.accept === 'boolean') out.accept = raw.accept;
 if (raw.op === 'in' || raw.op === 'out') out.op = raw.op;
+if (Number.isSafeInteger(raw.amount) && raw.amount > 0 && raw.amount < 1e12) out.amount = raw.amount;
+if (Number.isSafeInteger(raw.seq) && raw.seq > 0) out.seq = raw.seq;
+if (raw.what === 'point' || raw.what === 'lugar') out.what = raw.what;
+if (int(raw.id) !== undefined) out.id = raw.id;
 if (typeof raw.kind === 'string' && (BUILDING_KINDS.includes(raw.kind) || raw.kind === 'capital')) out.kind = raw.kind;
 if (raw.resource === 'troops' || raw.resource === 'gold') out.resource = raw.resource;
 if (typeof raw.emoji === 'string' && raw.emoji.length <= 8) out.emoji = raw.emoji;
@@ -32963,7 +33400,14 @@ function stateHash(game) {
 let h = 2166136261 >>> 0;
 const owner = game.owner;
 for (let i = 0; i < owner.length; i += 3) h = Math.imul(h ^ owner[i], 16777619);
-for (const p of game.players) if (p) h = Math.imul(h ^ (Math.floor(p.troops) & 0xffffff), 16777619);
+for (const p of game.players) {
+if (!p) continue;
+h = Math.imul(h ^ (Math.floor(p.troops) & 0xffffff), 16777619);
+h = Math.imul(h ^ (Math.floor(p.gold) & 0xffffff), 16777619);
+const cap = p.capital;
+if (cap) h = Math.imul(h ^ ((Math.floor(cap.bank || 0) & 0xfffff) ^ ((cap.up || 0) << 20)), 16777619);
+}
+for (const b of game.buildings) h = Math.imul(h ^ ((b.tile & 0xffffff) ^ ((b.level || 0) << 24)), 16777619);
 return h >>> 0;
 }
 class NetSync {
@@ -33432,7 +33876,7 @@ this.unsubs = [];
 }
 }
 
-return { PROTOCOL, RULES_FINGERPRINT, roomRuleset, checkStartPayload, MAX_HUMANS, VALIDATED_SEATS, SEAT_SHORTCUTS, DEFAULT_SEATS, MAX_ONLINE_BOTS, OFFLINE_NOTE, newRoomCode, normalizeCode, MIN_HUMANS, COUNTDOWN_MS, VISIBILITIES, cleanRoomInfo, roomName, gameplayKey, openRooms, roomStatus, utf8Bytes, wireBytes, startFragments, StartAssembler, admitPeers, Sala, stateHash, NetSync };
+return { PROTOCOL, RULES_FINGERPRINT, roomRuleset, checkStartPayload, MAX_HUMANS, VALIDATED_SEATS, SEAT_SHORTCUTS, DEFAULT_SEATS, MAX_ONLINE_BOTS, OFFLINE_NOTE, newRoomCode, normalizeCode, MIN_HUMANS, COUNTDOWN_MS, VISIBILITIES, cleanRoomInfo, roomName, gameplayKey, openRooms, roomStatus, utf8Bytes, wireBytes, startFragments, StartAssembler, admitPeers, Sala, INTENT_TYPES, cleanIntent, stateHash, NetSync };
 });
 __define('musica', function () {
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -37823,7 +38267,10 @@ for (const x of lista) rejilla.append(this._fichaTienda(x));
 root.replaceChildren(
 el('div', { class: 'pz-tienda-cab' },
 el('div', { class: 'pz-bolsa' }, img('monedas', 44, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' }))),
-el('p', { class: 'pz-nota', text: 'Todo es aspecto: nada de la tienda da ventaja en la partida. Lo que compras se equipa en Perfil › Aspecto.' })),
+el('p', { class: 'pz-nota nota-enlace' }, 'Todo es aspecto: nada de la tienda da ventaja en la partida. Lo que compras se equipa en ', el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
+this.home._profileTab?.('aspecto', false);
+this.home.go?.('perfil');
+}, text: 'Perfil › Aspecto' }), '.')),
 grupos,
 el('div', { class: 'pz-tienda-filtros' }, rar, ocultar),
 lista.length ? rejilla : el('p', { class: 'pz-vacio', text: 'No hay nada con estos filtros.' }),
@@ -42854,6 +43301,178 @@ return [n(c.naciones, 'nación', 'naciones'), n(c.colonias, 'colonia', 'colonias
 
 return { configSnapshot, validConfig, replayPlan, configSummary };
 });
+__define('reserva-ui', function () {
+const { fmtTroops, hudSnapshot } = __require('format');
+const { FICHA_ICONS } = __require('ficha-ui');
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const pct = (x) => `${Math.round(x * 100)} %`;
+const PENDING_MS = 4000;
+class ReservaUI {
+constructor(handlers) {
+this.h = handlers;
+this.el = $('reserva');
+this.op = 'in';
+this.f = 0.25;
+this.pending = null;
+this.result = null;
+this._k = {};
+this._opener = null;
+$('rs-ic').innerHTML = FICHA_ICONS.banco;
+$('rs-cerrar').addEventListener('click', () => this.close());
+for (const b of this.el.querySelectorAll('.rs-modo [data-op]')) {
+b.addEventListener('click', () => this.setOp(b.dataset.op));
+}
+$('rs-rango').addEventListener('input', (e) => {
+this.f = Number(e.target.value) / 100;
+this._k = {};
+});
+for (const b of this.el.querySelectorAll('.rs-rapidos [data-f]')) {
+b.addEventListener('click', () => {
+this.f = Number(b.dataset.f);
+$('rs-rango').value = Math.round(this.f * 100);
+this._k = {};
+});
+}
+$('rs-ok').addEventListener('click', () => this._confirm());
+this.el.addEventListener('keydown', (e) => {
+if (e.key === 'Escape') {
+e.preventDefault();
+this.close();
+}
+e.stopPropagation();
+});
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) this.el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+}
+get isOpen() {
+return !this.el.hidden;
+}
+busy() {
+return !!this.pending && performance.now() - this.pending.at < PENDING_MS;
+}
+open(op = null, opener = null) {
+if (op) this.setOp(op);
+this._opener = opener || document.activeElement;
+if (!this.isOpen) {
+this.el.hidden = false;
+this.el.classList.remove('entra');
+void this.el.offsetWidth;
+this.el.classList.add('entra');
+}
+this._k = {};
+this._expanded(true);
+requestAnimationFrame(() => $('rs-ok').focus({ preventScroll: true }));
+}
+close() {
+if (!this.isOpen) return;
+this.el.hidden = true;
+this._expanded(false);
+const back = this._opener;
+this._opener = null;
+if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
+else document.activeElement?.blur?.();
+}
+toggle(op = null, opener = null) {
+if (this.isOpen && (!op || op === this.op)) this.close();
+else this.open(op, opener);
+}
+setOp(op) {
+this.op = op === 'out' ? 'out' : 'in';
+for (const b of this.el.querySelectorAll('.rs-modo [data-op]')) b.setAttribute('aria-selected', b.dataset.op === this.op ? 'true' : 'false');
+this.el.dataset.op = this.op;
+this.f = this.op === 'out' ? 1 : 0.25;
+$('rs-rango').value = Math.round(this.f * 100);
+this._k = {};
+}
+sent(seq, op) {
+if (seq == null) return;
+this.pending = { seq, op, at: performance.now() };
+this.result = null;
+this._k = {};
+}
+_expanded(on) {
+for (const id of ['ayto-reserva', 'bs-reserva']) $(id)?.setAttribute('aria-expanded', on ? 'true' : 'false');
+}
+_confirm() {
+if (this.busy() || !this._last) return;
+const { status } = this._last;
+const max = this.op === 'out' ? status.maxWithdraw : status.maxDeposit;
+const amount = Math.max(0, Math.round(max * this.f));
+if (amount < 1) return;
+const seq = this.h.onOrder?.(this.op, amount);
+if (seq != null) this.sent(seq, this.op);
+}
+update(game, human, ratio) {
+if (!game || !human) return;
+const last = human.bankLast;
+if (this.pending && last && last.seq != null && last.seq >= this.pending.seq) {
+this.result = last.reason
+? { text: last.reason, kind: 'error', at: performance.now() }
+: { text: `${last.op === 'out' ? 'Retirados' : 'Guardados'} ${fmtTroops(last.amount)} soldados${last.requested && last.amount < last.requested ? ` (${last.op === 'out' ? 'solo había' : 'solo cabían'} ${fmtTroops(last.amount)})` : ''}`, kind: 'ok', at: performance.now() };
+this.pending = null;
+this._k = {};
+} else if (this.pending && !this.busy()) {
+this.result = { text: 'No llegó la respuesta: comprueba la conexión y vuelve a intentarlo', kind: 'error', at: performance.now() };
+this.pending = null;
+this._k = {};
+}
+if (!this.isOpen) return;
+const status = game.bankStatus(human);
+const max = this.op === 'out' ? status.maxWithdraw : status.maxDeposit;
+const amount = Math.max(0, Math.round(max * this.f));
+const pv = game.bankPreview(human, this.op, amount);
+this._last = { status, pv };
+const lvl = human.capital ? human.capital.up || 0 : 0;
+const showResult = !!this.result && performance.now() - this.result.at < 6000;
+const key = [status.available, status.reserve, status.capacity, this.op, this.f, Math.round((ratio || 0) * 100), status.depositReason, status.withdrawReason, lvl, this.busy() ? 1 : 0, showResult ? this.result.text : '', game.phase].join('|');
+if (this._k.all === key) return;
+this._k.all = key;
+$('rs-sub').textContent = status.placed ? `Banco de tropas · Ayuntamiento Nv. ${lvl}` : 'Banco de tropas · sin ayuntamiento';
+$('rs-disp').textContent = fmtTroops(status.available);
+$('rs-res').textContent = fmtTroops(status.reserve);
+$('rs-cap').textContent = fmtTroops(status.capacity);
+$('rs-pct').textContent = `${pct(status.fill)} ocupado`;
+$('rs-relleno').style.width = `${(status.fill * 100).toFixed(1)}%`;
+const cap = Math.max(1, status.capacity);
+const from = Math.min(status.reserve, pv.reserve) / cap;
+const span = Math.abs(pv.reserve - status.reserve) / cap;
+const chg = $('rs-cambio');
+chg.style.left = `${Math.min(100, from * 100).toFixed(1)}%`;
+chg.style.width = `${Math.min(100 - Math.min(100, from * 100), span * 100).toFixed(1)}%`;
+$('rs-num').textContent = fmtTroops(pv.amount);
+$('rs-rango').disabled = max < 1;
+$('rs-ayuda-trab').hidden = !status.workers;
+const r = Math.min(1, Math.max(0, ratio || 0));
+const sendNow = hudSnapshot(status.available, r).envio;
+const sendAfter = hudSnapshot(pv.available, r).envio;
+const row = (label, a, b, extra = '') => `<div class="rs-fila"><dt>${esc(label)}</dt><dd><span>${esc(a)}</span><i aria-hidden="true">→</i><b>${esc(b)}</b>${extra}</dd></div>`;
+let html = row('Disponibles', fmtTroops(status.available), fmtTroops(pv.available));
+html += row('En reserva', fmtTroops(status.reserve), fmtTroops(pv.reserve), `<small> de ${esc(fmtTroops(status.capacity))}</small>`);
+html += row(`Próximo envío (${Math.round(r * 100)} %)`, fmtTroops(sendNow), fmtTroops(sendAfter));
+if (status.workers) html += row('Trabajadores', fmtTroops(Math.floor(human.workers || 0)), fmtTroops(pv.workers));
+$('rs-previa').innerHTML = html;
+const reason = this.op === 'out' ? status.withdrawReason : status.depositReason;
+const ok = $('rs-ok');
+const busy = this.busy();
+ok.disabled = !!reason || pv.amount < 1 || busy;
+ok.textContent = busy ? (this.op === 'out' ? 'Retirando…' : 'Guardando…') : reason ? (this.op === 'out' ? 'Retirar' : 'Guardar') : `${this.op === 'out' ? 'Retirar' : 'Guardar'} ${fmtTroops(pv.amount)}`;
+const st = $('rs-estado');
+if (reason) {
+st.textContent = reason;
+st.className = 'rs-estado aviso';
+} else if (showResult) {
+st.textContent = `${this.result.kind === 'ok' ? '✓ ' : ''}${this.result.text}`;
+st.className = `rs-estado ${this.result.kind === 'ok' ? 'bien' : 'aviso'}`;
+} else {
+st.textContent = pv.amount < 1 ? 'Elige cuántos' : this.op === 'out' ? 'Vuelven a tus soldados disponibles al momento.' : 'Salen de tus soldados disponibles al momento.';
+st.className = 'rs-estado';
+}
+for (const b of this.el.querySelectorAll('.rs-rapidos [data-f]')) b.classList.toggle('activo', Math.abs(Number(b.dataset.f) - this.f) < 0.001);
+}
+}
+
+return { ReservaUI };
+});
 __define('resumen', function () {
 const { CONFIG, TICK_MS } = __require('config');
 const SAMPLE_TICKS = 20;
@@ -45201,6 +45820,83 @@ return into;
 
 return { emptyMods, TECHS, TECH_IDS, BRANCHES, SPECS, SPEC_IDS, techAvailable, addMods };
 });
+__define('telemetria', function () {
+const { TICK_MS } = __require('config');
+const API = 'api/telemetria.php';
+function secondsBucket(s) {
+if (s == null) return 'nunca';
+return s < 30 ? '0-30' : s < 60 ? '30-60' : s < 120 ? '60-120' : s < 300 ? '120-300' : '300+';
+}
+function spawnBucket(s) {
+if (s == null) return 'auto';
+return s < 5 ? '0-5' : s < 10 ? '5-10' : s < 20 ? '10-20' : '20+';
+}
+function tilesBucket(n) {
+return n < 100 ? '<100' : n < 300 ? '100-300' : n < 1000 ? '300-1000' : n < 3000 ? '1000-3000' : '3000+';
+}
+function privacyRequested(nav = typeof navigator !== 'undefined' ? navigator : null) {
+return !!nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true);
+}
+class Telemetry {
+constructor({ enabled = () => false, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '' } = {}) {
+this.enabled = enabled;
+this.fetch = fetchFn;
+this.url = `${base}${API}`;
+this.queue = [];
+this.g = null;
+}
+_push(e, v) {
+if (!this.g || this.g.sent.has(e)) return;
+this.g.sent.add(e);
+this.queue.push({ e, v });
+}
+start(game, mode) {
+this.finish(null);
+this.g = { game, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals };
+this._push('partida', mode);
+}
+watch(game, human) {
+const g = this.g;
+if (!g || g.game !== game || !human) return;
+if (game.phase === 'spawn') {
+if (human.spawned && g.spawnS == null) g.spawnS = (game.ticks * TICK_MS) / 1000;
+return;
+}
+if (game.phase !== 'playing') return;
+if (g.play0 == null) {
+g.play0 = game.ticks;
+this._push('salida', spawnBucket(g.spawnS));
+}
+const s = ((game.ticks - g.play0) * TICK_MS) / 1000;
+if (s >= 60) this._push('expansion60', tilesBucket(human.tiles));
+if (g.capitals) {
+if (human.capital) this._push('fundacion', secondsBucket(s));
+if (human.bankLast && human.bankLast.amount > 0) this._push('reserva', secondsBucket(s));
+if ((human.capital?.up || 0) >= 1) this._push('mejora', secondsBucket(s));
+}
+}
+finish(result) {
+const g = this.g;
+if (!g) return;
+if (g.capitals && g.play0 != null) for (const e of ['fundacion', 'reserva', 'mejora']) this._push(e, 'nunca');
+if (result) this._push('fin', result);
+this.g = null;
+this.flush();
+}
+flush() {
+if (!this.queue.length) return;
+const eventos = this.queue.splice(0, 12);
+if (!this.enabled() || !this.fetch) return;
+try {
+this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'contar', eventos }), keepalive: true, cache: 'no-store' }).catch(() => {});
+} catch {
+}
+if (this.queue.length) this.flush();
+}
+}
+
+return { secondsBucket, spawnBucket, tilesBucket, privacyRequested, Telemetry };
+});
 __define('terreno', function () {
 const { RES, TERRAIN } = __require('config');
 const { hash2, valueNoise } = __require('noise');
@@ -45710,6 +46406,19 @@ pause: true,
 check: (s) => Math.abs(s.ratio - 0.2) > 0.04,
 },
 {
+text: 'Tu ayuntamiento tiene una reserva: soldados guardados que defienden tu capital (un enemigo tiene que vaciarla antes de entrar en su zona) y que no cuentan para tu techo. Pulsa «Reserva» en su panel (o tus tropas, arriba), mira cuánto cabe y guarda algunos: verás cómo bajan tus disponibles y tu próximo envío. Atajo: X.',
+highlight: '#ayto-reserva',
+check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'in' && s.human.bankLast.amount > 0),
+},
+{
+text: 'Lo guardado no ataca. Retíralo cuando lo necesites: en la reserva, «Retirar» → «Todo» (o Mayús + X). Vuelven a tus disponibles al momento y el próximo envío sube.',
+highlight: '#reserva .rs-modo',
+enter: (s) => {
+if (!document.getElementById('reserva')?.hidden) document.querySelector('#reserva .rs-modo [data-op="out"]')?.click();
+},
+check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'out' && s.human.bankLast.amount > 0) || !s.human.capital?.bank,
+},
+{
 text: 'Sube tu ayuntamiento a nivel 1 con el botón grande de su panel: cada nivel desbloquea edificios (el 1, la ciudad y el puesto defensivo). Te damos el oro; la obra tarda unos segundos.',
 highlight: '#ayto-mejorar',
 enter: (s) => {
@@ -45878,6 +46587,9 @@ const { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } = __require('me
 const { LUGARES } = __require('lugares');
 const { FichaUI } = __require('ficha-ui');
 const { CapitalPanel } = __require('ayuntamiento');
+const { ReservaUI } = __require('reserva-ui');
+const { AdviceLog, idleAdvice } = __require('consejos');
+const { reportError } = __require('errores');
 const { activeBonuses, ownedCard, shortEffect } = __require('fichas');
 const { drawCapitalEmblem, drawCapitalFx } = __require('icons');
 const { CAPITAL_TIERS, capitalTier } = __require('capital-tier');
@@ -46016,12 +46728,28 @@ this._capPanel = new CapitalPanel({
 onFound: () => this.handlers.onBuildMode?.('capital'),
 onMove: () => this.handlers.onBuildMode?.('moveCap'),
 onUpgrade: () => this.handlers.onUpgradeCapital?.(),
-onBank: (op) => this.handlers.onBank?.(op),
+onReserve: (opener) => this.reserva.toggle(null, opener),
 onSheet: (anchor) => {
 if (!this._game || !this._human) return;
 if (this._ficha.cur?.mode === 'sheet') this._ficha.hide();
 else this._ficha.showBuilding(this._game, this._human, 'capUp', anchor, 'sheet');
 },
+});
+this.reserva = new ReservaUI({ onOrder: (op, amount) => this.handlers.onBankOrder?.(op, amount) ?? null });
+$('bs-reserva').addEventListener('click', (e) => this.reserva.toggle(null, e.currentTarget));
+const pob = $('pj-pob').closest('.cifra-pob');
+pob.classList.add('abre-reserva');
+pob.setAttribute('role', 'button');
+pob.tabIndex = 0;
+const openFromTroops = () => {
+if (this._human?.capital) this.reserva.toggle(null, pob);
+};
+pob.addEventListener('click', openFromTroops);
+pob.addEventListener('keydown', (e) => {
+if (e.key === 'Enter' || e.key === ' ') {
+e.preventDefault();
+openFromTroops();
+}
 });
 $('btn-salir').addEventListener('click', () => this.handlers.onExit?.());
 $('fin-seguir').addEventListener('click', () => this.hideEnd());
@@ -46481,6 +47209,7 @@ drawBuildingReal(g, kind, 24, 24, 44);
 }
 }
 hideHud() {
+this.reserva?.close();
 cerrarDialogos((el) => ['fin', 'confirmar', 'menu-partida'].includes(el.id));
 $('hud').hidden = true;
 $('fin').hidden = true;
@@ -46500,6 +47229,9 @@ box.hidden = true;
 }
 }
 showHud() {
+this._advice?.reset();
+this._fullSince = 0;
+this._idleSince = 0;
 cerrarDialogos();
 $('hud').hidden = false;
 $('fin').hidden = true;
@@ -47075,7 +47807,7 @@ let committed = human.troopsInAttacks();
 for (const b of game.boats) if (b.owner === human.id) committed += b.troops;
 const banked = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital.bank || 0 : 0;
 txt('pj-comprometidas', committed >= 1 ? `⚔ ${fmtTroops(committed)}` : '');
-const troopsTitle = `Disponibles: ${fmtTroops(human.troops)} (atacan y defienden) · En ataques y barcos: ${fmtTroops(committed)} · En el banco: ${fmtTroops(banked)} · Techo: ${fmtTroops(max)}. El techo se reparte: cuanto más cerca del 42 %, más rápido se regeneran`;
+const troopsTitle = `Disponibles: ${fmtTroops(human.troops)} (atacan y defienden) · En ataques y barcos: ${fmtTroops(committed)} · En la reserva del ayuntamiento: ${fmtTroops(banked)} · Techo: ${fmtTroops(max)}. Se regeneran más rápido cerca del 42 % del techo.${human.capital ? ' Pulsa para abrir la reserva' : ''}`;
 const pobBox = $('pj-pob').closest('.cifra-pob');
 if (pobBox.title !== troopsTitle) pobBox.title = troopsTitle;
 txt('pj-trab', `${fmtTroops(human.workers)} trab.`);
@@ -47096,6 +47828,12 @@ txt('pj-barcos', `${human.boatCount}/${human.maxBoats()}`);
 txt('pj-buques', human.buildings.warship ? ` · ${human.buildings.warship} buque${human.buildings.warship > 1 ? 's' : ''}` : '');
 const capB = human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
 this._capPanel.update(game, human, playing, buildMode === 'moveCap');
+const rs = capB ? game.bankStatus(human) : null;
+const pill = $('bs-reserva');
+if (pill.hidden !== !rs) pill.hidden = !rs;
+if (rs) txt('bs-reserva-v', fmtTroops(rs.reserve));
+if (!rs && this.reserva.isOpen && !human.capital) this.reserva.close();
+this.reserva.update(game, human, ratio);
 if (!$('pj-banco').hidden) this._drawCapitalEmblem(capB || { up: 0 }, !!capB);
 txt('ratio-valor', `${Math.round(ratio * 100)}%`);
 cssProp($('ratio'), '--valor', `${Math.round(ratio * 100)}%`);
@@ -47192,7 +47930,11 @@ this._updateRequests(game, human);
 this._updateOrders(game, human);
 this._sampleEconomy(game, human);
 if (!$('panel-desarrollo').hidden) this._renderDev(game, human);
+try {
 this._advise(game, human);
+} catch (err) {
+reportError(err, 'consejos');
+}
 this._updateFichas(game, human, buildMode);
 }
 _updateFichas(game, human, buildMode) {
@@ -47543,10 +48285,9 @@ if (this.tips === false || game.phase !== 'playing' || !h.alive) return;
 const now = performance.now();
 if (now - (this._adviceAt || 0) < 1000) return;
 this._adviceAt = now;
-const last = (this._adviceLast ??= {});
+const log = (this._advice ??= new AdviceLog());
 const say = (key, text, every) => {
-if (now - (last[key] || -Infinity) < every) return false;
-last[key] = now;
+if (!log.allow(key, now, every)) return false;
 this.pushEvent({ text: `💡 ${text}`, kind: 'warn', tick: game.ticks });
 return true;
 };
@@ -47564,15 +48305,16 @@ if (t.troops > Math.max(500, h.troops * 2.5) && say(`fuerte${id}`, `${t.name} ti
 }
 let attacking = false;
 for (const [id, atk] of h.attacks) if (id && !atk.done) attacking = true;
-this._idleSince = !attacking && h.soldierShare >= 0.7 && pop >= max * 0.8 ? this._idleSince || now : 0;
-if (this._idleSince && now - this._idleSince > 60000 && say('ociosos', 'Muchos soldados sin usar: pasa parte a trabajadores (Reparto) para ganar más oro', 150000)) return;
+const workers = h.economy === 'workers';
+this._idleSince = !attacking && (!workers || h.soldierShare >= 0.7) && pop >= max * 0.8 ? this._idleSince || now : 0;
+if (this._idleSince && now - this._idleSince > 60000 && say('ociosos', idleAdvice(h.economy, !!h.capital), 150000)) return;
 const home = h.capitalTile >= 0 ? h.capitalTile : h.spawnTile;
 if (home >= 0) {
 for (const pt of game.points) {
-if (game.owner[pt.tile] !== 0 || last[`p${pt.id}`]) continue;
+if (game.owner[pt.tile] !== 0 || log.seen(`p${pt.id}`)) continue;
 const d2 = (pt.x - game.map.x(home)) ** 2 + (pt.y - game.map.y(home)) ** 2;
 if (d2 < (40 * RES) ** 2) {
-last[`p${pt.id}`] = now;
+log.mark(`p${pt.id}`, now);
 say(`punto${pt.id}`, `Hay un ${POI_TYPES[pt.kind].name.toLowerCase()} libre cerca: haz clic en él para conquistarlo (${POI_TYPES[pt.kind].desc.toLowerCase()})`, 0);
 return;
 }
@@ -48117,7 +48859,7 @@ const lines = [];
 lines.push(`<div class="tip-orden ${targetId ? 'ataque' : 'expansion'}">${targetId ? '⚔' : '➜'} ${fmtTroops(pv.send)} · ~${formatNumber(pv.tiles)} cas.${targetId ? ` · riesgo ${pv.risk}` : ''}<span class="av"> · te quedan ${fmtTroops(pv.reserve)} en casa${pv.uncertain ? ' · previsión incierta' : ''}</span></div>`);
 const mods = defenseText(pv.defense);
 if (mods) lines.push(`<div class="tip-mods av">${targetId ? 'Defensa aquí' : 'Terreno'}: ${mods}</div>`);
-if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tu reserva no les alcanza' : `exposición ${pv.exposure}`}</div>`);
+if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tus soldados no les alcanzan' : `exposición ${pv.exposure}`}</div>`);
 lines.push('<div class="tip-mas">Mayús: más datos</div>');
 return lines.join('');
 }
