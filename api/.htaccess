@@ -1,4 +1,4 @@
-# Solo se sirven rangos.php, cuentas.php, social.php, progreso.php y relay.php: ni las
+# Solo se sirven rangos.php, cuentas.php, social.php, progreso.php, relay.php y telemetria.php: ni las
 # piezas internas (comun.php, sesion.php, social-comun.php, progreso-comun.php y
 # economia.json) ni bases de datos u otros archivos
 <FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|sal|db|log)$">

@@ -22,6 +22,7 @@ import { loadMapData } from './mapas-carga.js';
 import { paintTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
+import { Telemetry, privacyRequested } from './telemetria.js';
 import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
 import { Tutorial } from './tutorial.js';
@@ -333,6 +334,8 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
  */
 function backToMenu({ background = false } = {}) {
   state.holdSim = false;
+  // Salir a mitad de partida cuenta como abandono (si ya terminó, no hace nada)
+  telemetry.finish(state.game && !state.demo && state.game.phase === 'playing' ? 'abandono' : null);
   if (!background) {
     leaveOnline();
     // Fuera de la partida: se vuelve a la página desde la que se empezó (Competitivo, Crear partida…)
@@ -392,6 +395,8 @@ function enterGame(game) {
   minimap.setGame(game, state.renderer, camera);
   setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajustes.minimapa === false);
   state.demo = false;
+  // Estadísticas anónimas: el modo de la partida (sin nada de quién juega)
+  telemetry.start(game, state.net ? 'online' : state.config?.modo === 'ia' && game.rules?.profile === 'clasico' && state.config?.mapSize === 'mundo' && state.config?.bots === 90 ? 'rapida' : state.config?.modo || 'ia');
   socialUI.hideToast(); // una invitación no saca a nadie de su partida
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
   state.holdSim = false;
@@ -1249,6 +1254,9 @@ function scheduleCloudSync(delay = 2500) {
 }
 
 // Cuenta (solo en la web, con la API de cuentas): el perfil entero en el servidor
+/** Estadísticas anónimas (telemetria.js): solo en la web, con el ajuste encendido y sin «No rastrear». */
+const telemetry = new Telemetry({ enabled: () => Account.available() && profile.ajustes.estadisticas !== false && !privacyRequested() });
+
 /**
  * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se
  * guarda y se quita de la dirección al momento (que no quede en el historial
@@ -1712,6 +1720,7 @@ function checkEnd() {
   const land = game.map.landCount;
   if (game.phase === 'ended' && !state.endShown) {
     state.endShown = true;
+    telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.endReason === 'tiempo' ? 'tiempo' : 'derrota');
     const progress = finishGame();
     let title;
     let text;
@@ -1745,6 +1754,7 @@ function checkEnd() {
     endFanfare(progress, 2600);
   } else if (!human.alive && !state.defeatShown && game.phase !== 'ended') {
     state.defeatShown = true;
+    telemetry.finish('derrota');
     const progress = finishGame();
     const extra = endExtra('derrota');
     extra.actions = onlineEndActions(false);
@@ -1758,6 +1768,8 @@ function checkEnd() {
 // ---------------------------------------------------------------- inicio
 
 const home = new Home(profile, {
+  // Para «Borrar este dispositivo»: ¿hay sesión en una cuenta? (para decir qué se conserva)
+  accountState: () => (account ? account.state : null),
   onProfileChange(identity) {
     saveProfile(profile);
     if (identity) scheduleCloudSync();
@@ -2729,6 +2741,7 @@ function frame(now) {
     }
     try {
       checkEnd();
+      telemetry.watch(state.game, state.human);
     } catch (err) {
       reportError(err, 'final de partida');
     }

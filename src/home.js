@@ -853,6 +853,27 @@ export class Home {
     $('aj-guia').addEventListener('click', () => abrirGuia());
     $('btn-guia').addEventListener('click', () => abrirGuia());
     $('aj-restablecer').addEventListener('click', () => abrirDialogo($('dialogo-restablecer'), { foco: '[data-cerrar]' }));
+    // Borrar los datos de este dispositivo: antes dice qué se conserva y qué se pierde
+    $('aj-borrar-local').addEventListener('click', () => {
+      const st = this.h.accountState?.() || null;
+      $('dbl-texto').textContent = st && st.signedIn
+        ? `Tienes sesión con ${st.email}: tu cuenta y lo guardado en ella no se borran. Al volver a entrar, tu progreso vuelve. Se borran de este navegador tu perfil local, tus ajustes y la sesión.`
+        : 'No tienes cuenta en este dispositivo: tu nivel, tus monedas, tu aspecto, tu rango y tu historial se perderán para siempre. Si quieres conservarlos, crea antes una cuenta.';
+      abrirDialogo($('dialogo-borrar-local'), { foco: '[data-cerrar]' });
+    });
+    $('dbl-si').addEventListener('click', () => {
+      try {
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && /^(trinchera|dominia)[.\-]/.test(k)) keys.push(k); // (dominia: el nombre antiguo del perfil)
+        }
+        for (const k of keys) localStorage.removeItem(k);
+      } catch {
+        /* sin almacenamiento: no había nada que borrar */
+      }
+      location.reload();
+    });
     $('aj-error-copiar').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(errorReport());

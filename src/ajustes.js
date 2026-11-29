@@ -19,6 +19,7 @@ export const SETTINGS_DEFAULTS = {
   infoAvanzada: false, // la información avanzada siempre a la vista (si no, con Mayús)
   minimapa: true,
   minimapaMovil: false, // en el móvil, plegado al empezar (se abre con el globo)
+  estadisticas: true, // recuentos anónimos de cómo empiezan las partidas (telemetria.js)
   // Interfaz
   escalaUI: 1, // tamaño de los paneles de la partida
   // Sonido
@@ -85,7 +86,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'invertirRueda']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);
@@ -144,6 +145,7 @@ export const SECTIONS = [
       { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
       { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
       { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
+      { key: 'estadisticas', type: 'toggle', label: 'Estadísticas anónimas', desc: 'Recuentos por día de cómo empiezan las partidas (salida, fundación, primera reserva, primera mejora y final), en tramos y sin tu nombre, cuenta ni dirección. Ayudan a equilibrar el juego. Si tu navegador pide «No rastrear», no se manda nada.' },
     ],
   },
   {

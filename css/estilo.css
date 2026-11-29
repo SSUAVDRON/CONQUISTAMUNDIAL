@@ -8027,3 +8027,31 @@ html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { po
 .nota-enlace { margin: 12px 0 0; text-align: center; }
 .nota-enlace .btn-enlace, .aspecto-tienda .btn-enlace { padding: 6px 8px; border: 0; background: none; color: var(--oro-200, #e3c27a); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .nota-enlace .btn-enlace:hover, .aspecto-tienda .btn-enlace:hover { color: #fff3cf; }
+
+/* Móvil: zona táctil de al menos ~44 px en las acciones de la partida sin
+   cambiar cómo se ven (plan P1-04: meta 44-48 px en acciones críticas) */
+@media (pointer: coarse) {
+  html body #hud.hud3 .btn-avisos, html body #hud.hud3 #btn-salir, html body #hud.hud3 #btn-emojis,
+  html body #hud.hud3 .mapa-controles button, html body #hud.hud3 .bs-acciones button,
+  html body #hud.hud3 #pj-banco .ayto-mas, html body #hud.hud3 #pj-banco .ayto-mover, html body #hud.hud3 #clasificacion .cab-plegable {
+    position: relative;
+  }
+  html body #hud.hud3 .btn-avisos::after, html body #hud.hud3 #btn-salir::after, html body #hud.hud3 #btn-emojis::after {
+    content: ""; position: absolute; inset: -7px -4px;
+  }
+  html body #hud.hud3 .mapa-controles button::after, html body #hud.hud3 .bs-acciones button::after {
+    content: ""; position: absolute; inset: -3px -4px;
+  }
+  html body #hud.hud3 #pj-banco .ayto-mas::after { content: ""; position: absolute; inset: -4px -6px; }
+  /* El deslizador de la fuerza de ataque: más alto para el dedo */
+  html body #hud.hud3 #panel-jugador .ratio input { min-height: 36px; }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-mejorar, body #hud.hud3 #pj-banco.ayto:not(.abierto) .ayto-reserva { min-height: 44px; }
+}
+.dbl-lista { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.4; color: var(--texto-2); }
+.dbl-lista b { color: var(--texto-1); }
+
+/* Mientras arranca (pantalla de carga delante), el menú se prepara invisible:
+   así sus cambios de tamaño al rellenarse no cuentan como saltos (CLS) */
+body.arrancando #inicio { visibility: hidden; }
