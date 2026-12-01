@@ -2,6 +2,8 @@
 // de lo que ves y tu nación marcada. Un clic (o arrastrar) lleva la cámara
 // a ese punto, sin tener que alejarse para ver cómo va la partida.
 
+import { hasSpawn, onlineRivals } from './rivales.js';
+
 export class Minimap {
   /**
    * @param canvas lienzo del minimapa
@@ -159,6 +161,19 @@ export class Minimap {
       ctx.lineWidth = 2 * dpr;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
+    }
+    // En el despliegue, dónde han elegido empezar los rivales en línea
+    if (this.game.phase === 'spawn') {
+      for (const p of onlineRivals(this.game, h)) {
+        if (!hasSpawn(p)) continue;
+        ctx.beginPath();
+        ctx.arc((map.x(p.spawnTile) + 0.5) * k, (map.y(p.spawnTile) + 0.5) * k, 3.2 * dpr, 0, Math.PI * 2);
+        ctx.fillStyle = `rgb(${p.color[0]}, ${p.color[1]}, ${p.color[2]})`;
+        ctx.fill();
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
     }
     // Lo que ves ahora mismo
     const c = this.camera;

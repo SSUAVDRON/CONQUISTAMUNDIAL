@@ -20,6 +20,7 @@ import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { placement } from './resumen.js';
 import { describeSpawn } from './salida.js';
+import { hasSpawn, onlineRivals, rivalSpawnCount, rivalSpawnText } from './rivales.js';
 import { abrirDialogo, actualizarHtml, alternar, cerrarDialogo, cerrarDialogos, mostrar, ocultar } from './movimiento.js';
 import { PantallaFin, abrirFin } from './fin.js';
 
@@ -569,13 +570,14 @@ export class UI {
     // Su altura real, para que los avisos se coloquen encima cuando no caben al lado
     if (typeof ResizeObserver !== 'undefined') {
       const pie = $('pie-centro') || panel;
-      new ResizeObserver(() => {
-        document.documentElement.style.setProperty('--pj-alto', `${Math.round(pie.offsetHeight)}px`);
-      }).observe(pie);
+      const root = document.documentElement.style;
+      // (solo si cambia: escribir lo mismo vuelve a medir y encadena avisos)
+      const setVar = (name, v) => {
+        if (root.getPropertyValue(name) !== v) root.setProperty(name, v);
+      };
+      new ResizeObserver(() => setVar('--pj-alto', `${Math.round(pie.offsetHeight)}px`)).observe(pie);
       // Y la del banco (el minimapa va encima); 0 si no hay capital
-      new ResizeObserver(() => {
-        document.documentElement.style.setProperty('--banco-alto', `${Math.round($('pj-banco').offsetHeight)}px`);
-      }).observe($('pj-banco'));
+      new ResizeObserver(() => setVar('--banco-alto', `${Math.round($('pj-banco').offsetHeight)}px`)).observe($('pj-banco'));
     }
 
     // Clasificación: los 3 primeros y tú; «Ver todas» la amplía (se recuerda)
@@ -1327,6 +1329,21 @@ export class UI {
     const base = human.spawned ? 'Puedes cambiarla: haz clic en otro sitio' : left <= 5 ? '¡Rápido! Si no eliges, se te asigna un sitio' : 'Haz clic en el mapa donde quieras empezar';
     txt('dp-texto', d ? `${this._spawnInfo.tile === human.spawnTile && human.spawned ? 'Tu salida' : 'Aquí'}: ${d.line}` : base);
     $('dp-texto').classList.toggle('dp-mala', !!(d && d.warn));
+    // En línea: los rivales, un punto de su color (relleno si ya han elegido sitio)
+    const rivals = onlineRivals(game, human);
+    const rk = rivals.map((p) => `${p.id}:${hasSpawn(p) ? 1 : 0}`).join(',');
+    if (this._rivalKey !== rk) {
+      this._rivalKey = rk;
+      const box2 = $('dp-rivales');
+      box2.hidden = !rivals.length;
+      if (rivals.length) {
+        const dots = rivals
+          .slice(0, 10)
+          .map((p) => `<i class="${hasSpawn(p) ? 'puesto' : ''}" style="--c: rgb(${p.color.join(', ')})" title="${escapeHtml(p.name)}"></i>`)
+          .join('');
+        box2.innerHTML = `<span class="dp-puntos" aria-hidden="true">${dots}</span>${escapeHtml(rivalSpawnText(rivalSpawnCount(game, human)))}`;
+      }
+    }
     // Contra la IA, «Empezar partida» acorta el despliegue en cuanto eliges (en línea manda la sala)
     const startNow = !!(human.spawned && this.soloSpawn);
     if ($('dp-empezar').hidden === startNow) $('dp-empezar').hidden = !startNow;

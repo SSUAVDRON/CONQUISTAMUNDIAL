@@ -80,6 +80,11 @@ export function errorReport(e = lastError()) {
 /** Fallos sueltos del navegador (fuera del bucle de la partida). */
 export function installGlobalHandlers() {
   if (typeof window === 'undefined') return;
-  window.addEventListener('error', (ev) => reportError(ev.error || ev.message, 'ventana'));
+  window.addEventListener('error', (ev) => {
+    // El aviso de ResizeObserver (un cambio de tamaño que se entrega en el
+    // siguiente fotograma) no es un fallo: no se avisa al jugador
+    if (!ev.error && /ResizeObserver loop/i.test(String(ev.message || ''))) return;
+    reportError(ev.error || ev.message, 'ventana');
+  });
   window.addEventListener('unhandledrejection', (ev) => reportError(ev.reason, 'promesa'));
 }

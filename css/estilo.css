@@ -8055,3 +8055,10 @@ html body #hud.hud3 #pj-banco.ayto .ayto-reserva .ar-barra > #banco-relleno { po
 /* Mientras arranca (pantalla de carga delante), el menú se prepara invisible:
    así sus cambios de tamaño al rellenarse no cuentan como saltos (CLS) */
 body.arrancando #inicio { visibility: hidden; }
+
+/* Despliegue en línea: los rivales (punto relleno si ya han elegido sitio) */
+.dp-textos small.dp-rivales { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #d6e3f3; }
+.dp-textos small.dp-rivales[hidden] { display: none; }
+.dp-puntos { display: inline-flex; gap: 3px; flex: none; }
+.dp-puntos i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--c); box-sizing: border-box; }
+.dp-puntos i.puesto { background: var(--c); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9); }

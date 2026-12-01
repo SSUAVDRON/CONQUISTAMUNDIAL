@@ -367,9 +367,13 @@ const minimap = new Minimap(document.getElementById('minimapa-lienzo'), (wx, wy,
 const minimapBox = document.getElementById('minimapa');
 // Su tamaño, para que la clasificación y la barra del centro no lo pisen
 if (typeof ResizeObserver !== 'undefined') {
+  const root = document.documentElement.style;
+  const setVar = (name, v) => {
+    if (root.getPropertyValue(name) !== v) root.setProperty(name, v);
+  };
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty('--mm-alto', `${Math.round(minimapBox.offsetHeight)}px`);
-    document.documentElement.style.setProperty('--mm-ancho', `${Math.round(minimapBox.offsetWidth)}px`);
+    setVar('--mm-alto', `${Math.round(minimapBox.offsetHeight)}px`);
+    setVar('--mm-ancho', `${Math.round(minimapBox.offsetWidth)}px`);
   }).observe(minimapBox);
 }
 function setMinimapFolded(folded) {
@@ -2045,6 +2049,33 @@ const pointerBtn = document.getElementById('puntero');
 const pointerArrow = pointerBtn.querySelector('.puntero-flecha');
 let panelTop = Infinity;
 let panelCheck = 0;
+let barBottom = 0;
+// Recuadros del HUD que tapan el mapa (para no dibujar marcas debajo)
+const HUD_BLOCKS = ['barra-superior', 'despliegue', 'clasificacion', 'minimapa', 'panel-jugador', 'pie-centro', 'mapa-controles', 'btn-desarrollo', 'btn-emojis'];
+let hudBlocks = [];
+
+/** Mide (cada medio segundo) dónde acaban la barra de arriba y dónde empieza tu panel. */
+function measureHudEdges(now) {
+  if (now - panelCheck <= 500) return;
+  panelCheck = now;
+  const panel = document.getElementById('panel-jugador');
+  panelTop = panel && !panel.closest('[hidden]') ? panel.getBoundingClientRect().top : camera.viewH;
+  const bar = document.getElementById('barra-superior');
+  barBottom = bar && !bar.closest('[hidden]') ? bar.getBoundingClientRect().bottom : 0;
+  hudBlocks = [];
+  for (const id of HUD_BLOCKS) {
+    const el = document.getElementById(id);
+    if (!el || el.closest('[hidden]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) hudBlocks.push([r.left, r.top, r.right, r.bottom]);
+  }
+}
+
+/** Franja de la pantalla que no tapa el HUD (marcas de los rivales en el borde). */
+function safeBand(now) {
+  measureHudEdges(now);
+  return { top: Math.max(56, barBottom + 26), bottom: Math.min(camera.viewH - 28, panelTop - 26), blocks: hudBlocks };
+}
 
 /**
  * Si tu nación queda fuera de la vista, coloca una flecha en el borde de la
@@ -2056,11 +2087,7 @@ function updatePointer(now) {
     pointerBtn.hidden = true;
     return;
   }
-  if (now - panelCheck > 500) {
-    panelCheck = now;
-    const panel = document.getElementById('panel-jugador');
-    panelTop = panel && !panel.closest('[hidden]') ? panel.getBoundingClientRect().top : camera.viewH;
-  }
+  measureHudEdges(now);
   const W = camera.viewW;
   const H = camera.viewH;
   // Márgenes: la punta de la flecha sobresale ~42 px del centro del botón
@@ -2707,7 +2734,7 @@ function frame(now) {
   if (!state.demo) {
     try {
       dragEdgePan(dt);
-      state.renderer?.draw(now, { buildMode: state.buildMode, hoverTile: buildPreviewTile(now), ping: state.ping, spawn: state.spawnPreview, dragging: !!state.drag });
+      state.renderer?.draw(now, { buildMode: state.buildMode, hoverTile: buildPreviewTile(now), ping: state.ping, spawn: state.spawnPreview, dragging: !!state.drag, safe: game && game.phase === 'spawn' ? safeBand(now) : null });
     } catch (err) {
       reportError(err, 'dibujo del mapa');
     }

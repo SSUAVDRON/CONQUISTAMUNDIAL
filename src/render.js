@@ -15,6 +15,7 @@ import { drawCargo, drawFishing, drawTransport, drawWarship } from './barcos.js'
 import { skinLook } from './skins.js';
 import { LUGARES, lugarSpan } from './lugares.js';
 import { POI, POI_TYPES } from './estrategia.js';
+import { hasSpawn, onlineRivals, shortName } from './rivales.js';
 /** Zona inicial (desplazamientos desde la casilla de salida), para la vista previa del despliegue. */
 const START_ZONE = startOffsets();
 
@@ -1848,6 +1849,7 @@ export class Renderer {
     this._drawEmojis();
     if (game.phase === 'spawn' && overlay.spawn) this._drawSpawnZone(overlay.spawn);
     if (game.phase === 'spawn') this._drawSpawnMarker(now);
+    if (game.phase === 'spawn') this._drawRivalSpawns(now, overlay.safe);
     if (overlay.buildMode) this._drawBuildZones(overlay.buildMode);
     if (overlay.buildMode && overlay.hoverTile >= 0) this._drawBuildPreview(overlay.buildMode, overlay.hoverTile);
     if (overlay.ping) this._drawPing(now, overlay.ping);
@@ -4012,8 +4014,11 @@ export class Renderer {
       L.shown = false;
       L.fading = false;
     }
+    // En el despliegue, los rivales en línea llevan su propia marca (ver _drawRivalSpawns)
+    const spawnPhase = this.game.phase === 'spawn';
     for (const L of order) {
       const p = L.player;
+      if (spawnPhase && p.isHuman && p !== human && hasSpawn(p)) continue;
       const [sx, sy] = camera.worldToScreen(L.x, L.y);
       if (sx < -200 || sy < -100 || sx > camera.viewW + 200 || sy > camera.viewH + 100) continue;
       const radiusPx = L.r * camera.zoom;
@@ -4705,6 +4710,171 @@ export class Renderer {
     ctx.lineWidth = 3;
     ctx.strokeStyle = `rgba(255,255,255,${0.5 + pulse * 0.5})`;
     ctx.stroke();
+  }
+
+  /**
+   * Rivales en línea en el despliegue: donde cada uno ha elegido empezar, un
+   * punto de su color con ondas que se abren y su nombre, del mismo tamaño a
+   * cualquier zoom (encima de todo, para que no lo tapen los lugares ni otros
+   * nombres). Si queda fuera de la vista o debajo del HUD (el panel del
+   * despliegue, la clasificación…), su insignia va al borde libre más cercano
+   * con una punta hacia él. Contra la IA no hay ninguno.
+   * `safe`: franja libre de la barra de arriba y del panel ({top, bottom}) y
+   * los recuadros del HUD ({blocks: [[x0, y0, x1, y1], …]}).
+   */
+  _drawRivalSpawns(now, safe) {
+    const { ctx, game, camera } = this;
+    const me = game.human;
+    if (!me) return;
+    const rivals = onlineRivals(game, me);
+    if (!rivals.length) return;
+    const map = game.map;
+    const W = camera.viewW;
+    const H = camera.viewH;
+    const top = Math.max(8, safe?.top ?? 72);
+    const bottom = Math.max(top + 40, Math.min(H - 8, safe?.bottom ?? H - 60));
+    const blocks = safe?.blocks || [];
+    const side = 22;
+    const boxes = [];
+    const inBlock = (x, y, pad = 0) => blocks.find((b) => x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad);
+    // El sitio libre más cercano junto a un recuadro del HUD que tapa (x, y)
+    const pin = (x, y, b) => {
+      let best = null;
+      let bd = Infinity;
+      const cx = Math.min(W - side, Math.max(side, x));
+      const cy = Math.min(H - side, Math.max(side, y));
+      for (const [px, py] of [[cx, b[3] + 20], [cx, b[1] - 20], [b[0] - 20, cy], [b[2] + 20, cy]]) {
+        if (px < side || px > W - side || py < side || py > H - side || inBlock(px, py, 12)) continue;
+        const d = Math.hypot(px - x, py - y);
+        if (d < bd) {
+          bd = d;
+          best = [px, py];
+        }
+      }
+      return best;
+    };
+    ctx.save();
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    for (const p of rivals) {
+      if (!hasSpawn(p)) continue;
+      const [sx, sy] = camera.worldToScreen(map.x(p.spawnTile) + SPAWN_C, map.y(p.spawnTile) + SPAWN_C);
+      const onScreen = sx > -10 && sx < W + 10 && sy > -10 && sy < H + 10;
+      const hidden = onScreen && inBlock(sx, sy);
+      if (onScreen && !hidden) {
+        this._rivalDot(p, sx, sy, now);
+        this._rivalPill(p, me, sx, sy, boxes, blocks, W, H);
+        continue;
+      }
+      let ex;
+      let ey;
+      if (hidden) {
+        // Debajo del HUD: junto al recuadro que lo tapa, con su nombre
+        const at = pin(sx, sy, hidden);
+        if (!at) continue;
+        [ex, ey] = at;
+      } else {
+        // Fuera de la vista: en el borde, hacia donde está
+        const cx = W / 2;
+        const cy = (top + bottom) / 2;
+        const dx = sx - cx;
+        const dy = sy - cy;
+        const k = Math.min((W / 2 - side) / Math.max(1e-6, Math.abs(dx)), (bottom - top) / 2 / Math.max(1e-6, Math.abs(dy)));
+        ex = cx + dx * k;
+        ey = cy + dy * k;
+        const b = inBlock(ex, ey, 10);
+        if (b) {
+          const at = pin(ex, ey, b);
+          if (!at) continue;
+          [ex, ey] = at;
+        }
+      }
+      this._rivalArrow(p, ex, ey, Math.atan2(sy - ey, sx - ex));
+      if (hidden) this._rivalPill(p, me, ex, ey, boxes, blocks, W, H, 4);
+    }
+    ctx.restore();
+  }
+
+  /** El punto de un rival: su color, borde blanco y dos ondas que se abren. */
+  _rivalDot(p, sx, sy, now) {
+    const ctx = this.ctx;
+    const rgb = prgb(p);
+    for (let k = 0; k < (this.anim ? 2 : 1); k++) {
+      // Cada rival a su ritmo; quietas sin animaciones
+      const ph = this.anim ? (now / 1600 + p.id * 0.37 + k * 0.5) % 1 : 0.45;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8 + ph * 18, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(${rgb}, ${((1 - ph) * 0.8).toFixed(3)})`;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = pcss(p);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(10, 14, 22, 0.6)';
+    ctx.stroke();
+  }
+
+  /** Insignia de un rival que no se ve, con una punta en la dirección `a`. */
+  _rivalArrow(p, x, y, a) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(17, 0);
+    ctx.lineTo(8, -6);
+    ctx.lineTo(8, 6);
+    ctx.closePath();
+    ctx.fillStyle = pcss(p);
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+    drawPlayerBadge(ctx, x, y, 18, p.color);
+  }
+
+  /**
+   * Nombre de un rival en una pastilla encima de (x, y), o debajo si choca con
+   * otra o con el HUD; si tampoco cabe, no se pone (queda el punto).
+   */
+  _rivalPill(p, me, x, y, boxes, blocks, W, H, gap = 0) {
+    const ctx = this.ctx;
+    const ally = me.allies?.has?.(p.id);
+    const text = shortName(p.name) + (ally ? ' · aliado' : '');
+    const bw = Math.ceil(ctx.measureText(text).width + 31);
+    const bh = 19;
+    const bx = Math.round(Math.min(W - 4 - bw, Math.max(4, x - bw / 2)));
+    let by = null;
+    for (const yy of [Math.round(y - 12 - gap - bh), Math.round(y + 12 + gap)]) {
+      if (yy < 2 || yy + bh > H - 2) continue;
+      if (blocks.some((b) => bx < b[2] && bx + bw > b[0] && yy < b[3] && yy + bh > b[1])) continue;
+      if (!boxes.some((b) => bx < b[0] + b[2] + 3 && bx + bw + 3 > b[0] && yy < b[1] + b[3] + 2 && yy + bh + 2 > b[1])) {
+        by = yy;
+        break;
+      }
+    }
+    if (by === null) return;
+    boxes.push([bx, by, bw, bh]);
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, bh / 2);
+    ctx.fillStyle = 'rgba(12, 16, 26, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = pcss(p);
+    ctx.stroke();
+    drawPlayerBadge(ctx, bx + 11, by + bh / 2, 13, p.color);
+    ctx.fillStyle = ally ? '#9be7b0' : '#ffffff';
+    ctx.fillText(text, bx + 22, by + bh / 2 + 0.5);
   }
 }
 
