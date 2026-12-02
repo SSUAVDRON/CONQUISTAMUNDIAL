@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="9a5c3cb 2026-12-02 11:04 UTC">
+<meta name="trinchera-build" content="f6f4937 2026-12-02 12:01 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -837,30 +837,6 @@ body.sin-animaciones .fin-logro { animation: none; }
 /* ---------- Pantalla de carga de partida (estilos al final, con las del arranque) ---------- */
 @keyframes marcha { to { transform: translateX(-50%); } }
 
-/* ---------- Tutorial ---------- */
-.tutorial {
-  position: fixed;
-  left: 50%;
-  top: calc(112px + env(safe-area-inset-top, 0px));
-  transform: translateX(-50%);
-  width: min(520px, calc(100vw - 24px));
-  z-index: 9;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: rgba(16, 24, 40, 0.96);
-  border: 1px solid rgba(242, 179, 61, 0.6);
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.5);
-  animation: subir 0.3s ease-out both;
-}
-.tut-cabecera, .tut-pie { display: flex; align-items: center; gap: 8px; }
-.tut-paso { font-size: 12px; font-weight: 700; color: var(--acento); text-transform: uppercase; letter-spacing: 0.08em; }
-.tut-saltar { margin-left: auto; padding: 3px 10px; font-size: 12px; }
-.tut-pie .tut-saltar { margin-left: 0; }
-.tut-texto { margin: 8px 0 10px; font-size: 15px; line-height: 1.45; }
-.tut-puntos { display: flex; gap: 5px; margin-right: auto; }
-.tut-puntos span { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
-.tut-puntos span.hecho { background: var(--acento); }
-body.con-tutorial #eventos { top: calc(262px + env(safe-area-inset-top, 0px)); }
 .resalta { outline: 3px solid var(--acento) !important; outline-offset: 3px; animation: resaltar 1.2s ease-in-out infinite; }
 @keyframes resaltar { 50% { outline-color: rgba(242, 179, 61, 0.25); } }
 
@@ -868,7 +844,7 @@ body.con-tutorial #eventos { top: calc(262px + env(safe-area-inset-top, 0px)); }
 .sin-animaciones *, .sin-animaciones *::before, .sin-animaciones *::after { animation: none !important; transition: none !important; }
 .sin-animaciones .logo-zanja { stroke-dashoffset: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .modo, .panel-modo, .tutorial, .logo-escudo, .logo-banderin, .carga-frente, .carga-barra span, .resalta, .pantalla-inicio::before { animation: none !important; }
+  .modo, .panel-modo, .logo-escudo, .logo-banderin, .carga-frente, .carga-barra span, .resalta, .pantalla-inicio::before { animation: none !important; }
   .logo-zanja { animation: none; stroke-dashoffset: 0; }
 }
 
@@ -880,8 +856,6 @@ body.con-tutorial #eventos { top: calc(262px + env(safe-area-inset-top, 0px)); }
   .logo-marca { width: 48px; height: 48px; }
   .modo { padding: 14px 12px; }
   .modo-titulo { font-size: 16px; }
-  .tutorial { top: auto; bottom: calc(270px + env(safe-area-inset-bottom, 0px)); }
-  body.con-tutorial #eventos { top: auto; }
 }
 
 /* =========================================================== HUD pulido */
@@ -1063,7 +1037,6 @@ body.con-tutorial #eventos { top: calc(262px + env(safe-area-inset-top, 0px)); }
   animation: latidoAviso 1.8s ease-out infinite;
 }
 #eventos:empty { opacity: 0; transform: translateY(14px); visibility: hidden; transition: opacity 0.35s, transform 0.35s, visibility 0s linear 0.35s; }
-body.con-tutorial #eventos { top: auto; }
 #eventos .evento {
   display: grid;
   grid-template-columns: 26px 1fr auto;
@@ -1246,7 +1219,6 @@ body.con-tutorial #eventos { top: auto; }
   .ratio-cifra strong { font-size: 16px; }
   #hud .obra { height: 38px; }
   #aviso { bottom: calc(var(--pj-alto, 250px) + 20px + env(safe-area-inset-bottom, 0px)); }
-  .tutorial { bottom: calc(var(--pj-alto, 250px) + 20px + env(safe-area-inset-bottom, 0px)); }
   #eventos {
     right: calc(8px + env(safe-area-inset-right, 0px));
     bottom: calc(var(--pj-alto, 250px) + 16px + env(safe-area-inset-bottom, 0px));
@@ -1260,7 +1232,6 @@ body.con-tutorial #eventos { top: auto; }
   #eventos .evento:nth-child(n+3) { display: grid; }
   #eventos .evento:nth-last-child(n+3) { display: none; }
   .ev-icono { width: 22px; height: 22px; }
-  body.con-tutorial #eventos { display: none; }
 }
 
 /* =========================================================== HUD compacto y plegable */
@@ -1439,7 +1410,6 @@ body.con-tutorial #eventos { top: auto; }
     bottom: calc(var(--pj-alto, 250px) + 16px + env(safe-area-inset-bottom, 0px));
     width: min(260px, calc(100vw - 16px));
   }
-  body.con-tutorial #avisos { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   #combates .frente.nueva, #combates .frente.nueva::before, #combates .f-vs, #combates .f-barra-a::after, .golpe, #combates.plegado.amenaza { animation: none !important; }
@@ -4780,13 +4750,6 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 
 /* Tutorial (DEV02): una sola región de ayuda. Durante el despliegue, la cuenta
    atrás y «Elegir por mí» van dentro de la tarjeta (no un panel encima) */
-body.con-tutorial #despliegue { display: none !important; }
-.tutorial { z-index: 13; max-height: calc(100dvh - 140px); overflow-y: auto; }
-.tut-despliegue { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: -2px 0 10px; padding: 8px 10px; border-radius: 12px; background: rgba(242, 179, 61, 0.08); border: 1px solid rgba(242, 179, 61, 0.3); }
-.tut-despliegue[hidden] { display: none; }
-.tut-reloj { font-weight: 800; font-size: 14px; color: #ffe3a1; font-variant-numeric: tabular-nums; }
-.tut-despliegue .dp-auto { padding: 7px 14px; font-size: 13px; }
-@media (max-width: 380px) { .tut-texto { font-size: 14px; } .tutorial { padding: 10px 12px; } }
 
 /* Fin de partida: motivo y validez de la ronda (DEV05) */
 .fin-motivo { display: flex; flex-direction: column; gap: 3px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255, 159, 46, 0.1); border: 1px solid rgba(255, 159, 46, 0.35); font-size: 13px; color: var(--texto-2, #c3cde0); }
@@ -8088,6 +8051,80 @@ body.arrancando #inicio { visibility: hidden; }
 .dn-fila input { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; padding: 10px 12px; }
 .dn-otro { flex: none; width: 46px; font-size: 20px; padding: 0; }
 
+/* ===================================================== Victoria por dominio (doc-2.8)
+   Quien tiene el 50 % y la cuenta atrás de 45 s, para todos (ui._dominionBanner) */
+.dominio { position: fixed; top: calc(var(--hud-top, 60px) + 10px); left: 50%; transform: translateX(-50%); z-index: 13; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; width: min(520px, calc(100vw - 24px)); padding: 10px 16px 0; border-radius: 16px; overflow: hidden; pointer-events: none;
+  --dm: #ff5a4a; --dm2: #ffb3a8; background: linear-gradient(180deg, rgba(40, 14, 16, 0.96), rgba(18, 8, 12, 0.97)); border: 1.5px solid var(--dm); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 26px color-mix(in srgb, var(--dm) 40%, transparent); }
+.dominio[hidden] { display: none; }
+.dominio.mio { --dm: #f2b33d; --dm2: #ffe3a1; background: linear-gradient(180deg, rgba(36, 30, 12, 0.96), rgba(16, 13, 6, 0.97)); }
+.dominio.urgente:not(.mio) { animation: despliegueLatido 1s ease-in-out infinite; }
+.dm-copa { font-size: 26px; line-height: 1; }
+.dm-texto { display: grid; min-width: 0; }
+.dm-texto strong { font-family: var(--serif); font-size: 16px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dm-texto small { font-size: 12.5px; color: var(--dm2); }
+.dm-seg { font-family: var(--logo, Impact, sans-serif); font-size: 30px; line-height: 1; color: var(--dm2); font-variant-numeric: tabular-nums; }
+.dm-barra { grid-column: 1 / -1; height: 5px; margin: 8px -16px 0; background: rgba(255, 255, 255, 0.08); }
+.dm-barra span { display: block; height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, var(--dm), var(--dm2)); transition: transform 0.25s linear; }
+#hud.con-dominio #aviso { top: calc(var(--hud-top, 60px) + 82px); }
+@media (max-width: 720px) {
+  /* En el móvil, abajo, encima del ayuntamiento y la barra de ataque: arriba tapaba el puesto, el objetivo y el zoom */
+  .dominio { top: auto; bottom: calc(var(--pj-alto, 110px) + var(--banco-alto, 70px) + 18px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px 0; gap: 2px 10px; border-radius: 14px; }
+  #hud.con-dominio #aviso { top: calc(var(--hud-top, 52px) + 12px); }
+  .dm-copa { font-size: 22px; }
+  .dm-texto strong { font-size: 14px; }
+  .dm-texto small { font-size: 11.5px; }
+  .dm-seg { font-size: 24px; }
+  .dm-barra { margin: 6px -12px 0; }
+}
+
+/* ===================================================== Objetivos (A6, objetivos.js)
+   Debajo de la clasificación: el siguiente objetivo, con su pista y su avance;
+   al cumplirse se tacha, brilla un momento y pasa al siguiente */
+#hud .objetivo { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; padding: 9px 26px 10px 10px; flex: none; }
+#hud .objetivo[hidden] { display: none; }
+.ob-diana { font-size: 20px; line-height: 1.2; }
+.ob-cuerpo { display: grid; gap: 2px; min-width: 0; }
+.ob-paso { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--oro-claro, #f6d27a); }
+.ob-texto { font-size: 14px; color: #fff; line-height: 1.25; }
+.ob-pista { font-size: 12px; color: var(--texto-2, #b8c2d8); line-height: 1.3; }
+.ob-barra { display: block; height: 5px; margin-top: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.ob-barra[hidden] { display: none; }
+.ob-barra span { display: block; height: 100%; width: 100%; transform-origin: left center; transform: scaleX(0); background: linear-gradient(90deg, #d99a2b, #ffd36b); transition: transform 0.5s ease; }
+.ob-cerrar { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--texto-2, #b8c2d8); font-size: 16px; line-height: 1; cursor: pointer; }
+.ob-cerrar:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+#hud .objetivo.cumplido { border-color: #5fd38d; box-shadow: 0 0 0 1px #5fd38d inset, 0 0 22px rgba(95, 211, 141, 0.35); }
+#hud .objetivo.cumplido .ob-texto { text-decoration: line-through; text-decoration-color: #5fd38d; color: #b8f5cf; }
+#hud .objetivo.cumplido .ob-paso { color: #5fd38d; }
+#hud .objetivo.guiada { border-color: var(--oro, #f2b33d); }
+@media (max-width: 720px) {
+  /* En el móvil, una sola línea bajo el puesto: el objetivo y su avance (la pista, al tocarla) */
+  #hud .objetivo { padding: 6px 22px 7px 8px; gap: 6px; border-radius: 14px; }
+  .ob-diana { font-size: 15px; }
+  .ob-paso { display: none; }
+  .ob-texto { font-size: 12px; }
+  .ob-pista { display: none; }
+  #hud .objetivo.ver-pista .ob-pista { display: block; font-size: 11px; }
+  .ob-barra { height: 3px; margin-top: 3px; }
+  .ob-cerrar { top: 2px; right: 2px; width: 18px; height: 18px; font-size: 14px; }
+}
+
+/* ===================================================== ¿Nuevo aquí? (A5): la partida guiada */
+.nuevo-aqui { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px 14px; margin: 4px 0 14px; padding: 12px 40px 12px 14px; border-radius: 16px; background: linear-gradient(135deg, rgba(242, 179, 61, 0.16), rgba(242, 179, 61, 0.05)); border: 1.5px solid rgba(242, 179, 61, 0.7); box-shadow: 0 0 24px rgba(242, 179, 61, 0.18); animation: subir 0.4s ease-out both; }
+.nuevo-aqui[hidden] { display: none; }
+.na-icono { font-size: 30px; line-height: 1; }
+.na-texto { display: grid; gap: 2px; min-width: 0; }
+.na-texto strong { font-family: var(--serif); font-size: 18px; color: var(--oro-claro, #f6d27a); }
+.na-texto small { font-size: 13px; color: var(--texto-1, #e8edf7); line-height: 1.35; }
+.na-jugar { white-space: nowrap; }
+.na-no { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--texto-2, #b8c2d8); font-size: 18px; line-height: 1; cursor: pointer; }
+.na-no:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+@media (max-width: 720px) {
+  .nuevo-aqui { grid-template-columns: auto 1fr; padding: 10px 34px 10px 12px; gap: 8px 10px; }
+  .na-jugar { grid-column: 1 / -1; }
+  .na-texto strong { font-size: 16px; }
+  .na-texto small { font-size: 12px; }
+}
+
 </style>
 <link rel="preload" href="mapas-mundo-c9d36ef6b5f3.json" as="fetch" crossorigin="anonymous">
 </head>
@@ -8235,6 +8272,13 @@ body.arrancando #inicio { visibility: hidden; }
             <h1 class="portada-titulo">Conquista el mundo</h1>
             <p class="heroe-sub">Expande tu territorio, administra tus tropas y domina el mapa global.</p>
             <div class="portada-datos" id="portada-datos"></div>
+            <!-- Primera vez (A5): la partida guiada, en lugar del tutorial -->
+            <div class="nuevo-aqui" id="nuevo-aqui" hidden>
+              <span class="na-icono" aria-hidden="true">🎓</span>
+              <span class="na-texto"><strong>¿Nuevo aquí?</strong><small>Juega tu primera partida guiada: el Mediterráneo, 14 naciones fáciles y cinco objetivos que te enseñan lo importante.</small></span>
+              <button type="button" class="principal na-jugar" id="na-jugar">Jugar la guiada</button>
+              <button type="button" class="na-no" id="na-no" aria-label="No, gracias" title="No, gracias">×</button>
+            </div>
             <div class="portada-botones">
               <button type="button" class="principal grande btn-brillo" id="btn-jugar-ya" title="El mundo con 90 naciones de la IA, perfil Clásico">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="currentColor"/></svg>
@@ -8248,7 +8292,7 @@ body.arrancando #inicio { visibility: hidden; }
               </div>
               <div class="portada-mas">
                 <button type="button" class="btn-mini" id="btn-repetir" title="Repetir la configuración de tu última partida (mismo mapa, rivales y reglas; reparto nuevo)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 8.6 A5.3 5.3 0 1 1 11.6 4.2 M12.2 1.6 V4.8 H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Repetir partida</button>
-                <button type="button" class="btn-mini" id="btn-tutorial"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6 L8 3 L15 6 L8 9 Z M4 7.5 V11 c1 1 2.5 1.5 4 1.5 s3 -0.5 4 -1.5 V7.5 M14 6.5 V10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Tutorial</button>
+                <button type="button" class="btn-mini" id="btn-tutorial" title="Partida guiada: el Mediterráneo con cinco objetivos"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6 L8 3 L15 6 L8 9 Z M4 7.5 V11 c1 1 2.5 1.5 4 1.5 s3 -0.5 4 -1.5 V7.5 M14 6.5 V10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Tutorial</button>
                 <button type="button" class="btn-mini" id="btn-guia"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3 c2 -1 4 -1 6 0.5 c2 -1.5 4 -1.5 6 -0.5 v10 c-2 -1 -4 -1 -6 0.5 c-2 -1.5 -4 -1.5 -6 -0.5 Z M8 3.5 v10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Guía</button>
               </div>
             </div>
@@ -8691,7 +8735,7 @@ body.arrancando #inicio { visibility: hidden; }
               <div class="aj-lista">
                 <div class="aj-fila">
                   <div class="aj-texto"><span class="aj-titulo">Tutorial</span><span class="aj-desc">Una partida guiada paso a paso, desde el despliegue.</span></div>
-                  <div class="aj-control"><button type="button" id="aj-tutorial" class="btn-sec">Repetir el tutorial</button></div>
+                  <div class="aj-control"><button type="button" id="aj-tutorial" class="btn-sec">Jugar la partida guiada</button></div>
                 </div>
                 <div class="aj-fila">
                   <div class="aj-texto"><span class="aj-titulo">Guía del juego</span><span class="aj-desc">Tropas, oro, edificios, ataques, barcos y diplomacia.</span></div>
@@ -8907,6 +8951,17 @@ body.arrancando #inicio { visibility: hidden; }
           <p id="lb-colonias" class="lb-colonias av" hidden></p>
         </div></div>
       </aside>
+      <!-- Objetivo actual (A6, objetivos.js): se tacha solo al cumplirse y pasa al siguiente -->
+      <section id="objetivo" class="panel objetivo" aria-live="polite" hidden>
+        <span class="ob-diana" aria-hidden="true">🎯</span>
+        <div class="ob-cuerpo">
+          <small class="ob-paso" id="ob-paso">Siguiente</small>
+          <strong class="ob-texto" id="ob-texto"></strong>
+          <span class="ob-pista" id="ob-pista"></span>
+          <span class="ob-barra" id="ob-barra-caja" aria-hidden="true"><span id="ob-barra"></span></span>
+        </div>
+        <button type="button" class="ob-cerrar" id="ob-cerrar" aria-label="Ocultar los objetivos" title="Ocultar los objetivos (se pueden volver a activar en Ajustes)">×</button>
+      </section>
       <!-- Combates en curso: quién ataca a quién y con cuántas tropas (clic = ir allí) -->
       <section id="combates" class="panel plegable" data-plegable="combates" hidden>
         <button type="button" class="cab-plegable" aria-expanded="true" title="Plegar o desplegar">
@@ -9021,6 +9076,13 @@ body.arrancando #inicio { visibility: hidden; }
     </div>
     <!-- Últimos segundos del despliegue (5-4-3-2-1) y «¡Comienza!» -->
     <div id="cuenta-atras" class="cuenta-atras" aria-hidden="true" hidden></div>
+    <!-- Victoria por dominio (doc-2.8): quien tiene el 50 % y cuánto le falta para ganar, para todos -->
+    <div id="dominio" class="dominio" role="status" aria-live="polite" hidden>
+      <span class="dm-copa" aria-hidden="true">🏆</span>
+      <span class="dm-texto"><strong id="dominio-quien"></strong><small id="dominio-que"></small></span>
+      <b class="dm-seg" id="dominio-seg"></b>
+      <span class="dm-barra" aria-hidden="true"><span id="dominio-barra"></span></span>
+    </div>
     <div id="fps-contador" class="fps-contador" aria-hidden="true" hidden></div>
     <div id="aviso" hidden><span id="aviso-texto"></span></div>
     <!-- Respuesta breve a tus acciones (no es un aviso importante) -->
@@ -9225,23 +9287,6 @@ body.arrancando #inicio { visibility: hidden; }
       <div id="pd-tecnologias" class="pd-cuerpo" hidden></div>
     </section>
 
-    <!-- Tutorial guiado -->
-    <div id="tutorial" class="tutorial" hidden role="dialog" aria-live="polite" aria-labelledby="tut-paso">
-      <div class="tut-cabecera">
-        <span id="tut-paso" class="tut-paso"></span>
-        <button type="button" id="tut-saltar" class="tut-saltar">Saltar tutorial</button>
-      </div>
-      <p id="tut-texto" class="tut-texto"></p>
-      <div id="tut-despliegue" class="tut-despliegue" hidden>
-        <span id="tut-reloj" class="tut-reloj"></span>
-        <button type="button" id="tut-auto" class="dp-auto">🎲 Elegir por mí</button>
-      </div>
-      <div class="tut-pie">
-        <div id="tut-puntos" class="tut-puntos" aria-hidden="true"></div>
-        <button type="button" id="tut-paso-saltar" class="tut-saltar">Saltar paso</button>
-        <button type="button" id="tut-siguiente" class="principal" hidden>Siguiente</button>
-      </div>
-    </div>
   </div>
 
   <!-- Fin de partida -->
@@ -9493,7 +9538,7 @@ body.arrancando #inicio { visibility: hidden; }
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "9a5c3cb 2026-12-02 11:04 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "f6f4937 2026-12-02 12:01 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = {"mundo":"mapas-mundo-c9d36ef6b5f3.json","europa":"mapas-europa-ebbe2ddf9fe4.json","norteamerica":"mapas-norteamerica-c9f1d457cb52.json","sudamerica":"mapas-sudamerica-c8ed3e3fa0d8.json","africa":"mapas-africa-cfa13cfb915c.json","asia":"mapas-asia-2f86ef6f1d27.json","mediterraneo":"mapas-mediterraneo-3513bc167b87.json","orientemedio":"mapas-orientemedio-b9a0e19f62ca.json","caribe":"mapas-caribe-2f5f2c8a7caa.json","sudesteasiatico":"mapas-sudesteasiatico-b9a4d4cae670.json","extremooriente":"mapas-extremooriente-2fa89ca02c64.json","asiasur":"mapas-asiasur-bc950490c0b4.json"};</script>
 <script>
 (function () {
@@ -9795,6 +9840,7 @@ return { presetPicker, syncPresetPicker, SettingsUI };
 });
 __define('ajustes', function () {
 const SETTINGS_DEFAULTS = {
+objetivos: true,
 resolucion: 'auto',
 fpsMax: 0,
 efectosMapa: true,
@@ -9900,6 +9946,7 @@ icon: '⚔',
 desc: 'Ayudas e información durante la partida.',
 items: [
 { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
+{ key: 'objetivos', type: 'toggle', label: 'Objetivos', desc: 'Tarjeta 🎯 con el siguiente objetivo (funda el ayuntamiento, conquista una colonia, entra en el top 10…), que se tacha sola al cumplirlo.' },
 { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
 { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
 { key: 'estadisticas', type: 'toggle', label: 'Estadísticas anónimas', desc: 'Recuentos por día de cómo empiezan las partidas (salida, fundación, primera reserva, primera mejora y final), en tramos y sin tu nombre, cuenta ni dirección. Ayudan a equilibrar el juego. Si tu navegador pide «No rastrear», no se manda nada.' },
@@ -12945,6 +12992,7 @@ let wars = 0;
 for (const [id, atk] of p.attacks) if (id && !atk.done) wars++;
 const leader = g.leader();
 const leaderShare = leader ? leader.tiles / g.map.landCount : 0;
+const runaway = g.dominion ? g.players[g.dominion.id] : leaderShare >= g.rules.winShare * 0.9 ? leader : null;
 const pressed = new Map();
 for (const atk of g.attacks) {
 if (!atk.done && atk.targetId && atk.attacker !== p) pressed.set(atk.targetId, (pressed.get(atk.targetId) || 0) + atk.troops);
@@ -12956,7 +13004,8 @@ const t = g.players[id];
 if (!t || !t.alive) continue;
 const mine = p.attacks.get(id);
 const ongoing = mine && !mine.done;
-if (!ongoing && wars >= 1 + Math.round(this.aggression * 1.5)) continue;
+const stop = t === runaway && !p.allies.has(t.id);
+if (!ongoing && !stop && wars >= 1 + Math.round(this.aggression * 1.5)) continue;
 const defense = Math.max(1, t.troops - (pressed.get(id) || 0) * 0.5);
 const odds = spare / defense;
 const density = t.troops / Math.max(1, t.tiles / DOC_AREA);
@@ -12967,10 +13016,11 @@ if (pressed.has(id)) score += 0.3;
 if (this.grudges.has(id)) score += 0.5;
 if (g.isTraitor(t)) score += 0.3;
 if (t === leader && leaderShare > 0.3) score += 0.8;
+if (stop) score += 1.5;
 score += this._pointValue(t);
 if (ongoing) score += mine.troops < t.troops * 0.6 ? 0.5 : -0.6;
 score += r.float() * 0.25;
-if (odds < 1.15 - this.aggression * 0.5 && !(t.weak && odds > 0.6)) continue;
+if (odds < 1.15 - this.aggression * 0.5 && !(t.weak && odds > 0.6) && !(stop && odds > 0.35)) continue;
 if (score > bestScore) {
 bestScore = score;
 best = t;
@@ -14479,6 +14529,9 @@ growRough: 1,
 growGrain: RES,
 growPace: 0.8,
 growPaceColony: 0.88,
+pvpRampFrom: 3600,
+pvpRampTo: 6000,
+pvpLateBoost: 0.35,
 growPaceRampFrom: 900,
 growPaceRampTo: 1500,
 growLobes: 0.5,
@@ -14504,6 +14557,8 @@ offerTicks: 150,
 offerCooldownTicks: 600,
 helpCooldownTicks: 300,
 capitalShare: 0.4,
+dominionHoldTicks: 300,
+dominionWarnAt: [0.7, 0.9],
 capitalHoldTicks: 600,
 economyGoalPerMin: 900000,
 economyHoldTicks: 1200,
@@ -17898,6 +17953,8 @@ this.winner = null;
 this.winReason = null;
 this.goalHolders = new Map();
 this._goalAnnounced = new Map();
+this.dominion = null;
+this._dominionWarned = new Set();
 this.intents = [];
 this.trackDirty = false;
 this.dirty = [];
@@ -19832,7 +19889,12 @@ const since = this.ticks - CONFIG.spawnTicks;
 const ramp = clamp((since - CONFIG.growPaceRampFrom) / (CONFIG.growPaceRampTo - CONFIG.growPaceRampFrom), 0, 1);
 pace = base + (1 - base) * ramp;
 }
-atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * pace;
+let pvp = 0;
+if (target) {
+const late = clamp((this.ticks - CONFIG.spawnTicks - CONFIG.pvpRampFrom) / (CONFIG.pvpRampTo - CONFIG.pvpRampFrom), 0, 1);
+pvp = this.profile.pacePvp * (1 + CONFIG.pvpLateBoost * late);
+}
+atk.budget += target ? pvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * pace;
 const owner = this.owner;
 const aid = A.id;
 const heap = atk.heap;
@@ -21540,6 +21602,8 @@ const lx = lt >= 0 ? this.map.x(lt) + 0.5 : 0;
 const ly = lt >= 0 ? this.map.y(lt) + 0.5 : 0;
 if (killer && killer.alive) {
 killer.stats.kills++;
+if (p.weak) killer.stats.colonies++;
+else killer.stats.nations++;
 loot = Math.max(0, p.gold);
 killer.gold += loot;
 killer.income.loot += loot;
@@ -21675,6 +21739,46 @@ return true;
 }
 return false;
 }
+_checkDominion(top, need) {
+const land = this.map.landCount;
+const share = Math.round(this.rules.winShare * 100);
+const d = this.dominion;
+if (d) {
+const p = this.players[d.id];
+if (!p || !p.alive || p.tiles < need) {
+this.dominion = null;
+if (p && p.alive) this._emit(p === this.human ? `Has bajado del ${share} %: se cancela tu cuenta atrás` : `${p.name} baja del ${share} %: se cancela su victoria`, p === this.human ? 'danger' : 'good');
+}
+}
+if (!this.dominion && top && top.tiles >= need) {
+this.dominion = { id: top.id, since: this.ticks };
+const s = Math.round(CONFIG.dominionHoldTicks / 10);
+this._emit(top === this.human ? `🏆 Tienes el ${share} % del mundo: aguántalo ${s} s y ganas` : `⚠️ ${top.name} tiene el ${share} % del mundo: si lo aguanta ${s} s, gana`, top === this.human ? 'good' : 'danger');
+}
+if (this.dominion && this.ticks - this.dominion.since >= CONFIG.dominionHoldTicks) {
+const p = this.players[this.dominion.id];
+this.winner = p;
+this.winReason = 'dominio';
+this.phase = 'ended';
+this._emit(p === this.human ? '¡Victoria! Dominas el mundo' : `${p.name} domina el mundo`, p === this.human ? 'good' : 'danger');
+return true;
+}
+if (top && !this.dominion) {
+for (const k of CONFIG.dominionWarnAt) {
+if (top.tiles < need * k) continue;
+const key = `${top.id}:${k}`;
+if (this._dominionWarned.has(key)) continue;
+this._dominionWarned.add(key);
+const pct = Math.round(this.rules.winShare * k * 100);
+this._emit(top === this.human ? `Tienes el ${pct} % del mundo: al ${share} % empieza tu cuenta atrás para ganar` : `⚠️ ${top.name} ya tiene el ${pct} % del mundo (al ${share} % empieza su cuenta atrás)`, top === this.human ? 'good' : 'danger');
+}
+}
+return false;
+}
+dominionLeft() {
+if (!this.dominion) return null;
+return Math.max(0, Math.ceil((this.dominion.since + CONFIG.dominionHoldTicks - this.ticks) / 10));
+}
 _timeLimitWinner() {
 const mode = this.rules.victory;
 const caps = mode === 'capitales' ? this._capitalCounts().counts : null;
@@ -21712,22 +21816,22 @@ return;
 const need = this.map.landCount * this.rules.winShare;
 let alive = 0;
 let last = null;
-let winner = null;
+let top = null;
 for (let i = 1; i < this.players.length; i++) {
 const p = this.players[i];
 if (!p.alive) continue;
 alive++;
 last = p;
-if (p.tiles >= need) winner = p;
+if (!top || p.tiles > top.tiles) top = p;
 }
-if (!winner && alive === 1 && this.players.length > 2) winner = last;
-if (winner) {
-this.winner = winner;
-this.winReason = winner.tiles >= need ? 'dominio' : 'ultimo';
+if (alive === 1 && this.players.length > 2) {
+this.winner = last;
+this.winReason = last.tiles >= need ? 'dominio' : 'ultimo';
 this.phase = 'ended';
-this._emit(winner === this.human ? '¡Victoria! Dominas el mundo' : `${winner.name} domina el mundo`, winner === this.human ? 'good' : 'danger');
+this._emit(last === this.human ? '¡Victoria! Dominas el mundo' : `${last.name} domina el mundo`, last === this.human ? 'good' : 'danger');
 return;
 }
+if (this._checkDominion(top, need)) return;
 if (alive > 1) {
 const rest = this.alivePlayers();
 const allAllied = rest.every((a) => rest.every((b) => a === b || a.allies.has(b.id)));
@@ -22130,7 +22234,7 @@ items: [
 ['manos', 'Alianzas', 'En la ficha de otra nación: proponer o romper alianzas, enviar tropas u oro y mandarle un emoji (a todos, con 😀 arriba o la tecla Y; la IA también contesta y reacciona). Los aliados no pueden atacarse. Romper una alianza te marca como traidor 60 s.'],
 ['pergamino', 'Pactos y paz', 'Pacto de no agresión de 5 minutos, paz (con un tributo si quieres) y «Pedir ayuda» a tus aliados contra quien más te ataca.'],
 ['corona', 'Amigos y clanes', 'En la web, con tu cuenta: en Perfil › Amigos tienes tu código de amigo; búscalos por el nombre de su nación o por su código y verás si están en línea, en una sala o jugando. Con una sala abierta, invítales y les saldrá un aviso para unirse. En Perfil › Clan puedes fundar uno con su etiqueta e insignia o unirte a otro (abierto o con solicitud): el líder y los oficiales aceptan solicitudes y gestionan los rangos.'],
-['corona', 'Victoria', 'Según la partida: dominación (el 50 % de la tierra), capitales, economía o supervivencia. También ganas si solo quedáis en pie tú y tus aliados.'],
+['corona', 'Victoria', 'Según la partida: dominación (llegar al 50 % de la tierra y aguantarlo 30 s: todos ven la cuenta atrás y los bots van a por quien lo tiene), capitales, economía o supervivencia. También ganas si solo quedáis en pie tú y tus aliados.'],
 ['reloj', 'Perfiles de reglas', 'Clásico: ritmo ágil, con puntos estratégicos (capitales, núcleos industriales, puertos clave y pasos de montaña) y sin tecnologías. Trinchera: más lento, con puntos estratégicos y tecnologías.'],
 ],
 },
@@ -23124,6 +23228,12 @@ $('bp-ir').addEventListener('click', () => this.go('competitivo'));
 $('bp-cancelar').addEventListener('click', () => this.h.onFindMatch?.());
 $('btn-repetir').addEventListener('click', () => this._replay());
 $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
+$('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
+$('na-no').addEventListener('click', () => {
+this.profile.ajustes.nuevoAquiNo = Date.now();
+$('nuevo-aqui').hidden = true;
+this.h.onProfileChange?.(false);
+});
 $('novedades-todas').addEventListener('click', () => this._allNews());
 for (const b of document.querySelectorAll('[data-ir]')) {
 if (b.id !== 'chip-perfil') b.addEventListener('click', () => this.go(b.dataset.ir));
@@ -23449,6 +23559,7 @@ pill('🎖', `${ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length}/${AC
 );
 const last = p.historial[0];
 $('btn-repetir').hidden = !last;
+$('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0 || !!p.ajustes.nuevoAquiNo;
 this.renderMissions();
 this.renderLastGame();
 }
@@ -23513,7 +23624,7 @@ const plan = replayPlan(g);
 const profName = (id) => PROFILES[id]?.name || id;
 const difName = (id) => ({ facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imposible: 'Imposible' })[id] || id;
 if (!plan || plan.kind !== 'jugar') {
-const label = plan?.kind === 'online' ? 'Ir a Multijugador' : plan?.kind === 'tutorial' ? 'Repetir el tutorial' : 'Revisar y jugar';
+const label = plan?.kind === 'online' ? 'Ir a Multijugador' : plan?.kind === 'tutorial' ? 'Repetir la partida guiada' : 'Revisar y jugar';
 return [el('button', { type: 'button', class: 'ultima-jugar', 'aria-label': label, title: label, onclick: () => this._replay(g) }, el('span', { 'aria-hidden': 'true', text: '▶' }))];
 }
 const out = [
@@ -28489,7 +28600,6 @@ const { AccountUI } = __require('cuenta-ui');
 const { Telemetry, privacyRequested } = __require('telemetria');
 const { Social } = __require('social');
 const { SocialUI } = __require('social-ui');
-const { Tutorial } = __require('tutorial');
 const { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } = __require('cloud');
 const { connectTransport, RELAY_INDEX, BROKER_NAMES } = __require('net');
 const { NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } = __require('multiplayer');
@@ -28819,6 +28929,7 @@ ui.setRatio(state.ratio);
 ui.setNetNote('');
 home.hide();
 home.hideLobby();
+ui.objectiveOrder = state.guided ? 'guiada' : 'normal';
 ui.showHud();
 }
 function hideScreensForGame() {
@@ -28873,7 +28984,8 @@ await askName();
 } catch (err) {
 reportError(err, 'pedir el nombre');
 }
-state.lastOpts = opts.tutorial ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
+state.guided = !!opts.guided;
+state.lastOpts = opts.guided ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
 state.challenge = opts.challenge || null;
 state.ranked = opts.ranked || null;
 state.rankedDone = false;
@@ -28881,9 +28993,8 @@ state.rankOut = null;
 if (state.mm) stopMatchmaking();
 state.match = null;
 leaveOnline();
-tutorial.stop();
 const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : randomSeed();
-state.lastSeed = opts.tutorial ? null : seed;
+state.lastSeed = opts.guided ? null : seed;
 state.holdSim = true;
 try {
 const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
@@ -28897,17 +29008,17 @@ newGame({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficu
 },
 { label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
 ], { onReady: hideScreensForGame });
-if (state.config) state.config.modo = opts.tutorial ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
+if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
 let entered = false;
 const enter = () => {
 if (entered || state.game !== game) return;
 entered = true;
 enterGame(game);
 };
-if (opts.ranked && !opts.tutorial) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
+if (opts.ranked && !opts.guided) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
 if (state.game !== game) return;
 enter();
-if (opts.tutorial) tutorial.start(tutorialState());
+if (opts.guided) guidedIntro();
 } finally {
 state.loading = false;
 }
@@ -28941,21 +29052,30 @@ ranked,
 sound,
 };
 }
-function tutorialState() {
-return { game: state.game, human: state.human, ratio: state.ratio };
+function startGuided() {
+startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30 } });
 }
-const tutorial = new Tutorial({
-onStartNow: () => {
-if (!state.net && state.game && state.game.phase === 'spawn') state.game.skipSpawn();
-},
-onAuto: () => document.getElementById('aviso-auto')?.click(),
-onFinish() {
+function guidedIntro() {
+ui.pushEvent({ text: '👋 Tu primera partida: toca el mapa donde quieras empezar (o «Elegir por mí»). Después, sigue la tarjeta 🎯 de la izquierda', kind: 'good' });
+}
+const GUIDED_TIPS = {
+ayto: '🏰 Ayuntamiento fundado: guarda tropas en su reserva (tecla X) y súbelo de nivel para más edificios',
+colonia: '💰 Las colonias dan oro al caer. Ahora usa ese oro: una ciudad da más población y tropas',
+ciudad: '🏙️ Ciudad construida. Ahora ve a por una nación vecina más débil: mira sus tropas al pasar por encima',
+nacion: '⚔️ ¡Nación eliminada! Te quedas su oro. Sigue creciendo hasta la mitad del mapa',
+};
+function guidedStep(id, st) {
+if (GUIDED_TIPS[id]) ui.pushEvent({ text: GUIDED_TIPS[id], kind: 'good' });
+if (!st.current) guidedDone();
+}
+function guidedDone() {
+if (profile.tutorial) return;
 profile.tutorial = true;
 const ach = grantAchievement(profile, 'recluta');
 if (ach) ui.pushEvent({ text: `${ach.icon} Logro: ${ach.name}`, kind: 'good' });
+saveProfile(profile);
 scheduleCloudSync();
-},
-});
+}
 const sound = new Sound();
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => sound.unlock(), true);
 document.addEventListener('click', (e) => {
@@ -29034,6 +29154,7 @@ applyUiScale();
 document.documentElement.style.setProperty('--color-nombre', nameColorOf(profile));
 ui.redAlert = a.alerta !== false;
 ui.tips = a.consejos !== false;
+ui.objectives = a.objetivos !== false;
 ui.coop = state.coop;
 document.body.classList.toggle('sin-animaciones', a.animaciones === false);
 }
@@ -29079,7 +29200,6 @@ function backToRoom() {
 clearInterval(state.rematchWatch);
 finishGame();
 ui.hideEnd();
-tutorial.stop();
 const net = state.net;
 if (net && net.isHost) {
 if (state.oldNet) state.oldNet.stop();
@@ -29930,7 +30050,8 @@ const seconds = (Math.max(0, game.ticks - CONFIG.spawnTicks) * TICK_MS) / 1000;
 const land = game.map.landCount;
 if (game.phase === 'ended' && !state.endShown) {
 state.endShown = true;
-telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.endReason === 'tiempo' ? 'tiempo' : 'derrota');
+telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.winReason === 'tiempo' ? 'tiempo' : 'derrota');
+if (state.guided) guidedDone();
 const progress = finishGame();
 let title;
 let text;
@@ -29982,7 +30103,7 @@ applySettings();
 },
 onQuickPlay: startGame,
 onTutorial() {
-startGame({ tutorial: true, title: 'Tutorial', mapSize: 'pequeno', bots: 5, difficulty: 'facil', seed: 'trinchera-tutorial', rules: DEFAULT_RULES });
+startGuided();
 },
 onSettings: applySettings,
 graphicsInfo: () => ({ pantalla: window.devicePixelRatio || 1, mapa: currentDpr(), auto: profile.ajustes.resolucion === 'auto', fps: state.lastFps || 0 }),
@@ -30632,6 +30753,15 @@ onRatioStep: (d) => setRatio(state.ratio + d),
 onCenter: centerOnHuman,
 });
 ui.on({
+onObjectiveDone: (id, st) => {
+sound.play(st.current ? 'misionHecha' : 'logro', 0.9, 0);
+if (state.guided) guidedStep(id, st);
+},
+onObjectivesOff: () => {
+profile.ajustes.objetivos = false;
+saveProfile(profile);
+ui.hint('Objetivos ocultos: se pueden volver a activar en Ajustes → Partida');
+},
 onZoom: (f) => camera.zoomToward(camera.viewW / 2, camera.viewH / 2, f),
 onRatio: setRatio,
 onShare: (share) => humanIntent({ type: 'share', share }),
@@ -30664,7 +30794,6 @@ return;
 }
 const wasOnline = state.online;
 finishGame();
-tutorial.stop();
 backToMenu();
 if (wasOnline) home.returnTo('multijugador');
 },
@@ -30677,7 +30806,6 @@ return;
 finishGame();
 if (!state.lastOpts) {
 ui.hideEnd();
-tutorial.stop();
 backToMenu();
 return;
 }
@@ -30721,9 +30849,6 @@ state.lastRaw = now;
 if (game && game.phase !== 'ended') {
 if (state.net) {
 state.net.update();
-} else if (tutorial.holds() && !state.holdSim) {
-if (game.midTick) game.tick();
-if (game.phase === 'spawn') game.applyIntentsNow();
 } else if (state.speed > 0 && !state.holdSim) {
 state.acc += dt * state.speed;
 const deadline = performance.now() + (state.acc >= 2 * TICK_MS ? SIM_SLICE_BEHIND_MS : SIM_SLICE_MS);
@@ -30773,7 +30898,6 @@ updateSpawnPreview();
 ui.update(state.game, state.human, state.ratio, state.buildMode);
 if (state.hover.tile >= 0 && !TOUCH) ui.updateTooltip(state.game, state.hover.tile, state.hover.x, state.hover.y, camera.zoom);
 if (state.net) ui.setNetNote(state.net.status);
-if (tutorial.active) tutorial.update(tutorialState());
 } catch (err) {
 reportError(err, 'paneles');
 }
@@ -30865,7 +30989,6 @@ cerrarDialogo(document.getElementById('menu-partida'));
 if (stillPlaying()) ui.confirmExit(!!state.ranked, { host: !!(state.online && state.net?.isHost), guests: state.sala ? Math.max(0, state.sala.players().length - 1) : 0 });
 else {
 finishGame();
-tutorial.stop();
 backToMenu();
 }
 });
@@ -31878,10 +32001,10 @@ const REAL_MAP_DATA = {"mundo":{"name":"Mundo","w":4000,"h":2000,"lon":[-180,180
 return { REAL_MAP_DATA };
 });
 __define('mecanicas', function () {
-const MECH_VERSION = 'doc-2.7';
+const MECH_VERSION = 'doc-2.8';
 const PROFILES = {
-clasico: { id: 'clasico-19', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-trinchera: { id: 'trinchera-17', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+clasico: { id: 'clasico-20', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+trinchera: { id: 'trinchera-18', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 function profileOf(rules) {
 return PROFILES[rules && rules.profile] || PROFILES.trinchera;
@@ -35395,6 +35518,104 @@ return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 
 return { createNoise2D, fbm, hash2, valueNoise };
 });
+__define('objetivos', function () {
+const { CONFIG } = __require('config');
+const { placement } = __require('resumen');
+const share = (g, h) => h.tiles / Math.max(1, g.map.landCount);
+const capLevel = (h) => (h.capital ? h.capital.up || 0 : 0);
+const hasBuilt = (g, h, kind) => g.buildings.some((b) => b.owner === h.id && b.kind === kind);
+const place = (g, h) => placement(g, h).place;
+const pct = (x) => `${String(Math.round(x * 1000) / 10).replace('.', ',')} %`;
+const OBJECTIVES = {
+ayto: {
+text: 'Funda tu ayuntamiento',
+hint: 'Botón «Fundar ayuntamiento» y toca dentro de tu territorio, lejos de la frontera',
+done: (g, h) => !!h.capital || !g.rules.capitals,
+},
+crecer: {
+text: 'Llega al 1 % del mundo',
+hint: 'Toca la tierra libre junto a tu frontera para expandirte',
+progress: (g, h) => share(g, h) / 0.01,
+},
+colonia: {
+text: 'Conquista una colonia',
+hint: 'Las colonias (tonos de tierra y piedra) se toman fácil y dan oro: toca una vecina',
+done: (g, h) => (h.stats.colonies || 0) >= 1,
+},
+ciudad: {
+text: 'Construye una ciudad',
+hint: 'Más población y tropas: elige la ciudad en Economía y toca tu territorio',
+done: (g, h) => hasBuilt(g, h, 'city'),
+},
+nivel: {
+text: 'Sube el ayuntamiento al nivel 2',
+hint: 'Botón «Mejorar» del ayuntamiento: más tropas y más edificios',
+progress: (g, h) => capLevel(h) / 2,
+},
+top10: {
+text: 'Entra en el top 10',
+hint: 'Sigue creciendo: la clasificación va por territorio',
+done: (g, h) => place(g, h) <= 10,
+},
+nacion: {
+text: 'Elimina una nación',
+hint: 'Ataca a un vecino más débil hasta quitarle la última casilla (te quedas su oro)',
+done: (g, h) => (h.stats.nations || 0) >= 1,
+},
+diez: {
+text: 'Llega al 10 % del mundo',
+hint: 'Las guerras contra naciones débiles hacen crecer más deprisa',
+progress: (g, h) => share(g, h) / 0.1,
+},
+podio: {
+text: 'Entra en el top 3',
+hint: 'Los bots se unen contra el líder: no te quedes sin tropas en casa',
+done: (g, h) => place(g, h) <= 3,
+},
+victoria: {
+text: (g) => `Llega al ${Math.round(g.rules.winShare * 100)} % y aguántalo ${Math.round(CONFIG.dominionHoldTicks / 10)} s`,
+hint: 'Al llegar empieza tu cuenta atrás: todos irán a por ti',
+progress: (g, h) => share(g, h) / g.rules.winShare,
+},
+};
+const NORMAL_ORDER = ['ayto', 'crecer', 'colonia', 'ciudad', 'nivel', 'top10', 'nacion', 'diez', 'podio', 'victoria'];
+const GUIDED_ORDER = ['ayto', 'colonia', 'ciudad', 'nacion', 'victoria'];
+function objectiveDone(id, g, h) {
+const o = OBJECTIVES[id];
+if (!o) return true;
+return o.done ? !!o.done(g, h) : o.progress(g, h) >= 1;
+}
+function objectiveText(id, g) {
+const t = OBJECTIVES[id]?.text;
+return typeof t === 'function' ? t(g) : t || '';
+}
+function objectiveProgress(id, g, h) {
+const o = OBJECTIVES[id];
+if (!o || !o.progress) return null;
+return Math.max(0, Math.min(1, o.progress(g, h)));
+}
+function objectiveDetail(id, g, h) {
+if (id === 'crecer') return `${pct(share(g, h))} de 1 %`;
+if (id === 'diez') return `${pct(share(g, h))} de 10 %`;
+if (id === 'victoria') return `${pct(share(g, h))} de ${Math.round(g.rules.winShare * 100)} %`;
+if (id === 'nivel') return `nivel ${capLevel(h)} de 2`;
+if (id === 'top10' || id === 'podio') return `vas ${place(g, h)}.º`;
+return '';
+}
+class ObjectiveTracker {
+constructor(order = NORMAL_ORDER) {
+this.order = order;
+this.index = 0;
+}
+update(g, h) {
+const justDone = [];
+while (this.index < this.order.length && objectiveDone(this.order[this.index], g, h)) justDone.push(this.order[this.index++]);
+return { current: this.order[this.index] || null, justDone, index: this.index, total: this.order.length };
+}
+}
+
+return { OBJECTIVES, NORMAL_ORDER, GUIDED_ORDER, objectiveDone, objectiveText, objectiveProgress, objectiveDetail, ObjectiveTracker };
+});
 __define('perfil-datos', function () {
 const { ACHIEVEMENTS, MEDALS_MAX, cleanMedals, hasAchievement, levelInfo, titleName } = __require('profile');
 const { rankOf } = __require('rangos');
@@ -36607,7 +36828,7 @@ this.lastConqueredBy = 0;
 this.emblem = null;
 this.flag = '';
 this.pattern = 'liso';
-this.stats = { built: 0, kills: 0, landings: 0, alliances: 0, maxGold: 0, maxCities: 0, sunk: 0, missiles: 0, maxFactories: 0, points: 0, capitals: 0, pacts: 0 };
+this.stats = { built: 0, kills: 0, colonies: 0, nations: 0, landings: 0, alliances: 0, maxGold: 0, maxCities: 0, sunk: 0, missiles: 0, maxFactories: 0, points: 0, capitals: 0, pacts: 0 };
 this.allies = new Set();
 this.traitorUntil = 0;
 this.betrayals = 0;
@@ -37231,7 +37452,7 @@ const ACHIEVEMENTS = [
 { id: 'primera_partida', icon: '🌱', name: 'Primeros pasos', desc: 'Juega una partida', coins: 50, meta: { stat: 'partidas', n: 1 }, check: () => true },
 { id: 'primera_victoria', icon: '🏆', name: 'Conquistador', desc: 'Gana una partida', coins: 200, meta: { stat: 'victorias', n: 1 }, check: (r) => r.won || r.alliedWin },
 { id: 'gran_victoria', icon: '🌍', name: 'Señor del mundo', desc: 'Gana en el mapa del mundo o en uno grande', coins: 400, check: (r) => (r.won || r.alliedWin) && (r.mapSize === 'grande' || r.mapSize === 'mundo') },
-{ id: 'relampago', icon: '⚡', name: 'Guerra relámpago', desc: 'Gana en menos de 12 minutos', coins: 300, check: (r) => r.won && r.seconds < 720 },
+{ id: 'relampago', icon: '⚡', name: 'Guerra relámpago', desc: 'Gana en menos de 13 minutos', coins: 300, check: (r) => r.won && r.seconds < 780 },
 { id: 'alianza_victoriosa', icon: '🤝', name: 'Juntos somos más', desc: 'Gana en alianza', coins: 250, check: (r) => r.alliedWin },
 { id: 'verdugo', icon: '⚔️', name: 'Verdugo', desc: 'Elimina a 5 naciones en una partida', coins: 150, check: (r) => r.kills >= 5 },
 { id: 'arquitecto', icon: '🏗️', name: 'Arquitecto', desc: 'Construye 10 edificios en una partida', coins: 150, check: (r) => r.built >= 10 },
@@ -37244,7 +37465,7 @@ const ACHIEVEMENTS = [
 { id: 'en_compania', icon: '👥', name: 'En compañía', desc: 'Juega una partida online', coins: 150, meta: { stat: 'online', n: 1 }, check: (r) => r.online },
 { id: 'veterano', icon: '🎖️', name: 'Veterano', desc: 'Juega 10 partidas', coins: 250, meta: { stat: 'partidas', n: 10 }, check: (r, p) => p.stats.partidas >= 10 },
 { id: 'tesoro', icon: '💰', name: 'Tesoro real', desc: 'Reúne 2,5 millones de oro', coins: 200, check: (r) => r.maxGold >= 2500000 },
-{ id: 'recluta', icon: '🎓', name: 'Recluta', desc: 'Completa el tutorial', coins: 100, check: () => false },
+{ id: 'recluta', icon: '🎓', name: 'Recluta', desc: 'Juega la partida guiada', coins: 100, check: () => false },
 { id: 'industrial', icon: '🏭', name: 'Revolución industrial', desc: 'Ten 5 fábricas a la vez', coins: 250, check: (r) => (r.maxFactories || 0) >= 5 },
 { id: 'lluvia_fuego', icon: '🚀', name: 'Lluvia de fuego', desc: 'Lanza 5 misiles en una partida', coins: 250, check: (r) => (r.missiles || 0) >= 5 },
 { id: 'estratega', icon: '🧭', name: 'Estratega', desc: 'Toma 5 puntos estratégicos en una partida', coins: 200, check: (r) => (r.pointsTaken || 0) >= 5 },
@@ -45458,6 +45679,20 @@ if (human.alive && atWar(game, human)) this._warUntil = Math.max(this._warUntil,
 }
 this.setMood(now < this._warUntil && game.phase !== 'ended' ? 'guerra' : 'calma');
 }
+const dm = game.phase === 'playing' ? game.dominion : null;
+const dk = dm ? `${dm.id}:${dm.since}` : '';
+if (dk !== this._domKey) {
+this._domKey = dk;
+this._domLeft = null;
+if (dm) this.play(human && dm.id === human.id ? 'chime' : 'alert', 1, 0);
+}
+if (dm) {
+const left = game.dominionLeft();
+if (left <= 10 && left > 0 && left !== this._domLeft) {
+this._domLeft = left;
+this.play('tick', 0.8, 0);
+}
+}
 const map = game.map;
 const cx = camera.x + camera.viewW / camera.zoom / 2;
 const cy = camera.y + camera.viewH / camera.zoom / 2;
@@ -46600,217 +46835,8 @@ return best;
 
 return { TAP_RADIUS_PX, TAP_RADIUS_MAX, attackableByLand, resolveTap, nearestTileOf };
 });
-__define('tutorial', function () {
-const { AREA, CONFIG, TICK_MS } = __require('config');
-const { fmtTroops, formatNumber } = __require('format');
-const $ = (id) => document.getElementById(id);
-const openGroup = (id) => $('construir')?.dispatchEvent(new CustomEvent('abrir-grupo', { detail: id }));
-const perSecond = 1000 / TICK_MS;
-const troopsPerSecond = (h) => `${fmtTroops(Math.max(0, h.growthPerTick() * perSecond))}/s`;
-const goldPerSecond = (h) => `${formatNumber(h.goldPerTick() * perSecond)}/s`;
-const STEPS = [
-{
-text: 'Bienvenido a Trinchera. Toca una zona de tierra libre para elegir dónde empieza tu nación, o pulsa «Elegir por mí». La cuenta atrás espera a que elijas.',
-pause: true,
-check: (s) => s.human.spawned,
-},
-{
-text: (s) =>
-`Bien. Tus tropas crecen solas (ahora +${troopsPerSecond(s.human)}; más rápido cuanto más cerca del 42 % de tu techo) y ganas oro cada segundo (+${goldPerSecond(s.human)}): lo ves en la barra de arriba. Mantén Mayús sobre cualquier ficha para ver más detalles. Pulsa «Empezar» cuando quieras: la IA no se mueve hasta entonces.`,
-highlight: '#barra-superior .bs-datos',
-info: true,
-next: 'Empezar',
-pause: true,
-leave: (s, tut) => tut.onStartNow?.(),
-},
-{
-text: 'Funda tu ayuntamiento (tu capital): pulsa «Fundar ayuntamiento» en su panel y haz clic donde quieras dentro de tu territorio. Es gratis y tiene murallas, banco de tropas y escudo antimisiles. Hasta que lo tengas no puedes construir nada más; lejos de la frontera es más difícil de tomar.',
-highlight: '#ayto-mejorar',
-check: (s) => !s.game.rules.capitals || !!s.human.capital,
-},
-{
-text: 'Expándete: haz clic en tierra libre junto a tu territorio. Conquistarla cuesta pocas tropas.',
-enter: (s, step) => {
-step.startTiles = s.human.tiles;
-},
-check: (s, step) => s.human.tiles >= step.startTiles + 40 * AREA,
-},
-{
-text: 'La fuerza de ataque decide qué parte de tus tropas envías en cada clic; el resto se queda defendiendo. Pulsa la tecla 5 o mueve el control al 50 %. La partida espera mientras lo pruebas.',
-highlight: '#panel-jugador .ratio',
-pause: true,
-check: (s) => Math.abs(s.ratio - 0.2) > 0.04,
-},
-{
-text: 'Tu ayuntamiento tiene una reserva: soldados guardados que defienden tu capital (un enemigo tiene que vaciarla antes de entrar en su zona) y que no cuentan para tu techo. Pulsa «Reserva» en su panel (o tus tropas, arriba), mira cuánto cabe y guarda algunos: verás cómo bajan tus disponibles y tu próximo envío. Atajo: X.',
-highlight: '#ayto-reserva',
-check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'in' && s.human.bankLast.amount > 0),
-},
-{
-text: 'Lo guardado no ataca. Retíralo cuando lo necesites: en la reserva, «Retirar» → «Todo» (o Mayús + X). Vuelven a tus disponibles al momento y el próximo envío sube.',
-highlight: '#reserva .rs-modo',
-enter: (s) => {
-if (!document.getElementById('reserva')?.hidden) document.querySelector('#reserva .rs-modo [data-op="out"]')?.click();
-},
-check: (s) => !s.game.rules.capitals || (s.human.bankLast?.op === 'out' && s.human.bankLast.amount > 0) || !s.human.capital?.bank,
-},
-{
-text: 'Sube tu ayuntamiento a nivel 1 con el botón grande de su panel: cada nivel desbloquea edificios (el 1, la ciudad y el puesto defensivo). Te damos el oro; la obra tarda unos segundos.',
-highlight: '#ayto-mejorar',
-enter: (s) => {
-s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'capUp'));
-},
-check: (s) => !s.game.rules.capitals || (s.human.capital?.up || 0) >= 1,
-},
-{
-text: 'Construye una ciudad: pulsa Q (o Economía → Ciudad) y haz clic dentro de tu territorio. Te damos el oro.',
-highlight: '#hud [data-kind="city"]',
-enter: (s) => {
-s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'city'));
-openGroup('economia');
-},
-check: (s) => s.human.buildings.city >= 1,
-},
-{
-text: 'Ataca a una nación vecina haciendo clic en su territorio. Verás sus tropas en el frente. Si aún no tocas a nadie, sigue expandiéndote.',
-check: (s) => [...s.human.attacks.keys()].some((id) => id !== 0),
-},
-{
-text: 'Diplomacia: haz clic derecho (o mantén pulsado) sobre otra nación y pulsa «Proponer alianza».',
-check: (s) => s.human.allies.size > 0 || s.game.requests.some((r) => r.from === s.human.id),
-},
-{
-text: 'El puerto se desbloquea con el ayuntamiento a nivel 2: súbelo otra vez (te damos el oro). Si no tienes costa, salta este paso.',
-highlight: '#ayto-mejorar',
-enter: (s) => {
-s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'capUp'));
-},
-check: (s) => !s.game.rules.capitals || (s.human.capital?.up || 0) >= 2,
-},
-{
-text: 'Construye un puerto en tu costa (o en la orilla de un río que llegue al mar) con la tecla E, o Economía → Puerto. Sus mercantes irán a puertos de otros países y os darán oro a los dos al llegar. Si no tienes costa, salta este paso.',
-highlight: '#hud [data-kind="port"]',
-enter: (s) => {
-s.human.gold = Math.max(s.human.gold, s.game.buildCost(s.human, 'port'));
-openGroup('economia');
-},
-check: (s) => s.human.buildings.port >= 1,
-},
-{
-text: 'Ya conoces lo básico. Sigue jugando esta partida o vuelve al menú cuando quieras. En la guía del inicio tienes misiles, buques y más.',
-info: true,
-next: 'Terminar',
-},
-];
-class Tutorial {
-constructor({ onFinish, onStartNow, onAuto }) {
-this.onFinish = onFinish;
-this.onStartNow = onStartNow;
-this.onAuto = onAuto;
-this.active = false;
-this.index = 0;
-this._lit = null;
-$('tut-saltar').addEventListener('click', () => this.stop());
-$('tut-paso-saltar').addEventListener('click', () => this._advance());
-$('tut-siguiente').addEventListener('click', () => this._advance());
-$('tut-auto')?.addEventListener('click', () => this.onAuto?.());
-}
-holds() {
-if (!this.active || this.index < 0) return false;
-return !!STEPS[this.index]?.pause;
-}
-start(state) {
-this.active = true;
-this.index = -1;
-this.state = state;
-$('tutorial').hidden = false;
-document.body.classList.add('con-tutorial');
-this._advance();
-}
-stop() {
-this.active = false;
-$('tutorial').style.bottom = '';
-$('tutorial').style.maxHeight = '';
-$('tutorial').hidden = true;
-document.body.classList.remove('con-tutorial');
-this._highlight(null);
-}
-_advance() {
-const prev = STEPS[this.index];
-if (prev && this.state) prev.leave?.(this.state, this);
-this.index++;
-if (this.index >= STEPS.length) {
-this.stop();
-this.onFinish?.();
-return;
-}
-const step = STEPS[this.index];
-step.enter?.(this.state, step);
-$('tut-paso').textContent = `Paso ${this.index + 1} de ${STEPS.length}`;
-$('tut-texto').textContent = typeof step.text === 'function' ? step.text(this.state, step) : step.text;
-$('tut-siguiente').hidden = !step.info;
-$('tut-siguiente').textContent = step.next || (this.index === STEPS.length - 1 ? 'Terminar' : 'Siguiente');
-this._spawnRow();
-$('tut-paso-saltar').hidden = !!step.info;
-$('tut-puntos').replaceChildren(
-...STEPS.map((_, i) => {
-const dot = document.createElement('span');
-if (i <= this.index) dot.className = 'hecho';
-return dot;
-}),
-);
-this._highlight(step.highlight || null);
-requestAnimationFrame(() => this._place());
-}
-_highlight(selector) {
-if (this._lit) this._lit.classList.remove('resalta');
-this._lit = selector ? document.querySelector(selector) : null;
-if (this._lit) this._lit.classList.add('resalta');
-}
-_spawnRow() {
-const row = $('tut-despliegue');
-if (!row) return;
-const g = this.state?.game;
-const spawning = !!(this.active && g && g.phase === 'spawn');
-row.hidden = !spawning;
-if (!spawning) return;
-const left = Math.max(0, Math.ceil(((CONFIG.spawnTicks - g.ticks) * TICK_MS) / 1000));
-const chosen = !!this.state.human?.spawned;
-$('tut-reloj').textContent = this.holds() ? `Cuenta atrás en pausa · ${left} s` : `Quedan ${left} s`;
-$('tut-auto').hidden = chosen;
-}
-_place() {
-const box = $('tutorial');
-if (!this.active || !box || box.hidden) return;
-if (window.innerWidth > 720) {
-box.style.bottom = '';
-box.style.maxHeight = '';
-return;
-}
-let top = window.innerHeight;
-for (const id of ['panel-jugador', 'bandeja-obras']) {
-const e = $(id);
-if (!e || e.hidden || (id === 'bandeja-obras' && !e.classList.contains('abierto'))) continue;
-const r = e.getBoundingClientRect();
-if (r.height) top = Math.min(top, r.top);
-}
-const bottom = Math.round(window.innerHeight - top + 10);
-box.style.bottom = `${bottom}px`;
-box.style.maxHeight = `${Math.max(120, window.innerHeight - bottom - 64)}px`;
-}
-update(state) {
-if (!this.active || !state.human) return;
-this.state = state;
-this._spawnRow();
-this._place();
-const step = STEPS[this.index];
-if (!step.info && step.check(state, step)) this._advance();
-}
-}
-
-return { Tutorial };
-});
 __define('ui', function () {
+const { GUIDED_ORDER, NORMAL_ORDER, ObjectiveTracker, objectiveDetail, objectiveProgress, objectiveText, OBJECTIVES } = __require('objetivos');
 const { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, UNLOCK_LEVEL } = __require('config');
 const { rgbToCss } = __require('colors');
 const { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } = __require('format');
@@ -47467,6 +47493,13 @@ box.hidden = true;
 }
 showHud() {
 this._advice?.reset();
+this._obj = new ObjectiveTracker(this.objectiveOrder === 'guiada' ? GUIDED_ORDER : NORMAL_ORDER);
+this._obj.guided = this.objectiveOrder === 'guiada';
+this._objOff = false;
+this._objKey = '';
+this._objFlashUntil = 0;
+$('objetivo').hidden = true;
+this._bindObjective();
 this._fullSince = 0;
 this._idleSince = 0;
 cerrarDialogos();
@@ -47905,6 +47938,94 @@ box.animate(
 );
 }
 }
+_bindObjective() {
+if (this._objBound) return;
+this._objBound = true;
+const box = $('objetivo');
+$('ob-cerrar').addEventListener('click', (e) => {
+e.stopPropagation();
+this._objOff = true;
+ocultar(box, { x: -10 });
+if (!this._obj?.guided) this.handlers.onObjectivesOff?.();
+});
+box.addEventListener('click', () => box.classList.toggle('ver-pista'));
+}
+_updateObjective(game, human) {
+const box = $('objetivo');
+const tr = this._obj;
+const show = tr && !this._objOff && (tr.guided || this.objectives !== false) && human && human.alive && game.phase === 'playing';
+if (!show) {
+if (!box.hidden) box.hidden = true;
+return;
+}
+const now = performance.now();
+if (now < (this._objAt || 0) || now < this._objFlashUntil) return;
+this._objAt = now + 400;
+const st = tr.update(game, human);
+if (st.justDone.length) {
+const id = st.justDone[st.justDone.length - 1];
+$('ob-paso').textContent = tr.guided ? `Paso ${st.index} de ${st.total} · ¡hecho!` : '¡Objetivo cumplido!';
+$('ob-texto').textContent = objectiveText(id, game);
+$('ob-pista').textContent = st.current ? `Siguiente: ${objectiveText(st.current, game)}` : tr.guided ? '¡Has completado la partida guiada!' : '';
+$('ob-barra').style.transform = 'scaleX(1)';
+$('ob-barra-caja').hidden = false;
+box.classList.add('cumplido');
+if (box.hidden) mostrar(box, { x: -10 });
+this._objKey = '';
+this._objFlashUntil = now + 1800;
+this.handlers.onObjectiveDone?.(id, st);
+return;
+}
+box.classList.remove('cumplido');
+box.classList.toggle('guiada', !!tr.guided);
+if (!st.current) {
+if (!box.hidden) ocultar(box, { x: -10 });
+return;
+}
+const id = st.current;
+const prog = objectiveProgress(id, game, human);
+const detail = objectiveDetail(id, game, human);
+const key = `${id}|${detail}`;
+if (key !== this._objKey) {
+this._objKey = key;
+$('ob-paso').textContent = tr.guided ? `Paso ${st.index + 1} de ${st.total}` : 'Siguiente objetivo';
+$('ob-texto').textContent = objectiveText(id, game);
+$('ob-pista').textContent = detail ? `${OBJECTIVES[id].hint} · ${detail}` : OBJECTIVES[id].hint;
+$('ob-barra-caja').hidden = prog == null;
+}
+if (prog != null) $('ob-barra').style.transform = `scaleX(${prog.toFixed(3)})`;
+if (box.hidden) mostrar(box, { x: -10 });
+}
+_dominionBanner(game, human) {
+const box = $('dominio');
+const d = game.phase === 'playing' ? game.dominion : null;
+const hud = $('hud');
+if (!d) {
+if (!box.hidden) ocultar(box, { y: -8, scale: 0.96, base: 'translateX(-50%)' });
+if (hud.classList.contains('con-dominio')) hud.classList.remove('con-dominio');
+this._domKey = '';
+return;
+}
+const p = game.players[d.id];
+const left = game.dominionLeft();
+const mine = p === human;
+const ally = human && !mine && human.allies.has(p.id);
+const share = Math.round(game.rules.winShare * 100);
+const key = `${d.id}|${left}`;
+if (key !== this._domKey) {
+this._domKey = key;
+$('dominio-quien').textContent = mine ? `Tienes el ${share} % del mundo` : `${p.name} tiene el ${share} % del mundo`;
+$('dominio-que').textContent = mine ? 'Aguanta sin bajar de ahí y ganas' : ally ? 'Es tu aliado: si lo aguanta, gana la partida' : 'Quítale territorio antes de que acabe la cuenta';
+$('dominio-seg').textContent = `${left} s`;
+box.classList.toggle('mio', mine);
+box.classList.toggle('urgente', left <= 10);
+}
+const total = CONFIG.dominionHoldTicks;
+const frac = Math.max(0, Math.min(1, (d.since + total - game.ticks) / total));
+$('dominio-barra').style.transform = `scaleX(${frac.toFixed(3)})`;
+if (box.hidden) mostrar(box, { y: -8, scale: 0.96, base: 'translateX(-50%)' });
+if (!hud.classList.contains('con-dominio')) hud.classList.add('con-dominio');
+}
 _spawnBanner(game, human) {
 const box = $('despliegue');
 if (game.phase !== 'spawn' || !human.alive) {
@@ -47970,6 +48091,8 @@ if (avisoTxt.textContent !== text) avisoTxt.textContent = text;
 };
 this._countdown(game);
 this._spawnBanner(game, human);
+this._dominionBanner(game, human);
+this._updateObjective(game, human);
 const spawning = game.phase === 'spawn';
 const hud = $('hud');
 if (hud.classList.contains('fase-despliegue') !== spawning) hud.classList.toggle('fase-despliegue', spawning);
@@ -48880,6 +49003,11 @@ const goal = Math.round(game.rules.winShare * 100);
 const share = Math.round((leader.tiles / game.map.landCount) * 100);
 text = `${name} ${share} % / ${goal} %`;
 near = share >= goal * 0.75;
+const left = game.dominionLeft?.();
+if (left != null) {
+text += ` · gana en ${left} s`;
+near = true;
+}
 } else if (st.mode === 'capitales') {
 text = `${name} ${st.value}/${st.goal} capitales`;
 near = st.value >= st.goal * 0.75;
