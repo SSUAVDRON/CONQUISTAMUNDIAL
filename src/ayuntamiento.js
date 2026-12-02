@@ -226,7 +226,7 @@ export class CapitalPanel {
       btn.setAttribute('aria-disabled', can || state === 'obras' ? 'false' : 'true');
     });
     this._set('prog', (prog * 100).toFixed(0), () => {
-      $('am-progreso').style.width = `${(prog * 100).toFixed(1)}%`;
+      $('am-progreso').style.transform = `scaleX(${prog.toFixed(3)})`;
     });
     // Chips: oro y murallas; y la reserva (cifras del motor)
     if (cap) {
@@ -246,7 +246,7 @@ export class CapitalPanel {
         $('ayto-reserva').setAttribute('aria-label', `Reserva del ayuntamiento: ${fmtTroops(rs.reserve)} de ${fmtTroops(rs.capacity)} (${pct(rs.fill)}). Abrir para guardar o retirar soldados`);
       });
       this._set('bancoW', (rs.fill * 100).toFixed(1), (w) => {
-        $('banco-relleno').style.width = `${w}%`;
+        $('banco-relleno').style.transform = `scaleX(${(w / 100).toFixed(3)})`;
       });
       $('ayto-reserva').classList.toggle('llena', rs.fill >= 0.999);
     }

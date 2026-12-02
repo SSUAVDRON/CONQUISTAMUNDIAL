@@ -159,8 +159,54 @@ function drawGroupArt(canvas, group) {
   if (!drawGroupIcon(g, group.id, w / 2, w / 2, w * 0.94, { contorno: w * 0.035 })) drawBuildingReal(g, group.icon, w / 2, w / 2, w * 0.88);
 }
 
+/**
+ * Estado del HUD como clases de #hud (h-…), para el CSS. Antes eran reglas
+ * con :has() sobre #hud y body, y con ellas cada cifra que cambiaba dentro
+ * del HUD (oro, tropas… en cada fotograma) obligaba al navegador a volver a
+ * comprobarlas y a recalcular columnas, avisos y minimapa. Un observador de
+ * solo esos elementos pone las clases antes de pintar (es una microtarea).
+ */
+function watchHudFlags() {
+  const hud = $('hud');
+  const lb = $('clasificacion');
+  const banco = $('pj-banco');
+  const bonos = $('bonos');
+  const aviso = $('aviso');
+  if (!hud || !lb || !banco || !bonos || !aviso) return;
+  const watched = new WeakSet();
+  const mo = new MutationObserver(() => sync());
+  const sync = () => {
+    let dock = false;
+    for (const c of hud.children) {
+      if (!c.classList.contains('ficha')) continue;
+      if (!watched.has(c)) {
+        watched.add(c);
+        mo.observe(c, { attributes: true, attributeFilter: ['class', 'hidden'] });
+      }
+      if (c.classList.contains('ficha-dock') && !c.hidden) dock = true;
+    }
+    const flags = {
+      'h-lb-ampliada': lb.classList.contains('lb-ampliada'),
+      'h-lb-plegada': lb.classList.contains('plegado'),
+      'h-ayto-abierto': banco.classList.contains('ayto') && banco.classList.contains('abierto'),
+      'h-banco': !banco.hidden,
+      'h-bonos': !!bonos.firstChild,
+      'h-aviso': !aviso.hidden && !aviso.hasAttribute('data-red'),
+      'h-ficha-dock': dock,
+    };
+    for (const k in flags) if (hud.classList.contains(k) !== flags[k]) hud.classList.toggle(k, flags[k]);
+  };
+  mo.observe(lb, { attributes: true, attributeFilter: ['class'] });
+  mo.observe(banco, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  mo.observe(bonos, { childList: true });
+  mo.observe(aviso, { attributes: true, attributeFilter: ['hidden', 'data-red'] });
+  mo.observe(hud, { childList: true }); // la ficha de los edificios entra después
+  sync();
+}
+
 export class UI {
   constructor() {
+    watchHudFlags();
     this.handlers = {};
     this._ratio = 0.2;
     this._fronts = new Map(); // clave → { li, a, d, gone }
@@ -1732,7 +1778,7 @@ export class UI {
     if ($('pj-pob-etq').textContent !== label) txt('pj-pob-etq', label);
     const pop = human.population();
     const fill = Math.min(1, pop / max);
-    cssProp($('pj-barra'), 'width', `${(fill * 100).toFixed(1)}%`);
+    cssProp($('pj-barra'), 'transform', `scaleX(${fill.toFixed(3)})`);
     // Dentro de la barra: la parte de soldados (dorada) y la de trabajadores
     cssProp($('pj-barra'), '--soldados', `${pop > 0 ? Math.round((100 * human.troops) / pop) : 100}%`);
     // Casi al máximo: la barra brilla (buen momento para atacar)
@@ -1797,7 +1843,7 @@ export class UI {
       const cost = game.buildCost(human, kind);
       let unavailable = human.gold < cost;
       // Lo que falta para poder pagarlo, como relleno del botón
-      btn.style.setProperty('--progreso', `${Math.round(Math.min(1, human.gold / cost) * 100)}%`);
+      cssProp(btn, '--progreso', `${Math.round(Math.min(1, human.gold / cost) * 100)}%`);
       btn.classList.toggle('en-obras', !!works[kind]);
       const founding = needCap && BUILDINGS[kind].unit === 'capital';
       if (btn.classList.contains('fundar') !== founding) {
@@ -1805,11 +1851,15 @@ export class UI {
         btn.querySelector('.b-nombre').textContent = founding ? 'Fundar capital' : BUILDINGS[kind].short || BUILDINGS[kind].name;
         btn.setAttribute('aria-label', founding ? 'Fundar tu capital' : BUILDINGS[kind].name);
       }
+      // El coste y la marca de la esquina se calculan primero y se escriben una
+      // vez al final (si cambian): escribir el coste y luego el candado eran
+      // dos cambios en la página en cada repaso
+      let coste;
+      let num = '';
       if (founding) {
         // Fundar la capital: gratis, se coloca en el mapa
-        btn.style.setProperty('--progreso', '100%');
-        btn.querySelector('.b-coste').textContent = 'Gratis';
-        btn.querySelector('.b-num').textContent = '';
+        cssProp(btn, '--progreso', '100%');
+        coste = 'Gratis';
         unavailable = false;
       } else if (BUILDINGS[kind].unit === 'capital') {
         // Mejora de la capital: su nivel y si está en obras
@@ -1817,21 +1867,20 @@ export class UI {
         const lvl = cap ? cap.up || 0 : 0;
         const working = !!(cap && cap.work);
         btn.classList.toggle('en-obras', working);
-        btn.querySelector('.b-coste').textContent = lvl >= MECH.capital.maxLevel ? 'Máx.' : formatNumber(cost);
+        coste = lvl >= MECH.capital.maxLevel ? 'Máx.' : formatNumber(cost);
         // Nivel en estrellas (corto: va en la esquina del botón; la obra ya se marca con su clase)
-        btn.querySelector('.b-num').textContent = cap && lvl ? `★${lvl}` : '';
+        num = cap && lvl ? `★${lvl}` : '';
         // (también cuesta tropas: canBuild lo mira todo)
         unavailable = unavailable || !cap || !!cap.work || lvl >= MECH.capital.maxLevel || !game.canBuild(human, kind).ok;
       } else if (BUILDINGS[kind].unit === 'missile') {
         // Coste y silos listos
         const silos = game.buildings.filter((b) => b.owner === human.id && b.kind === 'silo');
         const ready = silos.filter((b) => b.readyAt <= game.ticks).length;
-        btn.querySelector('.b-coste').textContent = silos.length ? `${formatNumber(cost)} · ${ready}/${silos.length}` : formatNumber(cost);
-        btn.querySelector('.b-num').textContent = '';
+        coste = silos.length ? `${formatNumber(cost)} · ${ready}/${silos.length}` : formatNumber(cost);
         unavailable = unavailable || !ready;
       } else {
-        btn.querySelector('.b-coste').textContent = formatNumber(cost);
-        btn.querySelector('.b-num').textContent = human.buildings[kind] ? `×${human.buildings[kind]}${works[kind] ? ' 🔨' : ''}` : '';
+        coste = formatNumber(cost);
+        num = human.buildings[kind] ? `×${human.buildings[kind]}${works[kind] ? ' 🔨' : ''}` : '';
       }
       // Aún sin desbloquear por el ayuntamiento (doc-2.5): candado y el nivel que falta
       const need = founding || needCap ? 0 : game.lockedBy(human, kind);
@@ -1839,9 +1888,11 @@ export class UI {
       if (btn.classList.contains('bloqueado') !== !!need) btn.classList.toggle('bloqueado', !!need);
       if (need) {
         unavailable = true;
-        btn.querySelector('.b-coste').textContent = `🔒 Nv ${need}`;
-        btn.querySelector('.b-num').textContent = '';
+        coste = `🔒 Nv ${need}`;
+        num = '';
       }
+      setText(btn.querySelector('.b-coste'), coste);
+      setText(btn.querySelector('.b-num'), num);
       // Recién asequible: un destello para que se note (no en el primer repaso)
       if (this._buildSeen && playing && !unavailable && btn.classList.contains('caro') && !btn.hidden) {
         btn.classList.remove('ya-puedes');
@@ -3120,6 +3171,11 @@ function txt(id, text) {
 }
 
 /** Pone una propiedad de estilo (o variable CSS) solo si cambia. */
+/** Texto de un elemento, solo si cambia (escribirlo igual también obliga a recalcular estilos). */
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
 function cssProp(el, prop, value) {
   const cache = (el._css ??= {});
   if (cache[prop] === value) return;

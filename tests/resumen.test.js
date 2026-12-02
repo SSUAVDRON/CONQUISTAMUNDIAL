@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { CONFIG, RES } from '../src/config.js';
-import { Grabador, MAX_SNAPS, SAMPLE_TICKS, WATER, compactCurve, momentOf, placement, placementScore, territorySeries } from '../src/resumen.js';
+import { Grabador, MAX_SNAPS, SAMPLE_TICKS, WATER, compactCurve, momentOf, placement, territorySeries } from '../src/resumen.js';
 
 function partida(seed = 4) {
   const map = generateMap(200 * RES, 120 * RES, seed);
@@ -89,6 +89,4 @@ test('puesto final: ganador primero, los vivos por territorio y los eliminados p
   game.winner = a;
   assert.equal(placement(game, a).place, 1);
   assert.equal(placement(game, b).place, 2);
-  assert.equal(placementScore({ place: 1, of: 91 }), 1);
-  assert.equal(placementScore({ place: 91, of: 91 }), 0);
 });

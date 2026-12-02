@@ -35,7 +35,6 @@ let remota = null;
 export function usarCarteraRemota(r) {
   remota = r || null;
 }
-export const carteraRemota = () => remota;
 
 const oyentes = new Set();
 /** Avisa a `fn` cuando cambia el saldo del servidor (al confirmar una reclamación). */

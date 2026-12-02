@@ -77,27 +77,6 @@ export function alternar(el, visible, o = {}) {
 }
 
 /**
- * FLIP: anima los hijos de `box` desde donde estaban hasta donde están tras
- * `cambiar()` (filas que suben o bajan de puesto se deslizan).
- */
-export function deslizar(box, cambiar, ms = 260) {
-  if (!box || sinMovimiento()) {
-    cambiar();
-    return;
-  }
-  const antes = new Map();
-  for (const c of box.children) antes.set(c, c.getBoundingClientRect().top);
-  cambiar();
-  for (const c of box.children) {
-    const top = antes.get(c);
-    if (top === undefined || c.hidden) continue;
-    const dy = top - c.getBoundingClientRect().top;
-    if (Math.abs(dy) < 1 || !c.animate) continue;
-    c.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: ms, easing: EASE_OUT });
-  }
-}
-
-/**
  * Pone `html` en `box` cambiando solo lo que difiere (textos, atributos y
  * nodos nuevos o sobrantes). Los botones que ya estaban siguen siendo los
  * mismos elementos: no se pierde un clic a medias ni el hover.

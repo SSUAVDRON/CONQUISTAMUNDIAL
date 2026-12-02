@@ -86,11 +86,6 @@ export function eventRelevant(game, human, ids) {
   return ids.some((id) => top.some((p) => p.id === id));
 }
 
-/** Puntuación del puesto: 1 el primero, 0 el último. */
-export function placementScore({ place, of }) {
-  return of <= 1 ? 1 : 1 - (place - 1) / (of - 1);
-}
-
 /**
  * Qué aviso de la partida es un momento clave para `human` (o null):
  * { icon, text, tone } con tone 'bien', 'mal' o ''.

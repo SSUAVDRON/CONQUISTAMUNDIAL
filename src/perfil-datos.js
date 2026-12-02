@@ -353,7 +353,3 @@ export function cleanPublic(d) {
   };
 }
 
-/** Categoría de una gesta (para el color de la medalla). */
-export function medalCategory(id) {
-  return achCategory(id);
-}

@@ -911,6 +911,9 @@ export class Game {
     z.O = O;
     z.tick = this.ticks;
     z.tiles = 0;
+    z.touched = false;
+    z.id = cap.owner;
+    z.tile = cap.tile;
     cap.zoneDirty = false;
     const id = cap.owner;
     const owner = this.owner;
@@ -956,8 +959,32 @@ export class Game {
   /** Zonas de las capitales al día (principio del turno). */
   _updateCapitalZones() {
     for (const cap of this.capitals) {
-      if (!cap.zone || cap.zoneDirty || (this.ticks + cap.id) % 20 === 0) this._computeCapitalZone(cap);
+      if (!cap.zone || cap.zoneDirty || ((this.ticks + cap.id) % 20 === 0 && this._zoneStale(cap))) this._computeCapitalZone(cap);
     }
+  }
+
+  /**
+   * ¿Ha cambiado algo de lo que depende la zona desde que se calculó? Dueño,
+   * casilla y radios de la capital, o alguna casilla de su ventana que era o
+   * es de su dueño (z.touched, desde setOwner). Si no, recalcularla daría lo
+   * mismo. Una capital que no es la de su dueño se recalcula como siempre.
+   */
+  _zoneStale(cap) {
+    const z = cap.zone;
+    if (z.touched || z.id !== cap.owner || z.tile !== cap.tile) return true;
+    const p = this.players[cap.owner];
+    if (!p || p.capital !== cap) return true;
+    const { wall: R, outer: O } = this.capitalRadii(cap);
+    return R !== z.R || O !== z.O;
+  }
+
+  /** La casilla `t` cambió de dueño: si cae en la ventana de la zona `z`, hay que recalcularla. */
+  _touchZone(z, t) {
+    if (z.touched) return;
+    const W = this.map.width;
+    const lx = (t % W) - z.x0;
+    const ly = ((t / W) | 0) - z.y0;
+    if (lx >= 0 && ly >= 0 && lx < z.n && ly < z.n) z.touched = true;
   }
 
   /** Radios de las murallas y de las afueras de una capital (los premios de nivel los amplían). */
@@ -1684,6 +1711,13 @@ export class Game {
       np.tiles++;
       if (np.tiles > np.maxTilesReached) np.maxTilesReached = np.tiles;
     }
+    // La zona de una capital solo depende de qué casillas de su ventana son
+    // de su dueño: se marca si esta lo era o pasa a serlo (ver _zoneStale)
+    if (oldId) {
+      const oc = this.players[oldId].capital;
+      if (oc && oc.zone) this._touchZone(oc.zone, t);
+    }
+    if (np && np.capital && np.capital.zone) this._touchZone(np.capital.zone, t);
     const building = this.buildingAt.get(t);
     if (building) this._transferBuilding(building, oldId, newId);
     const point = this.pointAt.get(t);

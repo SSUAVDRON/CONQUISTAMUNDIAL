@@ -11,6 +11,40 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Depuración: rendimiento y limpieza (2-dic-2026).**
+
+- **HUD sin `:has()`**: diez reglas del HUD miraban con `:has()` dentro de
+  `#hud` y de `body` (clasificación ampliada o plegada, ayuntamiento abierto,
+  bonos, aviso, ficha fija, reserva visible). Con ellas, cada cifra que cambia
+  en el HUD (oro, tropas… en cada fotograma) hacía que el navegador volviera a
+  comprobarlas y recalculara columnas, avisos y minimapa. Ahora son clases de
+  `#hud` (`h-lb-ampliada`, `h-banco`…) que pone un observador de solo esos
+  elementos (`watchHudFlags`, `src/ui.js`), con la misma especificidad.
+  Recálculo de estilos en el móvil emulado (CPU ×4): de 817 a ~260–390 ms
+  cada 6 s.
+- **Barras con `transform`**: la de tropas, la de obras del ayuntamiento y la
+  de la reserva se llenan con `scaleX` (las anima el compositor) y no con
+  `width`, que obligaba a rehacer el diseño en cada fotograma. El brillo de la
+  barra de tropas se desplaza con `transform` y no con `background-position`.
+- **Cifras del panel después del mapa** y sin escribir lo que no cambia
+  (coste de los edificios, flecha que señala tu país): menos escrituras en la
+  página a mitad de fotograma.
+- Resultado en el móvil emulado (Pixel 7, CPU ×4, primeros segundos de
+  partida): de 51–53 ms a ~46 ms de trabajo por fotograma en el hilo
+  principal; en 12 s, 253 fotogramas en vez de 220–232.
+- **Zona del ayuntamiento** (`_computeCapitalZone`, el 10 % de la simulación):
+  se recalculaba cada 20 turnos aunque no hubiera cambiado nada. Ahora solo si
+  cambió de dueño alguna casilla de su ventana que era o pasa a ser del dueño
+  de la capital (`_touchZone` en `setOwner`), o sus radios, su dueño o su
+  sitio. Mismo resultado (comprobado en 14 049 recálculos de una partida del
+  mundo de 6 minutos: 0 diferencias) con un 55 % menos de recálculos; el
+  dibujo de la muralla, que se rehacía con cada recálculo, también se rehace
+  menos.
+- **Limpieza**: 109 reglas CSS muertas fuera (y 12 recortadas: 609 → 599 kB),
+  funciones sin uso (`carteraRemota`, `medalCategory`, `deslizar`,
+  `placementScore`, `RANK_ART_IDS`), `docs/logo-propuestas.png` (logo
+  descartado) y tres copias de trabajo de agentes ya fusionadas (24 MB).
+
 **Emblemas de rango, Challenger, animación de PL y «Rendirse» (2-dic-2026).**
 
 - **Ocho ligas con los emblemas del autor**: Hierro, Bronce, Plata, Oro,
@@ -107,8 +141,8 @@ plan:
 
 **Logo y muralla nuevos (2-dic-2026).** Quinta fase del plan:
 
-- **Logotipo nuevo** (de las tres propuestas, `docs/logo-propuestas.png`, la
-  A): escudo heráldico con borde de metal dorado en relieve, campo azul
+- **Logotipo nuevo** (de tres propuestas, la A; después se rehízo con más
+  calidad, ver arriba): escudo heráldico con borde de metal dorado en relieve, campo azul
   acero, bandera roja ondeando y una trinchera de sacos terreros; el rótulo
   «TRINCHERA», en letras de metal con filo oscuro. Una sola fuente,
   `img/logo.svg`, que `index.html` copia como `<symbol id="logo-trinchera">`

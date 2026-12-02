@@ -2205,7 +2205,7 @@ function safeBand(now) {
 function updatePointer(now) {
   const at = !state.demo && state.pointerOn !== false ? myPosition() : null;
   if (!at) {
-    pointerBtn.hidden = true;
+    if (!pointerBtn.hidden) pointerBtn.hidden = true;
     return;
   }
   measureHudEdges(now);
@@ -2217,7 +2217,7 @@ function updatePointer(now) {
   const side = 46;
   const [sx, sy] = camera.worldToScreen(at[0], at[1]);
   if (sx > side && sx < W - side && sy > top && sy < bottom) {
-    pointerBtn.hidden = true; // a la vista: basta con la marca «TÚ» del mapa
+    if (!pointerBtn.hidden) pointerBtn.hidden = true; // a la vista: basta con la marca «TÚ» del mapa
     return;
   }
   const cx = W / 2;
@@ -2225,8 +2225,9 @@ function updatePointer(now) {
   const dx = sx - cx;
   const dy = sy - cy;
   const k = Math.min((W / 2 - side) / Math.max(1e-6, Math.abs(dx)), ((bottom - top) / 2) / Math.max(1e-6, Math.abs(dy)));
-  pointerBtn.hidden = false;
-  pointerBtn.style.transform = `translate(${Math.round(cx + dx * k - 26)}px, ${Math.round(cy + dy * k - 26)}px)`;
+  if (pointerBtn.hidden) pointerBtn.hidden = false;
+  const tr = `translate(${Math.round(cx + dx * k - 26)}px, ${Math.round(cy + dy * k - 26)}px)`;
+  if (pointerBtn.style.transform !== tr) pointerBtn.style.transform = tr;
   // Ángulo acumulado: gira siempre por el camino corto (con atan2 a secas,
   // al cruzar ±180° la transición daba la vuelta entera)
   const target = Math.atan2(dy, dx) + Math.PI / 2;
@@ -2235,7 +2236,8 @@ function updatePointer(now) {
     const TAU = Math.PI * 2;
     arrowAngle += ((((target - arrowAngle) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
   }
-  pointerArrow.style.transform = `rotate(${arrowAngle.toFixed(4)}rad)`;
+  const rot = `rotate(${arrowAngle.toFixed(3)}rad)`;
+  if (pointerArrow.style.transform !== rot) pointerArrow.style.transform = rot;
 }
 let arrowAngle = null;
 
@@ -2897,6 +2899,15 @@ function frame(now) {
     } catch (err) {
       reportError(err, 'dibujo del mapa');
     }
+    // Cifras vivas del panel DESPUÉS del mapa: si se escribe en la página
+    // antes, el primer `ctx.font` del dibujo obliga al navegador a recalcular
+    // los estilos a mitad de fotograma (y luego otra vez al final)
+    try {
+      ui.liveNumbers(state.game, state.human);
+      ui.animate(dt);
+    } catch (err) {
+      reportError(err, 'paneles');
+    }
   }
   // Sin partida detrás del menú: el último fotograma de la anterior se borra en
   // cuanto el menú la tapa, para que no asome en las transiciones entre pantallas
@@ -2982,10 +2993,6 @@ function frameWorld(now, dt, game) {
   if (state.buildMode && (state.game.phase !== 'playing' || !state.human?.alive)) state.buildMode = null;
   input.update(dt);
   camera.update(now);
-  if (!state.demo) {
-    ui.liveNumbers(state.game, state.human);
-    ui.animate(dt);
-  }
 }
 
 // ------------------------------------------------------------ arranque
