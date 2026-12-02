@@ -65,7 +65,7 @@ export class PantallaFin {
     const s = d.stats || {};
     const where = d.share && d.share.map ? ` en ${d.share.map}` : '';
     const url = d.share && d.share.url;
-    const head = url ? '¿Me superas? He jugado' : d.outcome === 'victoria' ? '¡He ganado' : d.outcome === 'derrota' ? 'He caído' : 'He terminado';
+    const head = url ? '¿Me superas? He jugado' : d.outcome === 'victoria' ? '¡He ganado' : d.outcome === 'derrota' ? (d.rendido ? 'Me he rendido en' : 'He caído') : 'He terminado';
     const place = d.place ? `${ordinal(d.place.place)} de ${d.place.of}` : '';
     return `${head} una partida de Trinchera${where}: ${place}${place ? ', ' : ''}${formatPercent(s.maxShare || 0)} del mapa como máximo y ${formatNumber(s.kills || 0)} eliminaciones en ${formatTime(s.seconds || 0)}.`;
   }
@@ -108,7 +108,7 @@ export class PantallaFin {
     $('fin-titulo').textContent = data.title;
     $('fin-texto').textContent = data.text;
     const sello = $('fin-sello');
-    sello.textContent = data.outcome === 'victoria' ? '🏆' : data.outcome === 'derrota' ? '💀' : data.outcome === 'interrumpida' ? '⚠️' : '🏁';
+    sello.textContent = data.outcome === 'victoria' ? '🏆' : data.outcome === 'derrota' ? (data.rendido ? '🏳️' : '💀') : data.outcome === 'interrumpida' ? '⚠️' : '🏁';
     sello.className = `fin-sello ${data.outcome || 'fin'}`;
     this._renderStats();
     this._renderProgress();

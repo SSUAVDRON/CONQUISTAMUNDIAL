@@ -2,7 +2,7 @@
 // insignia, o «+» para invitar), la guía «Cómo funcionan los PL» con lo que te
 // daría tu próxima partida (calculado con tu rango) y el destello que cruza
 // tu insignia de vez en cuando.
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, drawBadge, inPlacement, nextGoal, previewResults, rankOf, seasonReward } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
 import { drawEmblem, drawFrame } from './icons.js';
 import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
@@ -49,6 +49,7 @@ const ICONS = {
   corona: 'M3 18h18M4 18 3 7l5 4 4-7 4 7 5-4-1 11',
   calendario: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M16 14h0M8 17h2',
   mas: 'M12 5v14M5 12h14',
+  bandera: 'M5 21V4M5 4h11l-2 4 2 4H5',
 };
 
 // ------------------------------------------------------------- escuadra
@@ -70,7 +71,7 @@ function crestCanvas(points, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const c = el('canvas', { width: String(Math.round(px * dpr)), height: String(Math.round(px * dpr)), 'aria-hidden': 'true', class: 'cp-hueco-insignia' });
   const k = Number.isFinite(points) && points > 0 ? rankOf(points) : null;
-  drawBadge(c.getContext('2d'), c.width / 2, c.height * 0.54, c.height * 0.72, k ? k.league : null, k ? k.div : 0);
+  paintBadgeIn(c, k ? k.league : null, k ? k.div : 0);
   return c;
 }
 
@@ -167,12 +168,12 @@ export function renderPlGuide(r, queue) {
       const wins = Math.max(1, Math.ceil(goal.need / Math.max(1, win)));
       const c = el('canvas', { width: '96', height: '96', 'aria-hidden': 'true' });
       const g = rankOf(r.puntos + goal.need);
-      drawBadge(c.getContext('2d'), 48, 52, 70, g.league, g.div);
+      paintBadgeIn(c, g.league, g.div, { y: 0.54, h: 0.73 });
       parts.push(
         el('div', { class: 'cp-meta-cab' }, c, el('span', {}, el('small', { text: goal.promotion ? 'Siguiente liga' : 'Siguiente objetivo' }), el('strong', { class: 'cp-meta-tit', text: goal.label, style: `color: rgb(${g.league.color.join(',')})` }))),
         el('p', { text: `Te faltan ${goal.need} PL: unas ${wins} ${wins === 1 ? 'victoria' : 'victorias'} (${sign(win)} PL cada una).` }),
       );
-    } else parts.push(el('strong', { class: 'cp-meta-tit', text: 'Estás en la cima' }), el('p', { text: 'Leyenda no tiene techo: cada victoria suma a tu marca de la temporada.' }));
+    } else parts.push(el('strong', { class: 'cp-meta-tit', text: 'Estás en la cima' }), el('p', { text: 'Challenger no tiene techo: cada victoria suma a tu marca de la temporada.' }));
   }
   const lag = prev.lag;
   parts.push(
@@ -193,17 +194,20 @@ export function renderPlGuide(r, queue) {
     online
       ? rule('podio', 'Qué cuenta en línea', 'Quién queda por delante de quién entre las personas de la sala, y un poco tu puesto entre todas las naciones. Ganar a gente de más nivel da más.')
       : rule('podio', 'Qué cuenta contra la IA', `Tu puesto entre las ${RANKED_AI.bots + 1} naciones, comparado con lo que se espera de tu liga. La IA sube de nivel contigo: de Fácil a Imposible.`),
-    rule('balanza', 'Límites', 'Ganar da +8 PL extra. Ninguna partida da más de +50 ni quita más de 35, y hacerlo mejor de lo esperado nunca resta. Abandonar cuenta como quedar el último.'),
-    rule('corona', 'Ligas de élite', 'Maestro, Gran Maestro y Leyenda no tienen divisiones: los PL siguen sumando. Gran Maestro empieza a 200 PL de Maestro y Leyenda, a 300 de Gran Maestro.'),
-    rule('calendario', 'Temporadas', `Duran dos meses. Al acabar ganas monedas según tu mejor liga (de ${seasonReward(0).coins} en Hierro a ${seasonReward(legend.base).coins} en Leyenda) y empiezas con 2 partidas de colocación cerca de tu nivel.`),
+    rule('balanza', 'Límites', 'Ganar da +8 PL extra. Ninguna partida da más de +50 ni quita más de 35, y hacerlo mejor de lo esperado nunca resta.'),
+    rule('bandera', 'Rendirse', 'Puedes rendirte cuando quieras: te retiras en el puesto en el que vas en ese momento (como si te eliminaran) y no hay castigo aparte. Si cierras la partida, cuenta el último puesto guardado.'),
+    rule('corona', 'Ligas de élite', `Maestro y Challenger no tienen divisiones: los PL siguen sumando. Challenger empieza a ${legend.base - LEAGUES[LEAGUES.length - 2].base} PL de Maestro.`),
+    rule('calendario', 'Temporadas', `Duran dos meses. Al acabar ganas monedas según tu mejor liga (de ${seasonReward(0).coins} en Hierro a ${seasonReward(legend.base).coins} en Challenger) y empiezas con 2 partidas de colocación cerca de tu nivel.`),
   );
 }
 
-// ------------------------------------------------------------- destello
+// ------------------------------------------------------------- insignia viva
 
 /**
- * Destello que cruza la insignia grande cada pocos segundos (se repinta con
- * `opts.shine`), solo mientras se ve y sin «reducir movimiento».
+ * Insignia grande viva: flota, su luz respira y, desde Oro, suelta chispas;
+ * cada pocos segundos la cruza un destello. Se repinta a ~30 fps solo
+ * mientras se ve (y quieta con «reducir movimiento»).
+ * `draw(ctx, shine, t)`: shine (0-1, NaN sin destello) y t en segundos.
  */
 export class BadgeShine {
   constructor(canvas, visible) {
@@ -212,13 +216,15 @@ export class BadgeShine {
     this.draw = null;
     this.raf = 0;
     this.timer = 0;
+    this.t0 = 0;
+    this.last = 0;
+    this.next = 0;
   }
 
-  /** draw(ctx, shine): pinta la insignia (shine NaN = sin destello). */
   set(draw) {
     this.draw = draw;
-    this._paint(NaN);
-    if (!this.timer && !this.raf) this._wait(1800);
+    this._paint(NaN, 0);
+    if (!this.timer && !this.raf) this._wait(400);
   }
 
   stop() {
@@ -228,36 +234,43 @@ export class BadgeShine {
     this.timer = 0;
   }
 
-  _paint(shine) {
+  _paint(shine, t) {
     if (!this.draw) return;
     const ctx = this.c.getContext('2d');
     ctx.clearRect(0, 0, this.c.width, this.c.height);
-    this.draw(ctx, shine);
+    this.draw(ctx, shine, t);
   }
 
   _wait(ms) {
     this.timer = setTimeout(() => {
       this.timer = 0;
-      this._sweep();
+      this._run();
     }, ms);
   }
 
-  _sweep() {
-    if (!this.draw || sinMovimiento() || !this.visible() || document.visibilityState !== 'visible') {
-      this._wait(2500);
+  _run() {
+    if (!this.draw || sinMovimiento() || !this.visible() || document.visibilityState !== 'visible' || !this.c.isConnected) {
+      this._wait(1500);
       return;
     }
-    const t0 = performance.now();
-    const dur = 1100;
+    if (!this.t0) this.t0 = performance.now();
+    if (!this.next) this.next = this.t0 + 1200;
     const step = (now) => {
-      const t = Math.min(1, (now - t0) / dur);
-      // Entra despacio, cruza rápido y sale despacio
-      this._paint(t < 1 ? 0.5 - 0.5 * Math.cos(Math.PI * t) : NaN);
-      if (t < 1) this.raf = requestAnimationFrame(step);
-      else {
-        this.raf = 0;
-        this._wait(4200 + Math.random() * 1800);
+      this.raf = 0;
+      if (!this.draw || !this.visible() || document.visibilityState !== 'visible' || !this.c.isConnected) {
+        this._wait(1500);
+        return;
       }
+      if (now - this.last >= 32) {
+        this.last = now;
+        // El destello: 1,1 s cada 4-6 s (entra despacio, cruza rápido y sale despacio)
+        let shine = NaN;
+        const k = (now - this.next) / 1100;
+        if (k >= 1) this.next = now + 4000 + Math.random() * 2000;
+        else if (k >= 0) shine = 0.5 - 0.5 * Math.cos(Math.PI * k);
+        this._paint(shine, (now - this.t0) / 1000);
+      }
+      this.raf = requestAnimationFrame(step);
     };
     this.raf = requestAnimationFrame(step);
   }

@@ -231,8 +231,10 @@ export class UI {
     $('conf-no').addEventListener('click', () => cerrarDialogo($('confirmar')));
     $('conf-si').addEventListener('click', () => {
       cerrarDialogo($('confirmar'));
-      this.handlers.onExit?.(true);
+      if (this._confirmSurrender) this.handlers.onSurrender?.();
+      else this.handlers.onExit?.(true);
     });
+    $('btn-rendirse').addEventListener('click', () => this.handlers.onSurrenderAsk?.());
 
     // Ficha de nación (diplomacia)
     this.nationId = 0;
@@ -1009,14 +1011,21 @@ export class UI {
   }
 
   /**
-   * Confirmación de abandonar. `host`: eres el anfitrión de una partida en
-   * línea con otros jugadores (la simulación vive en tu navegador: si sales,
-   * se interrumpe para todos, DEV05).
+   * Confirmación de abandonar o de rendirse (`surrender`). `host`: eres el
+   * anfitrión de una partida en línea con otros jugadores (si sales, se
+   * interrumpe para todos, DEV05). Rendirse o abandonar no tiene castigo
+   * aparte: te retiras en el puesto en que vas (por detrás de todos los que
+   * siguen en pie); en una clasificatoria, ese puesto es el que cuenta.
    */
-  confirmExit(ranked = false, { host = false, guests = 0 } = {}) {
+  confirmExit(ranked = false, { host = false, guests = 0, surrender = false, place = null } = {}) {
+    this._confirmSurrender = surrender;
     const parts = [];
-    if (host) parts.push(`Eres el anfitrión: si sales, la partida se interrumpe para ${guests === 1 ? 'el otro jugador' : (guests ? `los otros ${guests} jugadores` : 'los demás jugadores')} y nadie podrá seguirla.`);
-    parts.push(ranked ? 'Es una clasificatoria: abandonar cuenta como quedar el último y pierdes PL.' : 'Volverás al menú y se perderá esta partida.');
+    if (host && !surrender) parts.push(`Eres el anfitrión: si sales, la partida se interrumpe para ${guests === 1 ? 'el otro jugador' : (guests ? `los otros ${guests} jugadores` : 'los demás jugadores')} y nadie podrá seguirla.`);
+    const where = place ? ` (${place.place}.º de ${place.of})` : '';
+    if (surrender) parts.push(`Tu nación se retira ahora${where} y su tierra queda libre. ${ranked ? 'Es una clasificatoria: cuenta ese puesto, sin castigo aparte.' : 'Podrás seguir mirando la partida.'}`);
+    else parts.push(ranked ? `Es una clasificatoria: te retiras en el puesto en que vas${where}, sin castigo aparte.` : 'Volverás al menú y se perderá esta partida.');
+    $('conf-titulo').textContent = surrender ? '¿Rendirte?' : '¿Abandonar la partida?';
+    $('conf-si').textContent = surrender ? '🏳️ Rendirse' : 'Abandonar';
     $('conf-texto').textContent = parts.join(' ');
     abrirDialogo($('confirmar'), { foco: '#conf-no' });
   }
@@ -1636,6 +1645,9 @@ export class UI {
     const spawning = game.phase === 'spawn';
     const hud = $('hud');
     if (hud.classList.contains('fase-despliegue') !== spawning) hud.classList.toggle('fase-despliegue', spawning);
+    // Rendirse: solo mientras sigues en pie (y no en el cooperativo: la nación es de los dos)
+    const noSurrender = !human.alive || game.phase === 'ended' || !!this.coop;
+    if (hud.classList.contains('sin-rendirse') !== noSurrender) hud.classList.toggle('sin-rendirse', noSurrender);
     // «Elegir por mí»: solo mientras no hayas elegido sitio
     const showAuto = game.phase === 'spawn' && human.alive && !human.spawned;
     if (auto.hidden === showAuto) auto.hidden = !showAuto;

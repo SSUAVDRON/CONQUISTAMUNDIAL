@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PLACEMENT_GAMES, SHIELD_GAMES, aiDifficultyFor, applyAiResult, applyRoomResult, divisionFloor, ensureSeason,
+  LEAGUES, PLACEMENT_GAMES, SHIELD_GAMES, aiDifficultyFor, applyAiResult, applyRoomResult, divisionFloor, ensureSeason,
   newRank, normalizeRank, rankOf, rankText, seasonName, seasonOf,
 } from '../src/rangos.js';
 
@@ -19,11 +19,15 @@ test('ligas y divisiones: todo el rango cabe en los puntos', () => {
   assert.equal(rankOf(1250).pl, 50);
   assert.equal(rankOf(2399).label, 'Diamante I');
   assert.equal(rankOf(2400).label, 'Maestro');
-  assert.equal(rankOf(2650).label, 'Gran Maestro');
-  assert.equal(rankOf(2650).pl, 50);
-  assert.equal(rankOf(3100).label, 'Leyenda');
+  assert.equal(rankOf(2650).label, 'Maestro');
+  assert.equal(rankOf(2650).pl, 250);
+  assert.equal(rankOf(2800).label, 'Challenger');
+  assert.equal(rankOf(3100).label, 'Challenger');
+  assert.equal(rankOf(3100).pl, 300);
+  assert.equal(LEAGUES.length, 8);
   assert.equal(divisionFloor(1287), 1200);
-  assert.equal(divisionFloor(2700), 2600);
+  assert.equal(divisionFloor(2700), 2400);
+  assert.equal(divisionFloor(2900), 2800);
 });
 
 test('colocación: 5 partidas sin rango visible y luego un rango según el MMR', () => {
@@ -55,12 +59,26 @@ test('PL según el puesto, y más si tu MMR va por delante de tu rango', () => {
   assert.ok(ahead.delta > behind.delta, `${ahead.delta} frente a ${behind.delta}`);
 });
 
-test('abandonar una clasificatoria cuenta como quedar el último', () => {
-  const r = ranked(800);
-  const out = applyAiResult(r, { place: 5, of }, { abandon: true });
-  assert.ok(out.delta < -20, `${out.delta}`);
-  assert.equal(r.historial[0].abandono, true);
-  assert.equal(r.partidas, 1);
+test('rendirse cuenta el puesto en que te retiras, sin castigo aparte', () => {
+  // Retirarse en el 5.º puesto da lo mismo que acabar 5.º
+  const a = ranked(800);
+  const b = ranked(800);
+  const out = applyAiResult(a, { place: 5, of }, { abandon: true });
+  const same = applyAiResult(b, { place: 5, of });
+  assert.equal(out.delta, same.delta);
+  assert.equal(a.historial[0].abandono, true);
+  assert.equal(a.historial[0].puesto, 5);
+  assert.equal(a.partidas, 1);
+  // Retirarse el último sí resta (por quedar el último, no por rendirse)
+  const last = applyAiResult(ranked(800), { place: of, of }, { abandon: true });
+  assert.ok(last.delta < -20, `${last.delta}`);
+  // En una sala: el puesto cuenta contra las personas que siguen o quedaron detrás
+  const room = ranked(800);
+  const humans = [{ mmr: 1100, place: 20 }, { mmr: 1100, place: 30 }];
+  const r1 = applyRoomResult(room, { place: 10, of: 45 }, humans, { abandon: true });
+  const r2 = applyRoomResult(ranked(800), { place: 10, of: 45 }, humans);
+  assert.equal(r1.delta, r2.delta);
+  assert.ok(r1.delta > 0, `${r1.delta}`);
 });
 
 test('escudo: tras ascender, 3 partidas sin bajar de división', () => {
@@ -125,7 +143,7 @@ test('rangos: la guía de los PL calcula lo de tu próxima partida sin tocar tu 
   assert.equal(applyAiResult(ranked(1250), { place: 1, of }).delta, ia.rows[0].delta);
   const sala = previewResults(r, 'sala');
   assert.ok(sala.rows[0].delta > sala.rows[sala.rows.length - 1].delta);
-  assert.ok(sala.rows.at(-1).label.includes('Abandonar'));
+  assert.ok(!sala.rows.some((row) => row.label.includes('Abandonar')), 'rendirse no tiene castigo aparte');
   // Nivel oculto por delante: más PL al ganar (y el ajuste, como mucho ±10)
   assert.equal(mmrLag(ranked(1250)), 0);
   assert.equal(mmrLag(ranked(1250, 2400)), 10);
@@ -136,10 +154,10 @@ test('rangos: la guía de los PL calcula lo de tu próxima partida sin tocar tu 
   const p = previewResults(placing, 'ia');
   assert.equal(p.placing, true);
   assert.equal(p.estimate, rankOf(1200).label);
-  // Siguiente objetivo: la división de arriba, la liga de élite siguiente o nada en Leyenda
+  // Siguiente objetivo: la división de arriba, la liga de élite siguiente o nada en Challenger
   assert.deepEqual([nextGoal(ranked(1250)).label, nextGoal(ranked(1250)).need], ['Oro III', 50]);
   assert.equal(nextGoal(ranked(2399)).label, 'Maestro');
   assert.equal(nextGoal(ranked(2399)).promotion, true);
-  assert.deepEqual([nextGoal(ranked(2450)).label, nextGoal(ranked(2450)).need], ['Gran Maestro', 150]);
+  assert.deepEqual([nextGoal(ranked(2450)).label, nextGoal(ranked(2450)).need], ['Challenger', 350]);
   assert.equal(nextGoal(ranked(3000)), null);
 });

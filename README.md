@@ -11,6 +11,46 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Emblemas de rango, Challenger, animación de PL y «Rendirse» (2-dic-2026).**
+
+- **Ocho ligas con los emblemas del autor**: Hierro, Bronce, Plata, Oro,
+  Platino, Diamante (con divisiones IV–I de 100 PL), Maestro (desde 2400 PL) y
+  **Challenger** (desde 2800 PL, sin techo). Gran Maestro y Leyenda pasan a ser
+  Challenger; los PL no cambian, así que no hace falta migrar nada.
+  - Las ocho imágenes se recortaron de la hoja original (fondo quitado) y van
+    en un solo sprite WebP dentro de `src/arte-rangos.js` (`RANK_SPRITE`,
+    casillas de 208 px), que se carga una vez y sin peticiones.
+  - `drawBadge` (`src/rangos.js`) las anima: respiran con un halo del color de
+    la liga, flotan un poco, les pasa un brillo cada pocos segundos y, desde
+    Oro, sueltan chispas. La cinta con la división va debajo. Respeta «menos
+    movimiento» y solo se anima mientras se ve (a ~30 fps).
+  - Se ven en Competitivo, la escalera de ligas, la cabecera, las salas y la
+    presentación de la partida.
+- **Animación de PL y rango al acabar una clasificatoria** (`src/rango-fin.js`):
+  la insignia viva aparece, los PL cuentan con un punteo y la barra se llena o
+  se vacía con el color de la liga.
+  - Si **subes**, destello, rayos que giran y fanfarria; si **bajas**, la
+    insignia tiembla, se apaga y suena un cuerno que cae.
+  - En colocación se enciende la partida jugada (5 puntos) y, al acabarla, se
+    descubre tu liga.
+  - La nota dice el puesto («Puesto 12.º de 91 (te retiraste)»), el escudo y
+    si subes o bajas.
+- **Rendirse**: botón con bandera blanca en la barra de arriba de la partida y
+  «🏳️ Rendirse» en el menú de partida (no sale en el despliegue ni en el
+  cooperativo, donde la nación es de los dos).
+  - Es una orden de la partida (`surrender`), así que vale igual en línea: tu
+    nación se retira al momento, su tierra queda libre y **nadie se lleva
+    botín**.
+  - **Sin castigo aparte**: cuenta el puesto en que te retiras, como si te
+    eliminaran en ese momento (detrás de todas las naciones que siguen en pie y
+    delante de las ya eliminadas; `withdrawPlace` en `src/resumen.js`). Así no
+    se puede rendirse yendo segundo por casillas para quedar segundo.
+  - Igual al **salir** a media clasificatoria, y si **cierras la página**: el
+    puesto de retirada se guarda cada 15 s y al ocultar la pestaña, y al volver
+    se aplica ese.
+  - El diálogo dice el puesto antes de confirmar («Tu nación se retira ahora
+    (34.º de 91)»).
+
 **Logo de calidad, iconos de los grupos y ayuntamiento desde el principio (2-dic-2026).**
 
 - **Logotipo rehecho** (`node herramientas/logo.cjs`, que escribe los tres
@@ -410,14 +450,12 @@ bloquea el navegador.
   **Cómo funcionan los PL**: un bloque con **lo que te daría tu próxima
   partida** según cómo quedes (barras que salen del centro, calculadas con
   `previewResults` sobre una copia de tu rango: 1.º, 5.º, 15.º, media tabla y
-  último contra la IA; 1.º a 5.º de 5 y abandonar en línea), tu **siguiente
+  último contra la IA; 1.º a 5.º de 5 en línea), tu **siguiente
   objetivo** (`nextGoal`: «te faltan 50 PL, unas 2 victorias»), tu nivel oculto
   (`mmrLag`, ±10 PL) y el escudo, y las reglas en fichas (divisiones de 100 PL,
   escudo, colocación, nivel oculto, qué cuenta, límites, ligas de élite y
-  temporadas). **Insignias** dibujadas en lienzo (`drawBadge`): medallón
-  remachado (Hierro), sol de ocho puntas (Bronce), laureles (Plata y Oro), alas
-  de plumas que crecen (Platino y Diamante), rayos con tiara o corona (Maestro,
-  Gran Maestro y Leyenda), una gema facetada que crece con la liga y la cinta
+  temporadas). **Insignias**: los emblemas de cada liga (`src/arte-rangos.js`),
+  animados en lienzo por `drawBadge` con su halo, brillo y chispas, y la cinta
   con la división.
   Las salas clasificatorias
   tienen su propio aspecto de competición: **sin código ni enlace** (se entra
@@ -556,8 +594,8 @@ con tu nivel oculto de entonces como punto de partida (se avisa una vez). La
 tabla global de la temporada es la de la cola contra la IA.
 
 - **Ligas**: Hierro, Bronce, Plata, Oro, Platino y Diamante, con divisiones IV–I
-  de 100 puntos de liga (PL); luego Maestro, Gran Maestro y Leyenda, sin
-  divisiones. Insignia propia de cada liga (también junto a tu emblema en la
+  de 100 puntos de liga (PL); luego Maestro (2400 PL) y Challenger (2800 PL),
+  sin divisiones. Insignia propia de cada liga (también junto a tu emblema en la
   cabecera).
 - **Colocación**: las 5 primeras partidas no dan rango visible: miden tu nivel
   oculto (MMR, empieza en 1000) y te colocan en una liga.
@@ -566,8 +604,10 @@ tabla global de la temporada es la de la cola contra la IA.
   va por delante o por detrás de tu rango. Tras ascender, **escudo** de 3
   partidas: no bajas de división.
 - **Contra la IA**: el mundo, 90 naciones, perfil Clásico y reglas fijas; la IA
-  es más difícil cuanto más alta tu liga. **Abandonar cuenta como quedar el
-  último**, también si cierras la página a medias (al volver se resuelve).
+  es más difícil cuanto más alta tu liga. **Rendirte o salir no tiene castigo
+  aparte**: cuenta el puesto en que te retiras (el de quedar eliminado en ese
+  momento), también si cierras la página a medias (al volver se resuelve con
+  el último puesto guardado).
 - **Salas clasificatorias** (multijugador): el mundo, Clásico, 40 naciones de la
   IA y reglas fijas. Elo entre las personas (quién quedó por delante de quién) y
   una parte pequeña según tu puesto entre todas las naciones. Cada navegador
@@ -597,7 +637,8 @@ de territorio.
 **En partida**, el botón «Menú» (o Escape, si no hay nada que cancelar) abre
 un menú con «Continuar», la calidad gráfica (los cuatro preajustes), ajustes
 rápidos (música, efectos, animaciones del mapa, puntero y contador de fps), la
-Guía y «Abandonar» (con confirmación). La partida no se pausa.
+Guía, «🏳️ Rendirse» y «Abandonar» (los dos con confirmación). La partida no
+se pausa.
 La **Guía** reúne lo esencial en cuatro pestañas: Controles, Economía, Combate
 y Diplomacia.
 

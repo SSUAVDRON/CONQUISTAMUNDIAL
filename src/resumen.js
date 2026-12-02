@@ -47,6 +47,19 @@ export function placement(game, p) {
 }
 
 /**
+ * El puesto en el que te retiras si te rindes (o sales) ahora: detrás de
+ * todas las naciones que siguen en pie y delante de las ya eliminadas, como
+ * si te eliminaran en este momento. Así rendirse siendo segundo por casillas
+ * no te deja segundo: sigue siendo tu puesto de eliminado.
+ */
+export function withdrawPlace(game, p) {
+  const nations = game.players.filter((x) => x && !x.weak);
+  let place = 1;
+  for (const x of nations) if (x !== p && x.alive) place++;
+  return { place, of: nations.length };
+}
+
+/**
  * Tu puesto para el HUD (la clasificación y la barra de arriba): el mismo
  * que el informe final y sobre el mismo total (todas las naciones de la
  * partida, también las eliminadas). Durante el despliegue, ninguno (antes
@@ -87,6 +100,7 @@ export function momentOf(evt, game, human) {
   const text = String(evt.text || '');
   if (evt.loot) return { icon: '🏆', text: text.replace(/^🏆\s*/, ''), tone: 'bien' };
   if (text === 'Has sido derrotado') return { icon: '💀', text: 'Has sido derrotado', tone: 'mal' };
+  if (text === '🏳️ Te has rendido') return { icon: '🏳️', text: 'Te rendiste', tone: 'mal' };
   if (/^¡Victoria|vas en cabeza: victoria/.test(text)) return { icon: '🏁', text: text.replace(/^¡Victoria!\s*/, 'Victoria: '), tone: 'bien' };
   if (/domina el mundo|va en cabeza$/.test(text) && evt.kind === 'danger') return { icon: '🏁', text, tone: 'mal' };
   if (evt.sfx === 'alliance') return { icon: text.startsWith('📜') ? '📜' : text.startsWith('🕊') ? '🕊' : '🤝', text: text.replace(/^[🤝📜🕊]\s*/u, ''), tone: 'bien' };

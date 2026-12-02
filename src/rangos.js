@@ -4,20 +4,24 @@
 //
 // Todo el rango cabe en un número, `puntos` (≥ 0):
 //   Hierro…Diamante: 400 por liga, 100 por división (IV, III, II, I);
-//   Maestro desde 2400, Gran Maestro desde 2600 y Leyenda desde 2900 (sin
-//   divisiones: los PL siguen sumando).
+//   Maestro desde 2400 y Challenger desde 2800 (sin divisiones: los PL
+//   siguen sumando).
 // Así subir o bajar de división es solo sumar o restar.
+//
+// Las insignias son los emblemas de src/arte-rangos.js (uno por liga), con su
+// luz, su flotar y sus chispas cuando se animan (drawBadge con opts.t).
+
+import { RANK_SPRITE, RANK_TILE } from './arte-rangos.js';
 
 export const LEAGUES = [
-  { id: 'hierro', name: 'Hierro', base: 0, color: [138, 143, 152], dark: [62, 66, 74] },
-  { id: 'bronce', name: 'Bronce', base: 400, color: [205, 133, 70], dark: [96, 54, 24] },
+  { id: 'hierro', name: 'Hierro', base: 0, color: [150, 154, 162], dark: [62, 66, 74] },
+  { id: 'bronce', name: 'Bronce', base: 400, color: [212, 140, 82], dark: [96, 54, 24] },
   { id: 'plata', name: 'Plata', base: 800, color: [208, 218, 230], dark: [92, 104, 122] },
   { id: 'oro', name: 'Oro', base: 1200, color: [244, 196, 78], dark: [130, 88, 16] },
-  { id: 'platino', name: 'Platino', base: 1600, color: [86, 214, 196], dark: [20, 94, 98] },
-  { id: 'diamante', name: 'Diamante', base: 2000, color: [128, 168, 255], dark: [40, 58, 150] },
-  { id: 'maestro', name: 'Maestro', base: 2400, apex: true, color: [196, 126, 255], dark: [84, 30, 140] },
-  { id: 'granmaestro', name: 'Gran Maestro', base: 2600, apex: true, color: [255, 98, 98], dark: [130, 20, 30] },
-  { id: 'leyenda', name: 'Leyenda', base: 2900, apex: true, color: [255, 227, 161], dark: [150, 96, 20] },
+  { id: 'platino', name: 'Platino', base: 1600, color: [72, 214, 184], dark: [16, 88, 86] },
+  { id: 'diamante', name: 'Diamante', base: 2000, color: [110, 170, 255], dark: [30, 60, 150] },
+  { id: 'maestro', name: 'Maestro', base: 2400, apex: true, color: [190, 120, 255], dark: [74, 26, 130] },
+  { id: 'challenger', name: 'Challenger', base: 2800, apex: true, color: [255, 214, 120], dark: [34, 66, 150] },
 ];
 export const DIVISIONS = ['IV', 'III', 'II', 'I'];
 export const PLACEMENT_GAMES = 5;
@@ -135,7 +139,16 @@ export function normalizeRank(r, modalidad = 'ia') {
     modalidad: r.modalidad === 'online' || r.modalidad === 'mixta' ? r.modalidad : modalidad,
     version: typeof r.version === 'string' ? r.version.slice(0, 24) : RANKED_VERSION,
     aplicadas: Array.isArray(r.aplicadas) ? r.aplicadas.filter((x) => typeof x === 'string').slice(0, APPLIED) : [],
-    pendiente: r.pendiente && typeof r.pendiente === 'object' ? { tipo: r.pendiente.tipo === 'sala' ? 'sala' : 'ia', inicio: Number(r.pendiente.inicio) || 0, partida: typeof r.pendiente.partida === 'string' ? r.pendiente.partida.slice(0, 64) : '' } : null,
+    pendiente: r.pendiente && typeof r.pendiente === 'object'
+      ? {
+          tipo: r.pendiente.tipo === 'sala' ? 'sala' : 'ia',
+          inicio: Number(r.pendiente.inicio) || 0,
+          partida: typeof r.pendiente.partida === 'string' ? r.pendiente.partida.slice(0, 64) : '',
+          // Puesto en que te retirarías (se guarda durante la partida, por si se cierra)
+          puesto: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.puesto) || 0))),
+          de: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.de) || 0))),
+        }
+      : null,
     historial: Array.isArray(r.historial) ? r.historial.filter((h) => h && Number.isFinite(h.puntos)).slice(0, HISTORY) : [],
     anteriores: Array.isArray(r.anteriores) ? r.anteriores.slice(0, 12) : [],
   };
@@ -287,11 +300,13 @@ function plFor(r, gain, won) {
 
 /**
  * Resultado de una clasificatoria contra la IA. `place`: { place, of } entre
- * las naciones; `abandon`: abandonarla cuenta como quedar el último.
+ * las naciones. Rendirse o irse (`abandon`) no tiene castigo aparte: cuenta
+ * el puesto en el que te retiras (el de quedar eliminado en ese momento).
+ * Sin puesto conocido, cuenta como el último.
  */
 export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), abandon = false, partida = '' } = {}) {
   if (alreadyApplied(r, partida)) return null;
-  const perf = abandon || !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
+  const perf = !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
   const ai = AI_RATING[difficulty] || AI_RATING.normal;
   // El MMR se mueve según lo esperado de tu nivel real; los PL, según lo
   // esperado de tu rango (y luego se ajustan si tu MMR va por delante o detrás)
@@ -303,7 +318,7 @@ export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), aband
     mmrDelta: K * (perf - expected),
     pl: plFor(r, 60 * (perf - expectedRank), won),
     won,
-    info: { tipo: 'ia', puesto: abandon ? 0 : place.place, de: place ? place.of : 0, abandono: abandon || undefined, partida: partida || undefined },
+    info: { tipo: 'ia', puesto: place ? place.place : 0, de: place ? place.of : 0, abandono: abandon || undefined, partida: partida || undefined },
   });
 }
 
@@ -314,8 +329,9 @@ export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), aband
  */
 export function applyRoomResult(r, place, humans, { abandon = false, partida = '' } = {}) {
   if (alreadyApplied(r, partida)) return null;
-  const perf = abandon || !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
-  const mine = abandon ? Infinity : place.place;
+  // Rendirse o irse: cuenta el puesto en que te retiras, sin castigo aparte
+  const perf = !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
+  const mine = place ? place.place : Infinity;
   let s = 0;
   let e = 0;
   let eRank = 0;
@@ -335,7 +351,7 @@ export function applyRoomResult(r, place, humans, { abandon = false, partida = '
     mmrDelta: K * elo + 20 * nations,
     pl: plFor(r, 45 * eloRank + 12 * nations, won),
     won,
-    info: { tipo: 'sala', puesto: abandon ? 0 : place.place, de: place ? place.of : 0, rivales: humans.length, abandono: abandon || undefined, partida: partida || undefined },
+    info: { tipo: 'sala', puesto: place ? place.place : 0, de: place ? place.of : 0, rivales: humans.length, abandono: abandon || undefined, partida: partida || undefined },
   });
 }
 
@@ -381,7 +397,6 @@ export function previewResults(r, kind = 'ia') {
       sub: sp.sub,
       delta: run((c) => applyRoomResult(c, { place: sp.place, of: total }, [1, 2, 3, 4, 5].filter((h) => h !== sp.human).map((h) => ({ mmr: base.mmr, place: h < sp.human ? h : h + 30 })))),
     }));
-    rows.push({ label: 'Abandonar', sub: 'cuenta como quedar el último', delta: run((c) => applyRoomResult(c, { place: total, of: total }, [1, 2, 3, 4].map((h) => ({ mmr: base.mmr, place: h })), { abandon: true })) });
   } else {
     const total = RANKED_AI.bots + 1;
     const mid = Math.round(total / 2);
@@ -390,7 +405,7 @@ export function previewResults(r, kind = 'ia') {
       [5, '5.º', 'entre los mejores'],
       [15, '15.º', 'primer sexto'],
       [mid, `${mid}.º`, 'a media tabla'],
-      [total, `${total}.º`, 'el último o abandonar'],
+      [total, `${total}.º`, 'el último'],
     ];
     rows = spots.map(([place, label, sub]) => ({ label, sub, delta: run((c) => applyAiResult(c, { place, of: total })) }));
   }
@@ -399,11 +414,11 @@ export function previewResults(r, kind = 'ia') {
 
 /**
  * Tu próximo objetivo: la división o liga siguiente y los PL que faltan
- * (null en Leyenda: ya no hay más arriba).
+ * (null en Challenger: ya no hay más arriba).
  */
 export function nextGoal(r) {
   const k = rankOf(r.puntos);
-  if (k.league.id === 'leyenda') return null;
+  if (k.index === LEAGUES.length - 1) return null;
   if (k.league.apex) {
     const L = LEAGUES[k.index + 1];
     return { label: L.name, need: L.base - k.points, league: L };
@@ -426,390 +441,208 @@ const rgb = (c, a = 1) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
 const mix = (c, k) => c.map((v) => Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)));
 const TAU = Math.PI * 2;
 
+// Los emblemas (una tira con las 8 ligas) se cargan una vez; mientras tanto
+// (o fuera del navegador) se dibuja un medallón sencillo con los colores de la liga
+let artImg = null;
+let artOk = false;
+const artWaiting = new Set();
+function rankArt() {
+  if (!artImg && typeof Image !== 'undefined') {
+    artImg = new Image();
+    artImg.decoding = 'async';
+    artImg.onload = () => {
+      artOk = true;
+      for (const fn of artWaiting) {
+        try {
+          fn();
+        } catch {
+          /* un lienzo que ya no existe */
+        }
+      }
+      artWaiting.clear();
+    };
+    artImg.src = RANK_SPRITE;
+  }
+  return artOk ? artImg : null;
+}
+rankArt();
+
+/** ¿Están cargados los emblemas? */
+export function rankArtReady() {
+  return !!rankArt();
+}
+
+/** Llama a `fn` cuando los emblemas estén listos (ya, si lo están). */
+export function whenRankArt(fn) {
+  if (rankArt()) fn();
+  else if (artImg) artWaiting.add(fn);
+}
+
+// Lienzo de trabajo para el destello (solo sobre el dibujo, no sobre el fondo)
+let shineCanvas = null;
+
+// Chispas por liga: cuántas, sus colores y cómo suben (Oro en adelante)
+const SPARKS = [null, null, null, { n: 5, cols: [[255, 220, 120]] }, { n: 7, cols: [[120, 255, 220]] }, { n: 9, cols: [[150, 200, 255], [230, 245, 255]] }, { n: 12, cols: [[200, 130, 255], [255, 140, 250]] }, { n: 16, cols: [[255, 214, 110], [90, 180, 255], [255, 245, 200]] }];
+const hash = (i) => {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 /**
- * Dibuja la insignia de una liga en (cx, cy) con alto `size`. Cada liga tiene
- * su forma y sus adornos, que crecen con ella: medallón remachado (Hierro) o
- * con un sol de ocho puntas (Bronce); escudo con laureles (Plata, Oro); alas por capas desde
- * Platino, más grandes en Diamante; rayos, tiara o corona en las ligas sin
- * división (Maestro, Gran Maestro, Leyenda). En el centro, una gema facetada
- * que crece con la liga; abajo, una cinta con la división. `league` null =
- * sin rango (colocación: medallón gris con «?»). `opts.shine` (0-1): una
- * franja de luz que cruza el escudo (para animarla, se repinta).
+ * Dibuja la insignia de una liga en (cx, cy) con alto `size`: el emblema de
+ * la liga (Hierro… Challenger) y, si tiene división, una cinta con ella.
+ * `league` null = sin rango (colocación: medallón gris con «?»).
+ * `opts.shine` (0-1): una franja de luz que cruza el emblema (se repinta para
+ * animarla). `opts.t` (segundos): insignia viva, que flota, respira su luz y,
+ * desde Oro, suelta chispas; cuanto más alta la liga, más.
  */
 export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
   const s = size / 100;
+  const tier = league ? Math.max(0, LEAGUES.indexOf(league)) : -1;
+  const img = league ? rankArt() : null;
+  const t = Number(opts.t);
+  const live = Number.isFinite(t);
+  const L = league || { color: [150, 158, 174], dark: [52, 58, 72] };
+  const C = L.color;
+  const lite = mix(C, 0.55);
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(s, s);
-  const L = league || { color: [150, 158, 174], dark: [52, 58, 72], id: 'colocacion', base: -1 };
-  const tier = league ? Math.max(0, LEAGUES.indexOf(league)) : -1;
-  const C = L.color;
-  const D = L.dark;
-  const lite = mix(C, 0.55);
-  const deep = mix(D, -0.35);
-  const medal = tier <= 1; // Hierro, Bronce y colocación: medallón
-  const apex = !!(league && league.apex);
 
-  // ---- Detrás: halo y rayos
-  if (tier >= 4) {
-    const g = ctx.createRadialGradient(0, -2, 8, 0, -2, 70);
-    g.addColorStop(0, rgb(C, tier >= 6 ? 0.55 : 0.35));
+  // ---- Luz detrás (respira si está viva)
+  if (league) {
+    const k = 0.1 + tier * 0.045 + (live ? 0.08 * Math.sin(t * 2.1) : 0);
+    const g = ctx.createRadialGradient(0, -6, 6, 0, -6, 74);
+    g.addColorStop(0, rgb(C, Math.max(0, k)));
     g.addColorStop(1, rgb(C, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(0, -2, 70, 0, TAU);
+    ctx.arc(0, -6, 74, 0, TAU);
     ctx.fill();
   }
-  if (apex) {
-    const n = 16;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU - Math.PI / 2;
-      const len = i % 2 ? 54 : 66;
-      const w = 0.09;
-      const g = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
-      g.addColorStop(0, rgb(lite, 0.5));
-      g.addColorStop(1, rgb(lite, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a - w) * 18, Math.sin(a - w) * 18 - 2);
-      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len - 2);
-      ctx.lineTo(Math.cos(a + w) * 18, Math.sin(a + w) * 18 - 2);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
+  const bob = live ? Math.sin(t * 1.7) * 2.2 : 0;
 
-  // ---- Alas (desde Platino): un abanico de plumas largas que sale del hombro
-  // del escudo y lo rebasa por arriba y por los lados; más plumas y más
-  // largas cuanto más alta la liga
-  if (tier >= 4) {
-    const feathers = tier >= 7 ? 7 : tier >= 5 ? 6 : 5;
-    const reach = 40 + Math.min(4, tier - 4) * 2.5;
-    for (const side of [-1, 1]) {
+  if (img) {
+    // ---- Emblema
+    const T = RANK_TILE;
+    const box = 128;
+    const x = -box / 2;
+    const y = -70 + bob;
+    ctx.drawImage(img, tier * T, 0, T, T, x, y, box, box);
+    // ---- Destello (solo sobre el dibujo)
+    const shine = Number(opts.shine);
+    if (shine >= 0 && shine <= 1 && typeof document !== 'undefined') {
+      if (!shineCanvas) {
+        shineCanvas = document.createElement('canvas');
+        shineCanvas.width = shineCanvas.height = T;
+      }
+      const sc = shineCanvas.getContext('2d');
+      sc.globalCompositeOperation = 'source-over';
+      sc.clearRect(0, 0, T, T);
+      sc.drawImage(img, tier * T, 0, T, T, 0, 0, T, T);
+      sc.globalCompositeOperation = 'source-in';
+      const bx = -0.35 * T + shine * 1.7 * T;
+      const g = sc.createLinearGradient(bx - T * 0.2, 0, bx + T * 0.2, T * 0.6);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      g.addColorStop(0.5, 'rgba(255, 250, 235, 0.55)');
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      sc.fillStyle = g;
+      sc.fillRect(0, 0, T, T);
       ctx.save();
-      ctx.scale(side, 1);
-      for (let i = 0; i < feathers; i++) {
-        const t = i / (feathers - 1);
-        const rx = 22;
-        const ry = -12 + t * 6;
-        const a = -1.3 + t * 1.6;
-        const len = reach - t * 14;
-        const tx = rx + Math.cos(a) * len;
-        const ty = ry + Math.sin(a) * len;
-        const nx = -Math.sin(a);
-        const ny = Math.cos(a);
-        const w = 6.5;
-        const g = ctx.createLinearGradient(rx, ry, tx, ty);
-        g.addColorStop(0, rgb(deep));
-        g.addColorStop(0.45, rgb(C));
-        g.addColorStop(1, rgb(lite));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(shineCanvas, x, y, box, box);
+      ctx.restore();
+    }
+    // ---- Chispas que suben (Oro en adelante, si está viva)
+    const sp = live ? SPARKS[tier] : null;
+    if (sp) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < sp.n; i++) {
+        const speed = 0.16 + hash(i) * 0.14;
+        const ph = (hash(i + 50) + t * speed) % 1;
+        const px = (hash(i + 9) - 0.5) * 104 + Math.sin(t * 1.3 + i) * 5;
+        const py = 44 - ph * 112;
+        const a = Math.sin(ph * Math.PI) * (0.55 + 0.35 * hash(i + 3));
+        const r = 1.1 + hash(i + 7) * (tier >= 6 ? 2.4 : 1.6);
+        const col = sp.cols[i % sp.cols.length];
+        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 3);
+        g.addColorStop(0, rgb(col, a));
+        g.addColorStop(1, rgb(col, 0));
         ctx.fillStyle = g;
-        ctx.strokeStyle = rgb(mix(D, -0.6), 0.95);
-        ctx.lineWidth = 1.3;
-        // Pluma: hoja larga con la punta redondeada
-        const mx = rx + (tx - rx) * 0.62;
-        const my = ry + (ty - ry) * 0.62;
         ctx.beginPath();
-        ctx.moveTo(rx - nx * 3, ry - ny * 3);
-        ctx.quadraticCurveTo(mx - nx * w * 1.2, my - ny * w * 1.2, tx - nx * 1.5, ty - ny * 1.5);
-        ctx.quadraticCurveTo(tx + Math.cos(a) * 4, ty + Math.sin(a) * 4, tx + nx * 2, ty + ny * 2);
-        ctx.quadraticCurveTo(mx + nx * w, my + ny * w, rx + nx * 3, ry + ny * 3);
-        ctx.closePath();
+        ctx.arc(px, py, r * 3, 0, TAU);
         ctx.fill();
-        ctx.stroke();
-        // Raquis
-        ctx.strokeStyle = rgb(lite, 0.55);
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(rx + Math.cos(a) * 6, ry + Math.sin(a) * 6);
-        ctx.lineTo(tx - Math.cos(a) * 4, ty - Math.sin(a) * 4);
-        ctx.stroke();
       }
       ctx.restore();
     }
-  } else if (tier === 2 || tier === 3) {
-    // Laureles (Plata y Oro): ramas que abrazan el escudo
-    const leaves = tier === 3 ? 7 : 6;
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.scale(side, 1);
-      ctx.strokeStyle = rgb(deep);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, -4, 44, Math.PI * 0.42, Math.PI * 0.92);
-      ctx.stroke();
-      for (let k = 0; k < leaves; k++) {
-        const a = Math.PI * 0.44 + (k / (leaves - 1)) * Math.PI * 0.5;
-        const x = Math.cos(a) * 44;
-        const y = Math.sin(a) * 44 - 4;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(a + Math.PI * 0.62);
-        const g = ctx.createLinearGradient(-8, 0, 8, 0);
-        g.addColorStop(0, rgb(C));
-        g.addColorStop(1, rgb(lite));
-        ctx.fillStyle = g;
-        ctx.strokeStyle = rgb(deep);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 8.5, 3.6, 0, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.restore();
-    }
-  } else if (tier === 1) {
-    // Bronce: un sol de ocho puntas detrás del medallón
-    ctx.strokeStyle = rgb(deep);
-    ctx.lineWidth = 1.4;
-    for (let k = 0; k < 8; k++) {
-      ctx.save();
-      ctx.rotate((k * Math.PI) / 4);
-      const g = ctx.createLinearGradient(0, -30, 0, -48);
-      g.addColorStop(0, rgb(mix(C, -0.25)));
-      g.addColorStop(1, rgb(lite));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(-7, -31);
-      ctx.lineTo(0, k % 2 ? -44 : -49);
-      ctx.lineTo(7, -31);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  // ---- Cuerpo: medallón o escudo, metal con bisel
-  const body = () => {
-    ctx.beginPath();
-    if (medal) ctx.arc(0, 0, 37, 0, TAU);
-    else {
-      ctx.moveTo(0, -46);
-      ctx.bezierCurveTo(13, -46, 26, -42, 36, -36);
-      ctx.lineTo(36, -6);
-      ctx.bezierCurveTo(36, 18, 22, 36, 0, 48);
-      ctx.bezierCurveTo(-22, 36, -36, 18, -36, -6);
-      ctx.lineTo(-36, -36);
-      ctx.bezierCurveTo(-26, -42, -13, -46, 0, -46);
-      ctx.closePath();
-    }
-  };
-  const inset = (k, dy = 0) => {
+  } else {
+    // ---- Medallón sencillo (colocación, o mientras cargan los emblemas)
+    const D = L.dark;
     ctx.save();
-    ctx.translate(0, dy);
-    ctx.scale(k, k);
-    body();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.arc(0, -4 + bob, 37, 0, TAU);
+    const metal = ctx.createLinearGradient(-30, -44, 30, 40);
+    metal.addColorStop(0, rgb(lite));
+    metal.addColorStop(0.4, rgb(C));
+    metal.addColorStop(1, rgb(mix(D, -0.35)));
+    ctx.fillStyle = metal;
+    ctx.fill();
     ctx.restore();
-  };
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 4;
-  body();
-  const metal = ctx.createLinearGradient(-30, -46, 30, 48);
-  metal.addColorStop(0, rgb(lite));
-  metal.addColorStop(0.38, rgb(C));
-  metal.addColorStop(0.72, rgb(D));
-  metal.addColorStop(1, rgb(deep));
-  ctx.fillStyle = metal;
-  ctx.fill();
-  ctx.restore();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = rgb(mix(D, -0.6));
-  body();
-  ctx.stroke();
-  // Bisel: borde claro por dentro
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = rgb(lite, 0.75);
-  inset(0.9, medal ? 0 : -1);
-  ctx.stroke();
-  // Placa interior más oscura
-  inset(0.72, medal ? 0 : -2);
-  const plate = ctx.createLinearGradient(0, -34, 0, 34);
-  plate.addColorStop(0, rgb(mix(D, -0.15)));
-  plate.addColorStop(1, rgb(mix(D, -0.6)));
-  ctx.fillStyle = plate;
-  ctx.fill();
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = rgb(mix(C, 0.2), 0.55);
-  ctx.stroke();
-  // Remaches del medallón
-  if (medal) {
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = rgb(mix(D, -0.6));
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -4 + bob, 27, 0, TAU);
+    const plate = ctx.createLinearGradient(0, -30, 0, 22);
+    plate.addColorStop(0, rgb(mix(D, -0.15)));
+    plate.addColorStop(1, rgb(mix(D, -0.6)));
+    ctx.fillStyle = plate;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = rgb(mix(C, 0.2), 0.55);
+    ctx.stroke();
     ctx.fillStyle = rgb(lite);
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * TAU;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 32.5, Math.sin(a) * 32.5, 1.7, 0, TAU);
+      ctx.arc(Math.cos(a) * 32.5, -4 + bob + Math.sin(a) * 32.5, 1.7, 0, TAU);
       ctx.fill();
     }
-  } else {
-    // Grabado: dos galones bajo la gema
-    ctx.strokeStyle = rgb(mix(C, 0.35), 0.4);
-    ctx.lineWidth = 1.6;
-    for (const y of [16, 22]) {
-      ctx.beginPath();
-      ctx.moveTo(-13, y - 5);
-      ctx.lineTo(0, y + 2);
-      ctx.lineTo(13, y - 5);
-      ctx.stroke();
-    }
-  }
-
-  // ---- Gema facetada (o «?» en colocación)
-  if (!league) {
     ctx.font = '900 34px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.strokeText('?', 0, 2);
+    const mark = league ? league.name[0] : '?';
+    ctx.strokeText(mark, 0, -2 + bob);
     ctx.fillStyle = '#f2f4f8';
-    ctx.fillText('?', 0, 2);
-  } else {
-    const gy = medal ? 0 : -6;
-    const sides = tier >= 6 ? 8 : tier >= 4 ? 6 : 4;
-    const R = 11 + tier * 1.25;
-    const pts = [];
-    for (let k = 0; k < sides; k++) {
-      const a = (k / sides) * TAU - Math.PI / 2;
-      const rr = sides === 8 && k % 2 ? R * 0.62 : R;
-      pts.push([Math.cos(a) * rr, gy + Math.sin(a) * rr * (sides === 4 ? 1.25 : 1)]);
-    }
-    const gLite = mix(C, 0.75);
-    const gDark = mix(D, -0.25);
-    ctx.save();
-    ctx.shadowColor = rgb(C, 0.9);
-    ctx.shadowBlur = tier >= 4 ? 14 : 6;
-    ctx.beginPath();
-    pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.fillStyle = rgb(C);
-    ctx.fill();
-    ctx.restore();
-    for (let k = 0; k < sides; k++) {
-      const [x1, y1] = pts[k];
-      const [x2, y2] = pts[(k + 1) % sides];
-      const mid = Math.atan2((y1 + y2) / 2 - gy, (x1 + x2) / 2);
-      const light = (Math.cos(mid - (-Math.PI * 0.75)) + 1) / 2; // arriba a la izquierda, más claro
-      const col = gDark.map((v, i) => Math.round(v + (gLite[i] - v) * light));
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.closePath();
-      ctx.fillStyle = rgb(col);
-      ctx.fill();
-    }
-    ctx.beginPath();
-    pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    ctx.closePath();
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = rgb(mix(C, 0.85), 0.9);
-    ctx.stroke();
-    // Destello
-    const sx = -R * 0.35;
-    const sy = gy - R * 0.45;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - 5);
-    ctx.quadraticCurveTo(sx + 0.8, sy - 0.8, sx + 5, sy);
-    ctx.quadraticCurveTo(sx + 0.8, sy + 0.8, sx, sy + 5);
-    ctx.quadraticCurveTo(sx - 0.8, sy + 0.8, sx - 5, sy);
-    ctx.quadraticCurveTo(sx - 0.8, sy - 0.8, sx, sy - 5);
-    ctx.fill();
-  }
-
-  // ---- Tiara (Maestro) o corona (Gran Maestro y Leyenda)
-  if (tier === 6) {
-    ctx.fillStyle = rgb(lite);
-    ctx.strokeStyle = rgb(deep);
-    ctx.lineWidth = 1.4;
-    for (const [x, h] of [[-12, 9], [0, 15], [12, 9]]) {
-      ctx.beginPath();
-      ctx.moveTo(x - 5, -44);
-      ctx.lineTo(x, -44 - h);
-      ctx.lineTo(x + 5, -44);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  } else if (tier >= 7) {
-    const gold = tier === 8 ? [255, 236, 170] : [255, 200, 110];
-    const g = ctx.createLinearGradient(0, -66, 0, -44);
-    g.addColorStop(0, rgb(mix(gold, 0.5)));
-    g.addColorStop(1, rgb(mix(gold, -0.35)));
-    ctx.fillStyle = g;
-    ctx.strokeStyle = rgb(mix(gold, -0.65));
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-22, -44);
-    ctx.lineTo(-24, -60);
-    ctx.lineTo(-12, -51);
-    ctx.lineTo(0, -66);
-    ctx.lineTo(12, -51);
-    ctx.lineTo(24, -60);
-    ctx.lineTo(22, -44);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = rgb(C);
-    for (const [x, y] of [[-24, -61], [0, -67], [24, -61]]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 2.6, 0, TAU);
-      ctx.fill();
-    }
-  }
-
-  // ---- Franja de luz (animada desde fuera)
-  const shine = Number(opts.shine);
-  if (shine >= 0 && shine <= 1) {
-    ctx.save();
-    body();
-    ctx.clip();
-    const x = -90 + shine * 180;
-    const g = ctx.createLinearGradient(x - 22, -50, x + 22, 50);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    g.addColorStop(0.5, 'rgba(255, 255, 255, 0.42)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-60, -60, 120, 120);
-    ctx.restore();
+    ctx.fillText(mark, 0, -2 + bob);
   }
 
   // ---- Cinta con la división
   const label = league && div ? DIVISIONS[4 - div] : '';
   if (label) {
-    const y = medal ? 30 : 34;
+    const D = L.dark;
+    const y = 47;
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 2;
-    const tail = (dir) => {
-      ctx.beginPath();
-      ctx.moveTo(dir * 18, y + 2);
-      ctx.lineTo(dir * 32, y + 2);
-      ctx.lineTo(dir * 27, y + 8);
-      ctx.lineTo(dir * 32, y + 14);
-      ctx.lineTo(dir * 18, y + 14);
-      ctx.closePath();
-      ctx.fillStyle = rgb(mix(D, -0.55));
-      ctx.fill();
-    };
-    tail(-1);
-    tail(1);
     ctx.beginPath();
-    ctx.moveTo(-22, y - 1);
-    ctx.lineTo(22, y - 1);
-    ctx.lineTo(24, y + 6);
-    ctx.lineTo(22, y + 13);
-    ctx.lineTo(-22, y + 13);
-    ctx.lineTo(-24, y + 6);
+    ctx.moveTo(-19, y - 1);
+    ctx.lineTo(19, y - 1);
+    ctx.lineTo(22, y + 6);
+    ctx.lineTo(19, y + 13);
+    ctx.lineTo(-19, y + 13);
+    ctx.lineTo(-22, y + 6);
     ctx.closePath();
     const rib = ctx.createLinearGradient(0, y - 1, 0, y + 13);
     rib.addColorStop(0, rgb(mix(D, -0.1)));
-    rib.addColorStop(1, rgb(mix(D, -0.5)));
+    rib.addColorStop(1, rgb(mix(D, -0.55)));
     ctx.fillStyle = rib;
     ctx.fill();
     ctx.restore();
@@ -821,20 +654,6 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff6dc';
     ctx.fillText(label, 0, y + 6.5);
-  }
-
-  // ---- Destellos de Leyenda
-  if (tier === 8) {
-    ctx.fillStyle = 'rgba(255, 250, 230, 0.95)';
-    for (const [x, y, r] of [[-46, -34, 5], [48, -22, 4], [-40, 30, 3.5], [44, 34, 4.5]]) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - r);
-      ctx.quadraticCurveTo(x + r * 0.15, y - r * 0.15, x + r, y);
-      ctx.quadraticCurveTo(x + r * 0.15, y + r * 0.15, x, y + r);
-      ctx.quadraticCurveTo(x - r * 0.15, y + r * 0.15, x - r, y);
-      ctx.quadraticCurveTo(x - r * 0.15, y - r * 0.15, x, y - r);
-      ctx.fill();
-    }
   }
   ctx.restore();
 }
@@ -854,9 +673,19 @@ export function badgeCanvas(r, px = 48, doc = typeof document !== 'undefined' ? 
 
 /** Repinta un lienzo de insignia con el rango `r` ({ puntos, colocacion } o un número de puntos). */
 export function paintBadge(c, r) {
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
   const placing = typeof r === 'object' && r && inPlacement(r);
   const k = rankOf(typeof r === 'number' ? r : r ? r.puntos : 0);
-  drawBadge(ctx, c.width / 2, c.height * 0.54, c.height * 0.72, placing ? null : k.league, placing ? 0 : k.div);
+  paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div);
+}
+
+/**
+ * Pinta la insignia de `league` llenando el lienzo `c` (lo borra antes) y la
+ * repinta cuando carguen los emblemas si aún no estaban. `y`/`h`: centro y
+ * alto en fracciones del alto del lienzo.
+ */
+export function paintBadgeIn(c, league, div = 0, { y = 0.54, h = 0.72, ...opts } = {}) {
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  drawBadge(ctx, c.width / 2, c.height * y, c.height * h, league, div, opts);
+  if (league && !artOk) whenRankArt(() => paintBadgeIn(c, league, div, { y, h, ...opts }));
 }

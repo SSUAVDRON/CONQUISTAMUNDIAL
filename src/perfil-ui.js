@@ -182,7 +182,7 @@ function queueCard(r, name) {
   box.append(
     el('div', { class: 'pf-cola-cuerpo' }, badgeCanvas(r, 40), el('div', { class: 'pf-cola-txt' }, el('strong', { text: k.label, style: `color:${col}` }), el('span', {}, el('b', { text: String(k.pl) }), ' PL'))),
     el('div', { class: 'pf-barra', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(p * 100)), 'aria-label': goal ? `Hacia ${goal.label}` : 'Liga más alta' }, el('span', { style: `--p:${Math.max(0.02, Math.min(1, p)).toFixed(3)}` })),
-    el('small', { class: 'pf-cola-pie', text: goal ? `Faltan ${goal.need} PL para ${goal.label}` : 'Lo más alto: Leyenda' }),
+    el('small', { class: 'pf-cola-pie', text: goal ? `Faltan ${goal.need} PL para ${goal.label}` : 'Lo más alto: Challenger' }),
     el('small', { class: 'pf-cola-pie', text: `${r.victorias} victorias en ${r.partidas} · mejor: ${rankOf(Math.max(r.mejor || 0, r.puntos)).label}` }),
   );
   return box;

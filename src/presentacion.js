@@ -6,7 +6,7 @@
 // fichas compactas en rejilla. Contra la IA, su tarjeta va junto a la tuya.
 // La partida no avanza mientras se ve (ver main.js: state.holdSim).
 import { drawEmblem, drawFrame, flagCss, hasFlag } from './icons.js';
-import { drawBadge, rankOf } from './rangos.js';
+import { paintBadgeIn, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
 
 function el(tag, attrs = {}, ...children) {
@@ -46,7 +46,7 @@ function badgeCanvas(points, placing, px) {
   c.style.width = c.style.height = `${px}px`;
   c.setAttribute('aria-hidden', 'true');
   const r = rankOf(points);
-  drawBadge(c.getContext('2d'), c.width / 2, c.height * 0.54, c.height * 0.74, placing ? null : r.league, placing ? 0 : r.div);
+  paintBadgeIn(c, placing ? null : r.league, placing ? 0 : r.div, { h: 0.74 });
   return c;
 }
 

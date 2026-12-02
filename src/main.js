@@ -44,11 +44,12 @@ import { abrirDialogo, cerrarDialogo, hayDialogo, ondasAlPulsar } from './movimi
 import { TAP_RADIUS_MAX, TAP_RADIUS_PX, nearestTileOf, resolveTap } from './toque.js';
 import { installGlobalHandlers, reportError, setErrorContext, setErrorNotifier } from './errores.js';
 import { abrirGuia } from './guia.js';
-import { Grabador, compactCurve, placement } from './resumen.js';
+import { Grabador, compactCurve, placement, withdrawPlace } from './resumen.js';
 import { Ladder } from './ladder.js';
 import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js';
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
-import { RANKED_AI, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, badgeCanvas, ensureSeason, inPlacement, rankOf, seasonName, voidResult } from './rangos.js';
+import { RANKED_AI, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, ensureSeason, inPlacement, rankOf, seasonName, voidResult } from './rangos.js';
+import { renderRankChange } from './rango-fin.js';
 import { cleanSkins } from './skins.js';
 import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
@@ -1224,7 +1225,7 @@ async function beginOnlineGame(sala, payload, hostPeer) {
     return;
   }
   state.online = true;
-  // Sala clasificatoria: cuenta para el rango (abandonarla, como derrota)
+  // Sala clasificatoria: cuenta para el rango (si te rindes o sales, tu puesto de retirada)
   state.ranked = payload.settings.clasificatoria ? 'sala' : null;
   state.rankedDone = false;
   state.rankedVoid = false;
@@ -1675,7 +1676,7 @@ function grantSeasonReward(reward, r) {
 
 /**
  * Aplica (una sola vez) el resultado de una clasificatoria: al acabar, al
- * caer o al abandonarla (cuenta como quedar el último).
+ * caer, al rendirte o al salir (cuenta el puesto en que te retiras).
  */
 function applyRanked(result) {
   if (!state.ranked || state.rankedDone || !state.human) return;
@@ -1692,8 +1693,11 @@ function applyRanked(result) {
     home.renderRanked?.();
     return;
   }
-  const abandon = state.game.phase !== 'ended' && state.human.alive;
-  const place = { place: result.place, of: result.of };
+  // Rendirse o salir a media partida: cuenta el puesto en que te retiras (el
+  // de quedar eliminado ahora), sin castigo aparte
+  const leaving = state.game.phase !== 'ended' && state.human.alive;
+  const abandon = leaving || !!state.human.surrendered;
+  const place = leaving ? withdrawPlace(state.game, state.human) : { place: result.place, of: result.of };
   const before = { puntos: r.puntos, colocacion: r.colocacion };
   let out;
   if (state.ranked === 'sala') out = applyRoomResult(r, place, state.rankedRivals ? state.rankedRivals() : [], { abandon, partida });
@@ -1707,72 +1711,51 @@ function applyRanked(result) {
   home.renderChip();
 }
 
-/** Partida clasificatoria que quedó a medias (se cerró la página): cuenta como abandono. */
+/**
+ * Partida clasificatoria que quedó a medias (se cerró la página): cuenta el
+ * último puesto en que te retirabas (se guarda cada poco y al cerrar), sin
+ * castigo aparte. Sin ninguno guardado, el último.
+ */
 function settlePendingRanked() {
   for (const r of [profile.rango, profile.rangoOnline]) {
     const reward = ensureSeason(r);
     if (reward) grantSeasonReward(reward, r);
     if (!r.pendiente) continue;
-    const { tipo, partida } = r.pendiente;
+    const { tipo, partida, puesto, de } = r.pendiente;
+    const place = puesto > 0 && de >= puesto ? { place: puesto, of: de } : null;
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez
-    const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, null, [], { abandon: true, partida }) : applyAiResult(r, null, { abandon: true, partida });
+    const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, [], { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
     r.pendiente = null;
     saveProfile(profile);
     if (!out) continue;
     if (tipo !== 'sala') pushRankRow();
     const cola = tipo === 'sala' ? 'en línea' : 'contra la IA';
-    whenBooted(() => setTimeout(() => home.flash?.(`Dejaste una clasificatoria ${cola} sin terminar: cuenta como derrota (${out.delta} PL).`), 500));
+    const sign = out.delta > 0 ? `+${out.delta}` : `${out.delta}`;
+    const donde = place ? `te retiraste ${place.place}.º de ${place.of}` : 'cuenta como el último puesto';
+    whenBooted(() => setTimeout(() => home.flash?.(`Dejaste una clasificatoria ${cola} sin terminar: ${donde} (${sign} PL).`), 500));
   }
 }
 
-/** Cambio de rango en el resumen de la partida: insignia, liga, barra de PL y el motivo. */
-function renderRankChange(box, o) {
-  const r = o.rank;
-  const k = rankOf(o.after);
-  const head = document.createElement('div');
-  head.className = 'fr-cab';
-  head.append(badgeCanvas(r, 44));
-  const texts = document.createElement('div');
-  texts.className = 'fr-textos';
-  const title = document.createElement('strong');
-  const sub = document.createElement('small');
-  const placing = inPlacement(r);
-  if (o.void) {
-    title.textContent = 'Clasificatoria anulada';
-    sub.textContent = `${o.motivo || 'Se perdió al anfitrión'}: no cuenta ni a favor ni en contra. Queda en tu historial.`;
-  } else if (o.placing && !o.placementDone) {
-    title.textContent = `Colocación ${r.colocacion}/5`;
-    sub.textContent = o.mmrDelta >= 0 ? 'Buena partida: tu nivel oculto sube.' : 'Tu nivel oculto baja un poco.';
-  } else if (o.placementDone) {
-    title.textContent = `¡Colocación terminada: ${k.label}!`;
-    sub.textContent = `Empiezas con ${k.pl} PL.`;
-  } else {
-    title.textContent = k.label;
-    const pl = `${k.pl} PL${k.league.apex ? '' : ' de 100'}`;
-    sub.textContent = o.promoted ? `¡Subes a ${k.label}! Tienes escudo durante 3 partidas.` : o.demoted ? `Bajas a ${k.label}.` : o.shieldUsed ? `🛡 El escudo te ha librado de bajar · ${pl}` : o.abandon ? `Abandonar cuenta como derrota · ${pl}` : pl;
-  }
-  title.style.color = placing ? '' : `rgb(${k.league.color.join(',')})`;
-  texts.append(title, sub);
-  const delta = document.createElement('span');
-  delta.className = `fr-delta ${o.delta > 0 ? 'sube' : o.delta < 0 ? 'baja' : ''}`;
-  delta.textContent = o.void ? '0 PL' : o.placing && !o.placementDone ? '' : `${o.delta > 0 ? '+' : ''}${o.delta} PL`;
-  head.append(texts, delta);
-  box.append(head);
-  if (o.void) return;
-  if (!placing) {
-    // Barra de PL de la división: se llena desde donde estaba
-    const bar = document.createElement('div');
-    bar.className = 'fr-barra';
-    const fill = document.createElement('span');
-    const from = o.promoted ? 0 : o.demoted ? 1 : rankOf(o.before).pl / (k.league.apex ? 300 : 100);
-    const to = Math.min(1, k.league.apex ? k.pl / 300 : k.pl / 100);
-    fill.style.setProperty('--p', String(Math.max(0, Math.min(1, from))));
-    bar.append(fill);
-    box.append(bar);
-    setTimeout(() => fill.style.setProperty('--p', String(to)), 700);
-  }
-  if (o.promoted || o.placementDone) box.classList.add('fr-ascenso');
+/**
+ * Clasificatoria en curso: guarda el puesto en que te retirarías ahora, por
+ * si se cierra la página sin salir (cada poco y al ocultarse la pestaña).
+ */
+function notePendingPlace() {
+  const { game, human } = state;
+  if (!state.ranked || state.rankedDone || state.demo || !game || !human || !human.alive || game.phase !== 'playing') return;
+  const r = queueRank(state.ranked);
+  if (!r.pendiente) return;
+  const w = withdrawPlace(game, human);
+  if (r.pendiente.puesto === w.place && r.pendiente.de === w.of) return;
+  r.pendiente.puesto = w.place;
+  r.pendiente.de = w.of;
+  saveProfile(profile);
 }
+setInterval(notePendingPlace, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') notePendingPlace();
+});
+window.addEventListener('pagehide', notePendingPlace);
 
 /**
  * Enlace «Supera mi partida»: la misma partida contra la IA (mapa, rivales,
@@ -1822,11 +1805,12 @@ function endExtra(outcome) {
     game,
     human,
     outcome,
+    rendido: !!human.surrendered,
     place: { place: r.place, of: r.of },
     stats: { seconds: outcome === 'derrota' ? r.survivedSeconds : r.seconds, maxShare: r.maxShare, kills: r.kills, built: r.built },
     share: { map: mapLabel(state.mapSize), online: !!state.online, url: challengeUrl(r) },
     challenge: state.challenge ? { de: state.challenge.n, meta: state.challenge.p, superado: r.challengeBeaten } : null,
-    renderRank: state.rankOut ? (box) => renderRankChange(box, state.rankOut) : null,
+    renderRank: state.rankOut ? (box) => renderRankChange(box, state.rankOut, { play: (n, v) => sound.play(n, v, 50) }) : null,
   };
 }
 
@@ -1877,7 +1861,7 @@ function checkEnd() {
     const extra = endExtra('derrota');
     extra.actions = onlineEndActions(false);
     setTimeout(() => {
-      if (state.game === game) ui.showEnd('Has sido derrotado', `Aguantaste ${formatTime(extra.stats.seconds)}.\nTu máximo: ${formatPercent(human.maxTilesReached / land)} del territorio.`, progress, extra);
+      if (state.game === game) ui.showEnd(human.surrendered ? 'Te has rendido' : 'Has sido derrotado', `Aguantaste ${formatTime(extra.stats.seconds)}.\nTu máximo: ${formatPercent(human.maxTilesReached / land)} del territorio.`, progress, extra);
     }, 1200);
     endFanfare(progress, 4200);
   }
@@ -2781,9 +2765,23 @@ ui.on({
       return;
     }
     const wasOnline = state.online;
+    // En línea, quien sale a media partida se rinde (su tierra queda libre
+    // para todos igual) en vez de dejar su nación quieta
+    if (wasOnline && stillPlaying() && !state.coop) humanIntent({ type: 'surrender' });
     finishGame();
     backToMenu();
     if (wasOnline) home.returnTo('multijugador');
+  },
+  /** Botón «Rendirse»: pregunta con el puesto en que te retirarías. */
+  onSurrenderAsk() {
+    if (!stillPlaying() || state.coop) return;
+    ui.confirmExit(!!state.ranked, { surrender: true, place: withdrawPlace(state.game, state.human) });
+  },
+  /** Confirmado: la orden va por la partida (también en línea); el final sale al caer tu nación. */
+  onSurrender() {
+    if (!stillPlaying() || state.coop) return;
+    notePendingPlace();
+    humanIntent({ type: 'surrender' });
   },
   /** Revancha: misma partida contra la IA; en línea, la revancha de grupo en la misma sala. */
   onRematch() {
@@ -3019,6 +3017,8 @@ function openGameMenu() {
   );
   syncPresetPicker(mpQ.firstElementChild, a);
   document.getElementById('mp-salir').textContent = stillPlaying() ? 'Abandonar' : 'Volver al menú';
+  // Rendirse: mientras sigues en pie (en el cooperativo no: la nación es de los dos)
+  document.getElementById('mp-rendirse').hidden = !stillPlaying() || !!state.coop;
   document.getElementById('mp-nota').textContent = state.online ? 'La partida sigue para todos mientras tanto.' : 'La partida sigue mientras tanto.';
   abrirDialogo(document.getElementById('menu-partida'), { foco: '#mp-continuar' });
 }
@@ -3034,9 +3034,13 @@ for (const input of document.querySelectorAll('#menu-partida [data-ajuste]')) {
 document.getElementById('mp-guia').addEventListener('click', () => abrirGuia());
 // Por si el navegador descartó los lienzos sin avisar: rehace mapa, territorio y minimapa
 document.getElementById('mp-repintar').addEventListener('click', () => state.renderer?.restoreCanvases());
+document.getElementById('mp-rendirse').addEventListener('click', () => {
+  cerrarDialogo(document.getElementById('menu-partida'));
+  ui.handlers.onSurrenderAsk?.();
+});
 document.getElementById('mp-salir').addEventListener('click', () => {
   cerrarDialogo(document.getElementById('menu-partida'));
-  if (stillPlaying()) ui.confirmExit(!!state.ranked, { host: !!(state.online && state.net?.isHost), guests: state.sala ? Math.max(0, state.sala.players().length - 1) : 0 });
+  if (stillPlaying()) ui.confirmExit(!!state.ranked, { host: !!(state.online && state.net?.isHost), guests: state.sala ? Math.max(0, state.sala.players().length - 1) : 0, place: state.ranked ? withdrawPlace(state.game, state.human) : null });
   else {
     finishGame();
     backToMenu();

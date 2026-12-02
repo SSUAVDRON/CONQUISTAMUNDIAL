@@ -24,7 +24,7 @@ import { abrirDialogo, cerrarDialogo, contar, llenarAlVer, mostrar, ocultar, rod
 import { abrirGuia } from './guia.js';
 import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, paintBadge, pointsFromMmr, rankOf, rankText, seasonEnd, seasonName, seasonReward } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, paintBadge, paintBadgeIn, pointsFromMmr, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
@@ -2224,6 +2224,12 @@ export class Home {
       this._artBadge = key;
       const card = document.querySelector('.modo[data-modo="competitivo"] .modo-arte');
       if (card && card._escala) drawModeArt('competitivo', card, { badge: this._badgePainter() });
+      if (!rankArtReady()) {
+        whenRankArt(() => {
+          this._artBadge = null;
+          this.renderRanked();
+        });
+      }
     }
     if (this.view === 'competitivo') this.renderCompetitive();
   }
@@ -2266,7 +2272,8 @@ export class Home {
     $('cp-nivel').textContent = `Nivel ${levelInfo(p.xp).level}`;
     // El rango: insignia grande con su luz (y un destello que la cruza), liga, PL y victorias
     const big = $('cp-insignia');
-    this._shine.set((ctx, shine) => drawBadge(ctx, big.width / 2, big.height * 0.54, big.height * 0.72, placing ? null : k.league, placing ? 0 : k.div, { shine: placing ? NaN : shine }));
+    this._shine.set((ctx, shine, t) => drawBadge(ctx, big.width / 2, big.height * 0.54, big.height * 0.72, placing ? null : k.league, placing ? 0 : k.div, { shine: placing ? NaN : shine, t }));
+    if (!placing) whenRankArt(() => this._shine.set(this._shine.draw));
     this._rankMotion(r, placing, k);
     const col = placing ? [196, 170, 120] : k.league.color;
     const band = document.querySelector('.cp-portada');
@@ -2399,7 +2406,7 @@ export class Home {
     };
     const extra = (text) => ($('cp-cola-extra').textContent = text);
     if (this.queue === 'ia') {
-      this._queueNote = `${mapLabel(RANKED_AI.mapSize)}, ${RANKED_AI.bots} naciones, perfil Clásico, contra la IA ${dif}. Cuenta tu puesto final; abandonar cuenta como derrota.`;
+      this._queueNote = `${mapLabel(RANKED_AI.mapSize)}, ${RANKED_AI.bots} naciones, perfil Clásico, contra la IA ${dif}. Cuenta tu puesto final; si te rindes, el puesto en que te retiras.`;
       $('cp-cola-nota').textContent = `🗺 ${mapLabel(RANKED_AI.mapSize)} · ${RANKED_AI.bots} naciones · IA ${dif}`;
       extra(inPlacement(r) ? `Partidas de colocación: ${r.colocacion} de ${PLACEMENT_GAMES}` : 'La IA se ajusta a tu liga. Para ir con amigos, pulsa «+».');
       $('cp-buscando').hidden = true;
@@ -2673,7 +2680,7 @@ export class Home {
         const c = document.createElement('canvas');
         c.width = c.height = Math.round(58 * dpr);
         c.setAttribute('aria-hidden', 'true');
-        drawBadge(c.getContext('2d'), c.width / 2, c.height * 0.54, c.height * 0.72, L, 0);
+        paintBadgeIn(c, L, 0);
         const state = i === cur ? 'actual' : i < cur ? 'superada' : 'pendiente';
         const li = el('li', { class: `cp-liga-item ${state}${i === best && !placing ? ' mejor' : ''}`, style: `--liga: ${L.color.join(', ')}`, tabindex: '0' },
           i === cur ? el('span', { class: 'cp-tu', text: 'TÚ' }) : null,
@@ -2758,8 +2765,10 @@ export class Home {
       ...hist.map((h) => {
         const won = !h.abandono && !h.anulada && h.puesto === 1;
         const good = won || h.delta > 0;
-        const cls = h.anulada ? 'neutra' : h.abandono ? 'derrota' : won ? 'victoria' : good ? 'buena' : h.delta < 0 ? 'derrota' : 'neutra';
-        const title = h.anulada ? 'Anulada' : h.abandono ? 'Abandono' : won ? 'Victoria' : h.puesto ? `${h.puesto}.º de ${h.de}` : '—';
+        const cls = h.anulada ? 'neutra' : won ? 'victoria' : good ? 'buena' : h.delta < 0 ? 'derrota' : 'neutra';
+        // Rendido o fuera: su puesto de retirada (sin castigo aparte), con la bandera blanca
+        const where = h.puesto ? `${h.puesto}.º de ${h.de}` : '—';
+        const title = h.anulada ? 'Anulada' : h.abandono ? `🏳️ ${where}` : won ? 'Victoria' : where;
         const delta = h.anulada ? 'No cuenta' : h.delta ? `${h.delta > 0 ? '+' : '−'}${Math.abs(h.delta)} PL` : 'Colocación';
         const detail = `${h.tipo === 'sala' ? `En línea · ${h.rivales || 1} rival${h.rivales === 1 ? '' : 'es'}` : 'Contra la IA'}${h.previa ? ' · rango mixto' : ''}${h.anulada && h.motivo ? ` · ${h.motivo}` : ''}`;
         const li = el('li', { class: `cp-partida ${cls}`, tabindex: '0' },

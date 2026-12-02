@@ -1874,6 +1874,9 @@ export class Game {
       } else if (it.type === 'reinforce') {
         // Otro envío a un ataque por tierra en marcha, con tu % (el «＋» de su tarjeta; F4)
         if (this.phase === 'playing') this.reinforce(p, it.targetId, it.ratio);
+      } else if (it.type === 'surrender') {
+        // Rendirse vale también durante el despliegue
+        this.surrender(p);
       } else if (this.phase !== 'playing') {
         // Durante el despliegue no se investiga, ni se especializa, ni hay diplomacia
         if (it.type !== 'emoji') this._notify(p, 'Espera a que empiece la partida', 'warn');
@@ -1902,6 +1905,26 @@ export class Game {
       } else if (it.type === 'emoji') {
         this.sendEmoji(p, it.targetId, it.emoji);
       }
+    }
+  }
+
+  /**
+   * Rendirse: la nación se retira en ese turno, como si la eliminaran pero sin
+   * botín para nadie. Su tierra queda libre y en la clasificación final queda
+   * por detrás de todas las que siguen en pie (y por delante de las que ya
+   * cayeron). Es una orden más: igual en todos los ordenadores.
+   */
+  surrender(p) {
+    if (!p || !p.alive) return;
+    p.surrendered = true;
+    p.lastConqueredBy = 0;
+    this._releaseAll(p);
+    // Durante el despliegue no hay eliminaciones: se retira aquí mismo
+    if (this.phase !== 'playing' && p.alive) {
+      p.alive = false;
+      p.eliminatedTick = this.ticks;
+      p.troops = 0;
+      p.workers = 0;
     }
   }
 
@@ -4756,7 +4779,8 @@ export class Game {
   _beginPlaying() {
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
-      if (p.spawned) continue;
+      // Quien se rindió durante el despliegue ya está fuera: no se le sitúa
+      if (p.spawned || !p.alive) continue;
       const t = this.findSpawnTile();
       if (t >= 0) this.spawnPlayer(p, t);
       else p.alive = false;
@@ -4807,7 +4831,8 @@ export class Game {
       for (const b of this.boats) if (b.owner === p.id) b.done = true;
       this.boats = this.boats.filter((b) => !b.done);
       p.boatCount = 0;
-      if (p === this.human) this._emit('Has sido derrotado', 'danger');
+      if (p === this.human) this._emit(p.surrendered ? '🏳️ Te has rendido' : 'Has sido derrotado', 'danger');
+      else if (p.surrendered) this._emit(`🏳️ ${p.name} se ha rendido`, 'info', { bot: !p.isHuman, who: [p.id] });
       else if (killer && killer === this.human) {
         this._emit(`🏆 Has conquistado ${p.name}: +${formatNumber(loot)} de oro`, 'good', { sfx: p.weak ? 'conquerColony' : 'conquer', loot, x: lx, y: ly, weak: p.weak });
       } else {

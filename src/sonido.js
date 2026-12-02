@@ -530,6 +530,16 @@ const SFX = {
     s.ins.bell(s.sfxBus, t + 0.84, midi('D6'), 0.22 * v, { dur: 1.5 });
     [2349, 2960, 3520, 4699].forEach((f, i) => s._tone(t + 0.95 + i * 0.07, 'sine', f, f, 0.3, 0.035 * v, { reverb: 0.5 }));
   },
+  // PL al contar en el final de una clasificatoria: punteo agudo (suben) o grave (bajan)
+  plSube: (s, t, v) => s.ins.pluck(s.sfxBus, t, midi('A5'), 0.07 * v, { rev: 0.2, dur: 0.6 }),
+  plBaja: (s, t, v) => s.ins.pluck(s.sfxBus, t, midi('D4'), 0.08 * v, { rev: 0.2, dur: 0.6 }),
+  // Bajar de división: cuerno que cae y golpe sordo
+  descenso: (s, t, v) => {
+    s.ins.horn(s.sfxBus, t, midi('A4'), 0.45, 0.12 * v, { rev: 0.4 });
+    s.ins.horn(s.sfxBus, t + 0.4, midi('E4'), 0.9, 0.13 * v, { rev: 0.5 });
+    s.ins.drum(s.sfxBus, t + 0.4, 'grande', 0.5 * v);
+    s.ins.bell(s.sfxBus, t + 0.42, midi('D4'), 0.12 * v, { rev: 0.6, dur: 2 });
+  },
   // Misión cumplida: toque de madera y un «ding» de dos notas
   misionHecha: (s, t, v) => {
     s.ins.drum(s.sfxBus, t, 'madera', 0.18 * v);
