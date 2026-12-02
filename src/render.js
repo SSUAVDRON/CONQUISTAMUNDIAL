@@ -1791,6 +1791,10 @@ export class Renderer {
    */
   _drawCapitals(now) {
     const { ctx, game, camera } = this;
+    if (game.phase === 'spawn') {
+      this._drawSpawnCapitals();
+      return;
+    }
     if (!game.capitals || !game.capitals.length) return;
     const map = game.map;
     const zr = camera.zoom * RES;
@@ -1825,6 +1829,26 @@ export class Renderer {
       // Lo que hay en su banco: la tuya siempre, las demás de cerca
       if ((b.bank || 0) >= 1 && (mine || zr >= 2.4) && game.bankCap) this._drawBankTag(sx, sy + size * 0.62 + 3, b, p, mine);
     }
+  }
+
+  /**
+   * Despliegue: tu ayuntamiento ya se ve donde empiezas, que es donde la
+   * partida lo funda al empezar la conquista (luego puedes moverlo). Los de
+   * los demás salen entonces: decenas de castillos mientras eliges sitio
+   * taparían el mapa.
+   */
+  _drawSpawnCapitals() {
+    const { ctx, game, camera } = this;
+    const p = game.human;
+    if (!game.rules?.capitals || !p || !p.alive || p.weak || !p.spawned || !(p.spawnTile >= 0)) return;
+    const map = game.map;
+    const size = clamp(this._buildingSize() * 1.45, 14, 34);
+    const [sx, sy] = camera.worldToScreen(map.x(p.spawnTile) + 0.5, map.y(p.spawnTile) + 0.5);
+    const m = size * 2;
+    if (sx < -m || sy < -m || sx > camera.viewW + m || sy > camera.viewH + m) return;
+    const spr = this._capitalSprite({ up: 0 }, p, size);
+    const w = spr.width / this.dpr;
+    ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
   }
 
   /**
@@ -3665,10 +3689,15 @@ export class Renderer {
     // (C1) Emblemas de las capitales a la vista: cada nombre se aparta del de
     // su país (se pone encima) y no pisa los de los demás
     const map = this.game.map;
-    const capSize = clamp(this._buildingSize() * 1.45, 12, 34);
+    const capSize = clamp(this._buildingSize() * 1.45, spawnPhase ? 14 : 12, 34);
     const capHalf = capSize * 0.62;
     const zrCap = camera.zoom * RES;
     const capOf = (p) => {
+      // Despliegue: tu ayuntamiento, donde empiezas (_drawSpawnCapitals)
+      if (spawnPhase) {
+        if (p !== human || !this.game.rules?.capitals || p.weak || !p.spawned || !(p.spawnTile >= 0)) return null;
+        return camera.worldToScreen(map.x(p.spawnTile) + 0.5, map.y(p.spawnTile) + 0.5);
+      }
       const b = p.capital;
       if (!b || this.game.buildingAt?.get(b.tile) !== b) return null;
       if (zrCap < 0.6 && !(p === human || (human && human.allies.has(p.id)))) return null;
@@ -3679,6 +3708,8 @@ export class Renderer {
       const c = p && p.capital === b ? capOf(p) : null;
       if (c) boxes.push(c[0] - capHalf, c[1] - capHalf, c[0] + capHalf, c[1] + capHalf);
     }
+    const spawnCap = spawnPhase && human ? capOf(human) : null;
+    if (spawnCap) boxes.push(spawnCap[0] - capHalf, spawnCap[1] - capHalf, spawnCap[0] + capHalf, spawnCap[1] + capHalf);
     for (const L of order) {
       const p = L.player;
       if (spawnPhase && p.isHuman && p !== human && hasSpawn(p)) continue;

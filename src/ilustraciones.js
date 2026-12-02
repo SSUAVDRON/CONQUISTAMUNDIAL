@@ -186,37 +186,73 @@ export function tank(ctx, x, y, s, { color = '#0a0d14', turret = 0 } = {}) {
   ctx.restore();
 }
 
-/** Escudo de Trinchera (el del logotipo) centrado en (x, y) con alto h. */
-export function emblem(ctx, x, y, h, { stroke = '#e8b04a', fill = '#131b2b' } = {}) {
-  const k = h / 56;
+/** Trazos del escudo del logotipo (img/logo.svg, caja de 128), creados al usarlos. */
+let logoPaths = null;
+function logoTrazos() {
+  return (logoPaths ||= {
+    escudo: new Path2D('M26 26 Q64 14 102 26 L102 62 C102 90 86 106 64 118 C42 106 26 90 26 62 Z'),
+    campo: new Path2D('M33.5 32.5 Q64 22.5 94.5 32.5 L94.5 62 C94.5 85.5 81 99 64 109.5 C47 99 33.5 85.5 33.5 62 Z'),
+    bandera: new Path2D('M65.2 27 C70 24.4 74 29 79.5 27 C82 26.1 84 25.2 86 25 L86 36.5 C84 36.7 82 37.6 79.5 38.5 C74 40.5 70 35.9 65.2 38.5 Z'),
+    puerta: new Path2D('M58 88 V77 A6 6 0 0 1 70 77 V88 Z'),
+  });
+}
+
+/**
+ * Escudo de Trinchera (el del logotipo: borde de oro, campo azul, torre con
+ * la bandera roja sobre sacos terreros) centrado en (x, y) con alto h.
+ */
+export function emblem(ctx, x, y, h, { stroke = '#e8b04a', fill = '#17295a' } = {}) {
+  const P = logoTrazos();
+  const k = h / 104;
   ctx.save();
-  ctx.translate(x - 32 * k, y - 32 * k);
+  ctx.translate(x - 64 * k, y - 66 * k);
   ctx.scale(k, k);
-  ctx.beginPath();
-  ctx.moveTo(32, 4);
-  ctx.lineTo(56, 12);
-  ctx.lineTo(56, 30);
-  ctx.bezierCurveTo(56, 45, 45, 55, 32, 60);
-  ctx.bezierCurveTo(19, 55, 8, 45, 8, 30);
-  ctx.lineTo(8, 12);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = stroke;
-  ctx.stroke();
-  ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#0a0d14';
+  ctx.stroke(P.escudo);
+  ctx.fillStyle = stroke;
+  ctx.fill(P.escudo);
+  ctx.fillStyle = fill;
+  ctx.fill(P.campo);
+  ctx.save();
+  ctx.clip(P.campo);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
   ctx.beginPath();
-  ctx.moveTo(12, 41);
-  ctx.lineTo(19, 34.5);
-  ctx.lineTo(26, 41);
-  ctx.lineTo(33, 34.5);
-  ctx.lineTo(40, 41);
-  ctx.lineTo(47, 34.5);
-  ctx.lineTo(52.5, 39);
-  ctx.lineWidth = 3.4;
+  ctx.moveTo(20, 20);
+  ctx.lineTo(60, 20);
+  ctx.lineTo(30, 120);
+  ctx.lineTo(20, 120);
+  ctx.fill();
+  // La torre con su bandera
+  ctx.strokeStyle = '#e9edf4';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(64, 26);
+  ctx.lineTo(64, 42);
   ctx.stroke();
+  ctx.fillStyle = '#d8402c';
+  ctx.fill(P.bandera);
+  ctx.fillStyle = '#dcc8a2';
+  for (const mx of [46.5, 55.3, 64.1, 72.9]) ctx.fillRect(mx, 40, 6.6, 7);
+  ctx.fillRect(45, 46.5, 38, 8);
+  ctx.fillRect(49, 54, 30, 34);
+  ctx.fillStyle = '#2a1606';
+  ctx.fill(P.puerta);
+  // Los sacos terreros
+  ctx.fillStyle = '#c9a466';
+  ctx.strokeStyle = '#3a2710';
+  ctx.lineWidth = 1.6;
+  for (const [sx, sy] of [[30, 92], [43, 92], [56, 92], [69, 92], [82, 92], [36.5, 84.5], [49.5, 84.5], [62.5, 84.5], [75.5, 84.5]]) {
+    ctx.beginPath();
+    ctx.roundRect(sx, sy, 13.4, 8.4, 4.2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#0a0d14';
+  ctx.stroke(P.campo);
   ctx.restore();
 }
 

@@ -5,8 +5,8 @@ import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, U
 import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
 import { drawBuildingReal, drawEmblem, drawFlag, flagCss, hasFlag } from './icons.js';
-import { drawReward } from './arte-progreso.js';
 import { drawCastillo } from './arte-hud.js';
+import { drawGroupIcon, drawPadlock } from './arte-grupos.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
 import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecanicas.js';
@@ -147,13 +147,16 @@ export function defenseText(d) {
   return out.join(' · ');
 }
 
-/** Dibujo de cada grupo de edificios (monedas, escudo, espadas) para su botón. */
-const GROUP_ART = { economia: 'monedas', defensa: 'escudo', ataque: 'espadas' };
+/**
+ * Dibujo de cada grupo de edificios para su botón (arte-grupos.js: saco de
+ * oro, torre con parapeto y cañón, con el estilo del castillo del
+ * ayuntamiento y un contorno oscuro que lo despega del fondo).
+ */
 function drawGroupArt(canvas, group) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
-  const kind = GROUP_ART[group.id];
-  if (!kind || !drawReward(g, kind, canvas.width / 2, canvas.height / 2, canvas.width * 0.92)) drawBuildingReal(g, group.icon, canvas.width / 2, canvas.height / 2, canvas.width * 0.88);
+  const w = canvas.width;
+  if (!drawGroupIcon(g, group.id, w / 2, w / 2, w * 0.94, { contorno: w * 0.035 })) drawBuildingReal(g, group.icon, w / 2, w / 2, w * 0.88);
 }
 
 export class UI {
@@ -443,12 +446,13 @@ export class UI {
         this._buildButtons.set(kind, btn);
       }
       // Lo que el ayuntamiento aún no desbloquea, en una sola ficha al final
-      // del grupo (C6): «🔒 Nv 2 · puerto»; lo disponible va primero
+      // del grupo (C6): candado «Nv 2» y «puerto»; lo disponible va primero
       const lock = document.createElement('button');
       lock.type = 'button';
       lock.className = 'obra obra-candado';
       lock.hidden = true;
-      lock.innerHTML = '<span class="oc-nv"></span><span class="oc-que"></span>';
+      lock.innerHTML = '<span class="oc-nv"><canvas class="oc-candado" width="40" height="40" aria-hidden="true"></canvas><b></b></span><span class="oc-que"></span>';
+      drawPadlock(lock.querySelector('canvas').getContext('2d'), 20, 20, 38);
       lock.addEventListener('click', () => {
         if (lock._msg) this.hint(lock._msg, 'info');
       });
@@ -1210,7 +1214,7 @@ export class UI {
       lock._key = key;
       lock._kind = next[0].k;
       lock._msg = `Sube el ayuntamiento al nivel ${lvl} para desbloquear ${list}`;
-      lock.querySelector('.oc-nv').textContent = `🔒 Nv ${lvl}`;
+      lock.querySelector('.oc-nv b').textContent = `Nv ${lvl}`;
       lock.querySelector('.oc-que').textContent = more ? `${list} +${more}` : list;
       lock.title = locked
         .slice()
@@ -1564,10 +1568,10 @@ export class UI {
     const estado = left <= 5 ? 'urgente' : left <= 10 ? 'aviso' : 'normal';
     if (box.dataset.estado !== estado) box.dataset.estado = estado;
     box.classList.toggle('elegido', !!human.spawned);
-    txt('dp-titulo', human.spawned ? '✓ Posición elegida' : 'Elige dónde empezar');
+    txt('dp-titulo', human.spawned ? '✓ Tu ayuntamiento irá aquí' : 'Elige dónde empezar');
     // Lo que te da la salida que señalas o la elegida (DEV03): zona efectiva, recortes, sitio libre y rival cercano
     const d = describeSpawn(this._spawnInfo);
-    const base = human.spawned ? 'Puedes cambiarla: haz clic en otro sitio' : left <= 5 ? '¡Rápido! Si no eliges, se te asigna un sitio' : 'Haz clic en el mapa donde quieras empezar';
+    const base = human.spawned ? 'Puedes cambiar de sitio: haz clic en otro. Luego también podrás moverlo' : left <= 5 ? '¡Rápido! Si no eliges, se te asigna un sitio' : 'Haz clic en el mapa donde quieras empezar';
     txt('dp-texto', d ? `${this._spawnInfo.tile === human.spawnTile && human.spawned ? 'Tu salida' : 'Aquí'}: ${d.line}` : base);
     $('dp-texto').classList.toggle('dp-mala', !!(d && d.warn));
     // En línea: los rivales, un punto de su color (relleno si ya han elegido sitio)

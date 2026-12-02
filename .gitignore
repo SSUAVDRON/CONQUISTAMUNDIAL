@@ -1,2 +1,4 @@
 dist/
 .claude/
+herramientas/.cache/
+node_modules/

@@ -147,10 +147,10 @@ async function main() {
   const fonts = (html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/g) || []).join('\n');
 
   const build = buildStamp();
-  // (fase 5) Logotipo: el favicon va dentro (SVG, ~3 KB); los iconos PNG, en
+  // (fase 5) Logotipo: el favicon (el escudo solo, img/logo-mini.svg, ~5 KB) va dentro; los iconos PNG, en
   // la web como ficheros con su huella (icono-<tamaño>-<huella>.png) y en los
   // ficheros únicos, el de Apple dentro
-  const logoSvg = await readFile(join(ROOT, 'img', 'logo.svg'), 'utf8');
+  const logoSvg = await readFile(join(ROOT, 'img', 'logo-mini.svg'), 'utf8');
   const favicon = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(logoSvg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim())}">\n<meta name="theme-color" content="#0b1120">`;
   const icons = {};
   for (const f of (await readdir(join(ROOT, 'img'))).filter((n) => /^icono-[a-z0-9-]+\.png$/.test(n))) {

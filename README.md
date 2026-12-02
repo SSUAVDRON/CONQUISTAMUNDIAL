@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Logo de calidad, iconos de los grupos y ayuntamiento desde el principio (2-dic-2026).**
+
+- **Logotipo rehecho** (`node herramientas/logo.cjs`, que escribe los tres
+  SVG y los copia en `index.html`):
+  - **Emblema** (`img/logo.svg`, 128×128): escudo con borde de oro en relieve
+    y campo azul; dentro, una torre de piedra con la bandera roja sobre los
+    sacos terreros de la trinchera; detrás, dos espadas cruzadas; encima, una
+    estrella.
+  - **Rótulo** «TRINCHERA» (`img/logo-letras.svg`): las letras de Cinzel 900
+    (Google Fonts, OFL) pasadas a trazos y en arco, con sombra, filo oscuro,
+    canto de bronce, cara de oro con bisel y brillo. Antes era texto con la
+    fuente y un degradado: ahora se ve igual en todos los navegadores y sin
+    esperar a la fuente (sale ya en la pantalla de carga estática).
+  - **Escudo solo** (`img/logo-mini.svg`), sin espadas ni estrella: el favicon.
+  - Se usan con `<symbol id="logo-trinchera">` y `<symbol id="logo-letras">`
+    en el arranque, la cabecera, las salas, la carga, la cuenta y la barra del
+    HUD; la bandera de la portada lleva el escudo nuevo (`src/ilustraciones.js`)
+    y los iconos de la app se regeneran con `node herramientas/iconos.cjs`.
+    `tests/logo.test.js` comprueba que los símbolos coinciden con los SVG.
+- **Iconos de Economía, Defensa y Ataque** (`src/arte-grupos.js`), con el
+  mismo estilo pintado que el castillo del ayuntamiento: monedas y un saco
+  de oro; muralla con sacos terreros; cañón con su bala. El candado de lo
+  bloqueado, también dibujado («Nv 2» en una pastilla dorada).
+- **El ayuntamiento sale donde empiezas**: al elegir sitio en el despliegue
+  ves tu castillo en esa casilla («✓ Tu ayuntamiento irá aquí») y se funda
+  ahí al empezar; luego lo puedes mover como siempre.
+
 **Rendimiento medido, web instalable y atajos (2-dic-2026).** Sexta fase del
 plan:
 
@@ -1457,6 +1484,7 @@ CONQUISTAMUNDIAL/
 │   ├── empaquetar.js   Genera dist/dominia.html (todo en un fichero) y dist/web (npm run empaquetar)
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
 │   ├── mapas.js        Genera src/mapas-reales.js desde Natural Earth
+│   ├── logo.cjs        El logotipo: img/logo.svg, logo-mini.svg y logo-letras.svg (y sus <symbol> en index.html)
 │   ├── iconos.cjs      Iconos PNG de la aplicación a partir de img/logo.svg
 │   ├── sw.js           Plantilla del trabajador de servicio (empaquetar.js la completa)
 │   ├── revisar-hud.cjs Comprueba que los paneles del HUD no se pisan (7 pantallas, capturas)
