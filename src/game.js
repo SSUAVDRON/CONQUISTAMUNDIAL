@@ -13,6 +13,7 @@ import { assignNationColors, botColor } from './colors.js';
 import { POI, POI_TYPES, placePoints } from './estrategia.js';
 import { LUGARES, LUGAR_CFG, pickLugar } from './lugares.js';
 import { soilKinds } from './suelo.js';
+import { valueNoise } from './noise.js';
 import { SPECS, TECHS, addMods, emptyMods, techAvailable } from './tecnologias.js';
 import { bankShare, bigEmpireBonus, capitalPerks, capitalPrice, MECH, neutralTimeCost, priceFor, profileOf, pvpTile, regenPerTick, startOffsets, tradeGold, tradeSpawnChance } from './mecanicas.js';
 
@@ -1640,6 +1641,7 @@ export class Game {
   }
 
   _releaseAll(p) {
+    p.fronts.clear();
     const owner = this.owner;
     for (let i = 0; i < owner.length; i++) if (owner[i] === p.id) this.setOwner(i, 0);
   }
@@ -1931,6 +1933,7 @@ export class Game {
       atk = new Attack(p, targetId, 0);
       atk.annexPhase = (this._attackSeq = (this._attackSeq || 0) + 1) % MECH.annexEvery;
       this._aim(atk, focus);
+      this._resumeFront(atk);
       this._initFrontier(atk);
       if (atk.inFrontier.size === 0) return false;
       p.attacks.set(targetId, atk);
@@ -1964,6 +1967,28 @@ export class Game {
     return true;
   }
 
+  /**
+   * Retoma el frente que dejó el último ataque de este jugador al mismo
+   * objetivo (ver Player.fronts): las casillas que siguen siendo frente
+   * conservan su turno de llegada. Las nuevas las añade _initFrontier.
+   */
+  _resumeFront(atk) {
+    const A = atk.attacker;
+    const memo = A.fronts.get(atk.targetId);
+    if (!memo) return;
+    A.fronts.delete(atk.targetId);
+    const { keys, vals, size } = memo.heap;
+    const owner = this.owner;
+    const tid = atk.targetId;
+    for (let i = 0; i < size; i++) {
+      const t = vals[i];
+      if (owner[t] !== tid || atk.inFrontier.has(t) || this._countOwnedNeighbors(t, A.id) === 0) continue;
+      atk.inFrontier.add(t);
+      atk.heap.push(keys[i], t);
+    }
+    atk.now = memo.now;
+  }
+
   _initFrontier(atk) {
     const map = this.map;
     const nb = NB_SCAN;
@@ -1972,7 +1997,7 @@ export class Game {
       const c = map.neighbors(t, nb);
       for (let k = 0; k < c; k++) {
         const n = nb[k];
-        if (map.terrain[n] !== 0 && this.owner[n] === tid) this._addCandidate(atk, n);
+        if (map.terrain[n] !== 0 && this.owner[n] === tid && !atk.inFrontier.has(n)) this._addCandidate(atk, n);
       }
     }
   }
@@ -2021,11 +2046,23 @@ export class Game {
     for (const t of old) this._addCandidate(atk, t);
   }
 
+  /**
+   * Mete la casilla `t` en el frente del ataque con su turno de llegada. El
+   * frente avanza desde la frontera que haya (no desde el centro del país): a
+   * cada casilla le toca cuando le tocó a la vecina por la que se llega más
+   * un «paso» que depende del azar, del suelo y de la zona. Así el país crece
+   * con el borde irregular, se frena en las montañas y saca lóbulos por donde
+   * el terreno es fácil, en vez de dibujar un disco.
+   */
   _addCandidate(atk, t) {
-    if (atk.inFrontier.has(t)) return;
-    atk.inFrontier.add(t);
     const map = this.map;
-    const n = this._countOwnedNeighbors(t, atk.attacker.id);
+    const A = atk.attacker;
+    const n = this._countOwnedNeighbors(t, A.id);
+    // Ya estaba en el frente: solo cambia algo si ahora tiene otra vecina
+    // propia (se le da un turno mejor; el antiguo se descarta al salir)
+    const known = atk.inFrontier.has(t);
+    if (known && n < 2) return;
+    if (!known) atk.inFrontier.add(t);
     // Una casilla ya casi rodeada (3 o 4 vecinas propias) va la primera: así no
     // quedan casillas sueltas sin conquistar dentro o en el borde del país
     if (n >= 3) {
@@ -2034,36 +2071,39 @@ export class Game {
     }
     const x = t % map.width;
     const y = (t / map.width) | 0;
-    // Suelo más caro (doc-2.5: tierra, roca y nieve), algo más tarde que la hierba
-    const terr = (MECH.terrain[this.soil[t] || 1].mult / MECH.terrain[1].mult - 1) * CONFIG.growTerrain;
-    let key;
-    if (!atk.targetId && atk.cx !== undefined) {
-      // Tierra libre: en orden de distancia al centro del país (crece parejo
-      // por todos lados) con un poco de azar para que el borde no sea una
-      // regla. La distancia mezcla la normal y la «de casillas» (la mayor de
-      // las dos): sale un cuadrado de esquinas redondeadas, no un círculo.
-      // Hacia un clic, ese lado avanza antes.
+    // Suelo más caro (tierra, roca y nieve): el frente tarda más en entrar
+    const soil = MECH.terrain[this.soil[t] || 1].mult / MECH.terrain[1].mult - 1;
+    // Hacia un clic, ese lado avanza antes (el de detrás, más despacio)
+    let aim = 0;
+    if (atk.focus >= 0) {
       const vx = x - atk.cx;
       const vy = y - atk.cy;
-      const round = Math.sqrt(vx * vx + vy * vy);
-      const d = round + (Math.max(Math.abs(vx), Math.abs(vy)) - round) * CONFIG.growSquare;
-      let stretch = 1;
-      if (atk.focus >= 0 && round > 0) stretch = 1 + (1 - (vx * atk.dx + vy * atk.dy) / round) * CONFIG.growFocusStretch;
-      // Las colonias, cada una con su forma (más o menos irregular)
-      key = d * stretch + this.rng.float() * (atk.attacker.growNoise ?? CONFIG.growRandom) + terr - n * CONFIG.growSmooth;
-    } else {
-      // Contra otro país: el frente entero avanza a la vez (por turnos de
-      // llegada), casi sin azar; hacia el clic, ese lado algo antes
-      let focus = 0;
-      if (atk.focus >= 0) {
-        const vx = x - atk.cx;
-        const vy = y - atk.cy;
-        const len = Math.sqrt(vx * vx + vy * vy);
-        const cos = len > 0 ? (vx * atk.dx + vy * atk.dy) / len : 1;
-        focus = (1 - cos) * CONFIG.growFocus * 0.6;
-      }
-      key = atk.step + (this.rng.float() * CONFIG.growRandom + terr) * CONFIG.growPlayerMult - n * CONFIG.growSmooth + focus;
+      const len = Math.sqrt(vx * vx + vy * vy);
+      aim = len > 0 ? 1 - (vx * atk.dx + vy * atk.dy) / len : 0;
     }
+    const u = this.rng.float();
+    // Azar de cola larga (3m², media 1: casi todas entran pronto y alguna se
+    // resiste) que va por grumos de un par de casillas y no casilla a
+    // casilla: el borde sale a bocados, no a pelos. Y lóbulos: zonas de unas
+    // decenas de casillas por las que esta nación avanza antes o después
+    // (cada una las suyas: dos vecinas no dibujan lo mismo)
+    const seed = (this.seed + Math.imul(A.id, 7919)) | 0;
+    const m = valueNoise(x, y, CONFIG.growGrain, seed + 2) * 0.6 + u * 0.4;
+    const lobe = valueNoise(x, y, CONFIG.growLobeCell, seed) * 0.6 + valueNoise(x, y, CONFIG.growLobeCell * 0.4, seed + 1) * 0.4;
+    let step;
+    if (!atk.targetId) {
+      // Tierra libre (cada colonia, con su azar)
+      const rough = A.growNoise ?? CONFIG.growRough;
+      step = Math.max(0.05, 1 - rough + rough * 3 * m * m) * (1 + (lobe - 0.5) * 2 * CONFIG.growLobes) * (1 + aim * CONFIG.growFocusStretch);
+    } else {
+      // Contra otro país: lo mismo con menos azar (el frente no se deshilacha)
+      // y el clic manda más: ese lado avanza bastante antes
+      const rough = CONFIG.growRoughPvp;
+      step = (1 - rough + rough * 3 * m * m) * (1 + (lobe - 0.5) * 2 * CONFIG.growLobesPvp) * (1 + aim * CONFIG.growFocusPvp);
+    }
+    // Con dos vecinas propias se llega «en diagonal»: le toca tras √2 pasos y
+    // no tras 2 (si no, el país crecería como un rombo) y los entrantes se cierran
+    const key = atk.now + step * (1 + soil * CONFIG.growTerrain) * (n === 2 ? CONFIG.growCorner : 1);
     atk.heap.push(key, t);
   }
 
@@ -2607,7 +2647,8 @@ export class Game {
     const front = atk.inFrontier.size;
     const traced = this.trace && atk.traceId ? { troops: atk.troops, tiles: A.tiles } : null;
     // Ritmo del perfil de reglas: × paceNeutral / × pacePvp (ver PROFILES)
-    atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral;
+    // (growPace: un frente irregular es más largo que uno liso; se compensa para que el ritmo sea el mismo)
+    atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * (A.weak ? CONFIG.growPaceColony : CONFIG.growPace);
 
     const owner = this.owner;
     const aid = A.id;
@@ -2643,6 +2684,8 @@ export class Game {
         atk.troops = 0;
         break;
       }
+      // El turno de llegada de esta casilla es la base de las que destapa
+      if (heap.keys[0] > atk.now) atk.now = heap.keys[0];
       heap.pop();
       atk.inFrontier.delete(t);
       atk.budget -= c.time;
@@ -2904,6 +2947,20 @@ export class Game {
     if (A.alive) A.troops += atk.troops * refund;
     atk.troops = 0;
     if (A.attacks.get(atk.targetId) === atk) A.attacks.delete(atk.targetId);
+    // El frente que queda se guarda: el siguiente ataque al mismo objetivo lo
+    // retoma (como mucho CONFIG.frontMemory objetivos; el más antiguo se olvida,
+    // nunca el de la tierra libre)
+    if (A.alive && atk.heap && atk.heap.size > 0) {
+      A.fronts.delete(atk.targetId);
+      A.fronts.set(atk.targetId, { heap: atk.heap, now: atk.now });
+      if (A.fronts.size > CONFIG.frontMemory) {
+        for (const k of A.fronts.keys()) {
+          if (k === 0) continue;
+          A.fronts.delete(k);
+          break;
+        }
+      }
+    }
     atk.heap = null;
     atk.inFrontier.clear();
   }

@@ -86,7 +86,7 @@ test('HUD (TR03): reserva y próximo envío salen del mismo turno y cuadran tras
   }
 });
 
-test('la expansión es pareja: con clics en varias direcciones el territorio sigue redondo', () => {
+test('con clics en varias direcciones el territorio sigue compacto: crece por todos lados, sin brazos finos', () => {
   const { map, game, a, ta } = solo(8);
   const W = map.width;
   // Clics hacia la derecha, abajo, izquierda y arriba (en tierra libre), con tropas de sobra
@@ -103,6 +103,8 @@ test('la expansión es pareja: con clics en varias direcciones el territorio sig
   }
   assert.ok(clicks >= 2, `al menos dos clics posibles: ${clicks}`);
   const mine = [...map.landTiles].filter((t) => game.owner[t] === a.id);
+  const own = new Set(mine);
+  assert.ok(mine.length > 300, `ha crecido: ${mine.length} casillas`);
   const cx = mine.reduce((s, t) => s + map.x(t), 0) / mine.length;
   const cy = mine.reduce((s, t) => s + map.y(t), 0) / mine.length;
   // Radio de cada casilla del borde que da a tierra libre (la costa no cuenta)
@@ -111,13 +113,21 @@ test('la expansión es pareja: con clics en varias direcciones el territorio sig
     .map((t) => Math.hypot(map.x(t) - cx, map.y(t) - cy));
   const mean = ds.reduce((s, v) => s + v, 0) / ds.length;
   const cv = Math.sqrt(ds.reduce((s, v) => s + (v - mean) ** 2, 0) / ds.length) / mean;
-  assert.ok(mine.length > 300, `ha crecido: ${mine.length} casillas`);
-  // Borde liso: perímetro (aristas hacia lo que no es suyo) frente a la superficie
-  const own = new Set(mine);
-  let per = 0;
-  for (const t of mine) for (const d of [1, -1, W, -W]) if (!own.has(t + d)) per++;
-  const q = (4 * Math.PI * mine.length) / (per * per);
-  assert.ok(cv < 0.1, `borde casi a la misma distancia del centro (variación ${cv.toFixed(3)})`);
-  // Un círculo de casillas da ~0,6; un borde dentado, bastante menos (con el azar de antes, 0,51)
-  assert.ok(q > 0.55, `borde liso, sin dientes (redondez ${q.toFixed(3)})`);
+  // El borde entra y sale (crecimiento orgánico), pero el país no se estira
+  // hacia los clics ni se deshace: ningún punto del borde queda a más del
+  // doble del radio medio
+  assert.ok(cv < 0.45, `borde irregular pero sin estirarse (variación ${cv.toFixed(3)})`);
+  assert.ok(Math.max(...ds) / mean < 2, `ningún saliente largo (${(Math.max(...ds) / mean).toFixed(2)} veces el radio medio)`);
+  // Sin brazos de una casilla de ancho
+  let thin = 0;
+  for (const t of mine) if ((!own.has(t - 1) && !own.has(t + 1)) || (!own.has(t - W) && !own.has(t + W))) thin++;
+  assert.ok(thin / mine.length < 0.06, `sin brazos finos (${((100 * thin) / mine.length).toFixed(1)} % de casillas)`);
+  // Y sigue siendo de una pieza
+  const seen = new Set([mine[0]]);
+  const stack = [mine[0]];
+  while (stack.length) {
+    const t = stack.pop();
+    for (const d of [1, -1, W, -W]) if (own.has(t + d) && !seen.has(t + d)) (seen.add(t + d), stack.push(t + d));
+  }
+  assert.equal(seen.size, mine.length, 'el territorio es de una pieza');
 });

@@ -637,6 +637,7 @@ export function loadRealMap(id) {
   const map = new GameMap(w, h, terrain, shade, river);
   map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
   map.relief = data.relief ? decodeRelief(data.relief) : null;
+  map.depth = data.depth ? decodeDepth(data.depth) : null; // fondo del mar (solo para el dibujo)
   // Kilómetros por casilla (a media latitud): para la fuerza del sombreado del relieve
   if (data.lon && data.lat) {
     const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
@@ -795,28 +796,37 @@ function carveStraits(data, terrain) {
   }
 }
 
-/** Máxima altura representable en el relieve (como en herramientas/mapas.js). */
+/** Máxima altura representable en el relieve y máxima profundidad del fondo (como en herramientas/mapas.js). */
 const RELIEF_MAX_M = 6500;
+const DEPTH_MAX_M = 8000;
 
 /**
- * Relieve de un mapa real: { w, h, step, data } con la altura en metros cada
- * `step` casillas. Formato: un byte por muestra (raíz de la altura); un 0 va
- * seguido de cuántos ceros repite.
+ * Relieve (o fondo del mar) de un mapa real: { w, h, step, data } con el
+ * valor en metros cada `step` casillas. Formato: un byte por muestra (raíz
+ * del valor); un 0 va seguido de cuántos ceros repite. Con `d`, cada byte
+ * guarda la diferencia con la muestra anterior (se comprime mucho mejor).
  */
-export function decodeRelief({ w, h, step, data }) {
+export function decodeRelief({ w, h, step, d, data }, maxM = RELIEF_MAX_M) {
   const bin = atob(data);
   const out = new Float32Array(w * h);
   let o = 0;
+  let prev = 1;
   for (let k = 0; k < bin.length; k++) {
-    const b = bin.charCodeAt(k);
+    let b = bin.charCodeAt(k);
     if (b === 0) {
       o += bin.charCodeAt(++k); // ya son ceros
       continue;
     }
+    if (d) prev = b = ((prev + b - 2) % 255) + 1;
     const q = (b - 1) / 254;
-    out[o++] = q * q * RELIEF_MAX_M;
+    out[o++] = q * q * maxM;
   }
   return { w, h, step, data: out };
+}
+
+/** Fondo del mar de un mapa real (profundidad en metros; 0 donde no hay agua). */
+export function decodeDepth(depth) {
+  return decodeRelief(depth, DEPTH_MAX_M);
 }
 
 /** Tonos: profundidad del mar por distancia a la costa; textura y cumbres en tierra. */

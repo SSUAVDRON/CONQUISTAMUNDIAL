@@ -1,19 +1,26 @@
 // Genera src/mapas-reales.js a partir de datos de Natural Earth (dominio público,
-// https://www.naturalearthdata.com). Sin dependencias.
+// https://www.naturalearthdata.com) y del relieve de NOAA. Sin dependencias.
 //
-//   node herramientas/mapas.js <carpeta con los .geojson> <ETOPO5.DOS>
+//   node herramientas/mapas.js <carpeta NE 1:50 M> <relieve> [carpeta NE 1:10 M]
 //
-// Necesita, en esa carpeta (descargables de github.com/nvkelso/natural-earth-vector):
+// Necesita (descargables de github.com/nvkelso/natural-earth-vector, en geojson/):
 //   ne_50m_admin_0_countries.geojson   países (nombre en español: NAME_ES)
 //   ne_50m_lakes.geojson               lagos
-// y el relieve mundial ETOPO5 de NOAA (dominio público, rejilla de 5 minutos de
-// arco, enteros de 16 bits little-endian, filas desde 90° N y columnas desde 0° E):
+// y, si se da la tercera carpeta, las mismas capas a 1:10 M (ne_10m_…) para
+// los mapas regionales: costas e islas con más detalle (el mundo se queda con
+// las de 1:50 M, que es lo que da su tamaño de casilla).
+// El relieve mundial, de NOAA (dominio público), uno de estos dos:
+//   ETOPO1 (rejilla de 1 minuto de arco, hielo en superficie, registrada en
+//   nodos, enteros de 16 bits little-endian, 21601 × 10801 desde 90° N y 180° O):
+//   https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO1/data/ice_surface/grid_registered/binary/etopo1_ice_g_i2.zip
+//   ETOPO5 (5 minutos, 4320 × 2160 desde 90° N y 0° E):
 //   https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/TOPO/ETOPO5/ETOPO5.DOS
 //
 // Para cada mapa se rasteriza en proyección de Miller: agua, llanura, meseta y
 // montaña según la altura real (codificado por tramos y en base64), la altura
-// en una rejilla más gruesa para pintar el relieve, y la lista de países con la
-// casilla más interior de cada uno (donde aparece su bot).
+// en una rejilla algo más gruesa que las casillas para pintar el relieve y
+// decidir el suelo, la profundidad del mar en otra más gruesa, y la lista de
+// países con la casilla más interior de cada uno (donde aparece su bot).
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +41,15 @@ const MAX_COUNTRIES = 200;
 // Alturas (m) que separan llanura, meseta y montaña
 const HIGHLAND_M = 700;
 const MOUNTAIN_M = 1800;
-// Rejilla del relieve: una muestra cada `step` casillas (por defecto, RES)
-const RELIEF_STEP = {};
+// Rejilla del relieve: una muestra cada `step` casillas. En el mundo, cada 2
+// (unos 20 km: se distinguen las cordilleras); en los regionales, cada 3
+const RELIEF_STEP = { mundo: 2 };
+const RELIEF_STEP_DEFAULT = 3;
 const RELIEF_MAX_M = 6500;
+// Profundidad del mar: mucho más suave, una muestra cada 12 casillas
+const DEPTH_STEP = 12;
+const DEPTH_MAX_M = 8000;
+const LAKE_DEPTH_M = 40; // los lagos no traen fondo: someros
 
 export const DEFS = [
   // El mundo, de 1000·RES × 500·RES casillas (con RES 3, 3000 × 1500: 2,25 veces
@@ -89,15 +102,24 @@ function shortName(name) {
 const miller = (latDeg) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((latDeg * Math.PI) / 180)));
 const invMiller = (y) => ((2.5 * Math.atan(Math.exp(0.8 * y)) - (5 * Math.PI) / 8) * 180) / Math.PI;
 
-/** Altura (m) de ETOPO5 en (lon, lat), con interpolación bilineal. */
-function makeEtopo(buf) {
-  const W = 4320;
-  const H = 2160;
+/**
+ * Relieve mundial (ETOPO1 o ETOPO5, según el tamaño del archivo): altura en
+ * metros (negativa bajo el mar). `point` interpola entre las cuatro muestras
+ * vecinas; `mean` promedia una ventana de dLon × dLat grados (una casilla que
+ * abarca varias muestras no se queda con una sola al azar).
+ */
+function makeDem(buf) {
+  const fine = buf.length === 21601 * 10801 * 2;
+  const W = fine ? 21601 : 4320;
+  const H = fine ? 10801 : 2160;
+  const per = fine ? 60 : 12; // muestras por grado
+  const cols = fine ? 21600 : 4320; // la columna 21600 de ETOPO1 repite la 0
+  if (buf.length !== W * H * 2) throw new Error(`relieve: tamaño inesperado (${buf.length} bytes)`);
   const z = new Int16Array(buf.buffer, buf.byteOffset, W * H);
-  const at = (c, r) => z[Math.max(0, Math.min(H - 1, r)) * W + (((c % W) + W) % W)];
-  return (lon, lat) => {
-    const fc = (((lon % 360) + 360) % 360) * 12;
-    const fr = (90 - lat) * 12;
+  const at = (c, r) => z[Math.max(0, Math.min(H - 1, r)) * W + (((c % cols) + cols) % cols)];
+  const point = (lon, lat) => {
+    const fc = (fine ? lon + 180 : ((lon % 360) + 360) % 360) * per;
+    const fr = (90 - lat) * per;
     const c0 = Math.floor(fc);
     const r0 = Math.floor(fr);
     const tx = fc - c0;
@@ -108,25 +130,42 @@ function makeEtopo(buf) {
     const d = at(c0 + 1, r0 + 1);
     return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
   };
+  const mean = (lon, lat, dLon, dLat) => {
+    const nx = Math.max(1, Math.ceil(dLon * per));
+    const ny = Math.max(1, Math.ceil(dLat * per));
+    if (nx === 1 && ny === 1) return point(lon, lat);
+    let sum = 0;
+    for (let j = 0; j < ny; j++) {
+      const la = lat + ((j + 0.5) / ny - 0.5) * dLat;
+      for (let i = 0; i < nx; i++) sum += point(lon + ((i + 0.5) / nx - 0.5) * dLon, la);
+    }
+    return sum / (nx * ny);
+  };
+  return { point, mean, name: fine ? 'ETOPO1' : 'ETOPO5' };
 }
 
 /**
- * Relieve para pintar: una muestra cada `step` casillas, en 1 byte (raíz de la
- * altura: más detalle en las tierras bajas). El 0 (mar o bajo el nivel del
- * mar) va seguido de cuántos ceros repite: el mar casi no ocupa.
+ * Una rejilla de alturas (o profundidades) para pintar: una muestra cada
+ * `step` casillas, en 1 byte (raíz del valor: más detalle en lo bajo). El 0
+ * (nada que pintar ahí) va seguido de cuántos ceros repite. Los demás bytes
+ * guardan la diferencia con la muestra anterior (el terreno cambia poco de
+ * una a otra: al comprimirse en el envío ocupa mucho menos).
  */
-function encodeRelief(heights) {
+function encodeGrid(values, maxM) {
   const bytes = [];
+  let prev = 1;
   let i = 0;
-  while (i < heights.length) {
-    const e = heights[i];
+  while (i < values.length) {
+    const e = values[i];
     if (e > 0) {
-      bytes.push(1 + Math.round(Math.sqrt(Math.min(e, RELIEF_MAX_M) / RELIEF_MAX_M) * 254));
+      const q = 1 + Math.round(Math.sqrt(Math.min(e, maxM) / maxM) * 254);
+      bytes.push(((q - prev + 255) % 255) + 1);
+      prev = q;
       i++;
       continue;
     }
     let n = 1;
-    while (i + n < heights.length && heights[i + n] <= 0 && n < 255) n++;
+    while (i + n < values.length && values[i + n] <= 0 && n < 255) n++;
     bytes.push(0, n);
     i += n;
   }
@@ -294,7 +333,7 @@ function interiorDistance(labels, w, h) {
   return d;
 }
 
-function buildMap(def, countries, lakes, etopo) {
+function buildMap(def, countries, lakes, dem) {
   const proj = makeProjection(def);
   const yTop = miller(def.lat[1]);
   const yBottom = miller(def.lat[0]);
@@ -304,6 +343,7 @@ function buildMap(def, countries, lakes, etopo) {
   const size = proj.w * proj.h;
   const terrain = new Uint8Array(size);
   const owner = new Int16Array(size); // índice de país + 1
+  const lake = new Uint8Array(size);
 
   countries.forEach((f, idx) => {
     for (const poly of polygonsOf(f.geometry)) {
@@ -318,35 +358,63 @@ function buildMap(def, countries, lakes, etopo) {
       fillPolygon(poly, proj, (i) => {
         terrain[i] = WATER;
         owner[i] = 0;
+        lake[i] = 1; // su fondo no viene en el relieve
       });
     }
   }
-  // Tipo de terreno según la altura real
+  // Altura real de cada casilla (la media de lo que abarca) y tipo de terreno
+  const dLon = (def.lon[1] - def.lon[0]) / proj.w;
+  const height = new Float32Array(size);
   for (let y = 0; y < proj.h; y++) {
     const lat = latRow[y];
+    const dLat = Math.abs(latOf(y) - latOf(y + 1));
     for (let x = 0; x < proj.w; x++) {
       const i = y * proj.w + x;
+      const e = dem.mean(lonOf(x + 0.5), lat, dLon, dLat);
+      height[i] = e;
       if (terrain[i] === WATER) continue;
-      const e = etopo(lonOf(x + 0.5), lat);
       terrain[i] = e >= MOUNTAIN_M ? MOUNTAIN : e >= HIGHLAND_M ? HIGHLAND : PLAINS;
     }
   }
   const cleaned = removeSpecks(terrain, owner, proj.w, proj.h);
 
-  // Relieve para el dibujo (más grueso que las casillas; el mar, a 0)
-  const step = RELIEF_STEP[def.id] || RES;
-  const rw = Math.ceil(proj.w / step) + 1;
-  const rh = Math.ceil(proj.h / step) + 1;
-  const heights = new Float32Array(rw * rh);
-  for (let gy = 0; gy < rh; gy++) {
-    const y = Math.min(proj.h - 1, gy * step);
-    const lat = latOf(y + 0.5);
-    for (let gx = 0; gx < rw; gx++) {
-      const x = Math.min(proj.w - 1, gx * step);
-      // Solo las casillas de tierra tienen altura: el mar y los lagos, 0
-      heights[gy * rw + gx] = terrain[y * proj.w + x] === WATER ? 0 : Math.max(1, etopo(lonOf(x + 0.5), lat));
+  /**
+   * Rejilla de una muestra cada `step` casillas: en cada nodo, la media de
+   * `value(i)` en las casillas de alrededor que cuentan (las demás, -1); 0 si
+   * no hay ninguna.
+   */
+  const grid = (step, reach, value) => {
+    const gw = Math.ceil(proj.w / step) + 1;
+    const gh = Math.ceil(proj.h / step) + 1;
+    const out = new Float32Array(gw * gh);
+    const hop = Math.max(1, Math.floor(reach / 3));
+    for (let gy = 0; gy < gh; gy++) {
+      const cy = Math.min(proj.h - 1, gy * step);
+      for (let gx = 0; gx < gw; gx++) {
+        const cx = Math.min(proj.w - 1, gx * step);
+        let sum = 0;
+        let n = 0;
+        for (let y = Math.max(0, cy - reach); y <= Math.min(proj.h - 1, cy + reach); y += hop) {
+          for (let x = Math.max(0, cx - reach); x <= Math.min(proj.w - 1, cx + reach); x += hop) {
+            const v = value(y * proj.w + x);
+            if (v < 0) continue;
+            sum += v;
+            n++;
+          }
+        }
+        out[gy * gw + gx] = n ? Math.max(1, sum / n) : 0;
+      }
     }
-  }
+    return { w: gw, h: gh, step, data: out };
+  };
+  // Relieve para el dibujo y el suelo: solo cuenta la tierra (un nodo en el
+  // mar junto a la costa guarda la altura de la tierra que tiene al lado, así
+  // la costa no se «hunde» al interpolar)
+  const step = RELIEF_STEP[def.id] || RELIEF_STEP_DEFAULT;
+  // (alcance step - 1: todos los nodos de una celda con tierra la ven)
+  const rel = grid(step, step - 1, (i) => (terrain[i] === WATER ? -1 : Math.max(1, height[i])));
+  // Fondo del mar: solo cuenta el agua (los lagos, someros)
+  const sea = grid(DEPTH_STEP, DEPTH_STEP / 2, (i) => (terrain[i] !== WATER ? -1 : height[i] < 0 && !lake[i] ? -height[i] : LAKE_DEPTH_M));
 
   // Países: tamaño y casilla más interior (donde aparecerá su bot)
   const dist = interiorDistance(owner, proj.w, proj.h);
@@ -379,34 +447,46 @@ function buildMap(def, countries, lakes, etopo) {
   const kinds = [0, 0, 0, 0];
   for (let i = 0; i < size; i++) kinds[terrain[i]]++;
   console.log(`  llanura ${((100 * kinds[1]) / land).toFixed(0)} %, meseta ${((100 * kinds[2]) / land).toFixed(0)} %, montaña ${((100 * kinds[3]) / land).toFixed(0)} %`);
-  const relief = { w: rw, h: rh, step, data: encodeRelief(heights) };
-  return { name: def.name, w: proj.w, h: proj.h, lon: def.lon, lat: def.lat, rle: encodeRle(terrain), relief, countries: list };
+  // d: 1 = bytes en diferencias (ver encodeGrid)
+  const relief = { w: rel.w, h: rel.h, step, d: 1, data: encodeGrid(rel.data, RELIEF_MAX_M) };
+  const depth = { w: sea.w, h: sea.h, step: DEPTH_STEP, d: 1, data: encodeGrid(sea.data, DEPTH_MAX_M) };
+  console.log(`  relieve ${rel.w}×${rel.h} (cada ${step}): ${Math.round(relief.data.length / 1024)} KB · fondo ${sea.w}×${sea.h}: ${Math.round(depth.data.length / 1024)} KB · terreno ${Math.round(encodeRle(terrain).length / 1024)} KB`);
+  return { name: def.name, w: proj.w, h: proj.h, lon: def.lon, lat: def.lat, rle: encodeRle(terrain), relief, depth, countries: list };
 }
 
 async function main() {
   const dir = process.argv[2];
-  const etopoPath = process.argv[3];
-  if (!dir || !etopoPath) {
-    console.error('Uso: node herramientas/mapas.js <carpeta con los .geojson de Natural Earth> <ETOPO5.DOS>');
+  const demPath = process.argv[3];
+  const dir10 = process.argv[4];
+  if (!dir || !demPath) {
+    console.error('Uso: node herramientas/mapas.js <carpeta NE 1:50 M> <etopo1_ice_g_i2.bin | ETOPO5.DOS> [carpeta NE 1:10 M]');
     process.exit(1);
   }
-  const etopo = makeEtopo(await readFile(etopoPath));
-  const load = async (name) => JSON.parse(await readFile(join(dir, name), 'utf8')).features;
-  const countries = (await load('ne_50m_admin_0_countries.geojson')).filter((f) => f.properties.CONTINENT !== 'Antarctica');
-  const lakes = await load('ne_50m_lakes.geojson');
+  const dem = makeDem(await readFile(demPath));
+  const load = async (folder, name) => JSON.parse(await readFile(join(folder, name), 'utf8')).features;
+  const real = (fs) => fs.filter((f) => f.properties.CONTINENT !== 'Antarctica');
+  const countries = real(await load(dir, 'ne_50m_admin_0_countries.geojson'));
+  const lakes = await load(dir, 'ne_50m_lakes.geojson');
+  const countries10 = dir10 ? real(await load(dir10, 'ne_10m_admin_0_countries.geojson')) : countries;
+  const lakes10 = dir10 ? await load(dir10, 'ne_10m_lakes.geojson') : lakes;
+  console.log(`relieve ${dem.name}; costas 1:50 M${dir10 ? ' (mundo) y 1:10 M (regionales)' : ''}`);
 
+  const only = process.env.SOLO ? process.env.SOLO.split(',') : null;
   const maps = {};
-  for (const def of DEFS) maps[def.id] = buildMap(def, countries, lakes, etopo);
+  for (const def of DEFS) {
+    if (only && !only.includes(def.id)) continue;
+    maps[def.id] = def.id === 'mundo' ? buildMap(def, countries, lakes, dem) : buildMap(def, countries10, lakes10, dem);
+  }
 
   const out = `// GENERADO por herramientas/mapas.js — no editar a mano.
 // Datos: Natural Earth (dominio público), https://www.naturalearthdata.com, y
-// relieve ETOPO5 de NOAA (dominio público), https://www.ngdc.noaa.gov
+// relieve ${dem.name} de NOAA (dominio público), https://www.ngdc.noaa.gov
 // Por mapa: ancho, alto, terreno codificado por tramos (base64), relieve
-// (una altura cada \`step\` casillas) y países [nombre, casilla más interior,
-// casillas, código ISO] de mayor a menor.
+// (una altura cada \`step\` casillas), fondo del mar (otra rejilla, más gruesa)
+// y países [nombre, casilla más interior, casillas, código ISO] de mayor a menor.
 export const REAL_MAP_DATA = ${JSON.stringify(maps)};
 `;
-  await writeFile(join(ROOT, 'src', 'mapas-reales.js'), out);
+  await writeFile(process.env.SALIDA || join(ROOT, 'src', 'mapas-reales.js'), out);
   console.log(`src/mapas-reales.js: ${Math.round(Buffer.byteLength(out) / 1024)} KB`);
 }
 

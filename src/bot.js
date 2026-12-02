@@ -724,7 +724,7 @@ export class ColonyBrain {
     this.sendShare = 0.16 + t(0) * 0.1; // 16-26 % de sus tropas (doc-1.7: antes 30-45 %)
     this.thinkScale = 0.75 + t(1) * 0.5; // como una nación (0,85), con variación
     player.pace = 0.8 + t(2) * 0.5; // ritmo propio en tierra libre (0,8-1,3)
-    player.growNoise = CONFIG.growRandom * (0.6 + t(3) * 2.4); // de pareja a irregular
+    player.growNoise = 0.8 + t(3) * 0.5; // forma propia: de borde suave a muy roto
   }
 
   think() {

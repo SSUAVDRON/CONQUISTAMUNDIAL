@@ -69,6 +69,13 @@ export class Player {
     this.border = new Set();
     /** Ataques activos, por id de objetivo (0 = tierra libre). */
     this.attacks = new Map();
+    /**
+     * Memoria de sus frentes: por objetivo (0 = tierra libre), el montículo con
+     * el turno de llegada de cada casilla cuando acabó el último ataque. El
+     * siguiente ataque al mismo objetivo sigue donde lo dejó el anterior: la
+     * forma del país no depende de en cuántos envíos se conquiste.
+     */
+    this.fronts = new Map();
     this.boatCount = 0;
     /** Edificios por tipo (se actualiza al construir, capturar o perder). */
     // warship = buques a flote; missile no se usa (el misil no se acumula)

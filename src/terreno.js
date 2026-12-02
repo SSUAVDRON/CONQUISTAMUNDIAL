@@ -1,16 +1,19 @@
-// Terreno del mapa, pintado una sola vez al empezar la partida:
-// - el mar, azul marino liso: algo más claro junto a la costa y más hondo mar
-//   adentro, sin grano;
-// - la tierra en manchas de color planas y limpias según la altura y el clima:
-//   llanura verde oliva, llanura seca, desierto tostado con claros de arena,
-//   montaña parda y cumbres claras. Sin moteado por casilla: las zonas tienen
-//   bordes de bloque y apenas varían de tono;
-// - la costa, con un contorno oscuro de una casilla; los ríos, en azul.
+// Terreno del mapa, pintado una sola vez al empezar la partida, casilla a
+// casilla (cada una es un píxel con su color):
+// - la tierra, según su altura real y su clima: verdes en las tierras bajas,
+//   ocres en mesetas y desiertos (con arenales en las cuencas), roca parda en
+//   las montañas y nieve en las cumbres y hacia los polos. Dentro de cada
+//   suelo el tono cambia con la altura, y el relieve se sombrea con luz del
+//   noroeste: las cordilleras se ven donde están;
+// - el mar, azul marino según su fondo real (plataformas claras, fosas
+//   oscuras) con una franja más clara junto a la costa;
+// - la costa, con la orilla algo más oscura; los ríos, en azul.
 // Mar y tierra se juntan en una sola imagen opaca (barata de dibujar).
-// Todo esto es solo visual: no afecta a la simulación.
+// Todo esto es solo visual: el suelo de cada casilla (lo que cuesta
+// conquistarla) lo decide src/suelo.js, y aquí se pinta ese mismo suelo.
 import { RES, TERRAIN } from './config.js';
-import { hash2, valueNoise } from './noise.js';
-import { scanSoil, soilClass, terrainSeed } from './suelo.js';
+import { hash2 } from './noise.js';
+import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoil, soilClass, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
 
@@ -53,25 +56,50 @@ function boxBlur(a, W, H, r) {
   }
 }
 
-// Paleta plana de mapa de juego, en tonos apagados: llanura verde oliva,
-// llanura seca, desierto tostado (con claros de arena), montaña parda y
-// cumbres claras. Zonas limpias, sin moteado ni degradados.
-const PLAIN = [141, 166, 92];
-const DRY_PLAIN = [164, 164, 104];
-const DESERT = [183, 163, 118];
-const SAND = [198, 180, 136];
-const MOUNTAIN = [158, 146, 122];
-const PEAK = [212, 208, 198];
-const COAST = [38, 38, 40]; // contorno de la costa
-const SEA_NEAR = [24, 56, 104]; // mar junto a la costa
-const SEA_DEEP = [14, 38, 80]; // mar adentro
-const SEA = [19, 47, 92]; // mar de las vistas previas (un tono medio)
-
-/** Color plano de cada clase de suelo (ver SOIL en src/suelo.js). */
-const SOIL_COLORS = [null, PLAIN, DRY_PLAIN, DESERT, SAND, MOUNTAIN, PEAK];
+// Paleta: cada suelo va de un tono (al empezar su franja de altura) a otro
+// (al acabarla). [desde, hasta, metros que abarca la franja]
+const RAMPS = [
+  null,
+  [[104, 150, 80], [142, 170, 92], 300], // hierba: de la vega al pie de monte
+  [[158, 174, 100], [178, 174, 108], 130], // llanura seca
+  [[192, 172, 122], [168, 148, 110], 1020], // tierra: mesetas y desiertos
+  [[204, 184, 134], [196, 176, 128], 1020], // arenales
+  [[152, 138, 118], [140, 136, 132], 1250], // roca
+  [[224, 226, 228], [248, 249, 252], 1800], // nieve
+];
+// Con frío (hacia los polos), la hierba tira a bosque boreal y la tierra, a tundra
+const BOREAL = [96, 132, 86];
+const TUNDRA = [150, 152, 128];
+const SEA_SHELF = [38, 80, 134]; // plataforma y orillas
+const SEA_MID = [22, 54, 104];
+const SEA_DEEP = [11, 30, 68]; // fosas
+const SEA = [22, 54, 104]; // mar de las vistas previas (un tono medio)
 // Ríos: azul de agua dulce (algo más claro que el mar) y el de los grandes, más hondo
-const RIVER = [52, 86, 140];
-const RIVER_BIG = [40, 70, 122];
+const RIVER = [52, 92, 146];
+const RIVER_BIG = [40, 74, 126];
+
+/**
+ * Color [r, g, b] de una casilla de suelo `cls` con «altura de color» `v` y
+ * frío `cold` (0-1). Lo usan el mapa de la partida y las vistas previas.
+ */
+function soilColor(cls, v, cold, out) {
+  const ramp = RAMPS[cls];
+  const t = clamp((v - SOIL_FROM[cls]) / ramp[2], 0, 1);
+  let r = lerp(ramp[0][0], ramp[1][0], t);
+  let g = lerp(ramp[0][1], ramp[1][1], t);
+  let b = lerp(ramp[0][2], ramp[1][2], t);
+  if (cold > 0 && cls <= SOIL.SAND) {
+    const to = cls <= SOIL.DRY ? BOREAL : TUNDRA;
+    const k = cold * 0.85;
+    r = lerp(r, to[0], k);
+    g = lerp(g, to[1], k);
+    b = lerp(b, to[2], k);
+  }
+  out[0] = r;
+  out[1] = g;
+  out[2] = b;
+  return out;
+}
 
 /** ¿Toca la casilla de río `i` tierra sin río? (orilla, algo más oscura) */
 function riverEdge(i, W, H, river) {
@@ -85,8 +113,8 @@ export function terrainScale(map) {
 }
 
 /**
- * Devuelve { water, land, scale }: `water` mide lo mismo que el mapa y `land`
- * es `scale` veces mayor (transparente sobre el agua salvo la espuma).
+ * Devuelve { base, scale }: `base` es la imagen del terreno (mar y tierra),
+ * `scale` veces mayor que el mapa.
  */
 let lastPaint = null; // el terreno pintado del último mapa (mismo mapa = mismo dibujo)
 
@@ -111,43 +139,34 @@ function paintTerrainNow(map) {
   const S = terrainScale(map);
   const seed = terrainSeed(map);
 
-  // ---- Mapa físico: color según el suelo (src/suelo.js: verde en las tierras
-  // bajas, arena en mesetas y desiertos, gris y blanco en las montañas; el
-  // mismo suelo que usa la simulación para el coste de conquista) y sombreado
-  // del relieve con luz del noroeste. La altura sale de map.relief (mapas
-  // reales: datos de NOAA; aleatorios: el ruido del generador) más un detalle
-  // de crestas en las montañas.
-  const rel = map.relief;
-  // Relieve visual (sin unidades) para el sombreado: pendiente real exagerada
-  // según los km por casilla + crestas de ruido que no dependen de la escala
-  const kz = 26 / (Math.max(0.5, map.tileKm || 4) * 1000);
+  // ---- Tierra: color según el suelo (src/suelo.js, el mismo que usa la
+  // simulación para el coste de conquista) y su altura, y sombreado del
+  // relieve con luz del noroeste. La altura sale de map.relief (mapas reales:
+  // datos de NOAA; aleatorios: el ruido del generador).
+  // Relieve visual (sin unidades) para el sombreado: la pendiente real,
+  // exagerada según los km por casilla
+  const kz = 30 / (Math.max(0.5, map.tileKm || 4) * 1000);
   const relief = new Float32Array(size);
-  const detail = new Uint8Array(size); // crestas (0-255), se suman tras suavizar
-  const bright = new Float32Array(size);
-  const soil = scanSoil(map, (i, e, ridge, patch, speck) => {
-    relief[i] = e * kz;
-    detail[i] = Math.round(ridge * 230 + valueNoise(i % W, (i / W) | 0, 1.5 * RES, seed + 23) * 25);
-    // Apenas variación de tono: ±3 % en manchas grandes y ±1 % por casilla
-    bright[i] = 1 + (patch - 0.5) * 0.06 + (speck - 0.5) * 0.02;
-  });
-  if (!map.soil) map.soil = soil;
   const R = new Uint8ClampedArray(size);
   const G = new Uint8ClampedArray(size);
   const B = new Uint8ClampedArray(size);
-  for (let i = 0; i < size; i++) {
-    const c = SOIL_COLORS[soil[i]];
-    if (!c) continue;
-    const b = bright[i];
-    R[i] = c[0] * b;
-    G[i] = c[1] * b;
-    B[i] = c[2] * b;
-  }
-  // La rejilla del relieve es más gruesa que las casillas: se suaviza para que
-  // el sombreado no muestre facetas, y luego se añaden las crestas
-  const br = rel ? Math.max(1, Math.round(rel.step * 0.75)) : 1;
-  boxBlur(relief, W, H, br);
-  boxBlur(relief, W, H, br);
-  for (let i = 0; i < size; i++) if (detail[i]) relief[i] += detail[i] * (2 / 255);
+  const rgb = [0, 0, 0];
+  const soil = scanSoil(map, (i, c, e, v, dry, cold, chill, speck) => {
+    // Se sombrea la altura real (suave); las crestas y el grano (lo que la
+    // «altura de color» añade a la altura, sin el clima) aclaran u oscurecen
+    // la casilla: en lo abrupto se ven las cumbres, píxel a píxel
+    relief[i] = e * kz;
+    const fine = v - dry * DRY_M - chill * COLD_M - e;
+    soilColor(c, v, cold, rgb);
+    const b = 1 + (speck - 0.5) * 0.05 + clamp(fine / 300, -0.3, 1.1) * 0.09;
+    R[i] = rgb[0] * b;
+    G[i] = rgb[1] * b;
+    B[i] = rgb[2] * b;
+  });
+  if (!map.soil) map.soil = soil;
+  // La rejilla del relieve es algo más gruesa que las casillas: un suavizado
+  // mínimo quita las facetas sin emborronar las cordilleras
+  boxBlur(relief, W, H, 1);
   // Sombreado: luz del noroeste; las laderas al sureste, más oscuras
   for (let y = 1; y < H - 1; y++) {
     for (let x = 1; x < W - 1; x++) {
@@ -161,15 +180,14 @@ function paintTerrainNow(map) {
       const dx = (hr - hl) * 0.5;
       const dy = (hd - hu) * 0.5;
       const lit = (dx + dy + 1) / Math.sqrt(1 + dx * dx + dy * dy); // 1 en llano
-      // Mapa plano: el relieve apenas se insinúa
-      const m = clamp(1 + (lit - 1) * 0.08, 0.92, 1.05);
+      const m = clamp(1 + (lit - 1) * 0.42, 0.72, 1.16);
       R[i] = R[i] * m;
       G[i] = G[i] * m;
       B[i] = B[i] * m;
     }
   }
 
-  // ---- Qué vecinos son de otro tipo (agua/tierra), para playas y espuma
+  // ---- Qué vecinos son de otro tipo (agua/tierra), para la orilla
   //  bits: 1 O, 2 E, 4 N, 8 S, 16 NO, 32 NE, 64 SO, 128 SE
   // Los ríos son agua en la partida, pero se dibujan sobre la tierra: no
   // cuentan como mar para la costa ni para el color del mar
@@ -239,28 +257,25 @@ function paintTerrainNow(map) {
         px[o] = ((255 << 24) | ((clamp(c[2] * bank, 0, 255) | 0) << 16) | ((clamp(c[1] * bank, 0, 255) | 0) << 8) | (clamp(c[0] * bank, 0, 255) | 0)) >>> 0;
         continue;
       }
-      // Color plano de la casilla
       let r = R[i];
       let g = G[i];
       let b = B[i];
       if (m & 15) {
-        // Costa: contorno oscuro de una casilla (con varios píxeles por
-        // casilla, solo la franja pegada al agua)
+        // Orilla: la casilla pegada al mar, bastante más oscura (el contorno
+        // de la costa, sin llegar a una línea negra). Con varios píxeles por
+        // casilla, solo la franja que da al agua
         if (S === 1 || edgeDist(m, fx, fy) < 0.5) {
-          r = COAST[0];
-          g = COAST[1];
-          b = COAST[2];
+          r *= 0.56;
+          g *= 0.58;
+          b *= 0.6;
         }
       }
-      r = clamp(r, 0, 255) | 0;
-      g = clamp(g, 0, 255) | 0;
-      b = clamp(b, 0, 255) | 0;
-      px[o] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+      px[o] = ((255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
     }
   }
   lctx.putImageData(img, 0, 0);
 
-  // ---- Mar: distancia a la costa → color
+  // ---- Mar: fondo real (si el mapa lo trae) y distancia a la costa → color
   const dist = new Uint8Array(size).fill(255);
   const queue = new Int32Array(size);
   const nb = new Int32Array(4);
@@ -272,9 +287,10 @@ function paintTerrainNow(map) {
       queue[tail++] = i;
     }
   }
+  const reach = 60 * RES;
   while (head < tail) {
     const t = queue[head++];
-    if (dist[t] >= 60 * RES) continue;
+    if (dist[t] >= reach) continue;
     const c = map.neighbors(t, nb);
     for (let k = 0; k < c; k++) {
       const n = nb[k];
@@ -286,8 +302,8 @@ function paintTerrainNow(map) {
   }
   // Distancia suavizada (sin los rombos de la distancia por casillas)
   const sd = new Float32Array(size);
-  for (let i = 0; i < size; i++) sd[i] = dist[i] === 255 ? 60 * RES : dist[i];
-  const sr = Math.max(2, 3 * RES);
+  for (let i = 0; i < size; i++) sd[i] = dist[i] === 255 ? reach : dist[i];
+  const sr = Math.max(2, 2 * RES);
   boxBlur(sd, W, H, sr);
   boxBlur(sd, W, H, sr);
   const water = makeCanvas(W, H);
@@ -295,18 +311,52 @@ function paintTerrainNow(map) {
   const wimg = wctx.createImageData(W, H);
   const wd = wimg.data;
   const far = 26 * RES;
+  const dep = map.depth;
   for (let y = 0; y < H; y++) {
+    const gy = dep ? y / dep.step : 0;
+    const y0 = dep ? Math.min(dep.h - 2, gy | 0) : 0;
+    const ty = gy - y0;
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
       const o = i * 4;
-      // Mar liso: más claro junto a la costa y más hondo mar adentro, con
-      // manchas muy suaves de baja frecuencia (sin grano)
-      const t = smooth(0, far, sd[i]);
-      const n = (valueNoise(x, y, 18 * RES, seed + 31) - 0.5) * 4;
-      wd[o] = clamp(lerp(SEA_NEAR[0], SEA_DEEP[0], t) + n * 0.5, 0, 255);
-      wd[o + 1] = clamp(lerp(SEA_NEAR[1], SEA_DEEP[1], t) + n * 0.8, 0, 255);
-      wd[o + 2] = clamp(lerp(SEA_NEAR[2], SEA_DEEP[2], t) + n, 0, 255);
       wd[o + 3] = 255;
+      if (!isW[i]) continue; // debajo de la tierra no se ve
+      // Junto a la costa, siempre una franja clara; mar adentro manda el fondo
+      const near = 1 - smooth(0, far, sd[i]);
+      let deep; // 0 plataforma … 1 fosa
+      if (dep) {
+        const gx = x / dep.step;
+        const x0 = Math.min(dep.w - 2, gx | 0);
+        const tx = gx - x0;
+        const k = y0 * dep.w + x0;
+        const d = dep.data;
+        // Media de las cuatro muestras de alrededor según la cercanía; una
+        // muestra a 0 es tierra y no cuenta como fondo
+        const wa = d[k] > 0 ? (1 - tx) * (1 - ty) : 0;
+        const wb = d[k + 1] > 0 ? tx * (1 - ty) : 0;
+        const wc = d[k + dep.w] > 0 ? (1 - tx) * ty : 0;
+        const wdd = d[k + dep.w + 1] > 0 ? tx * ty : 0;
+        const ws = wa + wb + wc + wdd;
+        const m = ws > 0 ? (d[k] * wa + d[k + 1] * wb + d[k + dep.w] * wc + d[k + dep.w + 1] * wdd) / ws : d[k] || d[k + 1] || d[k + dep.w] || d[k + dep.w + 1] || 0;
+        deep = Math.sqrt(clamp(m / 5200, 0, 1));
+      } else deep = 1 - near;
+      // Punteado mínimo: el degradado no hace bandas
+      const t = clamp(deep * (1 - near * 0.4) + (hash2(x, y, seed + 31) - 0.5) * 0.02, 0, 1);
+      const lo = t < 0.45 ? SEA_SHELF : SEA_MID;
+      const hi = t < 0.45 ? SEA_MID : SEA_DEEP;
+      const u = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55;
+      let r = lerp(lo[0], hi[0], u);
+      let g = lerp(lo[1], hi[1], u);
+      let b = lerp(lo[2], hi[2], u);
+      // La casilla pegada a tierra, un punto más clara (el rompiente)
+      if (edge[i] & 15) {
+        r += 14;
+        g += 18;
+        b += 20;
+      }
+      wd[o] = r;
+      wd[o + 1] = g;
+      wd[o + 2] = b;
     }
   }
   wctx.putImageData(wimg, 0, 0);
@@ -322,8 +372,9 @@ function paintTerrainNow(map) {
 
 /**
  * Vista previa ligera de un mapa (miniaturas y portada del inicio), con el
- * mismo estilo que la partida: zonas de color planas por altura y clima,
- * contorno oscuro en la costa y mar azul marino. Muestrea casillas en vez de pintarlas todas.
+ * mismo estilo que la partida: el color de cada suelo según la altura y el
+ * clima, el relieve sombreado, la orilla oscura y el mar azul marino.
+ * Muestrea casillas en vez de pintarlas todas.
  * `data`: { w, h, terrain, relief, tileKm }; `crop`: [x0, y0, x1, y1] en casillas.
  */
 export function paintMapPreview(canvas, data, crop = null) {
@@ -341,19 +392,19 @@ export function paintMapPreview(canvas, data, crop = null) {
     const xi = Math.max(0, Math.min(w - 1, tx | 0));
     const yi = Math.max(0, Math.min(h - 1, ty | 0));
     const t = terrain[yi * w + xi];
-    if (t === WATER) return 0;
+    if (t === WATER) return -1;
     if (!relief) return FALLBACK_M[t];
-    const fx = tx / relief.step;
-    const fy = ty / relief.step;
+    const fx = Math.max(0, tx) / relief.step;
+    const fy = Math.max(0, ty) / relief.step;
     const gx = Math.max(0, Math.min(relief.w - 2, fx | 0));
     const gy = Math.max(0, Math.min(relief.h - 2, fy | 0));
-    const ax = fx - gx;
-    const ay = fy - gy;
+    const ax = Math.min(1, fx - gx);
+    const ay = Math.min(1, fy - gy);
     const k = gy * relief.w + gx;
     const r = relief.data;
     return r[k] + (r[k + 1] - r[k]) * ax + (r[k + relief.w] - r[k]) * ay + (r[k] - r[k + 1] - r[k + relief.w] + r[k + relief.w + 1]) * ax * ay;
   };
-  // Latitud de cada fila (mapas reales): para pintar los desiertos
+  // Latitud de cada fila (mapas reales): para pintar los desiertos y el frío
   if (data.lat && !data.latOf) {
     const miller = (deg) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((deg * Math.PI) / 180)));
     const yTop = miller(data.lat[1]);
@@ -363,8 +414,14 @@ export function paintMapPreview(canvas, data, crop = null) {
       return (2.5 * (Math.atan(Math.exp(0.8 * m)) - Math.PI / 4) * 180) / Math.PI;
     };
   }
+  const kz = 30 / (Math.max(0.5, data.tileKm || 4) * 1000);
+  const rgb = [0, 0, 0];
+  const sea = (k) => terrain[k] === WATER && !(data.river && data.river[k]);
   for (let py = 0; py < H; py++) {
     const ty = y0 + (py + 0.5) * sy;
+    const lat = data.latOf ? Math.abs(data.latOf(ty)) : -1;
+    const dry = lat >= 0 ? dryBand(lat) * 0.9 : 0;
+    const cold = lat >= 0 ? coldBand(lat) : 0;
     for (let px = 0; px < W; px++) {
       const tx = x0 + (px + 0.5) * sx;
       const i = Math.min(h - 1, ty | 0) * w + Math.min(w - 1, tx | 0);
@@ -385,24 +442,22 @@ export function paintMapPreview(canvas, data, crop = null) {
         continue;
       }
       const e = elev(tx, ty);
-      // Costa: contorno oscuro (junto al mar, no junto a un río)
-      const sea = (k) => terrain[k] === WATER && !(data.river && data.river[k]);
-      const coast = sea(Math.min(h - 1, (ty + sy) | 0) * w + Math.min(w - 1, tx | 0)) || sea(Math.min(h - 1, ty | 0) * w + Math.min(w - 1, (tx + sx) | 0));
-      if (coast) {
-        d[o] = COAST[0];
-        d[o + 1] = COAST[1];
-        d[o + 2] = COAST[2];
-        continue;
-      }
-      // Desiertos en la franja subtropical (como en la partida)
-      const lat = data.latOf ? Math.abs(data.latOf(ty)) : -1;
-      const dry = lat >= 0 ? smooth(10, 17, lat) * (1 - smooth(31, 38, lat)) * 0.9 : 0;
       const speck = hash2(px, py, 17);
-      const c = SOIL_COLORS[soilClass(e + dry * 650 + (speck - 0.5) * 40, dry)];
-      const b = 1 + (speck - 0.5) * 0.02;
-      d[o] = clamp(c[0] * b, 0, 255);
-      d[o + 1] = clamp(c[1] * b, 0, 255);
-      d[o + 2] = clamp(c[2] * b, 0, 255);
+      const v = e + dry * DRY_M + chillAt(cold, e) * COLD_M + (speck - 0.5) * 70;
+      soilColor(soilClass(v, dry > 0.4 && e < 330), v, cold, rgb);
+      // Relieve: luz del noroeste (con las casillas de al lado de la vista previa)
+      const el = elev(tx - sx, ty);
+      const er = elev(tx + sx, ty);
+      const eu = elev(tx, ty - sy);
+      const ed = elev(tx, ty + sy);
+      const dx = ((er < 0 ? e : er) - (el < 0 ? e : el)) * 0.5 * kz;
+      const dy = ((ed < 0 ? e : ed) - (eu < 0 ? e : eu)) * 0.5 * kz;
+      let m = clamp(1 + ((dx + dy + 1) / Math.sqrt(1 + dx * dx + dy * dy) - 1) * 0.42, 0.72, 1.16) * (1 + (speck - 0.5) * 0.04);
+      // Orilla: más oscura (junto al mar, no junto a un río)
+      if (sea(Math.min(h - 1, (ty + sy) | 0) * w + Math.min(w - 1, tx | 0)) || sea(Math.min(h - 1, ty | 0) * w + Math.min(w - 1, (tx + sx) | 0))) m *= 0.58;
+      d[o] = clamp(rgb[0] * m, 0, 255);
+      d[o + 1] = clamp(rgb[1] * m, 0, 255);
+      d[o + 2] = clamp(rgb[2] * m, 0, 255);
     }
   }
   ctx.putImageData(img, 0, 0);

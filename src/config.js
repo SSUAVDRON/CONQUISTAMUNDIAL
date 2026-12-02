@@ -40,21 +40,31 @@ export const CONFIG = {
   minSoldierShare: 0.05,
 
   // Ataques: costes y velocidades en mecanicas.js (documento, sección 05).
-  // Forma de la expansión (solo cambia el orden, no la velocidad): retraso en
-  // «pasos» de cada casilla del frente. Lóbulos de ruido, terreno difícil y
-  // azar hacen que los países crezcan irregulares y no como círculos.
-  // Orden de conquista de la tierra libre: por distancia al centro del país
-  // (en casillas), así crece parejo, en círculo, sin manchas ni brazos
-  // Forma: 0 = círculo, 1 = cuadrado (en medio, un cuadrado de esquinas redondeadas)
-  growSquare: 0.45,
-  growRandom: 0.45, // azar por casilla: el borde sale algo irregular, no una regla (poco: crece parejo, sin dientes)
-  growTerrain: (4 * RES) / 2, // retraso (en casillas de distancia) por cada punto de coste de terreno sobre la llanura: la misma superficie con más resolución
-  growSmooth: 1.2, // las casillas con más vecinas propias antes: rellena huecos y esquinas
-  // Hacia un clic, el lado que mira allí avanza antes: al de detrás le pesa la
-  // distancia × (1 + 2 × growFocusStretch); contra países, growFocus pasos
-  growFocusStretch: 0.2, // hacia el clic crece algo antes, pero sin estirarse: el territorio sigue redondo
-  growFocus: (8 * RES) / 2,
-  growPlayerMult: 0.15, // contra naciones, casi como antes (un frente irregular es más largo y aceleraba las guerras)
+  // Forma de la expansión (solo cambia el orden, no la velocidad). El frente
+  // avanza desde la frontera: a cada casilla le toca cuando le tocó a la
+  // vecina por la que se llega más un «paso» (1 de media) que sale del azar,
+  // del suelo y de la zona. El país crece con el borde irregular, se frena en
+  // las montañas y saca lóbulos, en vez de dibujar un disco.
+  growRough: 1, // azar por casilla (0 = todas igual: rombo liso; 1 = todo azar: borde muy roto)
+  growGrain: RES, // tamaño de los grumos del azar (casillas)
+  // Un frente irregular tiene más casillas que uno liso y el presupuesto va por
+  // casilla del frente: se compensa para que el ritmo de expansión sea el de antes
+  // (las colonias ya crecían irregulares: a ellas les cambia menos)
+  growPace: 0.8,
+  growPaceColony: 0.88,
+  growLobes: 0.5, // lóbulos: por unas zonas avanza hasta este tanto antes y por otras después
+  growLobeCell: 8 * RES, // tamaño de esas zonas (casillas): la misma superficie con más resolución
+  growTerrain: 2.4, // lo que frena el suelo caro: × (1 + esto × sobrecoste), roca ×1,8 y nieve ×2,3
+  growCorner: 0.41, // una casilla con dos vecinas propias llega tras √2 − 1 de paso más: sin esto el país crece como un rombo; además cierra los entrantes (sin dientes ni brazos finos)
+  frontMemory: 6, // frentes que recuerda cada jugador entre un ataque y el siguiente (ver Player.fronts)
+  // Hacia un clic, el lado que mira allí avanza antes: al de detrás le cuesta
+  // cada paso × (1 + 2 × growFocusStretch); contra países, × (1 + 2 × growFocusPvp)
+  growFocusStretch: 0.2,
+  growFocusPvp: 0.8,
+  // Contra naciones, lo mismo con menos azar y lóbulos más suaves: el frente
+  // avanza irregular, pero sin deshilacharse
+  growRoughPvp: 0.8,
+  growLobesPvp: 0.4,
 
   // Barcos de transporte
   maxBoats: 3, // barcos de transporte de tropas a la vez (los puertos no suman)

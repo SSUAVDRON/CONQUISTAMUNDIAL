@@ -59,7 +59,7 @@ const TABS = [
     name: 'Combate',
     items: [
       ['tropas', 'Tropas', 'Se regeneran solas, más rápido cerca del 42 % de tu techo y nada al llenarlo: no esperes con la barra llena. Más territorio y ciudades, más techo.'],
-      ['espadas', 'Atacar', 'Sale el % de tus tropas que marque «Fuerza de ataque». En tierra libre cada casilla cuesta 3,2 tropas en hierba; la tierra ×1,1, la roca ×1,3 y la nieve ×1,6 (más bajas y más tiempo: el suelo se ve en el mapa y en el tooltip); contra otro país, más cuantos más defensores tenga. Cuantas más tropas mandes, más rápido avanzas.'],
+      ['espadas', 'Atacar', 'Sale el % de tus tropas que marque «Fuerza de ataque». En tierra libre cada casilla cuesta 3,2 tropas en hierba; la tierra ×1,1, la roca ×1,3 y la nieve ×1,6 (más bajas y más tiempo: el suelo se ve en el mapa y en el tooltip); contra otro país, más cuantos más defensores tenga. Cuantas más tropas mandes, más rápido avanzas. El frente avanza desde tu frontera, a su aire: se frena en la roca y la nieve (rodea las cordilleras antes de entrar) y tira hacia donde hagas clic.'],
       ['retirada', 'Retirada', 'La ✕ de una tarjeta de combate retira las tropas del frente a los 2 s. Contra otro país pierdes el 25 % de ellas; en tierra libre, nada.'],
       ['cerco', 'Cerco', 'Si rodeas una bolsa sin costa, de tierra libre o de otro país, es tuya enseguida (en menos de medio segundo) y sin bajas. Un río la cierra igual que tu frontera.'],
       ['mapa', 'Ríos', 'Los ríos son fronteras: no se cruzan por tierra. Si llegan al mar se navegan: puedes poner puertos en sus orillas y los barcos pasan por ellos, también para desembarcar en la otra orilla. Pasa el ratón por encima para ver si es navegable.'],

@@ -19,6 +19,8 @@ export class Attack {
     /** Casillas presentes en el montículo (evita duplicados). */
     this.inFrontier = new Set();
     this.step = 0;
+    /** Turno de llegada de la última casilla conquistada: de él parten las que destapa. */
+    this.now = 0;
     this.budget = 0;
     this.done = false;
     /** Retirada en curso: tick en el que las tropas vuelven a casa (0 = no se retira). */

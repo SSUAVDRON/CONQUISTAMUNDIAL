@@ -164,7 +164,8 @@ function cutCycle(env, secs, during) {
 const LENGTHS = [5, 30, 5, 60, 5, 30, 5, 30, 5, 60];
 
 test('reconexión durante un ataque: 10 cortes de 5 a 60 s, mismo estado al volver', () => {
-  const env = setup(71, 3);
+  // (semilla con la que la partida dura los 10 cortes y el invitado no cae antes)
+  const env = setup(74, 3);
   let ended = 0;
   try {
     for (let c = 0; c < LENGTHS.length; c++) {
