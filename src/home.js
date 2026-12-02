@@ -4,7 +4,7 @@ import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, RES
 import { PROFILES } from './mecanicas.js';
 import { DEFAULT_SEATS, MAX_ONLINE_BOTS, MIN_HUMANS, RULES_FINGERPRINT, SEAT_SHORTCUTS, VALIDATED_SEATS } from './multiplayer.js';
 import { REAL_MAP_DATA } from './mapas-reales.js';
-import { loadMapData } from './mapas-carga.js';
+import { loadMapData, mapReady } from './mapas-carga.js';
 import { configSummary, replayPlan } from './repeticion.js';
 import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
@@ -161,9 +161,9 @@ function el(tag, attrs = {}, ...children) {
  * mapas reales, guardarlos todos eran decenas de MB en el móvil.
  */
 const realCache = new Map();
-/** Llama a `fn` cuando estén los mapas (en la web llegan aparte; si falla la descarga, se reintenta). */
-function whenMaps(fn) {
-  loadMapData().then(fn, () => setTimeout(() => whenMaps(fn), 2000));
+/** Llama a `fn` cuando esté el mapa real `id` (en la web cada uno llega aparte; si falla la descarga, se reintenta). */
+function whenMaps(fn, id = 'mundo') {
+  loadMapData(id).then(fn, () => setTimeout(() => whenMaps(fn, id), 2000));
 }
 function decodePreview(id) {
   const data = REAL_MAP_DATA[id];
@@ -185,14 +185,59 @@ function realPreviewData(id) {
   return d;
 }
 
+/**
+ * Un trozo de unos datos ya decodificados, entre las longitudes `lon` y las
+ * latitudes `lat` (proyección de Miller, la de los mapas): Europa sale del
+ * mundo sin bajar su mapa.
+ */
+function cropPreview(d, lon, lat) {
+  const miller = (deg) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((deg * Math.PI) / 180)));
+  const top = miller(d.lat[1]);
+  const fy = (deg) => (top - miller(deg)) / (top - miller(d.lat[0]));
+  const step = d.relief?.step || 1;
+  // (el origen, en la rejilla del relieve)
+  const ax = Math.floor((((lon[0] + 180) / 360) * d.w) / step) * step;
+  const ay = Math.floor((fy(lat[1]) * d.h) / step) * step;
+  const w = Math.round(((lon[1] + 180) / 360) * d.w) - ax;
+  const h = Math.round(fy(lat[0]) * d.h) - ay;
+  const cut = (src, sw, x0, y0, cw, ch) => {
+    const out = new src.constructor(cw * ch);
+    for (let y = 0; y < ch; y++) out.set(src.subarray((y0 + y) * sw + x0, (y0 + y) * sw + x0 + cw), y * cw);
+    return out;
+  };
+  let relief = null;
+  if (d.relief) {
+    const r = d.relief;
+    const gx = ax / step;
+    const gy = ay / step;
+    const gw = Math.min(r.w - gx, Math.ceil(w / step) + 2);
+    const gh = Math.min(r.h - gy, Math.ceil(h / step) + 2);
+    relief = { w: gw, h: gh, step, data: cut(r.data, r.w, gx, gy, gw, gh) };
+  }
+  // Latitudes reales del borde de arriba y de abajo del trozo
+  const latAt = (f) => {
+    const m = top - f * (top - miller(d.lat[0]));
+    return (2.5 * (Math.atan(Math.exp(0.8 * m)) - Math.PI / 4) * 180) / Math.PI;
+  };
+  return {
+    w,
+    h,
+    terrain: cut(d.terrain, d.w, ax, ay, w, h),
+    relief,
+    river: d.river ? cut(d.river, d.w, ax, ay, w, h) : null,
+    tileKm: d.tileKm,
+    lat: [latAt((ay + h) / d.h), latAt(ay / d.h)],
+  };
+}
+
 /** Casillas de tierra de un mapa (para calcular las colonias automáticas sin cargarlo). */
 const landCache = new Map();
 function landTilesOf(id) {
   if (landCache.has(id)) return landCache.get(id);
   let n = 0;
   if (REAL_MAP_DATA[id] && !REAL_MAP_DATA[id].rle) {
-    // (en la web, antes de que llegue el terreno: una estimación, sin guardarla)
-    return Math.round(REAL_MAP_DATA[id].w * REAL_MAP_DATA[id].h * 0.3);
+    // (en la web, antes de que llegue el terreno: la cuenta del paquete)
+    return REAL_MAP_DATA[id].land || Math.round(REAL_MAP_DATA[id].w * REAL_MAP_DATA[id].h * 0.3);
   }
   if (REAL_MAP_DATA[id]) {
     // Se cuentan los tramos de tierra del terreno codificado, sin decodificarlo entero
@@ -224,20 +269,63 @@ function mapThumb(id, width = 168) {
   return c;
 }
 
+/**
+ * Miniatura ya hecha de un mapa real (en la web, un PNG del paquete): así el
+ * menú enseña los mapas sin bajar su terreno. Promesa de la imagen (o null).
+ */
+const miniImages = new Map();
+function miniImage(id) {
+  const file = REAL_MAP_DATA[id]?.mini;
+  if (!file || typeof Image === 'undefined') return Promise.resolve(null);
+  let p = miniImages.get(id);
+  if (!p) {
+    p = new Promise((resolve) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = file;
+    });
+    miniImages.set(id, p);
+  }
+  return p;
+}
+
 /** Miniaturas ya pintadas (una por mapa y ancho): se copian en vez de rehacerlas. */
 const thumbCache = new Map();
+/** ¿Se puede pintar ya la miniatura (sin esperar a nada)? */
+const thumbNow = (id, width) => thumbCache.has(`${id}:${width}`) || !REAL_MAP_DATA[id] || mapReady(id);
 function thumbSource(id, width) {
   const key = `${id}:${width}`;
   let src = thumbCache.get(key);
   if (!src) {
-    // (en la web, si los mapas aún no han llegado, un mapa aleatorio de momento, sin guardarlo)
-    if (REAL_MAP_DATA[id] ? !REAL_MAP_DATA[id].rle : !MAP_SIZES[id] && !REAL_MAP_DATA.mundo?.rle) return mapThumb('mediano', width);
     src = mapThumb(REAL_MAP_DATA[id] || MAP_SIZES[id] ? id : 'mundo', width);
     thumbCache.set(key, src);
   }
   return src;
 }
+/**
+ * La miniatura, cuando se pueda: con el mapa ya en memoria (o uno aleatorio)
+ * se pinta; si no, se escala la ya hecha del paquete; y si tampoco hay, se
+ * espera al mapa.
+ */
+async function thumbSourceAsync(id, width) {
+  if (thumbNow(id, width)) return thumbSource(id, width);
+  const img = await miniImage(id);
+  if (thumbNow(id, width)) return thumbSource(id, width);
+  if (!img) {
+    await new Promise((resolve) => whenMaps(resolve, id));
+    return thumbSource(id, width);
+  }
+  const c = el('canvas', { width, height: Math.round(width * thumbRatio(id)), 'aria-hidden': 'true' });
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  thumbCache.set(`${id}:${width}`, c);
+  return c;
+}
 function thumbCopy(id, width) {
+  if (!thumbNow(id, width)) return lazyThumb(id, width, true);
   const src = thumbSource(id, width);
   const c = el('canvas', { width: src.width, height: src.height, 'aria-hidden': 'true' });
   c.getContext('2d').drawImage(src, 0, 0);
@@ -263,21 +351,32 @@ function lazyThumb(id, width, first = false) {
   if (thumbCache.has(`${id}:${width}`)) return thumbCopy(id, width);
   const c = el('canvas', { width, height: Math.round(width * thumbRatio(id)), 'aria-hidden': 'true', class: 'por-pintar' });
   const job = { id, width, c };
-  if (first) thumbQueue.unshift(job);
-  else thumbQueue.push(job);
-  pumpThumbs();
+  const queue = () => {
+    if (first) thumbQueue.unshift(job);
+    else thumbQueue.push(job);
+    pumpThumbs();
+  };
+  // En la web, una miniatura que hay que bajar espera a verse (las galerías
+  // se crean al arrancar, ocultas, y no deben quitarle red al mapa del mundo)
+  if (!thumbNow(id, width) && typeof IntersectionObserver === 'function') {
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      queue();
+    });
+    seen.observe(c);
+  } else queue();
   return c;
 }
 function pumpThumbs() {
   if (thumbPumping || !thumbQueue.length) return;
   thumbPumping = true;
   const idle = typeof requestIdleCallback === 'function' ? (fn) => requestIdleCallback(fn, { timeout: 1200 }) : (fn) => setTimeout(fn, 40);
-  idle(() => {
-    thumbPumping = false;
+  idle(async () => {
     const job = thumbQueue.shift();
     if (job) {
       try {
-        const src = thumbSource(job.id, job.width);
+        const src = await thumbSourceAsync(job.id, job.width);
         if (job.c.height !== src.height) job.c.height = src.height;
         job.c.getContext('2d').drawImage(src, 0, 0);
         job.c.classList.remove('por-pintar');
@@ -285,6 +384,7 @@ function pumpThumbs() {
         console.warn('Miniatura de mapa', job.id, err);
       }
     }
+    thumbPumping = false;
     pumpThumbs();
   });
 }
@@ -951,6 +1051,7 @@ export class Home {
     // fotograma (cada uno rehace decenas de miniaturas)
     $('in-nombre').addEventListener('input', () => {
       this.profile.nombre = $('in-nombre').value.trim().slice(0, 18);
+      this.profile.nombreAuto = false; // (ya no es el propuesto al azar)
       this._profileChangedSoon();
     });
     // Intro o Esc: listo (sale del campo)
@@ -1184,7 +1285,10 @@ export class Home {
   _paintArt() {
     this._paintHero();
     this._paintBackdrop();
-    const data = { world: realPreviewData('mundo'), europe: realPreviewData('europa'), badge: this._badgePainter() };
+    // (Europa, recortada del mundo: así no hay que bajar su mapa para la portada)
+    const world = realPreviewData('mundo');
+    this._europe ??= cropPreview(world, [-25, 45], [34, 71]);
+    const data = { world, europe: this._europe, badge: this._badgePainter() };
     // A la densidad de la pantalla (tope 2): nítidas en móviles y pantallas retina
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     for (const card of document.querySelectorAll('.modo[data-modo]')) {
@@ -3467,11 +3571,23 @@ export class Home {
     return thumbCopy(id, width);
   }
 
-  /** Pinta el mapa `id` en un lienzo grande (recortado para llenarlo). */
+  /**
+   * Pinta el mapa `id` en un lienzo grande (recortado para llenarlo). En la
+   * web, primero su miniatura ya hecha y, en cuanto llega el mapa (se baja al
+   * elegirlo: si se juega, ya estará), el dibujo nítido.
+   */
   _paintMapInto(canvas, id) {
     if (canvas.dataset.mapa === id) return;
     canvas.dataset.mapa = id;
-    const src = thumbCopy(id, 640);
+    if (thumbNow(id, 640)) return this._drawMapInto(canvas, thumbSource(id, 640));
+    miniImage(id).then((img) => {
+      if (img && canvas.dataset.mapa === id && !mapReady(id)) this._drawMapInto(canvas, img);
+    });
+    whenMaps(() => {
+      if (canvas.dataset.mapa === id) this._drawMapInto(canvas, thumbSource(id, 640));
+    }, id);
+  }
+  _drawMapInto(canvas, src) {
     const ctx = canvas.getContext('2d');
     const W = canvas.width;
     const H = canvas.height;

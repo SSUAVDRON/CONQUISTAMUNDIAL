@@ -2255,9 +2255,11 @@ export class Renderer {
     const { ctx, game, camera } = this;
     if (!game.points.length) return;
     const zr = camera.zoom * RES;
-    const big = Math.max(15, Math.min(32, zr * 3.6));
-    const chips = zr >= 1.3;
-    const named = zr >= 2.4;
+    // Mientras se elige sitio, solo los iconos (pequeños y sin carteles): que no tapen el mapa
+    const spawning = game.phase === 'spawn';
+    const big = spawning ? Math.max(11, Math.min(18, zr * 2.4)) : Math.max(15, Math.min(32, zr * 3.6));
+    const chips = zr >= 1.3 && !spawning;
+    const named = zr >= 2.4 && !spawning;
     const human = game.human;
     // Capitales: más pequeñas y, de lejos, solo las que importan (la tuya, las
     // de tus aliados, las conquistadas) salvo en la victoria por capitales
@@ -2295,7 +2297,7 @@ export class Renderer {
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
       if (capital || pill) continue;
       // (doc-2.3) Tuyo sin activar: la etiqueta para pagar, a cualquier zoom
-      if (mine && pt.active !== human.id) {
+      if (mine && pt.active !== human.id && !spawning) {
         this._activateChip(sx, sy + size * 0.6, game.activationCost(human, 'point'), human.gold, 'point', pt.id);
         continue;
       }

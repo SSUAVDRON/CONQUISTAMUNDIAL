@@ -7,10 +7,12 @@
 //   - fragmento.html el mismo contenido sin <html>/<head>/<body>, para
 //                    plataformas que envuelven la página (artefactos de Claude)
 //   - web/           para el hosting (herramientas/hostinger.sh): index.html
-//                    sin los mapas y mapas-<huella>.json aparte. El HTML cambia
-//                    en cada versión; los mapas casi nunca, y con la huella en
-//                    el nombre el navegador los guarda para siempre (~1,8 MB
-//                    comprimidos que no se vuelven a bajar en cada versión)
+//                    sin el terreno de los mapas, un mapas-<id>-<huella>.json
+//                    por mapa y una miniatura mini-<id>-<huella>.png por mapa
+//                    para el menú. Se baja solo el mapa que se juega (el mundo,
+//                    nada más empezar); el HTML cambia en cada versión, los
+//                    mapas casi nunca, y con la huella en el nombre el
+//                    navegador los guarda para siempre
 //
 // Cada módulo de src/ se compacta (sin comentarios ni sangría), se envuelve en
 // una función y los import/export se sustituyen por un registro mínimo. Solo admite la sintaxis que usa este
@@ -18,6 +20,8 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { compactJs } from './compactar.js';
+import { miniPng } from './miniaturas.js';
+import { RIVERS } from '../src/rios.js';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,14 +29,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
 const DIST = join(ROOT, 'dist');
+/** Ancho de las miniaturas de los mapas (el doble de 168, lo que ocupan en el menú) */
+const MINI_WIDTH = 336;
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*'\.\/([\w-]+)\.js';?[ \t]*$/gm;
 const EXPORT_RE = /^export\s+(async\s+function|function|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
 
 /**
- * Los módulos de src/ en un solo script. Con `externalMaps`, mapas-reales.js
- * queda vacío (los datos los descarga mapas-carga.js) y su JSON se devuelve
- * aparte en `maps`.
+ * Los módulos de src/ en un solo script. Con `externalMaps`, en mapas-reales.js
+ * se queda solo lo ligero de cada mapa (nombre, tamaño, países, casillas de
+ * tierra y el nombre de su miniatura) y lo pesado (terreno, relieve, fondo
+ * del mar y ríos, que salen de rios.js) se devuelve aparte en `maps`, mapa a
+ * mapa, para descargarlo solo cuando haga falta (ver src/mapas-carga.js).
  */
 async function bundleModules({ externalMaps = false } = {}) {
   const files = (await readdir(SRC)).filter((f) => f.endsWith('.js')).sort();
@@ -45,18 +53,25 @@ async function bundleModules({ externalMaps = false } = {}) {
     if (externalMaps && name === 'mapas-reales') {
       const m = /^export const REAL_MAP_DATA = (\{[\s\S]*\});\s*$/m.exec(code);
       if (!m) throw new Error('mapas-reales.js: no se encuentra REAL_MAP_DATA');
-      // Dentro se queda lo ligero (nombre, tamaño, países: ~17 KB); fuera, el
-      // terreno y el relieve
       const all = JSON.parse(m[1]);
       const light = {};
-      const heavy = {};
-      for (const [id, { rle, relief, ...rest }] of Object.entries(all)) {
-        light[id] = rest;
-        heavy[id] = relief ? { rle, relief } : { rle };
+      maps = {};
+      for (const [id, d] of Object.entries(all)) {
+        const { rle, relief, depth, ...rest } = d;
+        const heavy = JSON.stringify({ rle, relief, depth, rivers: RIVERS[id] || [] });
+        const hash = createHash('sha256').update(heavy).digest('hex').slice(0, 12);
+        const mini = miniPng(id, d, MINI_WIDTH);
+        const miniHash = createHash('sha256').update(mini).digest('hex').slice(0, 12);
+        maps[id] = { file: `mapas-${id}-${hash}.json`, json: heavy, mini: `mini-${id}-${miniHash}.png`, png: mini };
+        // Las casillas de tierra (para las colonias automáticas antes de bajar el mapa)
+        let land = 0;
+        for (const b of Buffer.from(rle, 'base64')) if (b >> 6) land += (b & 63) + 1;
+        light[id] = { ...rest, land, mini: maps[id].mini };
       }
-      maps = JSON.stringify(heavy);
       code = `export const REAL_MAP_DATA = ${JSON.stringify(light)};\n`;
     }
+    // Los ríos de cada mapa van en su archivo (arriba)
+    if (externalMaps && name === 'rios') code = 'export const RIVERS = {};\n';
     const exported = [];
     code = code.replace(IMPORT_RE, (_, names, mod) => {
       const list = names
@@ -121,7 +136,7 @@ async function main() {
   const css = await readFile(join(ROOT, 'css', 'estilo.css'), 'utf8');
   const js = safeForScript((await bundleModules()).js);
   const web = await bundleModules({ externalMaps: true });
-  const mapsName = `mapas-${createHash('sha256').update(web.maps).digest('hex').slice(0, 12)}.json`;
+  const mapFiles = Object.fromEntries(Object.entries(web.maps).map(([id, m]) => [id, m.file]));
 
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1].trim();
   const body = /<body[^>]*>([\s\S]*?)<\/body>/.exec(html)[1]
@@ -149,9 +164,10 @@ ${bodyHtml}
 </html>
 `;
   const full = page(head, content);
-  // La web: los mapas aparte (se piden en cuanto empieza a cargar, en paralelo con el resto)
-  const webHead = `${head}\n<link rel="preload" href="${mapsName}" as="fetch" crossorigin="anonymous">`;
-  const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapsName)};</script>\n<script>\n${safeForScript(web.js)}\n</script>`;
+  // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
+  // en cuanto empieza a cargar, en paralelo con el resto
+  const webHead = `${head}\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
+  const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
   await mkdir(DIST, { recursive: true });
@@ -160,9 +176,17 @@ ${bodyHtml}
   await rm(join(DIST, 'web'), { recursive: true, force: true });
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
-  await writeFile(join(DIST, 'web', mapsName), web.maps);
-  const kb = (s) => `${Math.round(Buffer.byteLength(s) / 1024)} KB`;
-  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)} + ${mapsName} ${kb(web.maps)}) generados · compilación ${build}`);
+  let mapBytes = 0;
+  let miniBytes = 0;
+  for (const m of Object.values(web.maps)) {
+    await writeFile(join(DIST, 'web', m.file), m.json);
+    await writeFile(join(DIST, 'web', m.mini), m.png);
+    mapBytes += Buffer.byteLength(m.json);
+    miniBytes += m.png.length;
+  }
+  const kb = (s) => `${Math.round((typeof s === 'number' ? s : Buffer.byteLength(s)) / 1024)} KB`;
+  const n = Object.keys(web.maps).length;
+  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
 }
 
 main().catch((err) => {

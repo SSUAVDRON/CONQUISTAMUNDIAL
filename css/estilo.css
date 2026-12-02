@@ -3706,6 +3706,11 @@ body.sin-animaciones .despliegue { animation: none; }
   .arr-tip:first-child { opacity: 1; }
 }
 body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { animation: none !important; }
+/* Antes de que llegue el código (en la web, el paquete tarda en bajar): un
+   consejo fijo y la barra avanzando sola; bootLoader() pone .js y toma el relevo */
+.arr-tip-fijo { opacity: 1; animation: none; }
+.arranque:not(.js) :is(#arr-progreso, #arr-punta) { animation: arrSinCodigo 8s cubic-bezier(0.15, 0.6, 0.3, 1) forwards; }
+@keyframes arrSinCodigo { from { transform: translateX(-98%); } to { transform: translateX(-55%); } }
 
 /* ===================================================== Cuenta (cuenta-ui.js) */
 /* Cabecera: «Entrar» dorado si no hay sesión; con sesión, una nube en la ficha */
@@ -8062,3 +8067,14 @@ body.arrancando #inicio { visibility: hidden; }
 .dp-puntos { display: inline-flex; gap: 3px; flex: none; }
 .dp-puntos i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--c); box-sizing: border-box; }
 .dp-puntos i.puesto { background: var(--c); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9); }
+
+/* ===================================================== Despliegue (elegir sitio)
+   Mientras se elige sitio solo cuenta el mapa: fuera los edificios, el ataque,
+   el ayuntamiento, los combates y la lista de la clasificación (ui.update) */
+#hud :is(#pie-centro, #dock-izq, #combates, #clasificacion) { transition: opacity 0.35s ease, visibility 0s linear 0s; }
+#hud.fase-despliegue :is(#pie-centro, #dock-izq, #combates, #clasificacion) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
+
+/* Tu nombre antes de la primera partida (main.js, askName) */
+.dn-fila { display: flex; gap: 8px; margin-top: 12px; }
+.dn-fila input { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; padding: 10px 12px; }
+.dn-otro { flex: none; width: 46px; font-size: 20px; padding: 0; }

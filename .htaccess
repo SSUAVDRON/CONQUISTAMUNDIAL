@@ -1,8 +1,26 @@
-# Trinchera en Hostinger (LiteSpeed), desplegando la rama main tal cual
-# (index.html + css/ + src/ como módulos). La rama «hostinger» lleva su propio
-# .htaccess con el juego empaquetado en un solo archivo.
+# Trinchera en Hostinger (LiteSpeed), que despliega la rama main en la raíz.
+# La web sirve el juego EMPAQUETADO en un solo archivo (web/index.html, lo
+# pone ahí herramientas/hostinger.sh) y no los ~90 módulos de desarrollo:
+# carga mucho antes y no puede mezclar versiones. La carpeta prueba/ es la
+# misma web para validar antes (…/prueba/, con su propia api/).
 DirectoryIndex index.html
 Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # «/» → el juego empaquetado (la dirección no cambia: las rutas relativas
+  # como api/… siguen apuntando a la raíz)
+  RewriteRule ^$ web/index.html [L]
+  # Los mapas y sus miniaturas que pide web/index.html (relativos a la raíz)
+  RewriteRule ^((mapas-[a-z0-9-]+\.json)|(mini-[a-z0-9-]+\.png))$ web/$1 [L]
+  # Quien pida a mano el index.html de desarrollo o la carpeta web/, a la raíz
+  # (solo peticiones del navegador, THE_REQUEST: nunca las internas, sin bucles)
+  RewriteCond %{THE_REQUEST} \s/(index\.html|web/(index\.html)?)[\s?]
+  RewriteRule ^ / [R=302,L]
+  # Módulos de desarrollo con huella (?v=…): el navegador los guarda 7 días
+  RewriteCond %{QUERY_STRING} ^v=[0-9a-f]{6,}$
+  RewriteRule \.(js|css)$ - [E=TRINCHERA_HUELLA:1]
+</IfModule>
 
 # El despliegue por Git deja la carpeta .git junto a la web, y main trae
 # también código de desarrollo: nada de eso se sirve
@@ -12,20 +30,16 @@ RedirectMatch 404 ^/(package\.json|package-lock\.json|servidor\.js|README\.md)$
 RedirectMatch 404 \.md$
 
 # El juego cambia a menudo: el navegador comprueba siempre si hay versión
-# nueva de index.html. Los módulos y la hoja de estilos, en cambio, llevan la
-# huella de su contenido en la dirección (?v=…, herramientas/versionar.js): si
-# cambian, cambia la dirección, así que el navegador los guarda 7 días sin
-# volver a preguntar (antes revalidaba ~65 archivos en cada visita). «private»:
-# solo el navegador, que distingue cada ?v=; la CDN sigue preguntando siempre
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{QUERY_STRING} ^v=[0-9a-f]{6,}$
-  RewriteRule \.(js|css)$ - [E=TRINCHERA_HUELLA:1]
-</IfModule>
+# nueva de los HTML. Los mapas y sus miniaturas llevan su huella en el nombre
+# (mapas-<id>-<huella>.json, mini-<id>-<huella>.png): si cambian, cambia el
+# nombre, así que se guardan un año.
 <IfModule mod_headers.c>
   <FilesMatch "\.(html|js|css)$">
     Header set Cache-Control "no-cache, must-revalidate"
     Header set Cache-Control "private, max-age=604800, immutable" env=TRINCHERA_HUELLA
+  </FilesMatch>
+  <FilesMatch "^(mapas-[a-z0-9-]+\.json|mini-[a-z0-9-]+\.png)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>
 

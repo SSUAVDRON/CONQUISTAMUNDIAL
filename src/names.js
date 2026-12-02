@@ -53,3 +53,19 @@ export function generateColonyNames(rng, count, exclude = []) {
   while (names.length < count) names.push(`Colonia ${names.length + 1}`);
   return names;
 }
+
+const RANKS = ['Comandante', 'Capitana', 'General', 'Coronel', 'Teniente', 'Sargento', 'Mariscal', 'Almirante', 'Brigadier', 'Cabo'];
+const SURNAMES = [
+  'Robles', 'Navarro', 'Ferrer', 'Ibarra', 'Montero', 'Salazar', 'Quiroga', 'Valdés', 'Castillo', 'Herrera', 'Lozano',
+  'Vidal', 'Prieto', 'Arrieta', 'Soler', 'Mena', 'Ortega', 'Bravo', 'Cortés', 'Duarte', 'Aranda', 'Medina', 'Rivas',
+  'Toledo', 'Varela', 'Zamora', 'Luna', 'Peña', 'Campos', 'Serrano', 'Molina', 'Beltrán', 'Galindo', 'Olmos', 'Ruiz',
+];
+
+/** Un nombre de jugador propuesto («Comandante Robles»), como mucho 18 letras. `random`: función 0-1. */
+export function commanderName(random = Math.random) {
+  for (let i = 0; i < 20; i++) {
+    const name = `${RANKS[Math.floor(random() * RANKS.length)]} ${SURNAMES[Math.floor(random() * SURNAMES.length)]}`;
+    if (name.length <= 18) return name;
+  }
+  return `Comandante ${SURNAMES[0]}`;
+}

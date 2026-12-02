@@ -52,6 +52,10 @@ export const CONFIG = {
   // (las colonias ya crecían irregulares: a ellas les cambia menos)
   growPace: 0.8,
   growPaceColony: 0.88,
+  // …solo en la apertura: de los 90 s a los 150 s de partida la compensación
+  // se retira (turnos desde el final del despliegue)
+  growPaceRampFrom: 900,
+  growPaceRampTo: 1500,
   growLobes: 0.5, // lóbulos: por unas zonas avanza hasta este tanto antes y por otras después
   growLobeCell: 8 * RES, // tamaño de esas zonas (casillas): la misma superficie con más resolución
   growTerrain: 2.4, // lo que frena el suelo caro: × (1 + esto × sobrecoste), roca ×1,8 y nieve ×2,3

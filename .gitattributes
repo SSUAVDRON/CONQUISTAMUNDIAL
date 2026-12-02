@@ -1,0 +1,3 @@
+# Web empaquetada (herramientas/hostinger.sh): no se compara línea a línea
+web/** -diff linguist-generated
+prueba/** -diff linguist-generated

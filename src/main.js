@@ -13,6 +13,7 @@ import { installFlagSprite, loadFlags } from './icons.js';
 import { hashString } from './rng.js';
 import { fmtTroops, formatNumber, formatPercent, formatTime } from './format.js';
 
+import { commanderName } from './names.js';
 import { grantAchievement, levelInfo, loadProfile, mergeProfiles, ownedEmojis, saveProfile, titleName, nameColorOf } from './profile.js';
 import { ajustarReloj, ingresoExterno, registrarPartida, saldoCambiado, usarCarteraRemota } from './economia.js';
 import { CarteraRemota } from './cartera-remota.js';
@@ -56,6 +57,14 @@ const canvas = document.getElementById('lienzo');
 const camera = new Camera();
 const ui = new UI();
 const profile = loadProfile();
+// Un solo nombre en todas partes (cabecera, partida y en línea): quien aún no
+// tiene, recibe uno propuesto al azar («Comandante Robles»), que se le
+// ofrece cambiar una vez antes de su primera partida (askName)
+if (!profile.nombre) {
+  profile.nombre = commanderName();
+  profile.nombreAuto = true;
+  saveProfile(profile);
+}
 let cloud = null;
 let transport = null;
 
@@ -215,6 +224,23 @@ function loadMap(mapSize, seed) {
   if (REAL_MAPS[mapSize]) return loadRealMap(mapSize); // los bots serán países reales
   const size = MAP_SIZES[mapSize] || MAP_SIZES.mediano;
   return { map: generateMap(size.w, size.h, seed), countries: null };
+}
+
+/**
+ * Prepara y crea el mapa de una partida: en la web, cada mapa real se baja
+ * aparte (ver mapas-carga.js), y si falla la red se reintenta unas veces.
+ */
+async function loadMapAsync(mapSize, seed) {
+  for (let i = 0; REAL_MAPS[mapSize]; i++) {
+    try {
+      await loadMapData(mapSize);
+      break;
+    } catch (err) {
+      if (i >= 4) throw err;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 1000 * 2 ** i)));
+    }
+  }
+  return loadMap(mapSize, seed);
 }
 
 /**
@@ -449,9 +475,59 @@ function hideScreensForGame() {
 }
 
 /** Partida contra la IA, con su pantalla de carga. */
+/**
+ * Antes de la primera partida, una sola vez: el nombre propuesto al azar,
+ * para cambiarlo o dejarlo («Saltar» se queda con el que haya).
+ */
+function askName() {
+  const box = document.getElementById('dialogo-nombre');
+  if (!box || !profile.nombreAuto || profile.ajustes.nombrePedido) return Promise.resolve();
+  // (las pruebas automáticas no lo ven, salvo que lo pidan)
+  if (navigator.webdriver && !window.__pedirNombre) return Promise.resolve();
+  const input = document.getElementById('dn-nombre');
+  input.value = profile.nombre;
+  return new Promise((resolve) => {
+    const otro = () => {
+      input.value = commanderName();
+      input.focus();
+      input.select();
+    };
+    const listo = () => cerrarDialogo(box, 'listo');
+    const enter = (e) => {
+      if (e.key === 'Enter') listo();
+    };
+    document.getElementById('dn-otro').addEventListener('click', otro);
+    document.getElementById('dn-jugar').addEventListener('click', listo);
+    input.addEventListener('keydown', enter);
+    abrirDialogo(box, {
+      foco: '#dn-nombre',
+      alCerrar: () => {
+        document.getElementById('dn-otro').removeEventListener('click', otro);
+        document.getElementById('dn-jugar').removeEventListener('click', listo);
+        input.removeEventListener('keydown', enter);
+        const name = input.value.trim().slice(0, 18);
+        if (name && name !== profile.nombre) {
+          profile.nombre = name;
+          profile.nombreAuto = false;
+        }
+        profile.ajustes.nombrePedido = Date.now();
+        saveProfile(profile);
+        home.renderChip();
+        resolve();
+      },
+    });
+    input.select();
+  });
+}
+
 async function startGame(opts) {
   if (state.loading) return;
   state.loading = true;
+  try {
+    await askName();
+  } catch (err) {
+    reportError(err, 'pedir el nombre');
+  }
   // Para la revancha: la misma partida con otra semilla (el tutorial no; un reto, sin el reto)
   state.lastOpts = opts.tutorial ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
   state.challenge = opts.challenge || null;
@@ -468,7 +544,7 @@ async function startGame(opts) {
   state.holdSim = true;
   try {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
-      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMap(opts.mapSize, seed) },
+      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMapAsync(opts.mapSize, seed) },
       {
         label: 'Desplegando naciones…',
         name: 'Naciones',
@@ -480,15 +556,16 @@ async function startGame(opts) {
     ], { onReady: hideScreensForGame });
     // Qué partida es (para repetirla desde el historial)
     if (state.config) state.config.modo = opts.tutorial ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
-    // Antes de empezar: tu tarjeta frente a la IA y las naciones en juego (el
-    // tutorial va directo). La partida entra mientras la presentación se va
+    // Contra la IA se va directo a elegir sitio; solo la clasificatoria
+    // enseña antes, 3 s, tu tarjeta con tu rango frente a la IA. La partida
+    // entra mientras la presentación se va
     let entered = false;
     const enter = () => {
       if (entered || state.game !== game) return;
       entered = true;
       enterGame(game);
     };
-    if (!opts.tutorial) await presentMatch({ ...soloPresentation(game, opts), onEnd: enter });
+    if (opts.ranked && !opts.tutorial) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
     if (state.game !== game) return;
     enter();
     if (opts.tutorial) tutorial.start(tutorialState());
@@ -1064,19 +1141,24 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
 }
 
 /**
- * ¿Hay publicada una versión más nueva que la que corre? Compara la huella
- * de main.js de esta página con la del index.html del servidor (sin caché).
- * 'nueva' | 'igual' | null (no se sabe: fichero único o sin red).
+ * ¿Hay publicada una versión más nueva que la que corre? Compara la huella de
+ * esta página con la del index.html del servidor (sin caché): en el juego
+ * empaquetado (la web), el sello de compilación (`<meta name="trinchera-build">`);
+ * con los módulos sueltos (desarrollo), la huella de main.js.
+ * 'nueva' | 'igual' | null (no se sabe: sin red o sin huella).
  */
 async function checkForUpdate() {
   try {
-    const mine = document.querySelector('script[type="module"][src*="main.js?v="]')?.getAttribute('src')?.match(/v=([0-9a-f]+)/)?.[1];
-    if (!mine || !/^https?:$/.test(location.protocol)) return null;
+    if (!/^https?:$/.test(location.protocol)) return null;
+    const build = document.querySelector('meta[name="trinchera-build"]')?.getAttribute('content');
+    const module = document.querySelector('script[type="module"][src*="main.js?v="]')?.getAttribute('src')?.match(/v=([0-9a-f]+)/)?.[1];
+    if (!build && !module) return null;
     const res = await fetch(`${location.pathname}?actualizar=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
-    const theirs = (await res.text()).match(/src="\.\/src\/main\.js\?v=([0-9a-f]+)"/)?.[1];
+    const html = await res.text();
+    const theirs = build ? html.match(/<meta name="trinchera-build" content="([^"]*)"/)?.[1] : html.match(/src="\.\/src\/main\.js\?v=([0-9a-f]+)"/)?.[1];
     if (!theirs) return null;
-    return theirs === mine ? 'igual' : 'nueva';
+    return theirs === (build || module) ? 'igual' : 'nueva';
   } catch {
     return null;
   }
@@ -1145,7 +1227,7 @@ async function beginOnlineGame(sala, payload, hostPeer) {
     // En un mapa generado, la semilla que reparte el anfitrión (la misma para todos, DEV10)
     `${mapLabel(payload.settings.mapSize)}${REAL_MAPS[payload.settings.mapSize] ? '' : ` · semilla ${payload.seed >>> 0}`} · ${transport && transport.kind === 'local' ? 'prueba local' : 'online'}`,
     [
-      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMap(payload.settings.mapSize, payload.seed) },
+      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMapAsync(payload.settings.mapSize, payload.seed) },
       {
         label: 'Desplegando naciones…',
         name: 'Naciones',
@@ -1176,7 +1258,7 @@ async function beginOnlineGame(sala, payload, hostPeer) {
     entered = true;
     startOnlineGame(sala, game, payload, { index, hostPeer, myPeer });
   };
-  // Presentación: los participantes de la sala (y su rango en la clasificatoria) y las naciones.
+  // Presentación (3 s): los participantes de la sala (y su rango en la clasificatoria) y las naciones.
   // Dura lo mismo para todos; el anfitrión espera además a que todos hayan cargado.
   {
     const nations = nationsOf(game);
@@ -1194,6 +1276,7 @@ async function beginOnlineGame(sala, payload, hostPeer) {
       })),
       nations,
       ranked,
+      ms: 3000,
       skippable: false,
       sound,
       onEnd: enter,
@@ -2035,7 +2118,7 @@ function myPosition() {
   return [game.map.x(human.spawnTile) + 0.5, game.map.y(human.spawnTile) + 0.5];
 }
 
-/** Vuela hasta tu nación y la marca (tecla C, botón «Mi nación» y puntero). */
+/** Vuela hasta tu nación y la marca (tecla C, botón «Ir a mi país» y puntero). */
 function centerOnHuman() {
   const at = myPosition();
   if (!at) return;
@@ -2944,45 +3027,23 @@ async function boot() {
   ondasAlPulsar(); // la onda dorada al pulsar los botones
   // Sonido: la música espera al menú; si el navegador ya deja sonar (o hay un
   // toque durante la carga), suena el tono de carga
-  let atGate = false;
   sound.hold(true);
   sound.onUnlock = () => {
-    if (!state.booted && !atGate) sound.play('carga', 0.9, 0);
+    if (!state.booted) sound.play('carga', 0.9, 0);
   };
   sound.prime().then((ok) => {
-    if (ok && !state.booted && !atGate) sound.play('carga', 0.9, 0);
+    if (ok && !state.booted) sound.play('carga', 0.9, 0);
   });
   const paint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   const atMost = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
-  // En la web los mapas llegan aparte: la descarga empieza ya, en paralelo
-  const mapsFirst = loadMapData().catch(() => {});
+  // En la web el mapa del mundo llega aparte: la descarga empieza ya, en
+  // paralelo, pero el menú no lo espera (ver prewarmWorld)
+  loadMapData().catch(() => {});
   try {
-    loader?.step('Preparando el cuartel…', 0.1, 400, 'cuartel');
-    await atMost(document.fonts?.ready, 1200);
-    loader?.step('Izando las banderas…', 0.2, 400, 'banderas');
-    await atMost(loadFlags(), 2000);
-    loader?.step('Cartografiando el mundo…', 0.42, 900, 'mapa');
-    await mapsFirst;
-    // Sin los mapas no hay juego: si la descarga falla, se reintenta (con pausas cada vez más largas)
-    for (let i = 0; ; i++) {
-      try {
-        await loadMapData();
-        break;
-      } catch {
-        loader?.step('Sin conexión con el servidor: reintentando…', 0.42, 900, 'mapa');
-        await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 1000 * 2 ** i)));
-      }
-    }
-    await paint();
-    const { map } = loadRealMap('mundo');
-    loader?.step('Pintando relieve, costas y ríos…', 0.66, 1300, 'terreno');
-    await paint();
-    await paint();
-    paintTerrain(map); // queda guardado: la primera partida del mundo lo reutiliza
-    loader?.step('Sincronizando tu perfil…', 0.74, 500, 'perfil');
-    await paint();
-    await atMost(syncAtBoot(), 2500);
-    loader?.step('Abriendo el cuartel general…', 0.84, 500, 'perfil');
+    loader?.step('Preparando el cuartel…', 0.45, 600, 'cuartel');
+    // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
+    await Promise.all([atMost(document.fonts?.ready, 1200), atMost(loadFlags(), 1500)]);
+    loader?.step('Abriendo el cuartel general…', 0.85, 400, 'perfil');
     await paint();
     home.renderChip();
     home.renderHero();
@@ -2996,10 +3057,10 @@ async function boot() {
       whenBooted(() => setTimeout(() => home.flash?.(`Ahora la clasificatoria contra la IA y la de en línea tienen rangos separados. Tu rango de antes${h && !inPlacement(h) ? ` (${rankOf(h.puntos).label})` : ''} se guarda como histórico en Competitivo; las dos colas empiezan con 5 partidas de colocación a partir de tu nivel.`, true), 1200));
     }
     home.renderAll();
-    loader?.step('Desplegando el frente…', 0.96, 700, 'frente');
-    await paint();
     if (!state.game) backToMenu({ background: true });
     await paint();
+    // La cuenta se sincroniza por detrás: con sesión, el perfil se pone al día al llegar
+    syncAtBoot().catch((err) => reportError(err, 'sincronizar la cuenta'));
   } catch (err) {
     reportError(err, 'arranque');
     // Que el menú salga igualmente
@@ -3012,25 +3073,9 @@ async function boot() {
   } finally {
     // El menú entra (escalonado) justo cuando se abren las puertas
     const inicio = document.getElementById('inicio');
-    // Si todavía no puede sonar, el último paso espera un toque (no en pruebas automáticas)
-    const a = profile.ajustes;
-    const wantsSound = !a.silencio && (a.musica !== false || a.efectos !== false);
-    const needTap = wantsSound && !sound.canPlay() && !navigator.webdriver;
+    // Sin «pulsa para entrar»: si el navegador aún no deja sonar, la música
+    // empieza con el primer toque (sound.unlock, más abajo)
     await loader?.done({
-      tap: needTap
-        ? () =>
-            new Promise((resolve) => {
-              atGate = true;
-              const go = async () => {
-                window.removeEventListener('pointerdown', go, true);
-                window.removeEventListener('keydown', go, true);
-                await atMost(sound.unlock(), 700);
-                resolve();
-              };
-              window.addEventListener('pointerdown', go, true);
-              window.addEventListener('keydown', go, true);
-            })
-        : null,
       onOpen: () => {
         inicio.classList.add('entrada');
         setTimeout(() => inicio.classList.remove('entrada'), 1700);
@@ -3049,7 +3094,31 @@ async function boot() {
         reportError(err, 'tras el arranque');
       }
     }
+    prewarmWorld();
   }
+}
+
+/**
+ * El mundo (la partida rápida) se prepara en un rato libre, con el menú ya
+ * abierto: su mapa y el terreno pintado, que la primera partida reutiliza.
+ * Si se empieza antes, la partida lo hace ella (y espera al mapa si hace falta).
+ */
+function prewarmWorld() {
+  const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 600));
+  const free = () => !state.game && !state.loading;
+  loadMapData().then(
+    () =>
+      idle(() => {
+        if (!free()) return;
+        try {
+          const { map } = loadRealMap('mundo');
+          idle(() => free() && paintTerrain(map));
+        } catch (err) {
+          reportError(err, 'preparar el mundo');
+        }
+      }),
+    () => setTimeout(prewarmWorld, 3000),
+  );
 }
 /** Al arrancar: ¿hay cuentas en este servidor? Y, con sesión, trae el perfil guardado. */
 // El mismo enlace pegado en la pestaña del juego ya abierta (sin recargar)

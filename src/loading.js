@@ -205,6 +205,14 @@ export function bootLoader() {
   const pct = $('arr-pct');
   const list = $('arr-pasos');
   const started = performance.now();
+  // La barra ya avanzaba sola (CSS, antes del código): sigue desde donde está
+  for (const el of [bar, tip]) {
+    if (!el) continue;
+    const now = getComputedStyle(el).transform;
+    el.style.transitionDuration = '0ms';
+    if (now && now !== 'none') el.style.transform = now;
+  }
+  box.classList.add('js');
   // Cinco consejos distintos al azar: cada uno 5 s, en bucle
   const pool = [...TIPS];
   const tips = [];
@@ -249,12 +257,12 @@ export function bootLoader() {
      * se aleja, una línea dorada cruza la pantalla y las puertas se abren;
      * `onOpen()` justo cuando empiezan a abrirse (para que entre el menú).
      */
-    async done({ minMs = 1800, onOpen = () => {}, tap = null } = {}) {
+    async done({ minMs = 500, onOpen = () => {}, tap = null } = {}) {
       this.step('¡A las trincheras!', 1, 300);
       markSteps(list, marks.length);
       box.classList.add('listo');
       // Un mínimo total (que no sea un parpadeo)
-      await wait(Math.max(450, minMs - (performance.now() - started)));
+      await wait(Math.max(200, minMs - (performance.now() - started)));
       // El navegador aún no deja sonar: «Toca para entrar» (ese toque abre las
       // puertas con su fanfarria). `tap()` se resuelve con el gesto.
       if (tap) {

@@ -1385,6 +1385,10 @@ export class UI {
     };
     this._countdown(game);
     this._spawnBanner(game, human);
+    // Eligiendo sitio: HUD limpio (sin edificios, ataque, ayuntamiento ni clasificación; ver estilo.css)
+    const spawning = game.phase === 'spawn';
+    const hud = $('hud');
+    if (hud.classList.contains('fase-despliegue') !== spawning) hud.classList.toggle('fase-despliegue', spawning);
     // «Elegir por mí»: solo mientras no hayas elegido sitio
     const showAuto = game.phase === 'spawn' && human.alive && !human.spawned;
     if (auto.hidden === showAuto) auto.hidden = !showAuto;

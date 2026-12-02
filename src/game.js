@@ -2647,8 +2647,18 @@ export class Game {
     const front = atk.inFrontier.size;
     const traced = this.trace && atk.traceId ? { troops: atk.troops, tiles: A.tiles } : null;
     // Ritmo del perfil de reglas: × paceNeutral / × pacePvp (ver PROFILES)
-    // (growPace: un frente irregular es más largo que uno liso; se compensa para que el ritmo sea el mismo)
-    atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * (A.weak ? CONFIG.growPaceColony : CONFIG.growPace);
+    // (growPace: un frente irregular es más largo que uno liso; se compensa en
+    // la apertura para que el reparto vaya al ritmo de antes. Pasada la
+    // apertura, la compensación se retira poco a poco: los frentes, ya
+    // encajados entre países, no son tan irregulares y la partida se alargaba)
+    let pace = 1;
+    if (!target) {
+      const base = A.weak ? CONFIG.growPaceColony : CONFIG.growPace;
+      const since = this.ticks - CONFIG.spawnTicks;
+      const ramp = clamp((since - CONFIG.growPaceRampFrom) / (CONFIG.growPaceRampTo - CONFIG.growPaceRampFrom), 0, 1);
+      pace = base + (1 - base) * ramp;
+    }
+    atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * pace;
 
     const owner = this.owner;
     const aid = A.id;

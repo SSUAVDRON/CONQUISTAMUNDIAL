@@ -28,7 +28,7 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=000a65c2c4",
-      "./src/config.js": "./src/config.js?v=52e2511515",
+      "./src/config.js": "./src/config.js?v=f2ad08cd10",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
       "./src/consejos.js": "./src/consejos.js?v=1bd19656f0",
       "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=97055a5fb8",
@@ -44,28 +44,28 @@
       "./src/fin.js": "./src/fin.js?v=7dd122e544",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=cdb016216e",
-      "./src/game.js": "./src/game.js?v=f9a46ffd00",
+      "./src/game.js": "./src/game.js?v=5ab944abd3",
       "./src/guia.js": "./src/guia.js?v=05670dcfe3",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=bfdc72020a",
+      "./src/home.js": "./src/home.js?v=f6e09da6da",
       "./src/icons.js": "./src/icons.js?v=ac9692b149",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
       "./src/input.js": "./src/input.js?v=03eed180fc",
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
-      "./src/loading.js": "./src/loading.js?v=cd1bc1beef",
+      "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=e598e45e39",
+      "./src/main.js": "./src/main.js?v=7284516449",
       "./src/map.js": "./src/map.js?v=c4eb46988d",
-      "./src/mapas-carga.js": "./src/mapas-carga.js?v=e7f298c37c",
+      "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
-      "./src/mecanicas.js": "./src/mecanicas.js?v=e67f7c1ff0",
+      "./src/mecanicas.js": "./src/mecanicas.js?v=f9b51fbb70",
       "./src/minimapa.js": "./src/minimapa.js?v=956c00bdd5",
       "./src/movimiento.js": "./src/movimiento.js?v=ab2918104e",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
       "./src/multiplayer.js": "./src/multiplayer.js?v=f9483fbcae",
       "./src/musica.js": "./src/musica.js?v=1c7e053d4e",
-      "./src/names.js": "./src/names.js?v=a3419d11bb",
+      "./src/names.js": "./src/names.js?v=700e2cf33d",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
       "./src/noise.js": "./src/noise.js?v=142ffe2f2b",
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=280cd59d2b",
@@ -77,7 +77,7 @@
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=da8bfe8cc8",
       "./src/rangos.js": "./src/rangos.js?v=eca497afe9",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=175d437997",
+      "./src/render.js": "./src/render.js?v=f077a8ba74",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
       "./src/resumen.js": "./src/resumen.js?v=8953149f34",
@@ -98,12 +98,12 @@
       "./src/tienda.js": "./src/tienda.js?v=5585dda6e3",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
       "./src/tutorial.js": "./src/tutorial.js?v=4688781c11",
-      "./src/ui.js": "./src/ui.js?v=be6a5e28f2"
+      "./src/ui.js": "./src/ui.js?v=a1f59b972d"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=30408c1084">
+  <link rel="stylesheet" href="css/estilo.css?v=88bbd420f8">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -166,7 +166,7 @@
       <div class="arr-pie">
         <div class="arr-consejos" id="arr-consejos">
           <span class="arr-consejos-titulo">Consejo</span>
-          <div class="arr-tips" id="arr-tips"></div>
+          <div class="arr-tips" id="arr-tips"><p class="arr-tip arr-tip-fijo">Expándete rápido al principio: la tierra libre es más barata que la de tus vecinos.</p></div>
           <div class="arr-puntos" id="arr-puntos" aria-hidden="true"></div>
         </div>
         <p id="arr-paso" class="arr-paso">Preparando el cuartel…</p>
@@ -993,9 +993,9 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14h12M3.5 14V9M7 14V5.5M10.5 14V8M14 14V3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         <span class="punto-aviso" hidden></span>
       </button>
-      <button type="button" id="btn-mi-nacion" class="btn-mi-nacion" title="Ir a tu nación (tecla C)">
+      <button type="button" id="btn-mi-nacion" class="btn-mi-nacion" title="Ir a tu país (tecla C)">
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        <span>Mi nación</span>
+        <span>Ir a mi país</span>
       </button>
       </span>
       <!-- Emojis: a todos, sobre tu nación (los tuyos; más en la tienda) -->
@@ -1460,6 +1460,18 @@
   </div>
 
   <!-- Restablecer los ajustes -->
+  <!-- Tu nombre, una sola vez antes de la primera partida (ya viene uno propuesto) -->
+  <div id="dialogo-nombre" class="pantalla dialogo" aria-labelledby="dn-titulo" hidden>
+    <div class="dialogo-caja dialogo-pequeno">
+      <header class="dialogo-cab"><h2 id="dn-titulo">¿Cómo te llamamos?</h2></header>
+      <div class="dialogo-cuerpo">
+        <p class="nota">Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.</p>
+        <div class="dn-fila"><input id="dn-nombre" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" aria-label="Tu nombre"><button type="button" id="dn-otro" class="btn-sec dn-otro" aria-label="Proponer otro nombre" title="Proponer otro">🎲</button></div>
+      </div>
+      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>Saltar</button><button type="button" id="dn-jugar" class="principal">¡A jugar!</button></div>
+    </div>
+  </div>
+
   <div id="dialogo-restablecer" class="pantalla dialogo" role="alertdialog" aria-labelledby="dr-titulo" hidden>
     <div class="dialogo-caja dialogo-pequeno">
       <header class="dialogo-cab"><h2 id="dr-titulo">¿Restablecer los ajustes?</h2></header>
@@ -1496,6 +1508,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=e598e45e39"></script>
+  <script type="module" src="./src/main.js?v=7284516449"></script>
 </body>
 </html>

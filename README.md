@@ -1,7 +1,7 @@
 # Trinchera
 
-> Repositorio: `SSUAVDRON/CONQUISTAMUNDIAL`. La rama `main` tiene el código y
-> la rama `hostinger`, solo la web que publica Hostinger. Algunos nombres
+> Repositorio: `SSUAVDRON/CONQUISTAMUNDIAL`. La rama `main` tiene el código y,
+> en `web/` y `prueba/`, la web empaquetada que publica Hostinger. Algunos nombres
 > internos (`dist/dominia.html`, `package.json`) conservan el primer nombre
 > provisional del proyecto, «dominia».
 
@@ -10,6 +10,37 @@ pequeño territorio en un mundo generado al azar y compites contra naciones
 controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
+
+**Web rápida y camino corto hasta jugar (2-dic-2026, `doc-2.7`).** Primera
+fase del plan de depuración (móvil y PC):
+
+- **Duración de antes.** Con la expansión orgánica la partida contra la IA se
+  había alargado. El relleno de tierra libre recupera su ritmo a mitad de
+  partida: `growPace` sube de 0,8 a 1 entre los 90 y los 150 s tras el
+  despliegue (`growPaceRampFrom`/`growPaceRampTo`; la apertura no cambia).
+  Herramienta nueva `herramientas/duracion.js`: juega partidas completas sin
+  pantalla (el mundo, 90 naciones, sus colonias) y escribe `docs/duracion.md`.
+  Con 14 semillas, mediana de 13:48 (antes de doc-2.6, 13:34).
+- **La web publica el paquete.** Hostinger sirve el juego empaquetado desde el
+  propio repositorio (`web/` y `prueba/`, ver «Publicarlo en la web»), no los
+  ~90 módulos sueltos.
+- **Cada mapa en su archivo.** El menú ya no baja los 7 MB de todos los mapas:
+  arranca con el del mundo (~620 KB comprimido) y cada uno de los demás se baja
+  al elegirlo o al jugarlo. Las miniaturas del menú vienen ya hechas
+  (`mini-<id>-<huella>.png`, 25-90 KB cada una) y se piden solo cuando se ven.
+- **Arranque sin esperas.** Un consejo y la barra salen en el HTML antes de que
+  llegue el código; el menú ya no espera a la cuenta (se sincroniza por
+  detrás), al mapa del mundo ni a pintar su relieve (se prepara en un rato
+  libre), ni a «Toca para entrar» (la música empieza con el primer toque).
+  En local, el menú sale a los ~2 s (antes ~6).
+- **Directo a elegir sitio.** Contra la IA ya no hay presentación (la
+  clasificatoria la deja, 3 s; las salas en línea también, 3 s). Mientras
+  eliges sitio el HUD queda limpio: sin edificios, ataque, ayuntamiento ni
+  clasificación, y los lugares del mapa, solo con su icono pequeño.
+- **Un solo nombre.** Quien no tiene nombre recibe uno al azar («Comandante
+  Robles») que se usa igual en la cabecera, en la partida y en línea (adiós a
+  «Sin nombre», «Mi nación» y «Recluta 1234»); antes de la primera partida se
+  ofrece cambiarlo, una sola vez. El botón «Mi nación» pasa a «Ir a mi país».
 
 **Píxeles, expansión orgánica y mapas nuevos (2-dic-2026, `doc-2.6`).** Tres
 cambios que se ven nada más empezar:
@@ -113,8 +144,9 @@ rayas no se deformen), así que no se para aunque un paso ocupe el hilo
 principal. Al terminar, «Listo»,
 y la pantalla se abre como **dos puertas** (arriba y abajo) que dejan ver el
 menú, que entra escalonado: cabecera, pestañas y tarjetas. Dura lo justo
-(1,8 s como mínimo, para que dé tiempo a leer un consejo) y, con movimiento
-reducido, sin animaciones. Lo que salía al abrir (un reto `?reto`, una
+(medio segundo como mínimo: el menú no espera a la cuenta, al mapa del mundo
+ni a pintar su relieve, que se preparan después) y, con movimiento reducido,
+sin animaciones. Lo que salía al abrir (un reto `?reto`, una
 clasificatoria que quedó a medias) espera a que acabe.
 
 El menú va fluido también en móviles. Medido con Playwright en un Pixel 7 con
@@ -246,16 +278,16 @@ bloquea el navegador.
 - **Clasificación** (Rangos, Global, Tus récords e Historial) es ahora una página
   a la que se llega desde Competitivo.
 
-**Presentación de la partida.** Antes de empezar (no en el tutorial), unos
-segundos a pantalla completa con **los participantes** en tarjetas de
+**Presentación de la partida.** En la clasificatoria y en las salas en línea
+(contra la IA se va directo a elegir sitio), 3 s a pantalla completa con **los participantes** en tarjetas de
 estandarte: su emblema con el **marco** que llevan, nombre (con su color),
 título, **nivel** y, en la clasificatoria, **su rango** (insignia, liga y PL; «En
 colocación» si aún no tiene). Contra la IA, tu tarjeta junto a la de la IA (sus
 naciones y la dificultad). Debajo, **las naciones en juego** con sus banderas, y
 una cuenta atrás con redoble, cuernos y un tambor en los tres últimos
 segundos. Las tarjetas se adaptan a cuántos son: grandes hasta 4, medianas hasta
-8 y, con más, fichas compactas en rejilla (emblema, nombre, nivel y rango). Contra
-la IA se puede saltar («Empezar ya», Intro o Escape); en una sala dura lo mismo
+8 y, con más, fichas compactas en rejilla (emblema, nombre, nivel y rango). En la
+clasificatoria contra la IA se puede saltar («Empezar ya», Intro o Escape); en una sala dura lo mismo
 para todos y el anfitrión espera además a que todos hayan cargado. La partida
 **no avanza** ni durante la carga ni durante la presentación (antes, en una sala,
 cada uno podía adelantar unos turnos por su cuenta antes de sincronizarse). En
@@ -672,12 +704,15 @@ navegador. Es el fichero que puedes mandar a alguien o subir tal cual. El
 JavaScript va **compactado** (sin comentarios ni sangría, ~20 % menos; ver
 `herramientas/compactar.js`, que solo quita eso y tiene su test de que la
 simulación da la misma partida turno a turno). Se crea también `dist/web/`, lo
-que se sube al hosting: `index.html` **sin los mapas** (~380 KB comprimido) y
-`mapas-<huella>.json` aparte (terreno y relieve, ~1,5 MB comprimido). Los
-mapas casi nunca cambian y llevan la huella en el nombre: el navegador los
-guarda para siempre y cada versión nueva del juego se descarga en una quinta
-parte de lo que pesaba (antes ~2 MB por versión). Si la descarga de los mapas
-falla, la pantalla de carga lo reintenta sola.
+que se sube al hosting: `index.html` **sin el terreno de los mapas** (~860 KB
+comprimido), un `mapas-<id>-<huella>.json` por mapa (terreno, relieve, fondo
+del mar y ríos; el del mundo, ~620 KB comprimido) y una miniatura
+`mini-<id>-<huella>.png` por mapa para el menú (pintada como en el juego por
+`herramientas/miniaturas.js`, con el color a 5 bits). Se baja solo el mapa que
+se juega: el del mundo nada más arrancar y los demás al elegirlos o al
+empezar una partida en ellos (`src/mapas-carga.js`). Los mapas casi nunca
+cambian y llevan la huella en el nombre: el navegador los guarda para siempre.
+Si la descarga de un mapa falla, se reintenta sola.
 
 **Para desarrollar:**
 
@@ -698,56 +733,42 @@ El juego son ficheros estáticos. La **tabla global de rangos** y las
 SQLite o MySQL); sin él, el juego funciona igual, sin cuentas, y el rango se
 guarda en cada navegador.
 
-**Con Git (Hostinger), en dos pasos.** Se sirve el juego **empaquetado en un
-solo archivo** (`index.html` con su JavaScript y su CSS dentro, de `dist/web/`):
-no puede mezclar versiones como pasaba con los módulos sueltos y la caché de la
-CDN. Los mapas van en `mapas-<huella>.json`, con caché permanente
-(`immutable`): si cambian, cambia su nombre. El
-paquete lleva un sello de compilación (commit y fecha) que se ve en Ajustes y en
-`<meta name="trinchera-build">`.
+**Con Git (Hostinger), en dos pasos.** Hostinger despliega la rama `main` en
+la raíz de la web (hPanel → Avanzado → Git, con despliegue automático por
+webhook). La web sirve el juego **empaquetado en un solo archivo**
+(`index.html` con su JavaScript y su CSS dentro, de `dist/web/`), que carga
+mucho antes que los ~90 módulos de desarrollo y no puede mezclar versiones con
+la caché de la CDN. Va dentro del propio repositorio:
 
 ```bash
-bash herramientas/hostinger.sh prueba       # rama hostinger-prueba → …/prueba/
-bash herramientas/hostinger.sh produccion   # rama hostinger (el mismo index.html validado en prueba)
+bash herramientas/hostinger.sh prueba       # → carpeta prueba/  (https://tu-web/prueba/)
+bash herramientas/hostinger.sh produccion   # → carpeta web/ (la raíz): lo mismo validado en prueba
 ```
 
-En hPanel → Avanzado → Git, con el repositorio
-`git@github.com:SSUAVDRON/CONQUISTAMUNDIAL.git` (la clave SSH de hPanel en
-GitHub → Settings → Deploy keys, solo lectura):
-
-1. **Prueba**: un repositorio con la rama `hostinger-prueba` y el directorio
-   `prueba` → se valida en `https://tu-web/prueba/` (Ajustes muestra la
-   compilación esperada; «Crear sala» abre el formulario; Partida rápida, el HUD
-   nuevo).
-2. **Producción**: la raíz (directorio en blanco) con la rama **`hostinger`**
-   (no `main`). Si hPanel pide la carpeta vacía, borra ese despliegue, vacía
-   `public_html` y vuelve a añadirlo.
-3. **Purga la caché de la CDN** en hPanel tras cada publicación en producción.
-4. Comprueba la dirección normal, sin parámetros, en una pestaña nueva y en un
-   navegador que ya tenía la versión anterior (recarga normal).
-
-Con el webhook de «Despliegue automático» (GitHub → Settings → Webhooks), cada
-subida a esas ramas se publica sola. El `.htaccess` de las ramas no deja leer
-`.git`, pide revalidar el HTML siempre (`no-cache, must-revalidate`) y deja
-los mapas en caché un año.
-
-**Rama `main` tal cual** (módulos sueltos): el `.htaccess` de la raíz no deja
-leer `.git`, `tests/`, `herramientas/`, `docs/` ni los `.md`, y pide comprobar
-siempre la última versión. Para que la CDN no mezcle módulos de versiones
-distintas, `index.html` lleva un *import map* con la huella del contenido de
-cada módulo (`src/render.js?v=…`): cada archivo cambia de dirección solo cuando
-cambia. Tras tocar `src/` o `css/`: `node herramientas/versionar.js` (un test
-falla si se olvida). Como la huella va en la dirección, el `.htaccess` deja que
-el **navegador** guarde esos módulos y la hoja de estilos 7 días sin volver a
-preguntar (`private, max-age=604800, immutable`; la CDN no los guarda):
-`index.html` se comprueba siempre y, si un módulo cambia, cambia su dirección.
-Es lo que sirve hoy la web (la raíz despliega `main`).
+- **`prueba`** empaqueta, copia `dist/web/` a `prueba/` con su propia copia de
+  `api/` (y por tanto su propia base de datos, `trinchera-rangos-prueba.sqlite`),
+  hace un commit y sube la rama actual y `main`. Se valida en
+  `https://tu-web/prueba/` (Ajustes muestra la compilación).
+- **`produccion`** copia byte a byte lo de `prueba/` a `web/`, hace un commit y
+  sube. Después, **purga la caché de la CDN** en hPanel.
+- El `.htaccess` de la raíz sirve `web/index.html` en `/` (la dirección no
+  cambia, así que `api/…` sigue siendo el de la raíz) y los `mapas-*.json` y
+  `mini-*.png` que pide desde `web/`. El `index.html` de desarrollo de la raíz no se sirve: quien
+  lo pida a mano va a `/`. Tampoco se sirven `.git`, `tests/`, `herramientas/`,
+  `docs/` ni los `.md`. Los HTML se revalidan siempre (`no-cache`) y los mapas
+  llevan su huella en el nombre, así que se guardan un año (`immutable`).
+- `web/` y `prueba/` están marcadas en `.gitattributes` como generadas (sin
+  diferencias línea a línea). Las antiguas ramas `hostinger` y
+  `hostinger-prueba` ya no se usan.
+- Cuando hay una versión nueva publicada, la entrada a una sala lo detecta
+  comparando el sello de compilación (`<meta name="trinchera-build">`) y
+  recarga sola.
 
 **A mano:** sube `dist/dominia.html` como `index.html` a la carpeta que quieras
 (todo en uno), o el contenido de `dist/web/` (más ligero en cada versión).
 
-**Tabla de rangos en Hostinger**: `api/rangos.php` va con la web (en `main` y
-en las ramas de `hostinger.sh`) y **no hace falta configurar nada**: la primera
+**Tabla de rangos en Hostinger**: `api/rangos.php` va con la web (en `main`, y
+su copia en `prueba/api/`) y **no hace falta configurar nada**: la primera
 vez crea una base de datos SQLite **fuera de `public_html`** (junto a esa
 carpeta, donde la web no la puede servir): `trinchera-rangos.sqlite`, y
 `trinchera-rangos-prueba.sqlite` para el despliegue de `…/prueba/`. Para
@@ -863,7 +884,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.6` (`doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.7` (`doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -1209,11 +1230,11 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 | Gráficos | Mapa físico en píxeles nítidos, casilla a casilla: verdes en las tierras bajas, ocres en mesetas y desiertos (con arenales en las cuencas), roca parda en las montañas y nieve en las cumbres y hacia los polos, según la altura real y el clima (en la franja de desiertos las tierras bajas tiran a arena); dentro de cada suelo el tono cambia con la altura y el relieve se sombrea con luz del noroeste. En los mapas reales la altura es la de verdad (ETOPO1 de NOAA); en los aleatorios, la del generador. La orilla es una casilla más oscura y el mar, azul marino según su fondo real (plataformas claras, fosas oscuras), con una franja clara junto a la costa. **Territorio en píxel puro** (`doc-2.6`): un píxel por casilla sin suavizar; relleno con saturación hasta 0,6 y luz 0,45-0,66 al 78 % de opacidad (el tuyo, hasta 0,82 de saturación), las colonias en tonos de tierra y piedra al 66 %. Frontera de dos casillas en dos tonos: la del borde, entera, en el tono **oscuro y saturado** de la nación, y la de detrás a medio camino (la tuya, blanca y tu color vivo; tus aliados, verde). **Cada nación de la IA elige su color al empezar** (`assignNationColors` en `colors.js`): de una paleta de 72 (24 tonos × 3 luces), el que más se distingue a la vista (ΔE en CIELAB, tal como se pinta) de sus vecinas y de los jugadores, sin azar (igual en todos los navegadores en línea) y sin tocar la simulación; las colonias, en 12 tonos apagados de tierra y piedra. **Los barcos llevan la bandera de su país** en un mástil (o un paño de su color con su emblema si es una nación inventada); en las lanchas de desembarco va dentro de la etiqueta de sus tropas. **Los trozos sueltos de una nación** (un enclave, una isla, lo que queda al otro lado de un río) llevan su bandera: se buscan en la rejilla de los nombres, en un fotograma aparte (medio milisegundo en el Mediterráneo): la capa del territorio lleva 2×2 píxeles por casilla y la frontera solo ocupa la mitad que da al vecino (media casilla; entre dos países, una casilla en total). Nombres y tropas en gris oscuro. Tu nación se resalta: frontera blanca por fuera y tu color por dentro, y nombre en color vivo. **De cerca, fronteras finas y con textura** (`_drawDetail` en `render.js`): con la casilla a 2,6 píxeles de pantalla o más (3 en el móvil), el territorio se pinta en una capa aparte a 4×4 píxeles por casilla, por bloques de 32×32 casillas que se pintan al verse (con un tope de 4-5 ms por fotograma; mientras, la capa normal) y se sueltan al alejar un rato: la frontera es una línea oscura y saturada de un cuarto de casilla (blanca la tuya, verde la de tus aliados), una banda del color vivo de la nación y otra a medias hasta el relleno, que lleva un ligero mosaico de 4 tonos; las colonias, más suaves. Como mucho 360 bloques (240 en el móvil); si la vista pide más, la capa normal. Alejado, cuando un píxel de la capa normal mide menos de uno de pantalla, se dibuja suavizada para que las fronteras no salgan a trozos. **Repintado diferido:** con el mundo a zoom de juego se ve ~4 % del mapa, así que lo que cambia lejos de la pantalla (fuera de la vista y un bloque de margen) no se pinta: su bloque de 64×64 casillas se marca y se repinta entero al acercarse a la vista (0,2 ms por bloque, con tope de 5-6 ms por fotograma; al alejarse del todo, lo que se ve queda al día en ~0,3 s). Comprobado píxel a píxel contra un repintado completo (5,3 M de casillas, 0 distintas). En un Pixel 7 con la CPU ×4 más lenta, el repintado del territorio pasó de ~3,7 s a ~1 s de cada 20 y los fotogramas lentos de ~20-40 % a ~6-15 %. Las **pastillas de ataque** se dibujan con su fondo y emoji ya dibujados y la cifra con dígitos ya dibujados (antes, el emoji en cada fotograma), y los ataques en los que estás se buscan una vez por turno en vez de recorrer los cientos del mundo en cada fotograma. Las casillas recién conquistadas brillan un instante (se pintan en el propio territorio, sin coste por fotograma), saltan chispas y humo en los frentes y unas flechas marcan hacia dónde avanza cada ataque. Barcos dibujados con su rumbo y estela; misiles con humo y sombra; explosión con fogonazo, onda expansiva, hongo de humo y cráter; los misiles vuelan al 40 % de la velocidad de antes (se ven venir) y los antimisiles **lanzan un proyectil** que sale de la batería con un fogonazo, persigue al misil con su estela y, si acierta, lo **revienta en el aire** (estallido, metralla que cae y rótulo «¡DERRIBADO!»; si falla, «FALLO» y el misil sigue). Todo se desactiva con «Animaciones del mapa» en Ajustes → Gráficos (y las partículas, el temblor y la viñeta, por separado). |
 | Edificios en el mapa | Pictogramas lisos (bloque de edificios, ancla, fábrica, torre, misil, lanzador, barco), pequeños y discretos: en el mapa, en claro sobre un disco oscuro semitransparente (un triángulo para silo y antimisiles) con un anillo fino del color del dueño (y filo blanco si son tuyos). En el panel, el pictograma blanco con su tecla arriba a la izquierda y el precio. |
 | Territorio y nombres | Cada nación se pinta en su color, casi opaco (el relieve se intuye debajo), con un borde de casillas enteras en su tono oscuro; el tuyo con borde blanco y tus aliados con franjas y borde verdes. Los nombres van en texto oscuro con un halo claro y las tropas de los rivales en blanco con un contorno oscuro suave (lo tuyo, en tu color vivo). Al alejar la cámara los nombres no encogen con el país: tienen un tamaño mínimo legible (las colonias, algo menor); los de los bots solo salen con la cámara cerca o si el país se ve grande, y, si dos se pisan, se ve el del país más grande (antes tú, tus aliados y los demás jugadores; las colonias, al final). Los **jugadores de verdad** llevan delante del nombre una insignia redonda de su color con una silueta de persona, para distinguirlos de los bots.|
-| Sonido | **Música medieval y bélica** compuesta y sintetizada al momento (`src/musica.js`, sin ficheros de audio), en re menor (eólico, dórico y la cadencia andaluza): laúd de cuerda pulsada de verdad (Karplus-Strong), cuerno de guerra, flauta con soplo, coro de voces graves («ah», con formantes), bordón de zanfona (re y la de fondo) y tambores de guerra, tamboril, caja con redoble y gong. Tres ambientes que se cruzan en el compás siguiente: **menú** (procesión majestuosa, 84 pulsaciones: laúd, cuerno con el tema y tambores lentos), **calma** (76: laúd y flauta, tambor como un latido) y **guerra** (100: tambores de batalla, bajo al galope, coro y llamadas de cuerno), que suena mientras luchas contra una nación (no una colonia) o te atacan, y 20 s después; al acabar la guerra vuelve la calma al terminar la frase. Cada frase de 4 compases elige progresión y arreglo, así que no se repite igual. Las fanfarrias y avisos grandes apartan la música un momento. **Efectos del menú**: madera al pulsar, un roce casi inaudible al pasar el ratón por modos, pestañas y botones principales, pergamino al cambiar de pestaña, diálogos que se despliegan y se recogen, pestillo en los interruptores, tambor y acorde de laúd al elegir modo, espada que se desenvaina al equipar, monedas al comprar, tambor y cuerno al decir «Estoy listo», un tambor por segundo en la cuenta atrás de la sala y fanfarria al subir de nivel (campana con logros nuevos). **Tonos de apertura**: mientras carga el juego, un amanecer en las trincheras (coro grave que crece, un tambor lejano y una llamada de cuerno suave); cuando las puertas se abren y se despliega el menú, una fanfarria (golpe y gong, un rasgueo de laúd en re mayor, cuernos y coro) y empieza la música del menú, que espera hasta entonces. Los navegadores no dejan sonar nada antes del primer gesto: si es así, la carga acaba con «Toca para entrar» (o «Pulsa en cualquier sitio para entrar») y ese toque abre las puertas con su fanfarria; si el navegador ya deja sonar, o con el sonido silenciado o apagado, no se espera. **Efectos de la batalla**, pensados para no cansar aunque ataques o te ataquen mucho: un aviso corto **solo al dar una orden de ataque nueva** (dos golpes apagados de tambor y una quinta de laúd contra una nación; una nota de laúd contra tierra libre o una colonia), como mucho uno cada 0,9 s y más flojo si se amontonan; **cuando una nación empieza a atacarte**, un tambor lejano y un cuerno suave, como mucho uno cada 20 s; nada mientras avanzas ni al perder casillas, ni choques o gritos de fondo (la música ya pasa a «guerra»). Estandarte clavado al desplegarte, tambores, cuernos y gong al empezar la conquista, cuerno suave que baja al retirarte, martillo en las obras y cada edificio terminado con su sonido (campana de iglesia en la ciudad, de barco en el puerto, yunque en la fábrica, piedra en el puesto defensivo, mecanismo en el silo y los antimisiles), fanfarria con gong y coro al conquistar una nación, tambor y campana lejana cuando cae otra (como mucho uno cada 3 s), arpa y campana al firmar una alianza, cuernos disonantes en una traición, remos al botar un barco, explosión mayor con la bomba H, y victoria (fanfarria, coro, campanas y gong) o derrota (lamento del coro y cuerno que cae). Las envolventes empiezan en silencio desde que se crean (antes, la primera muestra de cada sonido salía a volumen completo: un chasquido). En Ajustes: música y efectos por separado con su volumen; botón de altavoz en la barra superior (o tecla **N**) para silenciarlo todo. Empieza a sonar con el primer clic (los navegadores no dejan sonar antes). |
+| Sonido | **Música medieval y bélica** compuesta y sintetizada al momento (`src/musica.js`, sin ficheros de audio), en re menor (eólico, dórico y la cadencia andaluza): laúd de cuerda pulsada de verdad (Karplus-Strong), cuerno de guerra, flauta con soplo, coro de voces graves («ah», con formantes), bordón de zanfona (re y la de fondo) y tambores de guerra, tamboril, caja con redoble y gong. Tres ambientes que se cruzan en el compás siguiente: **menú** (procesión majestuosa, 84 pulsaciones: laúd, cuerno con el tema y tambores lentos), **calma** (76: laúd y flauta, tambor como un latido) y **guerra** (100: tambores de batalla, bajo al galope, coro y llamadas de cuerno), que suena mientras luchas contra una nación (no una colonia) o te atacan, y 20 s después; al acabar la guerra vuelve la calma al terminar la frase. Cada frase de 4 compases elige progresión y arreglo, así que no se repite igual. Las fanfarrias y avisos grandes apartan la música un momento. **Efectos del menú**: madera al pulsar, un roce casi inaudible al pasar el ratón por modos, pestañas y botones principales, pergamino al cambiar de pestaña, diálogos que se despliegan y se recogen, pestillo en los interruptores, tambor y acorde de laúd al elegir modo, espada que se desenvaina al equipar, monedas al comprar, tambor y cuerno al decir «Estoy listo», un tambor por segundo en la cuenta atrás de la sala y fanfarria al subir de nivel (campana con logros nuevos). **Tonos de apertura**: mientras carga el juego, un amanecer en las trincheras (coro grave que crece, un tambor lejano y una llamada de cuerno suave); cuando las puertas se abren y se despliega el menú, una fanfarria (golpe y gong, un rasgueo de laúd en re mayor, cuernos y coro) y empieza la música del menú, que espera hasta entonces. Los navegadores no dejan sonar nada antes del primer gesto: si es así, el menú se abre igual (sin «Toca para entrar») y la música empieza con el primer toque. **Efectos de la batalla**, pensados para no cansar aunque ataques o te ataquen mucho: un aviso corto **solo al dar una orden de ataque nueva** (dos golpes apagados de tambor y una quinta de laúd contra una nación; una nota de laúd contra tierra libre o una colonia), como mucho uno cada 0,9 s y más flojo si se amontonan; **cuando una nación empieza a atacarte**, un tambor lejano y un cuerno suave, como mucho uno cada 20 s; nada mientras avanzas ni al perder casillas, ni choques o gritos de fondo (la música ya pasa a «guerra»). Estandarte clavado al desplegarte, tambores, cuernos y gong al empezar la conquista, cuerno suave que baja al retirarte, martillo en las obras y cada edificio terminado con su sonido (campana de iglesia en la ciudad, de barco en el puerto, yunque en la fábrica, piedra en el puesto defensivo, mecanismo en el silo y los antimisiles), fanfarria con gong y coro al conquistar una nación, tambor y campana lejana cuando cae otra (como mucho uno cada 3 s), arpa y campana al firmar una alianza, cuernos disonantes en una traición, remos al botar un barco, explosión mayor con la bomba H, y victoria (fanfarria, coro, campanas y gong) o derrota (lamento del coro y cuerno que cae). Las envolventes empiezan en silencio desde que se crean (antes, la primera muestra de cada sonido salía a volumen completo: un chasquido). En Ajustes: música y efectos por separado con su volumen; botón de altavoz en la barra superior (o tecla **N**) para silenciarlo todo. Empieza a sonar con el primer clic (los navegadores no dejan sonar antes). |
 | Rendimiento | Mar y tierra van en una sola imagen y solo se dibuja la parte visible (alejado, desde una copia reducida); el territorio se sube a la tarjeta gráfica por bloques de 64×64 casillas (128×128 píxeles) y solo los que cambian y se ven; las alianzas entre bots no obligan a repintar; los nombres se recalculan sobre una rejilla gruesa y en tres fotogramas seguidos (sin tirón periódico), conservan su opacidad entre cálculos y el que ya se ve tiene preferencia si dos se pisan (no parpadean); la clasificación se reordena una vez por segundo y solo mide sus filas si cambia el orden. Solo brilla el terreno ganado en combate: el de tierra libre no (al empezar crecen cientos de países a la vez y el brillo hacía latir el mapa entero). En pantallas de alta densidad, si el equipo no llega a ~40 fps el mapa se dibuja a menos píxeles (los paneles siguen nítidos). **El turno se reparte entre fotogramas** (`Game.tickPart`, con el mismo resultado que `tick()`, probado en `tests/turno-partes.test.js` y en línea en `tests/conexion.test.js`): 4 ms de simulación por fotograma (12-14 si va atrasada), en solitario y en línea; antes, en plena expansión del mundo cada turno alargaba un fotograma (un tirón diez veces por segundo; en el ordenador, de 79 fotogramas lentos en 30 s a 13). Con la pestaña oculta, turnos enteros. Como mucho 3 turnos por fotograma: si el equipo va justo, la partida va un pelín más lenta en vez de dar tirones. El cerco marca durante cada comprobación la bolsa que es demasiado grande para una colonia (antes cada casilla de su frente la volvía a recorrer entera): la mitad de casillas recorridas por turno al principio de la partida. Los nombres se guardan ya dibujados como imágenes (solo se rehacen si cambian) y las cifras de tropas se componen con un juego de dígitos pre-dibujados, en vez de dibujar texto con contorno en cada fotograma. La IA no repite cálculos de vecinos dentro del mismo turno y las colonias solo miran su frontera si de verdad pueden expandirse. Las estelas de los barcos fuera de pantalla no se dibujan y las de barcos ajenos van sin contorno oscuro; los cercos se buscan por tandas y las rutas de mercantes, de una en una (ver Combate y Barcos): en un Pixel 7 con la CPU ×4 más lenta, los fotogramas de más de 100 ms pasaron de ser habituales a ~5 de cada 2.000. Cada casilla que cambia de dueño repinta ella y sus vecinas: se apuntan sin repetir y se pintan una vez por fotograma (en un frente compacto la misma casilla salía hasta 9 veces; comprobado píxel a píxel). **En el móvil**, con la resolución automática ya al mínimo y aún por encima de ~30 ms por fotograma unos segundos, en esa partida se bajan solos los efectos del mapa y las partículas (sin tocar tus ajustes). Los nombres bajo los puntos de interés también se guardan como imagen. |
 | Estabilidad | Si el navegador descarta el contenido de los lienzos (Chrome en Android, con poca memoria o al volver de otra app: el mapa se quedaba en negro y sin territorio el resto de la partida), se detecta (eventos `contextlost`/`contextrestored`, `isContextLost()` cada 2 s y al volver a la pestaña) y se rehace todo: terreno, territorio (sus píxeles siguen en memoria), nombres, sprites, minimapa e iconos del panel; en el menú de partida, «🔄 Repintar el mapa» lo fuerza a mano. Cada fotograma pide el siguiente antes de nada y aísla simulación, dibujo, minimapa y paneles: un fallo no congela la partida, se registra (`src/errores.js`) y se puede copiar en Ajustes → Más → Último error. Al empezar otra partida o volver al menú se suelta la anterior antes de crear la nueva (~120 MB menos en el menú del móvil). Un cambio de alianza solo repinta las naciones afectadas; en el móvil, como mucho 2 turnos por fotograma. |
 | Móvil | En vertical, el panel de abajo va en tres filas cortas (cifras, fuerza de ataque en una línea y los 8 edificios a la vez, sin deslizar); en horizontal, todo en una sola fila baja. Clasificación (3 primeros y tú), un combate y los dos últimos avisos, más pequeños; galería de mapas con tarjetas pequeñas. En pantallas táctiles el mapa se dibuja a 1,5× como mucho (y baja antes si va justo), sin viñeta, sin desenfoque detrás de los paneles (obligaba a recalcularlo en cada fotograma) ni rayas animadas. Un mapa apaisado en un móvil en vertical empieza más cerca (no como una franja). |
-| Barra superior | (doc-2.6, con el estilo de la maqueta) De lado a lado, con filete dorado: la marca con su escudo, **tu bandera** (o tu emblema) y tu nombre, **tropas** (y su techo, la regeneración por segundo y una barra fina), **oro** (y lo que ganas por segundo) y **territorio** (porcentaje y casillas), cada cifra con su medallón dorado; el reloj, la campana de avisos, desarrollo, sonido, «Mi nación», emojis y el menú (engranaje). En el móvil, una sola barra corta: tu bandera y nombre, las tres cifras, el reloj, la campana y el menú. |
+| Barra superior | (doc-2.6, con el estilo de la maqueta) De lado a lado, con filete dorado: la marca con su escudo, **tu bandera** (o tu emblema) y tu nombre, **tropas** (y su techo, la regeneración por segundo y una barra fina), **oro** (y lo que ganas por segundo) y **territorio** (porcentaje y casillas), cada cifra con su medallón dorado; el reloj, la campana de avisos, desarrollo, sonido, «Ir a mi país», emojis y el menú (engranaje). En el móvil, una sola barra corta: tu bandera y nombre, las tres cifras, el reloj, la campana y el menú. |
 | Abajo a la izquierda | (doc-2.6) El **ayuntamiento** con su castillo (dibujado en canvas, `src/arte-hud.js`: tejados de pizarra, teja, azules y dorados y más torres según el nivel; en gris si aún no está fundado), «Ayuntamiento · Nv. N», los **próximos desbloqueos** y el botón grande de fundar o mejorar; debajo, oro, murallas y el banco con Guardar y Retirar. Sus cifras (oro, murallas y banco) llevan solo icono y valor; el rótulo sale al pasar el ratón. En el centro, la **fuerza de ataque** y, debajo, la **barra de edificios** con los tres grupos (Economía, Defensa y Ataque) a la vista y sus teclas. |
 | Derecha | (doc-2.6) Pantalla completa, acercar, alejar y «tu nación»; debajo, el minimapa. En el móvil, columna de botones bajo la barra (tu nación, zoom, minimapa —plegado al empezar—, desarrollo y emojis), la clasificación plegada en una píldora («91.º / 91») y, abajo, el ayuntamiento en una fila y la fuerza de ataque con los tres grupos en otra. |
 | Mapa | (doc-2.6) Los lugares de interés llevan una píldora oscura con filete dorado (verde si es tuyo) que nace de su icono: su nombre en dorado y lo que da («+1 barco · +25 % comercio»). La marca «TÚ» es verde. |
@@ -1254,7 +1275,7 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 - **T + clic en el mar**: botar un buque de guerra con esa zona de patrulla (fija)
 - **Mayús + clic** al construir: colocar varios seguidos · **Esc / clic derecho**: cancelar
 - **Clic derecho / mantener pulsado** sobre otra nación: ficha de diplomacia
-- **C** o botón **Mi nación**: la cámara vuela a tu nación · **+ / −**: zoom · **Esc**: cancelar lo abierto o, si no hay nada, abrir el menú en partida
+- **C** o botón **Ir a mi país**: la cámara vuela a tu nación · **+ / −**: zoom · **Esc**: cancelar lo abierto o, si no hay nada, abrir el menú en partida
 - **Puntero**: sobre tu nación flota la marca «TÚ»; si la pierdes de vista, una flecha en el borde de la pantalla apunta hacia ella (pulsarla te lleva). Se desactiva en Ajustes.
 - **Clic en una tarjeta de combate** (a la derecha): la cámara vuela a ese frente
 - Clic en la clasificación: la cámara vuela a esa nación y abre su ficha · Minimapa: un toque vuela allí; arrastrando, la vista sigue al dedo
