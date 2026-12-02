@@ -11,6 +11,38 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo más vistoso, plegable y pensado para el móvil (2-dic-2026).**
+
+- **Tu rango, arriba y a lo grande**: la insignia con un estallido de luz al
+  entrar (halo, onda y el nombre de la liga con brillo metálico), los PL que
+  cuentan desde 0 y la barra que se llena con `transform` (la anima el
+  compositor). Debajo, fichas con tus victorias, derrotas, porcentaje, racha
+  («🔥 3 seguidas») y escudo.
+- **Todo plegado y ampliable**: Ligas, Esta temporada, Tus partidas, Mejores,
+  Recompensas y Cómo funcionan los PL son apartados que se abren con su
+  cabecera (`<h2><button aria-expanded>`; el cuerpo plegado es `inert`). Cada
+  cabecera, cerrada, ya resume lo importante en una línea y una vista previa:
+  - Ligas: los ocho escalones con el tuyo latiendo y los PL que te faltan.
+  - Esta temporada: victorias, porcentaje, racha y la curva de tus PL.
+  - Tus partidas: la última (puesto, PL, hace cuánto) y las cinco últimas en
+    color.
+  - Mejores: tu puesto o quién lidera, con las insignias del podio.
+  - Recompensas: las monedas que te llevas ahora mismo.
+  - Cómo funcionan los PL: lo que ganas si ganas y lo que pierdes si quedas
+    el último.
+  El contenido de un apartado solo se dibuja al abrirlo, y los que dejas
+  abiertos se recuerdan (`trinchera.cpAbiertos`).
+- **Presumir**: botón junto a tu rango que dibuja tu tarjeta de rango en una
+  imagen de 1080×1350 (`src/presumir.js`): la insignia grande con la luz de tu
+  liga, la liga y los PL con su barra, tu emblema y tu nombre en su color, tu
+  título y nivel, y cuatro cifras de la temporada. En el móvil se comparte
+  directamente (WhatsApp, Instagram…) con `navigator.share`; donde no se
+  puede, «Guardar imagen».
+- **Móvil**: tu ficha pasa a ser una píldora (emblema, nombre, título y
+  nivel) y los huecos de la escuadra, fichas de una línea, así que la
+  insignia, la liga, los PL y «Buscar partida» caben sin desplazarse. Las
+  cabeceras de los apartados ponen la vista previa bajo el resumen.
+
 **Depuración: rendimiento y limpieza (2-dic-2026).**
 
 - **HUD sin `:has()`**: diez reglas del HUD miraban con `:has()` dentro de
