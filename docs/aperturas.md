@@ -1,6 +1,6 @@
 # Calibración de aperturas
 
-Generado por `node herramientas/aperturas.js` (motor doc-2.5; perfiles clasico-17 / trinchera-15). La partida rápida del menú: el mundo con 90 naciones de la IA en dificultad normal y 300 colonias; semillas 1, 2, 3. Sin pantalla y determinista: para cada semilla, las seis partidas tienen las mismas naciones, colonias y semilla, y solo cambian la salida y las órdenes. 36 partidas en 405 s.
+Generado por `node herramientas/aperturas.js` (motor doc-2.6; perfiles clasico-18 / trinchera-16). La partida rápida del menú: el mundo con 90 naciones de la IA en dificultad normal y 300 colonias; semillas 1, 2, 3. Sin pantalla y determinista: para cada semilla, las seis partidas tienen las mismas naciones, colonias y semilla, y solo cambian la salida y las órdenes. 36 partidas en 541 s.
 
 Tropas, techo y banco en cifras del HUD (internas ÷ 10); oro e ingreso pasivo tal cual. «Comprometidas» = tropas en ataques y barcos (ya no defienden). Tiempos en segundos desde el final del despliegue.
 
@@ -12,17 +12,17 @@ Tropas, techo y banco en cifras del HUD (internas ÷ 10); oro e ingreso pasivo t
 
 **Salidas:** «Recomendada» = la del botón «Elegir por mí» (`recommendSpawn`: zona inicial completa, sitio libre, lejos de las naciones); «Al azar» = una casilla válida al azar, repetible por semilla.
 
-## Clásico (clasico-17)
+## Clásico (clasico-18)
 
 ### Salidas
 
 | Semilla | Salida | Zona inicial | Recortes | Terreno | Sitio libre | Nación más cercana | Ataques < 60 s (expansión / economía / banco) |
 |---|---|---|---|---|---|---|---|
-| 1 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2892 km | 0 / 0 / 0 |
+| 1 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2876 km | 0 / 0 / 0 |
 | 1 | Al azar | 88/88 | — | llanura 100 % | amplio | 342 km | 0 / 0 / 0 |
-| 2 | Recomendada | 88/88 | — | llanura 100 % | amplio | 4123 km | 0 / 0 / 0 |
+| 2 | Recomendada | 88/88 | — | llanura 100 % | amplio | 4151 km | 0 / 0 / 0 |
 | 2 | Al azar | 64/88 ⚠ | recortada por costa 24 | llanura 100 % | amplio | 1441 km | 0 / 0 / 0 |
-| 3 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2233 km | 0 / 0 / 0 |
+| 3 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2261 km | 0 / 0 / 0 |
 | 3 | Al azar | 83/88 ⚠ | recortada por costa 5 | meseta 100 % | amplio | 484 km | 0 / 0 / 0 |
 
 Zonas iniciales incompletas: recomendada 0/3, al azar 2/3.
@@ -31,101 +31,101 @@ Zonas iniciales incompletas: recomendada 0/3, al azar 2/3.
 
 | Apertura | Salida | Territorio | Techo | Disponibles | Comprometidas | Banco | Oro | Ingreso | Ataques < 60 s | Primera obra |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Expansión | Recomendada | 4230 cas. | 31,2k | 31,4k | 0 | 9,4k | 171,4k | 1,5k/s | 0,0 | — |
-| Expansión | Al azar | 1877 cas. | 23,0k | 23,0k | 0 | 6,9k | 157,6k | 1,4k/s | 0,0 | — |
-| Economía | Recomendada | 3193 cas. | 27,9k | 27,1k | 0 | 7,5k | 13,8k | 1,7k/s | 0,0 | Mejorar la capital (112 s) |
-| Economía | Al azar | 1097 cas. | 19,4k | 19,4k | 0 | 5,8k | 150,1k | 1,3k/s | 0,0 | Mejorar la capital (120 s) |
-| Banco y defensa | Recomendada | 3019 cas. | 27,3k | 26,2k | 0 | 8,2k | 11,9k | 1,7k/s | 0,0 | Mejorar la capital (113 s) |
-| Banco y defensa | Al azar | 959 cas. | 18,7k | 18,7k | 0 | 5,6k | 148,5k | 1,3k/s | 0,0 | — |
+| Expansión | Recomendada | 3549 cas. | 29,1k | 29,1k | 0 | 8,7k | 168,9k | 1,5k/s | 0,0 | — |
+| Expansión | Al azar | 2011 cas. | 23,6k | 23,6k | 0 | 7,1k | 158,3k | 1,4k/s | 0,0 | — |
+| Economía | Recomendada | 2463 cas. | 25,3k | 24,5k | 0 | 6,0k | 30,5k | 1,7k/s | 0,0 | Mejorar la capital (113 s) |
+| Economía | Al azar | 1199 cas. | 20,0k | 20,0k | 0 | 6,0k | 150,6k | 1,3k/s | 0,0 | Mejorar la capital (120 s) |
+| Banco y defensa | Recomendada | 2114 cas. | 24,0k | 23,1k | 0 | 7,2k | 26,9k | 1,6k/s | 0,0 | Mejorar la capital (111 s) |
+| Banco y defensa | Al azar | 1061 cas. | 19,3k | 19,3k | 0 | 5,8k | 148,6k | 1,3k/s | 0,0 | — |
 
 ### Tabla por semilla y apertura
 
 | Semilla | Salida | Apertura | t | Territorio | Techo | Disponibles | Comprometidas | Banco | Oro | Ingreso | Primera obra |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Expansión | 30 s | 1776 cas. | 22,6k | 14,0k | 139 | 0 | 36,3k | 1,3k/s | — |
-| 1 | Recomendada | Expansión | 60 s | 4228 cas. | 31,2k | 26,6k | 7 | 0 | 80,0k | 1,5k/s | — |
-| 1 | Recomendada | Expansión | 120 s | 5260 cas. | 34,2k | 34,2k | 0 | 10,3k | 175,1k | 1,6k/s | — |
+| 1 | Recomendada | Expansión | 30 s | 1495 cas. | 21,4k | 12,8k | 924 | 0 | 35,7k | 1,3k/s | — |
+| 1 | Recomendada | Expansión | 60 s | 1993 cas. | 23,5k | 22,5k | 27 | 0 | 76,4k | 1,4k/s | — |
+| 1 | Recomendada | Expansión | 120 s | 2049 cas. | 23,7k | 24,0k | 0 | 7,1k | 158,5k | 1,4k/s | — |
 | 1 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Economía | 30 s | 1091 cas. | 19,4k | 13,8k | 84 | 0 | 35,3k | 1,3k/s | — |
-| 1 | Recomendada | Economía | 60 s | 2921 cas. | 27,0k | 20,5k | 2,5k | 0 | 76,2k | 1,4k/s | — |
-| 1 | Recomendada | Economía | 120 s | 4114 cas. | 30,9k | 30,1k | 0 | 8,2k | 18,9k | 1,8k/s | Mejorar la capital (109 s) |
+| 1 | Recomendada | Economía | 30 s | 964 cas. | 18,7k | 12,9k | 450 | 0 | 34,9k | 1,3k/s | — |
+| 1 | Recomendada | Economía | 60 s | 1211 cas. | 20,0k | 19,5k | 16 | 182 | 73,4k | 1,3k/s | — |
+| 1 | Recomendada | Economía | 120 s | 1212 cas. | 20,0k | 20,0k | 0 | 6,0k | 150,7k | 1,3k/s | Mejorar la capital (120 s) |
 | 1 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Banco y defensa | 30 s | 968 cas. | 18,8k | 10,2k | 74 | 4,6k | 35,2k | 1,3k/s | — |
-| 1 | Recomendada | Banco y defensa | 60 s | 2671 cas. | 26,1k | 18,7k | 1,6k | 7,0k | 75,4k | 1,4k/s | — |
-| 1 | Recomendada | Banco y defensa | 120 s | 3526 cas. | 29,0k | 28,1k | 0 | 8,7k | 15,2k | 1,8k/s | Mejorar la capital (111 s) |
+| 1 | Recomendada | Banco y defensa | 30 s | 740 cas. | 17,5k | 10,2k | 281 | 4,3k | 34,8k | 1,2k/s | — |
+| 1 | Recomendada | Banco y defensa | 60 s | 1049 cas. | 19,2k | 18,5k | 0 | 5,5k | 72,3k | 1,3k/s | — |
+| 1 | Recomendada | Banco y defensa | 120 s | 1049 cas. | 19,2k | 19,2k | 0 | 5,8k | 148,6k | 1,3k/s | — |
 | 1 | Al azar | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Expansión | 30 s | 1720 cas. | 22,4k | 14,2k | 139 | 0 | 36,4k | 1,3k/s | — |
-| 1 | Al azar | Expansión | 60 s | 4297 cas. | 31,4k | 25,9k | 81 | 0 | 79,4k | 1,5k/s | — |
-| 1 | Al azar | Expansión | 120 s | 4378 cas. | 31,7k | 31,6k | 0 | 9,5k | 171,6k | 1,5k/s | — |
+| 1 | Al azar | Expansión | 30 s | 1755 cas. | 22,5k | 13,7k | 269 | 0 | 36,1k | 1,3k/s | — |
+| 1 | Al azar | Expansión | 60 s | 4058 cas. | 30,7k | 25,0k | 846 | 0 | 78,8k | 1,5k/s | — |
+| 1 | Al azar | Expansión | 120 s | 4510 cas. | 32,1k | 32,0k | 0 | 9,6k | 171,4k | 1,5k/s | — |
 | 1 | Al azar | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Economía | 30 s | 1034 cas. | 19,1k | 13,8k | 132 | 0 | 35,3k | 1,3k/s | — |
-| 1 | Al azar | Economía | 60 s | 1097 cas. | 19,4k | 19,1k | 0 | 1,4k | 73,6k | 1,3k/s | — |
-| 1 | Al azar | Economía | 120 s | 1097 cas. | 19,4k | 19,4k | 0 | 5,8k | 150,1k | 1,3k/s | Mejorar la capital (120 s) |
+| 1 | Al azar | Economía | 30 s | 939 cas. | 18,6k | 12,8k | 495 | 0 | 34,9k | 1,3k/s | — |
+| 1 | Al azar | Economía | 60 s | 1199 cas. | 20,0k | 19,4k | 0 | 272 | 73,3k | 1,3k/s | — |
+| 1 | Al azar | Economía | 120 s | 1199 cas. | 20,0k | 20,0k | 0 | 6,0k | 150,6k | 1,3k/s | Mejorar la capital (120 s) |
 | 1 | Al azar | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Banco y defensa | 30 s | 903 cas. | 18,4k | 10,2k | 126 | 4,6k | 35,2k | 1,3k/s | — |
-| 1 | Al azar | Banco y defensa | 60 s | 959 cas. | 18,7k | 17,9k | 0 | 5,6k | 73,0k | 1,3k/s | — |
-| 1 | Al azar | Banco y defensa | 120 s | 959 cas. | 18,7k | 18,7k | 0 | 5,6k | 148,5k | 1,3k/s | — |
+| 1 | Al azar | Banco y defensa | 30 s | 737 cas. | 17,4k | 10,2k | 287 | 4,3k | 34,8k | 1,2k/s | — |
+| 1 | Al azar | Banco y defensa | 60 s | 1056 cas. | 19,2k | 16,6k | 2,2k | 5,5k | 72,3k | 1,3k/s | — |
+| 1 | Al azar | Banco y defensa | 120 s | 1061 cas. | 19,3k | 19,3k | 0 | 5,8k | 148,6k | 1,3k/s | — |
 | 2 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Expansión | 30 s | 1782 cas. | 22,6k | 14,4k | 34 | 0 | 36,6k | 1,3k/s | — |
-| 2 | Recomendada | Expansión | 60 s | 3917 cas. | 30,3k | 26,6k | 90 | 0 | 80,3k | 1,5k/s | — |
-| 2 | Recomendada | Expansión | 120 s | 4071 cas. | 30,7k | 31,4k | 0 | 9,2k | 171,1k | 1,5k/s | — |
+| 2 | Recomendada | Expansión | 30 s | 1827 cas. | 22,8k | 14,1k | 62 | 0 | 36,4k | 1,4k/s | — |
+| 2 | Recomendada | Expansión | 60 s | 3549 cas. | 29,1k | 26,6k | 0 | 0 | 79,9k | 1,5k/s | — |
+| 2 | Recomendada | Expansión | 120 s | 3549 cas. | 29,1k | 29,1k | 0 | 8,7k | 168,9k | 1,5k/s | — |
 | 2 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Economía | 30 s | 1086 cas. | 19,4k | 14,1k | 38 | 0 | 35,5k | 1,3k/s | — |
-| 2 | Recomendada | Economía | 60 s | 2345 cas. | 24,9k | 23,1k | 100 | 0 | 76,3k | 1,4k/s | — |
-| 2 | Recomendada | Economía | 120 s | 2346 cas. | 24,9k | 24,1k | 0 | 7,5k | 10,6k | 1,7k/s | Mejorar la capital (113 s) |
+| 2 | Recomendada | Economía | 30 s | 1131 cas. | 19,6k | 13,6k | 60 | 0 | 35,3k | 1,3k/s | — |
+| 2 | Recomendada | Economía | 60 s | 2448 cas. | 25,3k | 23,2k | 35 | 0 | 76,2k | 1,4k/s | — |
+| 2 | Recomendada | Economía | 120 s | 2463 cas. | 25,3k | 24,5k | 0 | 7,6k | 11,0k | 1,7k/s | Mejorar la capital (113 s) |
 | 2 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Banco y defensa | 30 s | 956 cas. | 18,7k | 10,2k | 31 | 4,8k | 35,4k | 1,3k/s | — |
-| 2 | Recomendada | Banco y defensa | 60 s | 1948 cas. | 23,3k | 20,6k | 13 | 7,0k | 75,5k | 1,4k/s | — |
-| 2 | Recomendada | Banco y defensa | 120 s | 2053 cas. | 23,8k | 22,8k | 0 | 7,1k | 7,6k | 1,6k/s | Mejorar la capital (115 s) |
+| 2 | Recomendada | Banco y defensa | 30 s | 1007 cas. | 19,0k | 10,3k | 65 | 4,3k | 35,2k | 1,3k/s | — |
+| 2 | Recomendada | Banco y defensa | 60 s | 2105 cas. | 24,0k | 20,6k | 33 | 7,2k | 75,5k | 1,4k/s | — |
+| 2 | Recomendada | Banco y defensa | 120 s | 2114 cas. | 24,0k | 23,1k | 0 | 7,2k | 8,0k | 1,6k/s | Mejorar la capital (115 s) |
 | 2 | Al azar | Expansión | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Expansión | 30 s | 1686 cas. | 22,2k | 13,2k | 421 | 0 | 35,8k | 1,3k/s | — |
-| 2 | Al azar | Expansión | 60 s | 1877 cas. | 23,0k | 22,2k | 0 | 0 | 76,4k | 1,4k/s | — |
-| 2 | Al azar | Expansión | 120 s | 1877 cas. | 23,0k | 23,0k | 0 | 6,9k | 157,6k | 1,4k/s | — |
+| 2 | Al azar | Expansión | 30 s | 1639 cas. | 22,0k | 12,5k | 666 | 0 | 35,5k | 1,3k/s | — |
+| 2 | Al azar | Expansión | 60 s | 2010 cas. | 23,6k | 22,5k | 18 | 0 | 76,3k | 1,4k/s | — |
+| 2 | Al azar | Expansión | 120 s | 2011 cas. | 23,6k | 23,6k | 0 | 7,1k | 158,3k | 1,4k/s | — |
 | 2 | Al azar | Economía | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Economía | 30 s | 982 cas. | 18,8k | 12,5k | 393 | 0 | 34,6k | 1,3k/s | — |
-| 2 | Al azar | Economía | 60 s | 1274 cas. | 20,3k | 19,8k | 0 | 367 | 73,3k | 1,3k/s | — |
-| 2 | Al azar | Economía | 120 s | 1274 cas. | 20,3k | 20,3k | 0 | 6,1k | 151,0k | 1,3k/s | Mejorar la capital (120 s) |
+| 2 | Al azar | Economía | 30 s | 745 cas. | 17,5k | 11,6k | 921 | 0 | 34,3k | 1,2k/s | — |
+| 2 | Al azar | Economía | 60 s | 1304 cas. | 20,5k | 19,9k | 0 | 431 | 72,9k | 1,3k/s | — |
+| 2 | Al azar | Economía | 120 s | 1304 cas. | 20,5k | 20,5k | 0 | 6,1k | 150,8k | 1,3k/s | Mejorar la capital (120 s) |
 | 2 | Al azar | Banco y defensa | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Banco y defensa | 30 s | 760 cas. | 17,6k | 10,0k | 262 | 4,2k | 34,5k | 1,2k/s | — |
-| 2 | Al azar | Banco y defensa | 60 s | 1153 cas. | 19,7k | 18,4k | 0 | 5,9k | 72,5k | 1,3k/s | — |
-| 2 | Al azar | Banco y defensa | 120 s | 1153 cas. | 19,7k | 19,7k | 0 | 5,9k | 149,4k | 1,3k/s | — |
+| 2 | Al azar | Banco y defensa | 30 s | 660 cas. | 17,0k | 9,4k | 631 | 4,2k | 34,3k | 1,2k/s | — |
+| 2 | Al azar | Banco y defensa | 60 s | 1182 cas. | 19,9k | 18,5k | 0 | 5,9k | 72,3k | 1,3k/s | — |
+| 2 | Al azar | Banco y defensa | 120 s | 1182 cas. | 19,9k | 19,9k | 0 | 6,0k | 149,4k | 1,3k/s | — |
 | 3 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Expansión | 30 s | 1636 cas. | 22,0k | 14,6k | 23 | 0 | 36,6k | 1,3k/s | — |
-| 3 | Recomendada | Expansión | 60 s | 4100 cas. | 30,8k | 23,5k | 638 | 0 | 79,8k | 1,5k/s | — |
-| 3 | Recomendada | Expansión | 120 s | 4230 cas. | 31,2k | 31,2k | 0 | 9,4k | 171,4k | 1,5k/s | — |
+| 3 | Recomendada | Expansión | 30 s | 1731 cas. | 22,4k | 14,7k | 0 | 0 | 36,7k | 1,3k/s | — |
+| 3 | Recomendada | Expansión | 60 s | 8003 cas. | 41,1k | 23,0k | 3,6k | 0 | 83,5k | 1,7k/s | — |
+| 3 | Recomendada | Expansión | 120 s | 9457 cas. | 44,4k | 44,1k | 0 | 11,1k | 191,1k | 1,8k/s | — |
 | 3 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Economía | 30 s | 1087 cas. | 19,4k | 14,1k | 36 | 0 | 35,5k | 1,3k/s | — |
-| 3 | Recomendada | Economía | 60 s | 2678 cas. | 26,1k | 21,3k | 311 | 0 | 76,1k | 1,4k/s | — |
-| 3 | Recomendada | Economía | 120 s | 3193 cas. | 27,9k | 27,1k | 0 | 6,0k | 13,8k | 1,7k/s | Mejorar la capital (112 s) |
+| 3 | Recomendada | Economía | 30 s | 1137 cas. | 19,7k | 13,6k | 59 | 0 | 35,3k | 1,3k/s | — |
+| 3 | Recomendada | Economía | 60 s | 4377 cas. | 31,7k | 21,3k | 2,9k | 0 | 77,8k | 1,5k/s | — |
+| 3 | Recomendada | Economía | 120 s | 6767 cas. | 38,1k | 37,3k | 0 | 3,2k | 30,5k | 2,0k/s | Mejorar la capital (104 s) |
 | 3 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Banco y defensa | 30 s | 955 cas. | 18,7k | 10,2k | 33 | 4,8k | 35,4k | 1,3k/s | — |
-| 3 | Recomendada | Banco y defensa | 60 s | 2396 cas. | 25,1k | 19,4k | 173 | 6,7k | 75,4k | 1,4k/s | — |
-| 3 | Recomendada | Banco y defensa | 120 s | 3019 cas. | 27,3k | 26,2k | 182 | 8,2k | 11,9k | 1,7k/s | Mejorar la capital (113 s) |
+| 3 | Recomendada | Banco y defensa | 30 s | 1010 cas. | 19,0k | 10,3k | 56 | 4,3k | 35,2k | 1,3k/s | — |
+| 3 | Recomendada | Banco y defensa | 60 s | 3700 cas. | 29,6k | 18,0k | 2,4k | 8,2k | 76,7k | 1,5k/s | — |
+| 3 | Recomendada | Banco y defensa | 120 s | 6258 cas. | 36,9k | 35,7k | 0 | 11,1k | 26,9k | 2,0k/s | Mejorar la capital (106 s) |
 | 3 | Al azar | Expansión | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Expansión | 30 s | 911 cas. | 18,4k | 12,3k | 1,8k | 0 | 35,3k | 1,3k/s | — |
-| 3 | Al azar | Expansión | 60 s | 1198 cas. | 20,0k | 19,6k | 0 | 1,8k | 73,7k | 1,3k/s | — |
-| 3 | Al azar | Expansión | 120 s | 1198 cas. | 20,0k | 20,0k | 0 | 6,0k | 150,9k | 1,3k/s | — |
+| 3 | Al azar | Expansión | 30 s | 772 cas. | 17,7k | 11,6k | 2,2k | 0 | 35,0k | 1,2k/s | — |
+| 3 | Al azar | Expansión | 60 s | 860 cas. | 18,2k | 18,0k | 0 | 3,0k | 72,4k | 1,2k/s | — |
+| 3 | Al azar | Expansión | 120 s | 860 cas. | 18,2k | 18,2k | 0 | 5,4k | 147,3k | 1,2k/s | — |
 | 3 | Al azar | Economía | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Economía | 30 s | 656 cas. | 16,9k | 12,3k | 911 | 0 | 34,5k | 1,2k/s | — |
-| 3 | Al azar | Economía | 60 s | 790 cas. | 17,8k | 17,5k | 0 | 2,4k | 71,6k | 1,2k/s | — |
-| 3 | Al azar | Economía | 120 s | 790 cas. | 17,8k | 17,8k | 0 | 5,3k | 145,8k | 1,2k/s | — |
+| 3 | Al azar | Economía | 30 s | 515 cas. | 16,0k | 11,5k | 1,3k | 0 | 34,3k | 1,2k/s | — |
+| 3 | Al azar | Economía | 60 s | 583 cas. | 16,5k | 16,3k | 0 | 2,9k | 70,5k | 1,2k/s | — |
+| 3 | Al azar | Economía | 120 s | 583 cas. | 16,5k | 16,5k | 0 | 4,9k | 143,0k | 1,2k/s | — |
 | 3 | Al azar | Banco y defensa | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Banco y defensa | 30 s | 586 cas. | 16,5k | 9,9k | 520 | 4,2k | 34,5k | 1,2k/s | — |
-| 3 | Al azar | Banco y defensa | 60 s | 663 cas. | 17,0k | 16,5k | 0 | 5,1k | 71,0k | 1,2k/s | — |
-| 3 | Al azar | Banco y defensa | 120 s | 663 cas. | 17,0k | 17,0k | 0 | 5,1k | 144,3k | 1,2k/s | — |
+| 3 | Al azar | Banco y defensa | 30 s | 481 cas. | 15,8k | 9,4k | 918 | 4,2k | 34,3k | 1,2k/s | — |
+| 3 | Al azar | Banco y defensa | 60 s | 575 cas. | 16,4k | 16,0k | 0 | 4,9k | 70,4k | 1,2k/s | — |
+| 3 | Al azar | Banco y defensa | 120 s | 575 cas. | 16,4k | 16,4k | 0 | 4,9k | 142,9k | 1,2k/s | — |
 
-## Trinchera (trinchera-15)
+## Trinchera (trinchera-16)
 
 ### Salidas
 
 | Semilla | Salida | Zona inicial | Recortes | Terreno | Sitio libre | Nación más cercana | Ataques < 60 s (expansión / economía / banco) |
 |---|---|---|---|---|---|---|---|
-| 1 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2892 km | 0 / 0 / 0 |
+| 1 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2876 km | 0 / 0 / 0 |
 | 1 | Al azar | 88/88 | — | llanura 100 % | amplio | 342 km | 0 / 0 / 0 |
-| 2 | Recomendada | 88/88 | — | llanura 100 % | amplio | 4123 km | 0 / 0 / 0 |
+| 2 | Recomendada | 88/88 | — | llanura 100 % | amplio | 4151 km | 0 / 0 / 0 |
 | 2 | Al azar | 64/88 ⚠ | recortada por costa 24 | llanura 100 % | amplio | 1441 km | 0 / 0 / 0 |
-| 3 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2233 km | 0 / 0 / 0 |
+| 3 | Recomendada | 88/88 | — | llanura 100 % | amplio | 2261 km | 0 / 0 / 0 |
 | 3 | Al azar | 83/88 ⚠ | recortada por costa 5 | meseta 100 % | amplio | 484 km | 0 / 0 / 0 |
 
 Zonas iniciales incompletas: recomendada 0/3, al azar 2/3.
@@ -134,89 +134,89 @@ Zonas iniciales incompletas: recomendada 0/3, al azar 2/3.
 
 | Apertura | Salida | Territorio | Techo | Disponibles | Comprometidas | Banco | Oro | Ingreso | Ataques < 60 s | Primera obra |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Expansión | Recomendada | 2394 cas. | 25,1k | 22,9k | 28 | 0 | 149,4k | 1,4k/s | 0,0 | — |
-| Expansión | Al azar | 1933 cas. | 23,3k | 20,8k | 428 | 0 | 145,6k | 1,4k/s | 0,0 | — |
-| Economía | Recomendada | 1416 cas. | 21,0k | 19,8k | 28 | 0 | 144,5k | 1,3k/s | 0,0 | — |
-| Economía | Al azar | 905 cas. | 18,4k | 18,0k | 0 | 1,8k | 140,5k | 1,3k/s | 0,0 | — |
-| Banco y defensa | Recomendada | 1330 cas. | 20,6k | 19,0k | 24 | 6,1k | 144,2k | 1,3k/s | 0,0 | — |
-| Banco y defensa | Al azar | 772 cas. | 17,7k | 17,1k | 0 | 5,3k | 140,4k | 1,2k/s | 0,0 | — |
+| Expansión | Recomendada | 2424 cas. | 25,2k | 20,3k | 1,3k | 0 | 149,5k | 1,4k/s | 0,0 | — |
+| Expansión | Al azar | 2003 cas. | 23,6k | 20,0k | 308 | 194 | 144,4k | 1,4k/s | 0,0 | — |
+| Economía | Recomendada | 1430 cas. | 21,1k | 19,8k | 9 | 0 | 143,6k | 1,3k/s | 0,0 | — |
+| Economía | Al azar | 1137 cas. | 19,7k | 17,1k | 439 | 1,8k | 139,3k | 1,3k/s | 0,0 | — |
+| Banco y defensa | Recomendada | 1358 cas. | 20,7k | 18,9k | 14 | 6,2k | 143,4k | 1,3k/s | 0,0 | — |
+| Banco y defensa | Al azar | 1053 cas. | 19,2k | 16,1k | 595 | 5,5k | 139,3k | 1,3k/s | 0,0 | — |
 
 ### Tabla por semilla y apertura
 
 | Semilla | Salida | Apertura | t | Territorio | Techo | Disponibles | Comprometidas | Banco | Oro | Ingreso | Primera obra |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Expansión | 30 s | 366 cas. | 14,9k | 9,6k | 125 | 0 | 34,4k | 1,2k/s | — |
-| 1 | Recomendada | Expansión | 60 s | 429 cas. | 15,4k | 14,1k | 11 | 0 | 69,8k | 1,2k/s | — |
-| 1 | Recomendada | Expansión | 120 s | 2394 cas. | 25,1k | 22,9k | 67 | 0 | 149,0k | 1,4k/s | — |
+| 1 | Recomendada | Expansión | 30 s | 344 cas. | 14,7k | 9,5k | 164 | 0 | 34,3k | 1,2k/s | — |
+| 1 | Recomendada | Expansión | 60 s | 419 cas. | 15,3k | 14,1k | 29 | 0 | 69,5k | 1,2k/s | — |
+| 1 | Recomendada | Expansión | 120 s | 1819 cas. | 22,8k | 20,3k | 1,3k | 0 | 145,5k | 1,3k/s | — |
 | 1 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Economía | 30 s | 248 cas. | 13,9k | 9,5k | 87 | 0 | 33,9k | 1,1k/s | — |
-| 1 | Recomendada | Economía | 60 s | 291 cas. | 14,3k | 13,3k | 10 | 0 | 68,5k | 1,2k/s | — |
-| 1 | Recomendada | Economía | 120 s | 1416 cas. | 21,0k | 19,8k | 28 | 0 | 144,0k | 1,3k/s | — |
+| 1 | Recomendada | Economía | 30 s | 230 cas. | 13,7k | 9,4k | 119 | 0 | 33,8k | 1,1k/s | — |
+| 1 | Recomendada | Economía | 60 s | 281 cas. | 14,2k | 13,2k | 28 | 0 | 68,3k | 1,2k/s | — |
+| 1 | Recomendada | Economía | 120 s | 1234 cas. | 20,1k | 18,3k | 417 | 271 | 141,4k | 1,3k/s | — |
 | 1 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Recomendada | Banco y defensa | 30 s | 248 cas. | 13,9k | 6,0k | 87 | 3,5k | 33,9k | 1,1k/s | — |
-| 1 | Recomendada | Banco y defensa | 60 s | 291 cas. | 14,3k | 11,9k | 10 | 4,2k | 68,5k | 1,2k/s | — |
-| 1 | Recomendada | Banco y defensa | 120 s | 1330 cas. | 20,6k | 19,0k | 24 | 6,1k | 143,7k | 1,3k/s | — |
+| 1 | Recomendada | Banco y defensa | 30 s | 230 cas. | 13,7k | 5,9k | 119 | 3,5k | 33,8k | 1,1k/s | — |
+| 1 | Recomendada | Banco y defensa | 60 s | 281 cas. | 14,2k | 11,8k | 28 | 4,2k | 68,3k | 1,2k/s | — |
+| 1 | Recomendada | Banco y defensa | 120 s | 1197 cas. | 20,0k | 17,4k | 396 | 5,9k | 141,4k | 1,3k/s | — |
 | 1 | Al azar | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Expansión | 30 s | 373 cas. | 14,9k | 9,6k | 112 | 0 | 34,4k | 1,2k/s | — |
-| 1 | Al azar | Expansión | 60 s | 432 cas. | 15,4k | 14,2k | 6 | 0 | 69,8k | 1,2k/s | — |
-| 1 | Al azar | Expansión | 120 s | 2202 cas. | 24,3k | 21,9k | 428 | 0 | 147,6k | 1,4k/s | — |
+| 1 | Al azar | Expansión | 30 s | 351 cas. | 14,8k | 9,5k | 152 | 0 | 34,3k | 1,2k/s | — |
+| 1 | Al azar | Expansión | 60 s | 427 cas. | 15,4k | 14,1k | 15 | 0 | 69,6k | 1,2k/s | — |
+| 1 | Al azar | Expansión | 120 s | 2283 cas. | 24,7k | 21,9k | 308 | 0 | 147,3k | 1,4k/s | — |
 | 1 | Al azar | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Economía | 30 s | 249 cas. | 13,9k | 9,5k | 85 | 0 | 33,9k | 1,1k/s | — |
-| 1 | Al azar | Economía | 60 s | 292 cas. | 14,3k | 13,3k | 8 | 0 | 68,5k | 1,2k/s | — |
-| 1 | Al azar | Economía | 120 s | 905 cas. | 18,4k | 18,1k | 0 | 1,8k | 141,7k | 1,3k/s | — |
+| 1 | Al azar | Economía | 30 s | 235 cas. | 13,7k | 9,5k | 110 | 0 | 33,8k | 1,1k/s | — |
+| 1 | Al azar | Economía | 60 s | 285 cas. | 14,2k | 13,3k | 20 | 0 | 68,4k | 1,2k/s | — |
+| 1 | Al azar | Economía | 120 s | 1137 cas. | 19,7k | 17,6k | 547 | 0 | 140,8k | 1,3k/s | — |
 | 1 | Al azar | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 1 | Al azar | Banco y defensa | 30 s | 249 cas. | 13,9k | 6,0k | 85 | 3,5k | 33,9k | 1,1k/s | — |
-| 1 | Al azar | Banco y defensa | 60 s | 292 cas. | 14,3k | 11,9k | 8 | 4,3k | 68,5k | 1,2k/s | — |
-| 1 | Al azar | Banco y defensa | 120 s | 772 cas. | 17,7k | 17,3k | 0 | 5,3k | 141,2k | 1,2k/s | — |
+| 1 | Al azar | Banco y defensa | 30 s | 235 cas. | 13,7k | 5,9k | 110 | 3,5k | 33,8k | 1,1k/s | — |
+| 1 | Al azar | Banco y defensa | 60 s | 285 cas. | 14,2k | 11,9k | 20 | 4,2k | 68,4k | 1,2k/s | — |
+| 1 | Al azar | Banco y defensa | 120 s | 1053 cas. | 19,2k | 16,9k | 595 | 5,5k | 140,6k | 1,3k/s | — |
 | 2 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Expansión | 30 s | 373 cas. | 14,9k | 9,6k | 112 | 0 | 34,4k | 1,2k/s | — |
-| 2 | Recomendada | Expansión | 60 s | 435 cas. | 15,4k | 14,2k | 0 | 0 | 69,8k | 1,2k/s | — |
-| 2 | Recomendada | Expansión | 120 s | 2400 cas. | 25,1k | 23,6k | 28 | 0 | 150,6k | 1,4k/s | — |
+| 2 | Recomendada | Expansión | 30 s | 357 cas. | 14,8k | 9,5k | 141 | 0 | 34,3k | 1,2k/s | — |
+| 2 | Recomendada | Expansión | 60 s | 428 cas. | 15,4k | 14,1k | 13 | 0 | 69,7k | 1,2k/s | — |
+| 2 | Recomendada | Expansión | 120 s | 2424 cas. | 25,2k | 23,2k | 57 | 0 | 149,5k | 1,4k/s | — |
 | 2 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Economía | 30 s | 248 cas. | 13,9k | 9,5k | 87 | 0 | 33,9k | 1,1k/s | — |
-| 2 | Recomendada | Economía | 60 s | 293 cas. | 14,3k | 13,3k | 6 | 0 | 68,5k | 1,2k/s | — |
-| 2 | Recomendada | Economía | 120 s | 1461 cas. | 21,2k | 17,2k | 2,9k | 0 | 144,7k | 1,3k/s | — |
+| 2 | Recomendada | Economía | 30 s | 240 cas. | 13,8k | 9,5k | 101 | 0 | 33,9k | 1,1k/s | — |
+| 2 | Recomendada | Economía | 60 s | 288 cas. | 14,2k | 13,3k | 15 | 0 | 68,4k | 1,2k/s | — |
+| 2 | Recomendada | Economía | 120 s | 1440 cas. | 21,1k | 19,9k | 9 | 0 | 144,0k | 1,3k/s | — |
 | 2 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Recomendada | Banco y defensa | 30 s | 248 cas. | 13,9k | 6,0k | 87 | 3,5k | 33,9k | 1,1k/s | — |
-| 2 | Recomendada | Banco y defensa | 60 s | 293 cas. | 14,3k | 11,9k | 6 | 4,3k | 68,5k | 1,2k/s | — |
-| 2 | Recomendada | Banco y defensa | 120 s | 1359 cas. | 20,7k | 16,5k | 2,8k | 6,1k | 144,3k | 1,3k/s | — |
+| 2 | Recomendada | Banco y defensa | 30 s | 240 cas. | 13,8k | 5,9k | 101 | 3,5k | 33,9k | 1,1k/s | — |
+| 2 | Recomendada | Banco y defensa | 60 s | 288 cas. | 14,2k | 11,9k | 15 | 4,2k | 68,4k | 1,2k/s | — |
+| 2 | Recomendada | Banco y defensa | 120 s | 1358 cas. | 20,7k | 19,0k | 14 | 6,2k | 143,6k | 1,3k/s | — |
 | 2 | Al azar | Expansión | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Expansión | 30 s | 311 cas. | 14,4k | 9,4k | 180 | 0 | 34,0k | 1,2k/s | — |
-| 2 | Al azar | Expansión | 60 s | 395 cas. | 15,1k | 13,9k | 29 | 0 | 69,1k | 1,2k/s | — |
-| 2 | Al azar | Expansión | 120 s | 1933 cas. | 23,3k | 20,8k | 935 | 0 | 145,6k | 1,4k/s | — |
+| 2 | Al azar | Expansión | 30 s | 292 cas. | 14,3k | 9,3k | 215 | 0 | 33,9k | 1,2k/s | — |
+| 2 | Al azar | Expansión | 60 s | 387 cas. | 15,1k | 13,8k | 44 | 0 | 68,9k | 1,2k/s | — |
+| 2 | Al azar | Expansión | 120 s | 2003 cas. | 23,6k | 20,0k | 848 | 194 | 144,4k | 1,4k/s | — |
 | 2 | Al azar | Economía | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Economía | 30 s | 196 cas. | 13,4k | 9,3k | 137 | 0 | 33,5k | 1,1k/s | — |
-| 2 | Al azar | Economía | 60 s | 253 cas. | 13,9k | 13,0k | 35 | 0 | 67,8k | 1,1k/s | — |
-| 2 | Al azar | Economía | 120 s | 1255 cas. | 20,2k | 18,0k | 293 | 634 | 140,5k | 1,3k/s | — |
+| 2 | Al azar | Economía | 30 s | 186 cas. | 13,3k | 9,2k | 155 | 0 | 33,5k | 1,1k/s | — |
+| 2 | Al azar | Economía | 60 s | 248 cas. | 13,9k | 12,9k | 44 | 0 | 67,7k | 1,1k/s | — |
+| 2 | Al azar | Economía | 120 s | 1182 cas. | 19,9k | 17,1k | 439 | 1,8k | 139,3k | 1,3k/s | — |
 | 2 | Al azar | Banco y defensa | 0 s | 64 cas. | 11,7k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 2 | Al azar | Banco y defensa | 30 s | 196 cas. | 13,4k | 5,9k | 137 | 3,4k | 33,5k | 1,1k/s | — |
-| 2 | Al azar | Banco y defensa | 60 s | 253 cas. | 13,9k | 11,6k | 35 | 4,1k | 67,8k | 1,1k/s | — |
-| 2 | Al azar | Banco y defensa | 120 s | 1234 cas. | 20,1k | 17,1k | 264 | 5,9k | 140,4k | 1,3k/s | — |
+| 2 | Al azar | Banco y defensa | 30 s | 186 cas. | 13,3k | 5,8k | 155 | 3,4k | 33,5k | 1,1k/s | — |
+| 2 | Al azar | Banco y defensa | 60 s | 248 cas. | 13,9k | 11,6k | 44 | 4,1k | 67,7k | 1,1k/s | — |
+| 2 | Al azar | Banco y defensa | 120 s | 1153 cas. | 19,7k | 16,1k | 450 | 5,6k | 139,3k | 1,3k/s | — |
 | 3 | Recomendada | Expansión | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Expansión | 30 s | 373 cas. | 14,9k | 9,6k | 112 | 0 | 34,4k | 1,2k/s | — |
-| 3 | Recomendada | Expansión | 60 s | 435 cas. | 15,4k | 14,2k | 0 | 0 | 69,8k | 1,2k/s | — |
-| 3 | Recomendada | Expansión | 120 s | 2009 cas. | 23,6k | 22,4k | 16 | 0 | 149,4k | 1,4k/s | — |
+| 3 | Recomendada | Expansión | 30 s | 362 cas. | 14,9k | 9,5k | 132 | 0 | 34,3k | 1,2k/s | — |
+| 3 | Recomendada | Expansión | 60 s | 429 cas. | 15,4k | 14,1k | 11 | 0 | 69,7k | 1,2k/s | — |
+| 3 | Recomendada | Expansión | 120 s | 3489 cas. | 28,9k | 19,8k | 3,7k | 0 | 150,3k | 1,5k/s | — |
 | 3 | Recomendada | Economía | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Economía | 30 s | 248 cas. | 13,9k | 9,5k | 87 | 0 | 33,9k | 1,1k/s | — |
-| 3 | Recomendada | Economía | 60 s | 293 cas. | 14,3k | 13,3k | 6 | 0 | 68,5k | 1,2k/s | — |
-| 3 | Recomendada | Economía | 120 s | 1367 cas. | 20,8k | 19,9k | 23 | 0 | 144,5k | 1,3k/s | — |
+| 3 | Recomendada | Economía | 30 s | 236 cas. | 13,8k | 9,5k | 109 | 0 | 33,8k | 1,1k/s | — |
+| 3 | Recomendada | Economía | 60 s | 286 cas. | 14,2k | 13,3k | 19 | 0 | 68,4k | 1,2k/s | — |
+| 3 | Recomendada | Economía | 120 s | 1430 cas. | 21,1k | 19,8k | 5 | 0 | 143,6k | 1,3k/s | — |
 | 3 | Recomendada | Banco y defensa | 0 s | 88 cas. | 12,1k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Recomendada | Banco y defensa | 30 s | 248 cas. | 13,9k | 6,0k | 87 | 3,5k | 33,9k | 1,1k/s | — |
-| 3 | Recomendada | Banco y defensa | 60 s | 293 cas. | 14,3k | 11,9k | 6 | 4,3k | 68,5k | 1,2k/s | — |
-| 3 | Recomendada | Banco y defensa | 120 s | 1293 cas. | 20,4k | 19,1k | 19 | 6,1k | 144,2k | 1,3k/s | — |
+| 3 | Recomendada | Banco y defensa | 30 s | 236 cas. | 13,8k | 5,9k | 109 | 3,5k | 33,8k | 1,1k/s | — |
+| 3 | Recomendada | Banco y defensa | 60 s | 286 cas. | 14,2k | 11,9k | 19 | 4,2k | 68,4k | 1,2k/s | — |
+| 3 | Recomendada | Banco y defensa | 120 s | 1366 cas. | 20,8k | 18,9k | 2 | 6,2k | 143,4k | 1,3k/s | — |
 | 3 | Al azar | Expansión | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Expansión | 30 s | 303 cas. | 14,4k | 9,4k | 185 | 0 | 34,1k | 1,2k/s | — |
-| 3 | Al azar | Expansión | 60 s | 377 cas. | 15,0k | 13,8k | 37 | 0 | 69,1k | 1,2k/s | — |
-| 3 | Al azar | Expansión | 120 s | 704 cas. | 17,2k | 19,3k | 0 | 519 | 141,2k | 1,2k/s | — |
+| 3 | Al azar | Expansión | 30 s | 284 cas. | 14,2k | 9,3k | 223 | 0 | 34,0k | 1,2k/s | — |
+| 3 | Al azar | Expansión | 60 s | 368 cas. | 14,9k | 13,7k | 55 | 0 | 68,9k | 1,2k/s | — |
+| 3 | Al azar | Expansión | 120 s | 562 cas. | 16,3k | 17,1k | 0 | 4,0k | 140,1k | 1,2k/s | — |
 | 3 | Al azar | Economía | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Economía | 30 s | 205 cas. | 13,5k | 9,4k | 131 | 0 | 33,7k | 1,1k/s | — |
-| 3 | Al azar | Economía | 60 s | 253 cas. | 13,9k | 13,0k | 35 | 0 | 68,0k | 1,1k/s | — |
-| 3 | Al azar | Economía | 120 s | 393 cas. | 15,1k | 16,0k | 0 | 2,7k | 137,8k | 1,2k/s | — |
+| 3 | Al azar | Economía | 30 s | 192 cas. | 13,3k | 9,3k | 157 | 0 | 33,6k | 1,1k/s | — |
+| 3 | Al azar | Economía | 60 s | 246 cas. | 13,9k | 12,9k | 49 | 0 | 67,8k | 1,1k/s | — |
+| 3 | Al azar | Economía | 120 s | 325 cas. | 14,6k | 15,4k | 0 | 4,1k | 137,0k | 1,2k/s | — |
 | 3 | Al azar | Banco y defensa | 0 s | 83 cas. | 12,0k | 2,5k | 0 | 0 | 0 | 1,1k/s | — |
-| 3 | Al azar | Banco y defensa | 30 s | 205 cas. | 13,5k | 5,9k | 131 | 3,5k | 33,7k | 1,1k/s | — |
-| 3 | Al azar | Banco y defensa | 60 s | 253 cas. | 13,9k | 11,7k | 35 | 4,1k | 68,0k | 1,1k/s | — |
-| 3 | Al azar | Banco y defensa | 120 s | 394 cas. | 15,1k | 15,8k | 0 | 4,5k | 137,8k | 1,2k/s | — |
+| 3 | Al azar | Banco y defensa | 30 s | 192 cas. | 13,3k | 5,9k | 157 | 3,4k | 33,6k | 1,1k/s | — |
+| 3 | Al azar | Banco y defensa | 60 s | 246 cas. | 13,9k | 11,6k | 49 | 4,1k | 67,8k | 1,1k/s | — |
+| 3 | Al azar | Banco y defensa | 120 s | 332 cas. | 14,6k | 13,3k | 2,0k | 4,3k | 137,0k | 1,2k/s | — |
 
 ## Cómo leerlo
 
