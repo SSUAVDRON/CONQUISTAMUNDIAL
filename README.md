@@ -32,6 +32,17 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 - Resultado en el móvil emulado (Pixel 7, CPU ×4, primeros segundos de
   partida): de 51–53 ms a ~46 ms de trabajo por fotograma en el hilo
   principal; en 12 s, 253 fotogramas en vez de 220–232.
+- **Perfilado completo** (`herramientas/perfilado.cjs`, misma máquina, antes
+  `ab83a8b` y después; `docs/rendimiento-perfil.md`):
+  - Ordenador: partida avanzada de 46 a 58 fps (p95 del fotograma de 33,4 a
+    16,8 ms, sin tareas largas); primeros segundos de 31 a 36–39 fps (tareas
+    largas de 16 a 1–7).
+  - Móvil emulado: primeros segundos de 18 a 18–22 fps y partida avanzada de
+    20 a 17–28 fps según la pasada (el estado de la partida cambia de una a
+    otra); en la mejor, tareas largas de 149 a 63 y de 117 a 49, y p95 de
+    83 a 67 ms.
+  - Memoria: sin cambios (~163 MB de montón tras recoger basura; casi todo es
+    el mapa del mundo precargado para el menú).
 - **Zona del ayuntamiento** (`_computeCapitalZone`, el 10 % de la simulación):
   se recalculaba cada 20 turnos aunque no hubiera cambiado nada. Ahora solo si
   cambió de dueño alguna casilla de su ventana que era o pasa a ser del dueño
