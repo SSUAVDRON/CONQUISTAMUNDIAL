@@ -13,6 +13,8 @@ Options -Indexes
   RewriteRule ^$ web/index.html [L]
   # Los mapas, sus miniaturas y los iconos que pide web/index.html (relativos a la raíz)
   RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png))$ web/$1 [L]
+  # La web instalable (fase 6): su trabajador de servicio y su manifiesto, desde la raíz (alcance «/»)
+  RewriteRule ^(sw\.js|manifest\.webmanifest)$ web/$1 [L]
   # Quien pida a mano el index.html de desarrollo o la carpeta web/, a la raíz
   # (solo peticiones del navegador, THE_REQUEST: nunca las internas, sin bucles)
   RewriteCond %{THE_REQUEST} \s/(index\.html|web/(index\.html)?)[\s?]
@@ -34,7 +36,7 @@ RedirectMatch 404 \.md$
 # (mapas-<id>-<huella>.json, mini-<id>-<huella>.png, icono-<tamaño>-<huella>.png): si cambian, cambia el
 # nombre, así que se guardan un año.
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html|js|css)$">
+  <FilesMatch "\.(html|js|css|webmanifest)$">
     Header set Cache-Control "no-cache, must-revalidate"
     Header set Cache-Control "private, max-age=604800, immutable" env=TRINCHERA_HUELLA
   </FilesMatch>
@@ -47,3 +49,6 @@ RedirectMatch 404 \.md$
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>
+
+# Manifiesto de la web instalable
+AddType application/manifest+json .webmanifest

@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Telemetry, secondsBucket, spawnBucket, tilesBucket, privacyRequested } from '../src/telemetria.js';
+import { Telemetry, deviceKind, fpsBucket, playersBucket, secondsBucket, slowBucket, spawnBucket, tilesBucket, turnBucket, privacyRequested } from '../src/telemetria.js';
 import { TICK_MS } from '../src/config.js';
 
 test('tramos y respeto de «No rastrear»', () => {
@@ -83,6 +83,47 @@ after(() => {
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
+test('rendimiento (fase 6): fps, fotograma lento y ms por turno en los minutos 1, 5, 10 y 15, con dispositivo y papel', () => {
+  assert.equal(fpsBucket(58), '55+');
+  assert.equal(fpsBucket(24), '20-30');
+  assert.equal(slowBucket(33), '25-40');
+  assert.equal(turnBucket(7), '5-10');
+  assert.equal(playersBucket(3), '3-4');
+  assert.equal(deviceKind(null), 'pc');
+  assert.equal(deviceKind({ matchMedia: () => ({ matches: true }), screen: { width: 412, height: 915 } }), 'movil');
+  assert.equal(deviceKind({ matchMedia: () => ({ matches: true }), screen: { width: 810, height: 1080 } }), 'tableta');
+  assert.equal(deviceKind({ matchMedia: () => ({ matches: false }), screen: { width: 1920, height: 1080 } }), 'pc');
+  const sent = [];
+  const t = new Telemetry({ enabled: () => true, fetchFn: (url, o) => (sent.push(...JSON.parse(o.body).eventos), Promise.resolve()) });
+  const game = { phase: 'playing', ticks: 0, rules: { capitals: false } };
+  const human = { spawned: true, tiles: 52 };
+  t.start(game, 'online', { device: 'movil', role: 'anf', humans: 3 });
+  t.watch(game, human);
+  // Un minuto a ~30 fps con fotogramas lentos de vez en cuando y 6 ms por turno
+  const perMin = Math.round(60000 / TICK_MS);
+  for (let i = 0; i < 300; i++) t.frame(i % 20 === 0 ? 90 : 33);
+  t.sim(6 * perMin, perMin);
+  game.ticks += perMin;
+  t.watch(game, human);
+  // Hasta el minuto 5, a 60 fps
+  for (let i = 0; i < 300; i++) t.frame(16.7);
+  t.sim(1.5 * 4 * perMin, 4 * perMin);
+  game.ticks += 4 * perMin;
+  t.watch(game, human);
+  t.watch(game, human);
+  t.finish('derrota');
+  const by = Object.fromEntries(sent.map((x) => [x.e, x.v]));
+  assert.equal(by.sala, '3-4');
+  assert.equal(by.fps_m1, 'movil.anf.30-45');
+  assert.equal(by.lento_m1, 'movil.anf.70-120');
+  assert.equal(by.turno_m1, 'movil.anf.5-10');
+  assert.equal(by.fps_m5, 'movil.anf.55+');
+  assert.equal(by.turno_m5, 'movil.anf.<2');
+  assert.equal(by.fps_m10, undefined, 'el 10 aún no ha llegado');
+  assert.equal(sent.filter((x) => x.e === 'fps_m1').length, 1, 'una sola vez');
+  for (const x of sent) assert.ok(x.v.length <= 24, `cabe en la base de datos: ${x.v}`);
+});
+
 test('servidor: cuenta solo eventos y tramos permitidos, por día y sin identificadores', { skip: !hasPhp && 'sin PHP' }, async () => {
   const call = async (body) => {
     const r = await fetch(`http://127.0.0.1:${PORT}/api/telemetria.php`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -100,4 +141,7 @@ test('servidor: cuenta solo eventos y tramos permitidos, por día y sin identifi
   assert.equal(filas.some((f) => f.evento === 'email'), false);
   for (const f of filas) assert.deepEqual(Object.keys(f).sort(), ['dia', 'evento', 'n', 'valor']);
   assert.equal((await call({ accion: 'contar', eventos: new Array(13).fill({ e: 'fin', v: 'victoria' }) })).status, 400, 'como mucho 12 por petición');
+  // (fase 6) Rendimiento: dispositivo.papel.tramo; lo demás, fuera
+  const p = await call({ accion: 'contar', eventos: [{ e: 'fps_m5', v: 'movil.anf.30-45' }, { e: 'turno_m15', v: 'pc.ia.<2' }, { e: 'sala', v: '3-4' }, { e: 'fps_m5', v: 'nevera.anf.30-45' }, { e: 'fps_m7', v: 'pc.ia.55+' }] });
+  assert.equal(p.body.contados, 3);
 });

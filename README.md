@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Rendimiento medido, web instalable y atajos (2-dic-2026).** Sexta fase del
+plan:
+
+- **Telemetría de rendimiento** (`src/telemetria.js`, `api/telemetria.php`),
+  dentro de las estadísticas anónimas de siempre (mismo ajuste, «No
+  rastrear» respetado, solo recuentos por día y tramo): en los minutos 1, 5,
+  10 y 15 de cada partida, los fps (mediana de los últimos segundos), el
+  fotograma lento (p95, ms) y los ms por turno de la simulación, cada uno con
+  el valor `dispositivo.papel.tramo` (`movil|tableta|pc`,
+  `ia|anf|inv`): así se ve si el lag es del móvil, del anfitrión o de la
+  partida a partir de cierto minuto. Y los humanos de cada sala. Se ven con
+  `POST api/telemetria.php {"accion":"resumen","dias":7}`.
+- **Web instalable (PWA):** manifiesto con el logo
+  (`manifest.webmanifest`) y trabajador de servicio (`sw.js`, de la plantilla
+  `herramientas/sw.js`): la página va primero por la red (llegan las
+  versiones nuevas) y sin conexión sale la guardada; mapas, miniaturas e
+  iconos (con huella) se guardan para siempre; la API y la web de prueba no
+  se tocan; cada compilación nueva borra las cachés viejas. La segunda visita
+  carga al momento y contra la IA se juega sin internet (comprobado: sin
+  conexión, el menú en 2 s y la partida rápida). «Instalar Trinchera» en
+  Ajustes › Más cuando el navegador lo ofrece; en el iPhone y el iPad, cómo
+  hacerlo a mano. Solo en la web empaquetada (no en el fichero único ni en
+  el enlace de Claude).
+- **Atajos de teclado:** la tecla `?` (o Ajustes › Más › Ver atajos) abre la
+  lista de los que ya había: cámara, fuerza de ataque, clic mantenido,
+  edificios (sacados de su tabla), reserva e interfaz.
+
 **Logo y muralla nuevos (2-dic-2026).** Quinta fase del plan:
 
 - **Logotipo nuevo** (de las tres propuestas, `docs/logo-propuestas.png`, la
@@ -1431,6 +1458,7 @@ CONQUISTAMUNDIAL/
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
 │   ├── mapas.js        Genera src/mapas-reales.js desde Natural Earth
 │   ├── iconos.cjs      Iconos PNG de la aplicación a partir de img/logo.svg
+│   ├── sw.js           Plantilla del trabajador de servicio (empaquetar.js la completa)
 │   ├── revisar-hud.cjs Comprueba que los paneles del HUD no se pisan (7 pantallas, capturas)
 │   └── rios.js         Genera src/rios.js (ríos de los mapas reales)
 ├── src/
@@ -1474,6 +1502,8 @@ CONQUISTAMUNDIAL/
 │   ├── emparejamiento.js Cola de la clasificatoria en línea: grupos de rango parecido y sala automática
 │   ├── objetivos.js    Objetivos de la partida (tarjeta 🎯) y los cinco de la partida guiada
 │   ├── muralla.js      Muralla del ayuntamiento en vector: contorno de la zona y su dibujo por nivel
+│   ├── pwa.js          Web instalable: registra sw.js y la fila «Instalar» de Ajustes
+│   ├── atajos.js       Lista de atajos de teclado (tecla ?)
 │   ├── banderas.js     GENERADO: sprite de banderas (herramientas/banderas.cjs)
 │   ├── profile.js      Perfil, niveles, logros y estadísticas
 │   ├── catalogo.js     Progresión y economía configurables: ingresos, rangos, misiones, cofres, temporada y precios

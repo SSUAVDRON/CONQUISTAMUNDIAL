@@ -180,7 +180,7 @@ ${bodyHtml}
   const full = page(head, content);
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
   // en cuanto empieza a cargar, en paralelo con el resto
-  const webHead = `${baseHead}\n${appleFile}\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
+  const webHead = `${baseHead}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
   const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
@@ -191,6 +191,28 @@ ${bodyHtml}
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
+  // (fase 6) Web instalable: el manifiesto (nombre, colores e iconos) y el
+  // trabajador de servicio (herramientas/sw.js, con esta compilación y lo que
+  // guarda al instalarse: la página, el mapa del mundo, los iconos y el manifiesto)
+  const icon = (k, sizes, purpose) => (icons[k] ? [{ src: icons[k].file, sizes, type: 'image/png', purpose }] : []);
+  const manifest = {
+    name: 'Trinchera',
+    short_name: 'Trinchera',
+    description: 'Juego de estrategia de conquista territorial: conquista el mundo, casilla a casilla.',
+    lang: 'es',
+    start_url: './',
+    scope: './',
+    display: 'standalone',
+    orientation: 'any',
+    background_color: '#0b1120',
+    theme_color: '#0b1120',
+    icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
+  };
+  await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
+  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file)];
+  const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
+  if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
+  await writeFile(join(DIST, 'web', 'sw.js'), sw);
   let mapBytes = 0;
   let miniBytes = 0;
   for (const m of Object.values(web.maps)) {

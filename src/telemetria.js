@@ -1,7 +1,11 @@
 // Estadísticas anónimas de cómo empiezan las partidas (plan de pulido P2-02):
 // modo, cuándo se elige la salida, casillas al minuto, cuándo se funda el
 // ayuntamiento, la primera orden de la reserva, la primera mejora y cómo
-// acaba. Solo se manda el tramo (p. ej. «30-60» s), nunca quién juega: el
+// acaba. Y, desde la fase 6, el rendimiento: en los minutos 1, 5, 10 y 15,
+// los fps (mediana), el fotograma lento (p95, en ms) y los ms que tarda cada
+// turno de la simulación, juntos con el tipo de dispositivo (móvil, tableta u
+// ordenador) y el papel (contra la IA, anfitrión o invitado de una sala), para
+// saber dónde y cuándo hay lag. Solo se manda el tramo (p. ej. «30-60» s), nunca quién juega: el
 // servidor (api/telemetria.php) suma recuentos por día. Solo en la web, con
 // el ajuste «Estadísticas anónimas» encendido y sin «No rastrear» ni GPC.
 import { TICK_MS } from './config.js';
@@ -25,6 +29,45 @@ export function tilesBucket(n) {
   return n < 100 ? '<100' : n < 300 ? '100-300' : n < 1000 ? '300-1000' : n < 3000 ? '1000-3000' : '3000+';
 }
 
+/** Tramo de fps (mediana de los últimos segundos). */
+export function fpsBucket(fps) {
+  return fps < 20 ? '<20' : fps < 30 ? '20-30' : fps < 45 ? '30-45' : fps < 55 ? '45-55' : '55+';
+}
+
+/** Tramo del fotograma lento (p95, en ms). */
+export function slowBucket(ms) {
+  return ms < 25 ? '<25' : ms < 40 ? '25-40' : ms < 70 ? '40-70' : ms < 120 ? '70-120' : '120+';
+}
+
+/** Tramo de lo que tarda un turno de la simulación (ms). */
+export function turnBucket(ms) {
+  return ms < 2 ? '<2' : ms < 5 ? '2-5' : ms < 10 ? '5-10' : ms < 20 ? '10-20' : '20+';
+}
+
+/** Humanos en la sala. */
+export function playersBucket(n) {
+  return n <= 1 ? '1' : n === 2 ? '2' : n <= 4 ? '3-4' : n <= 8 ? '5-8' : '9+';
+}
+
+/** Tipo de dispositivo: «movil», «tableta» o «pc» (por el puntero y el tamaño de la pantalla). */
+export function deviceKind(win = typeof window !== 'undefined' ? window : null) {
+  if (!win) return 'pc';
+  const coarse = !!win.matchMedia?.('(pointer: coarse)').matches;
+  if (!coarse) return 'pc';
+  const side = Math.min(win.screen?.width || win.innerWidth || 0, win.screen?.height || win.innerHeight || 0);
+  return side && side < 600 ? 'movil' : 'tableta';
+}
+
+/** Minutos de partida en que se mide el rendimiento. */
+export const PERF_MINUTES = [1, 5, 10, 15];
+
+/** Percentil `q` (0-1) de una lista de números. */
+function percentile(list, q) {
+  if (!list.length) return 0;
+  const a = Float64Array.from(list).sort();
+  return a[Math.min(a.length - 1, Math.floor(q * a.length))];
+}
+
 /** ¿Pide el navegador que no se rastree? (No rastrear o Control global de privacidad) */
 export function privacyRequested(nav = typeof navigator !== 'undefined' ? navigator : null) {
   return !!nav && (nav.doNotTrack === '1' || nav.globalPrivacyControl === true);
@@ -46,11 +89,47 @@ export class Telemetry {
     this.queue.push({ e, v });
   }
 
-  /** Empieza a seguir una partida (`mode`: rapida, ia, tutorial, reto, clasificatoria u online). */
-  start(game, mode) {
+  /**
+   * Empieza a seguir una partida (`mode`: rapida, ia, tutorial, reto,
+   * clasificatoria u online). `ctx`: { device ('movil', 'tableta', 'pc'),
+   * role ('ia', 'anf', 'inv'), humans (en la sala) }.
+   */
+  start(game, mode, ctx = {}) {
     this.finish(null);
-    this.g = { game, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals };
+    const role = ctx.role || 'ia';
+    this.g = { game, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals, perf: { tag: `${ctx.device || 'pc'}.${role}`, frames: [], simMs: 0, simTicks: 0 } };
     this._push('partida', mode);
+    if (role !== 'ia') this._push('sala', playersBucket(ctx.humans || 1));
+  }
+
+  /** Lo que tardó un fotograma (ms, de uno al siguiente). Barato: guarda los últimos ~10 s. */
+  frame(ms) {
+    const P = this.g?.perf;
+    if (!P || !(ms > 0) || ms > 2000) return;
+    P.frames.push(ms);
+    if (P.frames.length > 900) P.frames.splice(0, P.frames.length - 600);
+  }
+
+  /** Tiempo de simulación de este fotograma (`ms`) y turnos que avanzó (`ticks`). */
+  sim(ms, ticks) {
+    const P = this.g?.perf;
+    if (!P) return;
+    P.simMs += ms;
+    P.simTicks += ticks;
+  }
+
+  /** Rendimiento al llegar a un minuto de PERF_MINUTES: fps, fotograma lento y ms por turno. */
+  _perfMark(m) {
+    const P = this.g.perf;
+    if (P.frames.length >= 30) {
+      const fps = 1000 / percentile(P.frames, 0.5);
+      this._push(`fps_m${m}`, `${P.tag}.${fpsBucket(fps)}`);
+      this._push(`lento_m${m}`, `${P.tag}.${slowBucket(percentile(P.frames, 0.95))}`);
+    }
+    if (P.simTicks >= 10) this._push(`turno_m${m}`, `${P.tag}.${turnBucket(P.simMs / P.simTicks)}`);
+    P.frames = [];
+    P.simMs = 0;
+    P.simTicks = 0;
   }
 
   /** Cada fotograma (barato): anota lo que pase por primera vez. */
@@ -68,6 +147,7 @@ export class Telemetry {
     }
     const s = ((game.ticks - g.play0) * TICK_MS) / 1000;
     if (s >= 60) this._push('expansion60', tilesBucket(human.tiles));
+    for (const m of PERF_MINUTES) if (s >= m * 60 && !g.sent.has(`fps_m${m}`) && !g.sent.has(`turno_m${m}`)) this._perfMark(m);
     if (g.capitals) {
       if (human.capital) this._push('fundacion', secondsBucket(s));
       if (human.bankLast && human.bankLast.amount > 0) this._push('reserva', secondsBucket(s));

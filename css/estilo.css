@@ -8208,3 +8208,13 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .frente .f-mas.pulsado { background: rgba(95, 211, 141, 0.42); transform: scale(0.92); }
 .frente .f-mas:focus-visible { outline: 2px solid #5fd38d; outline-offset: 1px; }
 @media (pointer: coarse) { .frente .f-mas { width: 30px; height: 26px; font-size: 16px; } }
+
+/* Fase 6: atajos de teclado (tecla «?» o Ajustes › Más) */
+.dialogo-atajos { width: min(760px, calc(100vw - 24px)); }
+.da-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px 22px; max-height: min(66vh, 620px); overflow: auto; }
+.da-grupo h3 { margin: 0 0 6px; font: 800 13px var(--serif, Georgia, serif); letter-spacing: 0.06em; text-transform: uppercase; color: var(--oro-claro, #ffe3a1); }
+.da-grupo dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 10px; margin: 0; align-items: baseline; }
+.da-grupo dt { white-space: nowrap; font-size: 12.5px; color: var(--texto-2, #b9c0cf); }
+.da-grupo dd { margin: 0; font-size: 13px; color: var(--texto-1, #e6e8ee); }
+.da-grupo kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.25); border-bottom-width: 2px; background: rgba(255, 255, 255, 0.07); font: 800 11.5px/1.5 system-ui, sans-serif; text-align: center; color: #fff; }
+@media (hover: none) and (pointer: coarse) { .aj-solo-teclado { display: none; } }

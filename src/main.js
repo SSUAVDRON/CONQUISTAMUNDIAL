@@ -23,7 +23,9 @@ import { loadMapData } from './mapas-carga.js';
 import { paintTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
-import { Telemetry, privacyRequested } from './telemetria.js';
+import { Telemetry, deviceKind, privacyRequested } from './telemetria.js';
+import { initPwa } from './pwa.js';
+import { initShortcuts } from './atajos.js';
 import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
@@ -425,7 +427,10 @@ function enterGame(game) {
   setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajustes.minimapa === false);
   state.demo = false;
   // Estadísticas anónimas: el modo de la partida (sin nada de quién juega)
-  telemetry.start(game, state.net ? 'online' : state.config?.modo === 'ia' && game.rules?.profile === 'clasico' && state.config?.mapSize === 'mundo' && state.config?.bots === 90 ? 'rapida' : state.config?.modo || 'ia');
+  // (fase 6) Con el dispositivo, el papel (contra la IA, anfitrión o invitado) y los humanos de la sala, para cruzar el rendimiento
+  const humans = game.players.filter((p) => p && p.isHuman).length;
+  const role = state.net ? (state.net.isHost ? 'anf' : 'inv') : 'ia';
+  telemetry.start(game, state.net ? 'online' : state.config?.modo === 'ia' && game.rules?.profile === 'clasico' && state.config?.mapSize === 'mundo' && state.config?.bots === 90 ? 'rapida' : state.config?.modo || 'ia', { device: deviceKind(), role, humans });
   socialUI.hideToast(); // una invitación no saca a nadie de su partida
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
   state.holdSim = false;
@@ -1364,6 +1369,10 @@ function scheduleCloudSync(delay = 2500) {
 // Cuenta (solo en la web, con la API de cuentas): el perfil entero en el servidor
 /** Estadísticas anónimas (telemetria.js): solo en la web, con el ajuste encendido y sin «No rastrear». */
 const telemetry = new Telemetry({ enabled: () => Account.available() && profile.ajustes.estadisticas !== false && !privacyRequested() });
+// Si se cierra la pestaña a media partida, lo medido hasta entonces no se pierde
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') telemetry.flush();
+});
 
 /**
  * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se
@@ -2847,8 +2856,12 @@ function frame(now) {
   try {
     updateSpeedBox();
     adaptQuality(now - (state.lastRaw || now));
+    if (state.lastRaw) telemetry.frame(now - state.lastRaw);
     state.lastRaw = now;
     if (game && game.phase !== 'ended') {
+      // (fase 6) Lo que tarda la simulación por turno, para la telemetría de rendimiento
+      const simT0 = performance.now();
+      const simK0 = game.ticks;
       if (state.net) {
         state.net.update();
       } else if (state.speed > 0 && !state.holdSim) {
@@ -2868,6 +2881,7 @@ function frame(now) {
         // Si el equipo no da para más, la partida va un pelín más lenta en vez de acumular deuda
         if (state.acc > MAX_TICKS_PER_FRAME * TICK_MS) state.acc = MAX_TICKS_PER_FRAME * TICK_MS;
       }
+      telemetry.sim(performance.now() - simT0, game.ticks - simK0);
     }
   } catch (err) {
     reportError(err, 'simulación');
@@ -3159,6 +3173,13 @@ async function boot() {
       }
     }
     prewarmWorld();
+    // (fase 6) Web instalable: el trabajador de servicio y «Instalar» en Ajustes › Más; y «?», los atajos
+    try {
+      initShortcuts();
+      initPwa();
+    } catch (err) {
+      reportError(err, 'web instalable');
+    }
   }
 }
 

@@ -18,6 +18,7 @@
       "./src/ajustes.js": "./src/ajustes.js?v=d7ca42a229",
       "./src/arte-hud.js": "./src/arte-hud.js?v=4d139865f7",
       "./src/arte-progreso.js": "./src/arte-progreso.js?v=94fa06f903",
+      "./src/atajos.js": "./src/atajos.js?v=95887890a3",
       "./src/attack.js": "./src/attack.js?v=374f121932",
       "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=7bd0e67c6e",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
@@ -51,7 +52,7 @@
       "./src/game.js": "./src/game.js?v=433315e716",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=9d8800bb8e",
+      "./src/home.js": "./src/home.js?v=d73f0816c6",
       "./src/icons.js": "./src/icons.js?v=ac9692b149",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=70a4cd5427",
@@ -59,7 +60,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=554cb7b327",
-      "./src/main.js": "./src/main.js?v=82b31d53c3",
+      "./src/main.js": "./src/main.js?v=0af219b960",
       "./src/map.js": "./src/map.js?v=c4eb46988d",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -81,6 +82,7 @@
       "./src/presentacion.js": "./src/presentacion.js?v=c8fb35cdb1",
       "./src/profile.js": "./src/profile.js?v=9412bbaf94",
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=da8bfe8cc8",
+      "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rangos.js": "./src/rangos.js?v=eca497afe9",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
       "./src/render.js": "./src/render.js?v=fe1a06569e",
@@ -99,7 +101,7 @@
       "./src/sonido.js": "./src/sonido.js?v=e3804436d5",
       "./src/suelo.js": "./src/suelo.js?v=aa0cdf52bf",
       "./src/tecnologias.js": "./src/tecnologias.js?v=e5f4d0a332",
-      "./src/telemetria.js": "./src/telemetria.js?v=e913ac09c8",
+      "./src/telemetria.js": "./src/telemetria.js?v=fffae5126c",
       "./src/terreno.js": "./src/terreno.js?v=c93543bd83",
       "./src/tienda.js": "./src/tienda.js?v=5585dda6e3",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
@@ -108,7 +110,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=978d485ab8">
+  <link rel="stylesheet" href="css/estilo.css?v=6e11fd71db">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -708,6 +710,14 @@
                 <div class="aj-fila">
                   <div class="aj-texto"><span class="aj-titulo">Tutorial</span><span class="aj-desc">Una partida guiada paso a paso, desde el despliegue.</span></div>
                   <div class="aj-control"><button type="button" id="aj-tutorial" class="btn-sec">Jugar la partida guiada</button></div>
+                </div>
+                <div class="aj-fila aj-solo-teclado">
+                  <div class="aj-texto"><span class="aj-titulo">Atajos de teclado</span><span class="aj-desc">Cámara, ataque, edificios, reserva e interfaz. También con la tecla ?.</span></div>
+                  <div class="aj-control"><button type="button" id="aj-atajos" class="btn-sec">⌨ Ver atajos</button></div>
+                </div>
+                <div class="aj-fila" id="aj-fila-instalar" hidden>
+                  <div class="aj-texto"><span class="aj-titulo">Instalar Trinchera</span><span class="aj-desc" id="aj-instalar-d"></span></div>
+                  <div class="aj-control"><button type="button" id="aj-instalar" class="btn-sec" hidden>📲 Instalar</button></div>
                 </div>
                 <div class="aj-fila">
                   <div class="aj-texto"><span class="aj-titulo">Guía del juego</span><span class="aj-desc">Tropas, oro, edificios, ataques, barcos y diplomacia.</span></div>
@@ -1506,6 +1516,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=82b31d53c3"></script>
+  <script type="module" src="./src/main.js?v=0af219b960"></script>
 </body>
 </html>

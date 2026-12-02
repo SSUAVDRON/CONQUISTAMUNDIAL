@@ -1,6 +1,10 @@
 <?php
 // Estadísticas anónimas de Trinchera (plan de pulido P2-02): solo recuentos
 // agregados por día de cómo empiezan las partidas, para equilibrar el juego.
+// Desde la fase 6, también el rendimiento en los minutos 1, 5, 10 y 15
+// (fps_mN, lento_mN y turno_mN), con el valor «dispositivo.papel.tramo»
+// (movil|tableta|pc . ia|anf|inv . tramo) para ver dónde y cuándo hay lag, y
+// los humanos de cada sala (sala).
 // No se guarda quién: ni cuenta, ni nombre, ni dirección IP, ni identificador
 // de dispositivo; solo (día, evento, tramo) → cuántas veces.
 //
@@ -17,8 +21,22 @@ declare(strict_types=1);
 require __DIR__ . '/comun.php';
 
 const TRAMOS_S = ['0-30', '30-60', '60-120', '120-300', '300+', 'nunca'];
-const EVENTOS = [
+const DISPOSITIVOS = ['movil', 'tableta', 'pc'];
+const PAPELES = ['ia', 'anf', 'inv'];
+const TRAMOS_FPS = ['<20', '20-30', '30-45', '45-55', '55+'];
+const TRAMOS_LENTO = ['<25', '25-40', '40-70', '70-120', '120+'];
+const TRAMOS_TURNO = ['<2', '2-5', '5-10', '10-20', '20+'];
+
+/** «dispositivo.papel.tramo» para cada combinación. */
+function combinar(array $tramos): array {
+    $r = [];
+    foreach (DISPOSITIVOS as $d) foreach (PAPELES as $p) foreach ($tramos as $t) $r[] = "$d.$p.$t";
+    return $r;
+}
+
+$EVENTOS = [
     'partida' => ['rapida', 'ia', 'tutorial', 'reto', 'clasificatoria', 'online'],
+    'sala' => ['1', '2', '3-4', '5-8', '9+'],
     'salida' => ['auto', '0-5', '5-10', '10-20', '20+'],
     'expansion60' => ['<100', '100-300', '300-1000', '1000-3000', '3000+'],
     'fundacion' => TRAMOS_S,
@@ -26,6 +44,11 @@ const EVENTOS = [
     'mejora' => TRAMOS_S,
     'fin' => ['victoria', 'derrota', 'abandono', 'tiempo'],
 ];
+foreach ([1, 5, 10, 15] as $m) {
+    $EVENTOS["fps_m$m"] = combinar(TRAMOS_FPS);
+    $EVENTOS["lento_m$m"] = combinar(TRAMOS_LENTO);
+    $EVENTOS["turno_m$m"] = combinar(TRAMOS_TURNO);
+}
 
 function preparar_telemetria(PDO $pdo): void {
     $charset = es_mysql($pdo) ? ' DEFAULT CHARSET=utf8mb4' : '';
@@ -61,7 +84,7 @@ switch ($accion) {
             if (!is_array($ev)) continue;
             $e = $ev['e'] ?? null;
             $v = $ev['v'] ?? null;
-            if (!is_string($e) || !is_string($v) || !isset(EVENTOS[$e]) || !in_array($v, EVENTOS[$e], true)) continue;
+            if (!is_string($e) || !is_string($v) || !isset($EVENTOS[$e]) || !in_array($v, $EVENTOS[$e], true)) continue;
             $st->execute([$dia, $e, $v]);
             $contados++;
         }
