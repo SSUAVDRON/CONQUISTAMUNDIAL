@@ -8,6 +8,7 @@
 //   node herramientas/duracion.js                 → 6 semillas, IA difícil
 //   node herramientas/duracion.js --rapido        → 3 semillas
 //   node herramientas/duracion.js --semillas 1,2 --cerebro normal --min 30
+//   node herramientas/duracion.js --pvp 1.3     → prueba otro pacePvp del perfil (sin tocar el código)
 //
 // Cada semilla va en su propio proceso (en paralelo).
 import { fork } from 'node:child_process';
@@ -23,8 +24,9 @@ const opt = (name, def) => {
 };
 
 /** Una partida (en un proceso hijo): devuelve el resumen por `process.send`. */
-async function playOne(seed, brainLevel, maxMin, profile) {
+async function playOne(seed, brainLevel, maxMin, profile, pvp) {
   const { loadRealMap } = await import('../src/map.js');
+  if (pvp) (await import('../src/mecanicas.js')).PROFILES[profile].pacePvp = pvp;
   const { Game } = await import('../src/game.js');
   const { DEFAULT_RULES, TICK_MS, CONFIG, colonyCount } = await import('../src/config.js');
   const { BotBrain } = await import('../src/bot.js');
@@ -88,8 +90,8 @@ const median = (xs) => {
 };
 
 if (process.env.DURACION_HIJO) {
-  const [seed, brain, maxMin, profile] = JSON.parse(process.env.DURACION_HIJO);
-  playOne(seed, brain, maxMin, profile).then((r) => {
+  const [seed, brain, maxMin, profile, pvp] = JSON.parse(process.env.DURACION_HIJO);
+  playOne(seed, brain, maxMin, profile, pvp).then((r) => {
     process.send(r);
     process.exit(0);
   });
@@ -98,13 +100,14 @@ if (process.env.DURACION_HIJO) {
   const brain = opt('cerebro', 'dificil');
   const maxMin = Number(opt('min', 30));
   const profile = opt('perfil', 'clasico');
+  const pvp = Number(opt('pvp', 0)) || 0;
   const { MECH_VERSION, PROFILES } = await import('../src/mecanicas.js');
   const t0 = Date.now();
   const results = await Promise.all(
     seeds.map(
       (seed) =>
         new Promise((resolve, reject) => {
-          const child = fork(fileURLToPath(import.meta.url), [], { env: { ...process.env, DURACION_HIJO: JSON.stringify([seed, brain, maxMin, profile]) } });
+          const child = fork(fileURLToPath(import.meta.url), [], { env: { ...process.env, DURACION_HIJO: JSON.stringify([seed, brain, maxMin, profile, pvp]) } });
           child.on('message', (r) => {
             console.log(`semilla ${r.seed}: ${r.ended ? `acaba a los ${fmt(r.s)} (${r.winner}, ${r.reason})` : `sin acabar a los ${maxMin} min`} · ${r.wall} s reales`);
             resolve(r);
@@ -118,7 +121,7 @@ if (process.env.DURACION_HIJO) {
   const lines = [];
   lines.push('# Duración de la partida rápida');
   lines.push('');
-  lines.push(`Generado por \`node herramientas/duracion.js\` (motor ${MECH_VERSION}; perfil ${PROFILES[profile]?.id || profile}). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA ${brain}; semillas ${seeds.join(', ')}; tope ${maxMin} min. ${results.length} partidas en ${Math.round((Date.now() - t0) / 1000)} s.`);
+  lines.push(`Generado por \`node herramientas/duracion.js\` (motor ${MECH_VERSION}; perfil ${PROFILES[profile]?.id || profile}${pvp ? `, pacePvp ${pvp} de prueba` : ''}). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA ${brain}; semillas ${seeds.join(', ')}; tope ${maxMin} min. ${results.length} partidas en ${Math.round((Date.now() - t0) / 1000)} s.`);
   lines.push('');
   lines.push(`**Mediana de fin: ${fmt(median(ends))}** (de ${fmt(Math.min(...ends.filter((x) => x != null)))} a ${fmt(Math.max(...ends.filter((x) => x != null)))}).`);
   lines.push('');
@@ -136,6 +139,8 @@ if (process.env.DURACION_HIJO) {
     return m == null ? '—' : String(+m.toFixed(1)).replace('.', ',');
   }).join(' | ')} |`);
   lines.push('');
-  writeFileSync(join(ROOT, 'docs', 'duracion.md'), lines.join('\n'));
+  // (una prueba con otro pacePvp no pisa el informe: va a la consola)
+  if (pvp) console.log(lines.join('\n'));
+  else writeFileSync(join(ROOT, 'docs', 'duracion.md'), lines.join('\n'));
   console.log(`mediana ${fmt(median(ends))} → docs/duracion.md`);
 }

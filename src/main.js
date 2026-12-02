@@ -26,7 +26,6 @@ import { AccountUI } from './cuenta-ui.js';
 import { Telemetry, privacyRequested } from './telemetria.js';
 import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
-import { Tutorial } from './tutorial.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
 import { connectTransport, RELAY_INDEX, BROKER_NAMES } from './net.js';
 import { NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
@@ -459,6 +458,8 @@ function enterGame(game) {
   ui.setNetNote('');
   home.hide();
   home.hideLobby();
+  // Objetivos (A6): la partida guiada lleva los suyos, fijos
+  ui.objectiveOrder = state.guided ? 'guiada' : 'normal';
   ui.showHud();
 }
 
@@ -528,8 +529,9 @@ async function startGame(opts) {
   } catch (err) {
     reportError(err, 'pedir el nombre');
   }
-  // Para la revancha: la misma partida con otra semilla (el tutorial no; un reto, sin el reto)
-  state.lastOpts = opts.tutorial ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
+  // Para la revancha: la misma partida con otra semilla (la guiada no; un reto, sin el reto)
+  state.guided = !!opts.guided;
+  state.lastOpts = opts.guided ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
   state.challenge = opts.challenge || null;
   // Clasificatoria: queda «pendiente» hasta que se aplique su resultado
   state.ranked = opts.ranked || null;
@@ -538,9 +540,8 @@ async function startGame(opts) {
   if (state.mm) stopMatchmaking();
   state.match = null;
   leaveOnline();
-  tutorial.stop();
   const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : randomSeed();
-  state.lastSeed = opts.tutorial ? null : seed;
+  state.lastSeed = opts.guided ? null : seed;
   state.holdSim = true;
   try {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
@@ -555,7 +556,7 @@ async function startGame(opts) {
       { label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
     ], { onReady: hideScreensForGame });
     // Qué partida es (para repetirla desde el historial)
-    if (state.config) state.config.modo = opts.tutorial ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
+    if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
     // Contra la IA se va directo a elegir sitio; solo la clasificatoria
     // enseña antes, 3 s, tu tarjeta con tu rango frente a la IA. La partida
     // entra mientras la presentación se va
@@ -565,10 +566,10 @@ async function startGame(opts) {
       entered = true;
       enterGame(game);
     };
-    if (opts.ranked && !opts.tutorial) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
+    if (opts.ranked && !opts.guided) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
     if (state.game !== game) return;
     enter();
-    if (opts.tutorial) tutorial.start(tutorialState());
+    if (opts.guided) guidedIntro();
   } finally {
     state.loading = false;
   }
@@ -613,23 +614,43 @@ function soloPresentation(game, opts) {
   };
 }
 
-function tutorialState() {
-  return { game: state.game, human: state.human, ratio: state.ratio };
+/**
+ * Primera partida guiada (A5, en lugar del tutorial de 13 pasos): una
+ * partida de verdad en el Mediterráneo, con 14 naciones fáciles y pocas
+ * colonias, sin pausas. La guían los cinco objetivos fijos de la tarjeta
+ * (objetivos.js, GUIDED_ORDER) y un mensaje corto en cada paso.
+ */
+function startGuided() {
+  startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30 } });
 }
 
-const tutorial = new Tutorial({
-  // El despliegue del tutorial: empezar ya (sin esperar la cuenta atrás) y «Elegir por mí»
-  onStartNow: () => {
-    if (!state.net && state.game && state.game.phase === 'spawn') state.game.skipSpawn();
-  },
-  onAuto: () => document.getElementById('aviso-auto')?.click(),
-  onFinish() {
-    profile.tutorial = true;
-    const ach = grantAchievement(profile, 'recluta');
-    if (ach) ui.pushEvent({ text: `${ach.icon} Logro: ${ach.name}`, kind: 'good' });
-    scheduleCloudSync();
-  },
-});
+/** Al empezar la guiada: qué hacer ahora mismo (el resto, en la tarjeta de objetivos). */
+function guidedIntro() {
+  ui.pushEvent({ text: '👋 Tu primera partida: toca el mapa donde quieras empezar (o «Elegir por mí»). Después, sigue la tarjeta 🎯 de la izquierda', kind: 'good' });
+}
+
+const GUIDED_TIPS = {
+  ayto: '🏰 Ayuntamiento fundado: guarda tropas en su reserva (tecla X) y súbelo de nivel para más edificios',
+  colonia: '💰 Las colonias dan oro al caer. Ahora usa ese oro: una ciudad da más población y tropas',
+  ciudad: '🏙️ Ciudad construida. Ahora ve a por una nación vecina más débil: mira sus tropas al pasar por encima',
+  nacion: '⚔️ ¡Nación eliminada! Te quedas su oro. Sigue creciendo hasta la mitad del mapa',
+};
+
+/** Un paso de la guiada cumplido: su mensaje y, al acabar, la guiada queda hecha. */
+function guidedStep(id, st) {
+  if (GUIDED_TIPS[id]) ui.pushEvent({ text: GUIDED_TIPS[id], kind: 'good' });
+  if (!st.current) guidedDone();
+}
+
+/** La guiada cuenta como hecha al cumplir sus objetivos o al acabar la partida (gane o pierda). */
+function guidedDone() {
+  if (profile.tutorial) return;
+  profile.tutorial = true;
+  const ach = grantAchievement(profile, 'recluta');
+  if (ach) ui.pushEvent({ text: `${ach.icon} Logro: ${ach.name}`, kind: 'good' });
+  saveProfile(profile);
+  scheduleCloudSync();
+}
 
 /** Ajustes del jugador que afectan a la partida (render e interfaz). */
 // Sonido: arranca con el primer gesto (los navegadores no dejan sonar antes)
@@ -725,6 +746,7 @@ function applySettings() {
   document.documentElement.style.setProperty('--color-nombre', nameColorOf(profile));
   ui.redAlert = a.alerta !== false;
   ui.tips = a.consejos !== false;
+  ui.objectives = a.objetivos !== false;
   ui.coop = state.coop;
   document.body.classList.toggle('sin-animaciones', a.animaciones === false);
 }
@@ -784,7 +806,6 @@ function backToRoom() {
   clearInterval(state.rematchWatch);
   finishGame();
   ui.hideEnd();
-  tutorial.stop();
   const net = state.net;
   if (net && net.isHost) {
     // Un invitado rezagado aún puede pedir los últimos turnos de esta ronda: se atienden un minuto
@@ -1807,7 +1828,8 @@ function checkEnd() {
   const land = game.map.landCount;
   if (game.phase === 'ended' && !state.endShown) {
     state.endShown = true;
-    telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.endReason === 'tiempo' ? 'tiempo' : 'derrota');
+    telemetry.finish(game.winner === human || game.winningAlliance?.includes(human) ? 'victoria' : game.winReason === 'tiempo' ? 'tiempo' : 'derrota');
+    if (state.guided) guidedDone();
     const progress = finishGame();
     let title;
     let text;
@@ -1865,7 +1887,7 @@ const home = new Home(profile, {
   },
   onQuickPlay: startGame,
   onTutorial() {
-    startGame({ tutorial: true, title: 'Tutorial', mapSize: 'pequeno', bots: 5, difficulty: 'facil', seed: 'trinchera-tutorial', rules: DEFAULT_RULES });
+    startGuided();
   },
   onSettings: applySettings,
   /** Para Ajustes → Gráficos: densidad de la pantalla, la del mapa y los fps medios de la última partida. */
@@ -2669,6 +2691,16 @@ const input = new Input(canvas, camera, {
 });
 
 ui.on({
+  // Objetivos (A6): sonido al cumplir uno y, si se cierra la tarjeta, queda apagada en Ajustes
+  onObjectiveDone: (id, st) => {
+    sound.play(st.current ? 'misionHecha' : 'logro', 0.9, 0);
+    if (state.guided) guidedStep(id, st);
+  },
+  onObjectivesOff: () => {
+    profile.ajustes.objetivos = false;
+    saveProfile(profile);
+    ui.hint('Objetivos ocultos: se pueden volver a activar en Ajustes → Partida');
+  },
   onZoom: (f) => camera.zoomToward(camera.viewW / 2, camera.viewH / 2, f),
   onRatio: setRatio,
   onShare: (share) => humanIntent({ type: 'share', share }),
@@ -2704,7 +2736,6 @@ ui.on({
     }
     const wasOnline = state.online;
     finishGame();
-    tutorial.stop();
     backToMenu();
     if (wasOnline) home.returnTo('multijugador');
   },
@@ -2718,7 +2749,6 @@ ui.on({
     finishGame();
     if (!state.lastOpts) {
       ui.hideEnd();
-      tutorial.stop();
       backToMenu();
       return;
     }
@@ -2782,11 +2812,6 @@ function frame(now) {
     if (game && game.phase !== 'ended') {
       if (state.net) {
         state.net.update();
-      } else if (tutorial.holds() && !state.holdSim) {
-        // Tutorial en un paso de lectura o práctica: el tiempo no corre, pero en
-        // el despliegue tu elección de sitio se aplica igual (DEV02)
-        if (game.midTick) game.tick();
-        if (game.phase === 'spawn') game.applyIntentsNow();
       } else if (state.speed > 0 && !state.holdSim) {
         state.acc += dt * state.speed;
         // El turno se reparte entre fotogramas (tickPart, mismo resultado):
@@ -2845,7 +2870,6 @@ function frame(now) {
       ui.update(state.game, state.human, state.ratio, state.buildMode);
       if (state.hover.tile >= 0 && !TOUCH) ui.updateTooltip(state.game, state.hover.tile, state.hover.x, state.hover.y, camera.zoom);
       if (state.net) ui.setNetNote(state.net.status);
-      if (tutorial.active) tutorial.update(tutorialState());
     } catch (err) {
       reportError(err, 'paneles');
     }
@@ -2960,7 +2984,6 @@ document.getElementById('mp-salir').addEventListener('click', () => {
   if (stillPlaying()) ui.confirmExit(!!state.ranked, { host: !!(state.online && state.net?.isHost), guests: state.sala ? Math.max(0, state.sala.players().length - 1) : 0 });
   else {
     finishGame();
-    tutorial.stop();
     backToMenu();
   }
 });

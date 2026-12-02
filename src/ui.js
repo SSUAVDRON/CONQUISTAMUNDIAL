@@ -1,5 +1,6 @@
 // Interfaz HTML de la partida: panel del jugador, clasificación, diplomacia,
 // eventos, tooltip y pantalla de fin. (El inicio está en home.js.)
+import { GUIDED_ORDER, NORMAL_ORDER, ObjectiveTracker, objectiveDetail, objectiveProgress, objectiveText, OBJECTIVES } from './objetivos.js';
 import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, UNLOCK_LEVEL } from './config.js';
 import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
@@ -780,6 +781,14 @@ export class UI {
   showHud() {
     // Los consejos empiezan de cero en cada partida
     this._advice?.reset();
+    // Objetivos (A6): de cero en cada partida
+    this._obj = new ObjectiveTracker(this.objectiveOrder === 'guiada' ? GUIDED_ORDER : NORMAL_ORDER);
+    this._obj.guided = this.objectiveOrder === 'guiada';
+    this._objOff = false;
+    this._objKey = '';
+    this._objFlashUntil = 0;
+    $('objetivo').hidden = true;
+    this._bindObjective();
     this._fullSince = 0;
     this._idleSince = 0;
     cerrarDialogos();
@@ -1303,6 +1312,112 @@ export class UI {
     }
   }
 
+  /** Botones de la tarjeta de objetivos (una vez). */
+  _bindObjective() {
+    if (this._objBound) return;
+    this._objBound = true;
+    const box = $('objetivo');
+    $('ob-cerrar').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._objOff = true;
+      ocultar(box, { x: -10 });
+      // Fuera de la partida guiada, queda apagado también para las siguientes (Ajustes → Partida)
+      if (!this._obj?.guided) this.handlers.onObjectivesOff?.();
+    });
+    // En el móvil, tocar la tarjeta enseña la pista
+    box.addEventListener('click', () => box.classList.toggle('ver-pista'));
+  }
+
+  /**
+   * Tarjeta de objetivos (A6, objetivos.js): el siguiente objetivo con su
+   * pista y su avance. Al cumplirse se tacha y brilla un momento
+   * (`onObjectiveDone`, para el sonido) y pasa al siguiente. En la partida
+   * guiada sale siempre («Paso 2 de 5»); en las demás, si está activada en
+   * Ajustes.
+   */
+  _updateObjective(game, human) {
+    const box = $('objetivo');
+    const tr = this._obj;
+    const show = tr && !this._objOff && (tr.guided || this.objectives !== false) && human && human.alive && game.phase === 'playing';
+    if (!show) {
+      if (!box.hidden) box.hidden = true;
+      return;
+    }
+    const now = performance.now();
+    if (now < (this._objAt || 0) || now < this._objFlashUntil) return;
+    this._objAt = now + 400;
+    const st = tr.update(game, human);
+    if (st.justDone.length) {
+      const id = st.justDone[st.justDone.length - 1];
+      $('ob-paso').textContent = tr.guided ? `Paso ${st.index} de ${st.total} · ¡hecho!` : '¡Objetivo cumplido!';
+      $('ob-texto').textContent = objectiveText(id, game);
+      $('ob-pista').textContent = st.current ? `Siguiente: ${objectiveText(st.current, game)}` : tr.guided ? '¡Has completado la partida guiada!' : '';
+      $('ob-barra').style.transform = 'scaleX(1)';
+      $('ob-barra-caja').hidden = false;
+      box.classList.add('cumplido');
+      if (box.hidden) mostrar(box, { x: -10 });
+      this._objKey = '';
+      this._objFlashUntil = now + 1800;
+      this.handlers.onObjectiveDone?.(id, st);
+      return;
+    }
+    box.classList.remove('cumplido');
+    box.classList.toggle('guiada', !!tr.guided);
+    if (!st.current) {
+      if (!box.hidden) ocultar(box, { x: -10 });
+      return;
+    }
+    const id = st.current;
+    const prog = objectiveProgress(id, game, human);
+    const detail = objectiveDetail(id, game, human);
+    const key = `${id}|${detail}`;
+    if (key !== this._objKey) {
+      this._objKey = key;
+      $('ob-paso').textContent = tr.guided ? `Paso ${st.index + 1} de ${st.total}` : 'Siguiente objetivo';
+      $('ob-texto').textContent = objectiveText(id, game);
+      $('ob-pista').textContent = detail ? `${OBJECTIVES[id].hint} · ${detail}` : OBJECTIVES[id].hint;
+      $('ob-barra-caja').hidden = prog == null;
+    }
+    if (prog != null) $('ob-barra').style.transform = `scaleX(${prog.toFixed(3)})`;
+    if (box.hidden) mostrar(box, { x: -10 });
+  }
+
+  /**
+   * Victoria por dominio (doc-2.8): mientras alguien tiene el 50 % del mundo,
+   * un cartel arriba con quién es y los segundos que le faltan para ganar
+   * (dorado si eres tú; rojo, y latiendo en los últimos 10 s, si es otro).
+   */
+  _dominionBanner(game, human) {
+    const box = $('dominio');
+    const d = game.phase === 'playing' ? game.dominion : null;
+    const hud = $('hud');
+    if (!d) {
+      if (!box.hidden) ocultar(box, { y: -8, scale: 0.96, base: 'translateX(-50%)' });
+      if (hud.classList.contains('con-dominio')) hud.classList.remove('con-dominio');
+      this._domKey = '';
+      return;
+    }
+    const p = game.players[d.id];
+    const left = game.dominionLeft();
+    const mine = p === human;
+    const ally = human && !mine && human.allies.has(p.id);
+    const share = Math.round(game.rules.winShare * 100);
+    const key = `${d.id}|${left}`;
+    if (key !== this._domKey) {
+      this._domKey = key;
+      $('dominio-quien').textContent = mine ? `Tienes el ${share} % del mundo` : `${p.name} tiene el ${share} % del mundo`;
+      $('dominio-que').textContent = mine ? 'Aguanta sin bajar de ahí y ganas' : ally ? 'Es tu aliado: si lo aguanta, gana la partida' : 'Quítale territorio antes de que acabe la cuenta';
+      $('dominio-seg').textContent = `${left} s`;
+      box.classList.toggle('mio', mine);
+      box.classList.toggle('urgente', left <= 10);
+    }
+    const total = CONFIG.dominionHoldTicks;
+    const frac = Math.max(0, Math.min(1, (d.since + total - game.ticks) / total));
+    $('dominio-barra').style.transform = `scaleX(${frac.toFixed(3)})`;
+    if (box.hidden) mostrar(box, { y: -8, scale: 0.96, base: 'translateX(-50%)' });
+    if (!hud.classList.contains('con-dominio')) hud.classList.add('con-dominio');
+  }
+
   /**
    * Panel del despliegue: los segundos que quedan en un reloj circular y una
    * barra que se vacía; dorado, ámbar en los últimos 10 s y rojo (latiendo)
@@ -1385,6 +1500,8 @@ export class UI {
     };
     this._countdown(game);
     this._spawnBanner(game, human);
+    this._dominionBanner(game, human);
+    this._updateObjective(game, human);
     // Eligiendo sitio: HUD limpio (sin edificios, ataque, ayuntamiento ni clasificación; ver estilo.css)
     const spawning = game.phase === 'spawn';
     const hud = $('hud');
@@ -2452,6 +2569,12 @@ export class UI {
         const share = Math.round((leader.tiles / game.map.landCount) * 100);
         text = `${name} ${share} % / ${goal} %`;
         near = share >= goal * 0.75;
+        // (doc-2.8) Con el 50 %: los segundos que le faltan para ganar
+        const left = game.dominionLeft?.();
+        if (left != null) {
+          text += ` · gana en ${left} s`;
+          near = true;
+        }
       } else if (st.mode === 'capitales') {
         text = `${name} ${st.value}/${st.goal} capitales`;
         near = st.value >= st.goal * 0.75;

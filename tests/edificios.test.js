@@ -307,10 +307,15 @@ test('las reglas de la partida: oro inicial, victoria y armas desactivadas', () 
   game.spawnPlayer(p, game.findSpawnTile());
   while (game.phase === 'spawn') game.tick();
   assert.equal(game.canBuild(p, 'silo', p.spawnTile).ok, false);
-  // Victoria al 50 %
+  // Victoria al 50 % (doc-2.8): empieza la cuenta atrás y gana al aguantarla
   p.tiles = Math.ceil(map.landCount * 0.5);
   game._checkVictory();
+  assert.equal(game.winner, null, 'no gana en el acto');
+  assert.equal(game.dominion?.id, p.id);
+  game.ticks += CONFIG.dominionHoldTicks;
+  game._checkVictory();
   assert.equal(game.winner, p);
+  assert.equal(game.winReason, 'dominio');
 });
 
 test('las obras tardan: sin efecto hasta terminar; los antimisiles son lo que más tarda', () => {

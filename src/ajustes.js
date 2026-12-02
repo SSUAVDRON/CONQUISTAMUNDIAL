@@ -5,6 +5,7 @@
 /** Opciones nuevas de gráficos, mapa, partida, sonido y controles (las de antes siguen en el perfil). */
 export const SETTINGS_DEFAULTS = {
   // Gráficos
+  objetivos: true, // tarjeta de objetivos en partida (A6)
   resolucion: 'auto', // 'auto' (se adapta a los fps) | 'alta' | 'media' | 'baja'
   fpsMax: 0, // 0 = sin límite; 60 o 30
   efectosMapa: true, // olas, brillos, estelas, humo y avance suave del territorio
@@ -143,6 +144,7 @@ export const SECTIONS = [
     desc: 'Ayudas e información durante la partida.',
     items: [
       { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
+      { key: 'objetivos', type: 'toggle', label: 'Objetivos', desc: 'Tarjeta 🎯 con el siguiente objetivo (funda el ayuntamiento, conquista una colonia, entra en el top 10…), que se tacha sola al cumplirlo.' },
       { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
       { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
       { key: 'estadisticas', type: 'toggle', label: 'Estadísticas anónimas', desc: 'Recuentos por día de cómo empiezan las partidas (salida, fundación, primera reserva, primera mejora y final), en tramos y sin tu nombre, cuenta ni dirección. Ayudan a equilibrar el juego. Si tu navegador pide «No rastrear», no se manda nada.' },

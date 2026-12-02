@@ -139,6 +139,9 @@ export class Game {
     // Victorias de capitales y economía: quién cumple el objetivo y desde qué turno
     this.goalHolders = new Map();
     this._goalAnnounced = new Map();
+    /** Victoria por dominio (doc-2.8): quién tiene winShare y desde qué turno ({ id, since } o null). */
+    this.dominion = null;
+    this._dominionWarned = new Set(); // «id:umbral» ya avisados (35 %, 45 %)
     this.intents = [];
 
     // El renderizador activa esto para saber qué píxeles repintar
@@ -2658,7 +2661,12 @@ export class Game {
       const ramp = clamp((since - CONFIG.growPaceRampFrom) / (CONFIG.growPaceRampTo - CONFIG.growPaceRampFrom), 0, 1);
       pace = base + (1 - base) * ramp;
     }
-    atk.budget += target ? this.profile.pacePvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * pace;
+    let pvp = 0;
+    if (target) {
+      const late = clamp((this.ticks - CONFIG.spawnTicks - CONFIG.pvpRampFrom) / (CONFIG.pvpRampTo - CONFIG.pvpRampFrom), 0, 1);
+      pvp = this.profile.pacePvp * (1 + CONFIG.pvpLateBoost * late);
+    }
+    atk.budget += target ? pvp : MECH.neutralBudgetPerFront * front * this.profile.paceNeutral * pace;
 
     const owner = this.owner;
     const aid = A.id;
@@ -4745,6 +4753,8 @@ export class Game {
       const ly = lt >= 0 ? this.map.y(lt) + 0.5 : 0;
       if (killer && killer.alive) {
         killer.stats.kills++;
+        if (p.weak) killer.stats.colonies++;
+        else killer.stats.nations++;
         // Documento (04.1, 05.3): quien conquista por completo a un rival se queda con todo su oro
         loot = Math.max(0, p.gold);
         killer.gold += loot;
@@ -4907,6 +4917,57 @@ export class Game {
   }
 
   /**
+   * Victoria por dominio con aviso (doc-2.8): quien llega a winShare del
+   * mundo tiene que aguantarlo dominionHoldTicks (45 s); todos lo ven venir
+   * (avisos al 35 % y al 45 %, y la cuenta atrás) y los bots se vuelcan
+   * contra él. Si baja de winShare, la cuenta se cancela. Devuelve true si
+   * alguien gana.
+   */
+  _checkDominion(top, need) {
+    const land = this.map.landCount;
+    const share = Math.round(this.rules.winShare * 100);
+    const d = this.dominion;
+    if (d) {
+      const p = this.players[d.id];
+      if (!p || !p.alive || p.tiles < need) {
+        this.dominion = null;
+        if (p && p.alive) this._emit(p === this.human ? `Has bajado del ${share} %: se cancela tu cuenta atrás` : `${p.name} baja del ${share} %: se cancela su victoria`, p === this.human ? 'danger' : 'good');
+      }
+    }
+    if (!this.dominion && top && top.tiles >= need) {
+      this.dominion = { id: top.id, since: this.ticks };
+      const s = Math.round(CONFIG.dominionHoldTicks / 10);
+      this._emit(top === this.human ? `🏆 Tienes el ${share} % del mundo: aguántalo ${s} s y ganas` : `⚠️ ${top.name} tiene el ${share} % del mundo: si lo aguanta ${s} s, gana`, top === this.human ? 'good' : 'danger');
+    }
+    if (this.dominion && this.ticks - this.dominion.since >= CONFIG.dominionHoldTicks) {
+      const p = this.players[this.dominion.id];
+      this.winner = p;
+      this.winReason = 'dominio';
+      this.phase = 'ended';
+      this._emit(p === this.human ? '¡Victoria! Dominas el mundo' : `${p.name} domina el mundo`, p === this.human ? 'good' : 'danger');
+      return true;
+    }
+    // Avisos previos: una vez por nación y umbral
+    if (top && !this.dominion) {
+      for (const k of CONFIG.dominionWarnAt) {
+        if (top.tiles < need * k) continue;
+        const key = `${top.id}:${k}`;
+        if (this._dominionWarned.has(key)) continue;
+        this._dominionWarned.add(key);
+        const pct = Math.round(this.rules.winShare * k * 100);
+        this._emit(top === this.human ? `Tienes el ${pct} % del mundo: al ${share} % empieza tu cuenta atrás para ganar` : `⚠️ ${top.name} ya tiene el ${pct} % del mundo (al ${share} % empieza su cuenta atrás)`, top === this.human ? 'good' : 'danger');
+      }
+    }
+    return false;
+  }
+
+  /** Segundos que le faltan a quien tiene el dominio para ganar (o null). */
+  dominionLeft() {
+    if (!this.dominion) return null;
+    return Math.max(0, Math.ceil((this.dominion.since + CONFIG.dominionHoldTicks - this.ticks) / 10));
+  }
+
+  /**
    * Quién va en cabeza al acabar el tiempo, según el objetivo de la partida:
    * capitales, ingresos o territorio (y, a igualdad, territorio y luego id).
    */
@@ -4952,22 +5013,23 @@ export class Game {
     const need = this.map.landCount * this.rules.winShare;
     let alive = 0;
     let last = null;
-    let winner = null;
+    let top = null;
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
       if (!p.alive) continue;
       alive++;
       last = p;
-      if (p.tiles >= need) winner = p;
+      if (!top || p.tiles > top.tiles) top = p;
     }
-    if (!winner && alive === 1 && this.players.length > 2) winner = last;
-    if (winner) {
-      this.winner = winner;
-      this.winReason = winner.tiles >= need ? 'dominio' : 'ultimo';
+    // Último en pie: gana en el acto
+    if (alive === 1 && this.players.length > 2) {
+      this.winner = last;
+      this.winReason = last.tiles >= need ? 'dominio' : 'ultimo';
       this.phase = 'ended';
-      this._emit(winner === this.human ? '¡Victoria! Dominas el mundo' : `${winner.name} domina el mundo`, winner === this.human ? 'good' : 'danger');
+      this._emit(last === this.human ? '¡Victoria! Dominas el mundo' : `${last.name} domina el mundo`, last === this.human ? 'good' : 'danger');
       return;
     }
+    if (this._checkDominion(top, need)) return;
     // Si solo quedan naciones aliadas entre sí, gana la alianza
     if (alive > 1) {
       const rest = this.alivePlayers();

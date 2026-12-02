@@ -259,6 +259,22 @@ export class Sound {
       }
       this.setMood(now < this._warUntil && game.phase !== 'ended' ? 'guerra' : 'calma');
     }
+    // (doc-2.8) Cuenta atrás de la victoria por dominio: un aviso al empezar
+    // (campanas si eres tú) y un tambor por segundo en los 10 últimos
+    const dm = game.phase === 'playing' ? game.dominion : null;
+    const dk = dm ? `${dm.id}:${dm.since}` : '';
+    if (dk !== this._domKey) {
+      this._domKey = dk;
+      this._domLeft = null;
+      if (dm) this.play(human && dm.id === human.id ? 'chime' : 'alert', 1, 0);
+    }
+    if (dm) {
+      const left = game.dominionLeft();
+      if (left <= 10 && left > 0 && left !== this._domLeft) {
+        this._domLeft = left;
+        this.play('tick', 0.8, 0);
+      }
+    }
     const map = game.map;
     const cx = camera.x + camera.viewW / camera.zoom / 2;
     const cy = camera.y + camera.viewH / camera.zoom / 2;

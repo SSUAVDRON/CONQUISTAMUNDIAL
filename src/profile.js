@@ -200,7 +200,7 @@ export const ACHIEVEMENTS = [
   { id: 'primera_partida', icon: '🌱', name: 'Primeros pasos', desc: 'Juega una partida', coins: 50, meta: { stat: 'partidas', n: 1 }, check: () => true },
   { id: 'primera_victoria', icon: '🏆', name: 'Conquistador', desc: 'Gana una partida', coins: 200, meta: { stat: 'victorias', n: 1 }, check: (r) => r.won || r.alliedWin },
   { id: 'gran_victoria', icon: '🌍', name: 'Señor del mundo', desc: 'Gana en el mapa del mundo o en uno grande', coins: 400, check: (r) => (r.won || r.alliedWin) && (r.mapSize === 'grande' || r.mapSize === 'mundo') },
-  { id: 'relampago', icon: '⚡', name: 'Guerra relámpago', desc: 'Gana en menos de 12 minutos', coins: 300, check: (r) => r.won && r.seconds < 720 },
+  { id: 'relampago', icon: '⚡', name: 'Guerra relámpago', desc: 'Gana en menos de 13 minutos', coins: 300, check: (r) => r.won && r.seconds < 780 },
   { id: 'alianza_victoriosa', icon: '🤝', name: 'Juntos somos más', desc: 'Gana en alianza', coins: 250, check: (r) => r.alliedWin },
   { id: 'verdugo', icon: '⚔️', name: 'Verdugo', desc: 'Elimina a 5 naciones en una partida', coins: 150, check: (r) => r.kills >= 5 },
   { id: 'arquitecto', icon: '🏗️', name: 'Arquitecto', desc: 'Construye 10 edificios en una partida', coins: 150, check: (r) => r.built >= 10 },
@@ -213,7 +213,7 @@ export const ACHIEVEMENTS = [
   { id: 'en_compania', icon: '👥', name: 'En compañía', desc: 'Juega una partida online', coins: 150, meta: { stat: 'online', n: 1 }, check: (r) => r.online },
   { id: 'veterano', icon: '🎖️', name: 'Veterano', desc: 'Juega 10 partidas', coins: 250, meta: { stat: 'partidas', n: 10 }, check: (r, p) => p.stats.partidas >= 10 },
   { id: 'tesoro', icon: '💰', name: 'Tesoro real', desc: 'Reúne 2,5 millones de oro', coins: 200, check: (r) => r.maxGold >= 2500000 },
-  { id: 'recluta', icon: '🎓', name: 'Recluta', desc: 'Completa el tutorial', coins: 100, check: () => false },
+  { id: 'recluta', icon: '🎓', name: 'Recluta', desc: 'Juega la partida guiada', coins: 100, check: () => false },
   { id: 'industrial', icon: '🏭', name: 'Revolución industrial', desc: 'Ten 5 fábricas a la vez', coins: 250, check: (r) => (r.maxFactories || 0) >= 5 },
   { id: 'lluvia_fuego', icon: '🚀', name: 'Lluvia de fuego', desc: 'Lanza 5 misiles en una partida', coins: 250, check: (r) => (r.missiles || 0) >= 5 },
   // Nuevos: mecánicas estratégicas, modos de victoria y progreso a largo plazo

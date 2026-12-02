@@ -1017,6 +1017,13 @@ export class Home {
     $('bp-cancelar').addEventListener('click', () => this.h.onFindMatch?.());
     $('btn-repetir').addEventListener('click', () => this._replay());
     $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
+    // ¿Nuevo aquí? (A5): la partida guiada, o «no, gracias» (no vuelve a salir)
+    $('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
+    $('na-no').addEventListener('click', () => {
+      this.profile.ajustes.nuevoAquiNo = Date.now();
+      $('nuevo-aqui').hidden = true;
+      this.h.onProfileChange?.(false);
+    });
     $('novedades-todas').addEventListener('click', () => this._allNews());
     for (const b of document.querySelectorAll('[data-ir]')) {
       if (b.id !== 'chip-perfil') b.addEventListener('click', () => this.go(b.dataset.ir));
@@ -1424,6 +1431,8 @@ export class Home {
     );
     const last = p.historial[0];
     $('btn-repetir').hidden = !last;
+    // Primera vez: sin partidas ni guiada hecha
+    $('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0 || !!p.ajustes.nuevoAquiNo;
     this.renderMissions();
     this.renderLastGame();
   }
@@ -1499,7 +1508,7 @@ export class Home {
     const profName = (id) => PROFILES[id]?.name || id;
     const difName = (id) => ({ facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imposible: 'Imposible' })[id] || id;
     if (!plan || plan.kind !== 'jugar') {
-      const label = plan?.kind === 'online' ? 'Ir a Multijugador' : plan?.kind === 'tutorial' ? 'Repetir el tutorial' : 'Revisar y jugar';
+      const label = plan?.kind === 'online' ? 'Ir a Multijugador' : plan?.kind === 'tutorial' ? 'Repetir la partida guiada' : 'Revisar y jugar';
       return [el('button', { type: 'button', class: 'ultima-jugar', 'aria-label': label, title: label, onclick: () => this._replay(g) }, el('span', { 'aria-hidden': 'true', text: '▶' }))];
     }
     const out = [

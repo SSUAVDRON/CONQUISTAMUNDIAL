@@ -292,6 +292,9 @@ export class BotBrain {
     for (const [id, atk] of p.attacks) if (id && !atk.done) wars++;
     const leader = g.leader();
     const leaderShare = leader ? leader.tiles / g.map.landCount : 0;
+    // (doc-2.8) Quien tiene el dominio o está a punto (45 % con la victoria al
+    // 50 %): todos a por él, aunque haya otras guerras abiertas y con menos ventaja
+    const runaway = g.dominion ? g.players[g.dominion.id] : leaderShare >= g.rules.winShare * 0.9 ? leader : null;
     // Quién está ya bajo ataque de otros (más débil de lo que parece)
     const pressed = new Map();
     for (const atk of g.attacks) {
@@ -304,7 +307,8 @@ export class BotBrain {
       if (!t || !t.alive) continue;
       const mine = p.attacks.get(id);
       const ongoing = mine && !mine.done;
-      if (!ongoing && wars >= 1 + Math.round(this.aggression * 1.5)) continue;
+      const stop = t === runaway && !p.allies.has(t.id);
+      if (!ongoing && !stop && wars >= 1 + Math.round(this.aggression * 1.5)) continue;
       const defense = Math.max(1, t.troops - (pressed.get(id) || 0) * 0.5);
       const odds = spare / defense;
       // Tropas por casilla de RES 2 (la misma superficie)
@@ -317,11 +321,12 @@ export class BotBrain {
       if (this.grudges.has(id)) score += 0.5;
       if (g.isTraitor(t)) score += 0.3;
       if (t === leader && leaderShare > 0.3) score += 0.8; // todos contra el que se escapa
+      if (stop) score += 1.5; // y, si está a punto de ganar, por encima de todo
       score += this._pointValue(t); // puntos estratégicos (capitales, industria…)
       if (ongoing) score += mine.troops < t.troops * 0.6 ? 0.5 : -0.6; // rematar, no amontonar
       score += r.float() * 0.25;
       // Solo si hay opciones: los agresivos se atreven con menos ventaja
-      if (odds < 1.15 - this.aggression * 0.5 && !(t.weak && odds > 0.6)) continue;
+      if (odds < 1.15 - this.aggression * 0.5 && !(t.weak && odds > 0.6) && !(stop && odds > 0.35)) continue;
       if (score > bestScore) {
         bestScore = score;
         best = t;

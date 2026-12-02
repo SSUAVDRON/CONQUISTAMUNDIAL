@@ -54,6 +54,13 @@ export const CONFIG = {
   growPaceColony: 0.88,
   // …solo en la apertura: de los 90 s a los 150 s de partida la compensación
   // se retira (turnos desde el final del despliegue)
+  // (doc-2.8) Las guerras, más deprisa en la segunda mitad: el presupuesto
+  // contra países sube de ×1 a ×(1 + pvpLateBoost) entre estos turnos tras el
+  // despliegue (minuto 6 → 10). Compensa los 30 s de aguante de la victoria por
+  // dominio sin tocar cómo se sienten las primeras guerras
+  pvpRampFrom: 3600,
+  pvpRampTo: 6000,
+  pvpLateBoost: 0.35,
   growPaceRampFrom: 900,
   growPaceRampTo: 1500,
   growLobes: 0.5, // lóbulos: por unas zonas avanza hasta este tanto antes y por otras después
@@ -91,6 +98,12 @@ export const CONFIG = {
   helpCooldownTicks: 300, // pedir ayuda: cada 30 s como mucho
   // Victorias alternativas
   capitalShare: 0.4,
+  // Victoria por dominio (doc-2.8): quien llega a winShare tiene que aguantarlo
+  // este tiempo (45 s) para ganar; si baja, se cancela. Antes, al llegar, ganaba
+  // en el acto: sin aviso ni ocasión de reaccionar. Avisos al 70 % y al 90 % de
+  // winShare (el 35 % y el 45 % del mundo con la victoria al 50 %)
+  dominionHoldTicks: 300,
+  dominionWarnAt: [0.7, 0.9],
   capitalHoldTicks: 600,
   economyGoalPerMin: 900000,
   economyHoldTicks: 1200,
