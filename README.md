@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Logo y muralla nuevos (2-dic-2026).** Quinta fase del plan:
+
+- **Logotipo nuevo** (de las tres propuestas, `docs/logo-propuestas.png`, la
+  A): escudo heráldico con borde de metal dorado en relieve, campo azul
+  acero, bandera roja ondeando y una trinchera de sacos terreros; el rótulo
+  «TRINCHERA», en letras de metal con filo oscuro. Una sola fuente,
+  `img/logo.svg`, que `index.html` copia como `<symbol id="logo-trinchera">`
+  y usan todos los logos (arranque, cabecera, carga, salas, cuenta y la marca
+  del HUD, que antes era otro dibujo); `tests/logo.test.js` comprueba que
+  coinciden. Con él, favicon SVG, icono de Apple y los iconos de la web
+  instalable (`node herramientas/iconos.cjs` → `img/icono-*.png`; en la web
+  van con su huella en el nombre, como los mapas).
+- **Muralla del ayuntamiento en vector** (`src/muralla.js`; antes, un anillo
+  de casillas con almenas en damero y un borde naranja discontinuo que
+  parecía otra frontera): el contorno de la zona amurallada se saca una vez
+  por zona (aristas encadenadas y suavizadas) y se dibuja a resolución de
+  pantalla con sombra, muro, almenas por fuera, torres repartidas y una
+  puerta, del material de su nivel: empalizada de troncos (0-2), piedra
+  (3-5), piedra con torres altas (6-8) y remates dorados con estandartes del
+  dueño (9-12). Junto al mar no hay muro (la costa hace de borde). Más
+  gruesa cuanto más banco; apagada si está vacío. En caché por zona y por
+  escalón de zoom: cada fotograma solo se copia. Las afueras quedan con un
+  tinte suave. Comparación: `docs/muralla-antes-despues.png`.
+- **El emblema del mapa es el castillo** del panel del ayuntamiento, con la
+  bandera del color de su dueño sobre una peana de ese color (la tuya, con
+  filo blanco); el icono «Capital de…» solo sale si el ayuntamiento cayó.
+
 **Interfaz en partida y ayuntamiento automático (2-dic-2026, `doc-2.10`).**
 Cuarta fase del plan:
 
@@ -1403,6 +1430,7 @@ CONQUISTAMUNDIAL/
 │   ├── empaquetar.js   Genera dist/dominia.html (todo en un fichero) y dist/web (npm run empaquetar)
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
 │   ├── mapas.js        Genera src/mapas-reales.js desde Natural Earth
+│   ├── iconos.cjs      Iconos PNG de la aplicación a partir de img/logo.svg
 │   ├── revisar-hud.cjs Comprueba que los paneles del HUD no se pisan (7 pantallas, capturas)
 │   └── rios.js         Genera src/rios.js (ríos de los mapas reales)
 ├── src/
@@ -1445,6 +1473,7 @@ CONQUISTAMUNDIAL/
 │   ├── presentacion.js Presentación de la partida: participantes (marco, nivel, rango) y naciones en juego
 │   ├── emparejamiento.js Cola de la clasificatoria en línea: grupos de rango parecido y sala automática
 │   ├── objetivos.js    Objetivos de la partida (tarjeta 🎯) y los cinco de la partida guiada
+│   ├── muralla.js      Muralla del ayuntamiento en vector: contorno de la zona y su dibujo por nivel
 │   ├── banderas.js     GENERADO: sprite de banderas (herramientas/banderas.cjs)
 │   ├── profile.js      Perfil, niveles, logros y estadísticas
 │   ├── catalogo.js     Progresión y economía configurables: ingresos, rangos, misiones, cofres, temporada y precios

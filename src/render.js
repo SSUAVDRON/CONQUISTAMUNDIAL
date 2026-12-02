@@ -6,8 +6,9 @@
 import { BUILDINGS, CONFIG, RES, TICK_MS } from './config.js';
 import { mutedRgb, rgbToCss, shadeRgb, territoryRgb, vividRgb } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatNumber, formatTroops } from './format.js';
-import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalEmblem, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
-import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
+import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
+import { drawCastillo } from './arte-hud.js';
+import { drawWall, wallOutline } from './muralla.js';
 import { forgetTerrain, paintTerrain } from './terreno.js';
 import { MECH, startOffsets } from './mecanicas.js';
 import { Fx, drawMissileSprite, resetFxSprites } from './fx.js';
@@ -1826,45 +1827,58 @@ export class Renderer {
     }
   }
 
-  /** Emblema de una capital según su tramo de nivel (en caché por dueño, tramo y tamaño). */
+  /**
+   * Emblema de una capital en el mapa (fase 5): el castillo del panel del
+   * ayuntamiento (drawCastillo, más rico y dorado cuanto más nivel) con la
+   * bandera del color de su dueño sobre una peana de ese color (la tuya, con
+   * filo blanco). En caché por dueño, nivel y tamaño.
+   */
   _capitalSprite(b, p, size) {
     const px = Math.max(8, Math.round((size * this.dpr) / 2) * 2);
     const human = p === this.game.human;
-    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${capitalTier(b.up || 0)}`;
+    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${b.up || 0}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
       if (this._sprites.size > 600) this._sprites.clear();
       const S = Math.ceil(px * 1.7);
       c = makeCanvas(S, S);
-      drawCapitalEmblem(c.getContext('2d'), S / 2, S / 2 + px * 0.05, px, b.up || 0, { ring: rgbToCss(p.color), outline: human });
+      const g = c.getContext('2d');
+      const col = rgbToCss(p.color);
+      // Peana del color del dueño
+      g.fillStyle = col;
+      g.strokeStyle = human ? '#ffffff' : 'rgba(10, 14, 24, 0.9)';
+      g.lineWidth = Math.max(1, px * (human ? 0.07 : 0.05));
+      g.beginPath();
+      g.ellipse(S / 2, S / 2 + px * 0.42, px * 0.5, px * 0.15, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      drawCastillo(g, S / 2, S / 2 - px * 0.02, px * 1.12, b.up || 0, { bandera: col });
       this._sprites.set(key, c);
     }
     return c;
   }
 
   /**
-   * Zona de la capital (doc-2.2), a una casilla por píxel y escalada sin
-   * suavizar, como el territorio. Sale de la zona que calcula la simulación
-   * (game.capitalZone: tu territorio unido a la capital por tierra), así que
-   * se ajusta a la costa, los ríos y las fronteras y es lo mismo que cuenta en
-   * el combate: un tinte cálido en toda la zona (más dentro de las murallas),
-   * el borde de las afueras discontinuo y las murallas por el borde de dentro,
-   * del metal de su nivel, con almenas hacia las afueras y más gruesas
-   * cuantas más tropas guarda el banco (de 2 a 4 casillas). Se rehace cuando
-   * la simulación recalcula la zona o cambia el banco o el nivel.
+   * Zona de la capital (doc-2.2) y su muralla (fase 5). La zona sale de la
+   * que calcula la simulación (game.capitalZone: tu territorio unido a la
+   * capital por tierra), así que se ajusta a la costa, los ríos y las
+   * fronteras: un tinte cálido suave, a una casilla por píxel (más dentro de
+   * las murallas). La muralla va en vector a resolución de pantalla
+   * (src/muralla.js): su contorno se saca una vez por zona y se dibuja con el
+   * material de su nivel (madera, piedra, piedra con torres altas, oro), más
+   * gruesa cuantas más tropas guarda el banco y apagada si está vacío.
    */
   _drawCapitalWalls(b, p, radii) {
     const { ctx, game, camera } = this;
     const z = b.zone;
     if (!z || !z.tiles) return;
-    const tier = capitalTier(b.up || 0);
     const ratio = (b.bank || 0) / Math.max(1, p.maxTroops());
-    const thick = 2 + (ratio >= 0.4 ? 1 : 0) + (ratio >= 1.5 ? 1 : 0);
+    const thick = 1 + (ratio >= 0.4 ? 1 : 0) + (ratio >= 1.5 ? 1 : 0);
     const empty = (b.bank || 0) < 1;
     this._wallCache ??= new Map();
     let e = this._wallCache.get(b.id);
-    const key = `${z.tick}|${z.x0}|${z.y0}|${z.n}|${tier}|${thick}|${empty ? 1 : 0}|${p.id}`;
+    const key = `${z.tick}|${z.x0}|${z.y0}|${z.n}`;
     if (!e || e.key !== key) {
       const n = z.n;
       const c = e && e.canvas.width === n ? e.canvas : makeCanvas(n, n);
@@ -1872,93 +1886,19 @@ export class Renderer {
       const img = g.createImageData(n, n);
       const d = img.data;
       const m = z.m;
-      const T = CAPITAL_TIERS[tier].metal.map(hexRgb);
-      const [pr, pg, pb] = p.color;
-      // Distancia (en casillas, dentro de las murallas) al borde de las murallas
-      const dist = (this._wallDist && this._wallDist.length >= n * n ? this._wallDist : (this._wallDist = new Uint8Array(n * n)));
-      dist.fill(255, 0, n * n);
-      const q = (this._wallQ && this._wallQ.length >= n * n ? this._wallQ : (this._wallQ = new Int32Array(n * n)));
-      let head = 0;
-      let tail = 0;
-      const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
-      // Junto al mar la costa ya hace de borde: muralla y borde solo donde la zona acaba en tierra
-      const map = game.map;
-      const land = (x, y) => {
-        const gx = z.x0 + x;
-        const gy = z.y0 + y;
-        return map.inBounds(gx, gy) && map.isLand(map.index(gx, gy));
-      };
-      const outside = (x, y, inner) => {
-        const v = at(x, y);
-        return v === 0 ? land(x, y) : inner && v === 1;
-      };
-      for (let y = 0; y < n; y++) {
-        for (let x = 0; x < n; x++) {
-          const i = y * n + x;
-          if (m[i] !== 2) continue;
-          if (outside(x - 1, y, true) || outside(x + 1, y, true) || outside(x, y - 1, true) || outside(x, y + 1, true)) {
-            dist[i] = 0;
-            q[tail++] = i;
-          }
-        }
-      }
-      while (head < tail) {
-        const i = q[head++];
-        const nd = dist[i] + 1;
-        if (nd >= thick) continue;
-        const x = i % n;
-        const y = (i / n) | 0;
-        for (let k = 0; k < 4; k++) {
-          const nx = k === 0 ? x - 1 : k === 1 ? x + 1 : x;
-          const ny = k === 2 ? y - 1 : k === 3 ? y + 1 : y;
-          if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-          const j = ny * n + nx;
-          if (m[j] !== 2 || dist[j] <= nd) continue;
-          dist[j] = nd;
-          q[tail++] = j;
-        }
-      }
-      const put = (i, r, gg, bb, a) => {
+      for (let i = 0; i < n * n; i++) {
+        const v = m[i];
+        if (!v) continue;
         const k = i * 4;
-        d[k] = r;
-        d[k + 1] = gg;
-        d[k + 2] = bb;
-        d[k + 3] = a;
-      };
-      for (let y = 0; y < n; y++) {
-        for (let x = 0; x < n; x++) {
-          const i = y * n + x;
-          const v = m[i];
-          if (!v) continue;
-          if (v === 2 && dist[i] < thick) {
-            // Muralla: el filo de fuera, claro; dentro, el metal. Sin banco, más apagada
-            const col = dist[i] === 0 ? T[0] : T[1];
-            put(i, col[0], col[1], col[2], empty ? 150 : 255);
-            continue;
-          }
-          const edge = outside(x - 1, y, false) || outside(x + 1, y, false) || outside(x, y - 1, false) || outside(x, y + 1, false);
-          if (v === 1) {
-            // Almenas: casillas de las afueras pegadas a la muralla, una sí y una no
-            const nextToWall = at(x - 1, y) === 2 || at(x + 1, y) === 2 || at(x, y - 1) === 2 || at(x, y + 1) === 2;
-            if (nextToWall) {
-              if ((x + y) % 2 === 0) put(i, T[2][0], T[2][1], T[2][2], empty ? 140 : 235);
-              else put(i, 255, 224, 150, 46);
-              continue;
-            }
-            if (edge) {
-              // Borde de las afueras: discontinuo, claro sobre el color del dueño
-              if (((x + y) >> 1) % 2 === 0) put(i, Math.min(255, pr + 110), Math.min(255, pg + 110), Math.min(255, pb + 110), 215);
-              else put(i, 255, 236, 190, 70);
-              continue;
-            }
-            put(i, 255, 222, 140, 44); // tinte de las afueras
-            continue;
-          }
-          put(i, 255, 222, 140, 72); // tinte dentro de las murallas
-        }
+        d[k] = 255;
+        d[k + 1] = 222;
+        d[k + 2] = 140;
+        d[k + 3] = v === 2 ? 60 : 30; // tinte: dentro de las murallas, algo más
       }
       g.putImageData(img, 0, 0);
-      e = { key, canvas: c };
+      const map = game.map;
+      const outline = wallOutline(z, (gx, gy) => map.inBounds(gx, gy) && map.isLand(map.index(gx, gy)));
+      e = { key, canvas: c, outline };
       this._wallCache.set(b.id, e);
       if (this._wallCache.size > 400) this._wallCache.clear();
     }
@@ -1968,6 +1908,36 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(e.canvas, x0, y0, sz, sz);
     ctx.imageSmoothingEnabled = smooth;
+    // La muralla, en caché por zona y por escalón de zoom (×1,25): se dibuja
+    // una vez en un lienzo aparte y cada fotograma solo se copia (de cerca,
+    // una empalizada grande son cientos de troncos)
+    const opts = { level: b.up || 0, thick, empty, owner: p.color };
+    const step = Math.round(Math.log(camera.zoom) / Math.log(1.25));
+    const zs = Math.pow(1.25, step);
+    const pad = 3; // (torres y almenas asoman por fuera de la zona)
+    const span = z.n + 2 * pad;
+    const side = Math.ceil(span * zs * this.dpr);
+    if (side <= 2048) {
+      const wkey = `${key}|${opts.level}|${thick}|${empty ? 1 : 0}|${step}|${p.color}|${this.dpr}`;
+      if (e.wallKey !== wkey) {
+        e.wallCanvas = e.wallCanvas && e.wallCanvas.width === side ? e.wallCanvas : makeCanvas(side, side);
+        const g = e.wallCanvas.getContext('2d');
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.clearRect(0, 0, side, side);
+        const k = side / span;
+        g.setTransform(k, 0, 0, k, pad * k, pad * k);
+        drawWall(g, e.outline, { ...opts, scale: zs });
+        e.wallKey = wkey;
+      }
+      const sp = span * camera.zoom;
+      ctx.drawImage(e.wallCanvas, x0 - pad * camera.zoom, y0 - pad * camera.zoom, sp, sp);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x0, y0);
+    ctx.scale(camera.zoom, camera.zoom);
+    drawWall(ctx, e.outline, { ...opts, scale: camera.zoom });
+    ctx.restore();
   }
 
   /** Pastilla con las tropas del banco de una capital y cuánto le falta para llenarse. */
@@ -2268,6 +2238,8 @@ export class Renderer {
       const o = game.owner[pt.tile];
       const p = o ? game.players[o] : null;
       const capital = pt.kind === 'capital';
+      // (fase 5) Con su ayuntamiento en pie, el castillo ya la marca
+      if (capital && game.buildingAt.get(pt.tile)?.kind === 'capital') continue;
       if (capital && !allCaps && !(human && (pt.nation === human.id || o === human.id || human.allies.has(pt.nation))) && o === pt.nation) continue;
       const size = capital ? Math.max(11, big * 0.72) : big;
       const [sx, sy] = camera.worldToScreen(pt.x + 0.5, pt.y + 0.5);

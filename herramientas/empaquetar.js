@@ -147,7 +147,21 @@ async function main() {
   const fonts = (html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/g) || []).join('\n');
 
   const build = buildStamp();
-  const head = `<title>${title}</title>\n<meta name="trinchera-build" content="${build}">\n${fonts}\n<style>\n${css}\n</style>`;
+  // (fase 5) Logotipo: el favicon va dentro (SVG, ~3 KB); los iconos PNG, en
+  // la web como ficheros con su huella (icono-<tamaño>-<huella>.png) y en los
+  // ficheros únicos, el de Apple dentro
+  const logoSvg = await readFile(join(ROOT, 'img', 'logo.svg'), 'utf8');
+  const favicon = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(logoSvg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').trim())}">\n<meta name="theme-color" content="#0b1120">`;
+  const icons = {};
+  for (const f of (await readdir(join(ROOT, 'img'))).filter((n) => /^icono-[a-z0-9-]+\.png$/.test(n))) {
+    const png = await readFile(join(ROOT, 'img', f));
+    const hash = createHash('sha256').update(png).digest('hex').slice(0, 10);
+    icons[f.replace(/\.png$/, '')] = { file: f.replace(/\.png$/, `-${hash}.png`), png };
+  }
+  const appleData = icons['icono-180'] ? `<link rel="apple-touch-icon" href="data:image/png;base64,${icons['icono-180'].png.toString('base64')}">` : '';
+  const appleFile = icons['icono-180'] ? `<link rel="apple-touch-icon" href="${icons['icono-180'].file}">` : '';
+  const baseHead = `<title>${title}</title>\n<meta name="trinchera-build" content="${build}">\n${favicon}\n${fonts}\n<style>\n${css}\n</style>`;
+  const head = `${baseHead}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
   const content = `${body}\n${stamp}\n<script>\n${js}\n</script>`;
   const fragment = `${head}\n${content}\n`;
@@ -166,7 +180,7 @@ ${bodyHtml}
   const full = page(head, content);
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
   // en cuanto empieza a cargar, en paralelo con el resto
-  const webHead = `${head}\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
+  const webHead = `${baseHead}\n${appleFile}\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
   const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
@@ -176,6 +190,7 @@ ${bodyHtml}
   await rm(join(DIST, 'web'), { recursive: true, force: true });
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
+  for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
   let mapBytes = 0;
   let miniBytes = 0;
   for (const m of Object.values(web.maps)) {

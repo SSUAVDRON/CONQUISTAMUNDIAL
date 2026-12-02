@@ -11,8 +11,8 @@ Options -Indexes
   # «/» → el juego empaquetado (la dirección no cambia: las rutas relativas
   # como api/… siguen apuntando a la raíz)
   RewriteRule ^$ web/index.html [L]
-  # Los mapas y sus miniaturas que pide web/index.html (relativos a la raíz)
-  RewriteRule ^((mapas-[a-z0-9-]+\.json)|(mini-[a-z0-9-]+\.png))$ web/$1 [L]
+  # Los mapas, sus miniaturas y los iconos que pide web/index.html (relativos a la raíz)
+  RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png))$ web/$1 [L]
   # Quien pida a mano el index.html de desarrollo o la carpeta web/, a la raíz
   # (solo peticiones del navegador, THE_REQUEST: nunca las internas, sin bucles)
   RewriteCond %{THE_REQUEST} \s/(index\.html|web/(index\.html)?)[\s?]
@@ -31,14 +31,14 @@ RedirectMatch 404 \.md$
 
 # El juego cambia a menudo: el navegador comprueba siempre si hay versión
 # nueva de los HTML. Los mapas y sus miniaturas llevan su huella en el nombre
-# (mapas-<id>-<huella>.json, mini-<id>-<huella>.png): si cambian, cambia el
+# (mapas-<id>-<huella>.json, mini-<id>-<huella>.png, icono-<tamaño>-<huella>.png): si cambian, cambia el
 # nombre, así que se guardan un año.
 <IfModule mod_headers.c>
   <FilesMatch "\.(html|js|css)$">
     Header set Cache-Control "no-cache, must-revalidate"
     Header set Cache-Control "private, max-age=604800, immutable" env=TRINCHERA_HUELLA
   </FilesMatch>
-  <FilesMatch "^(mapas-[a-z0-9-]+\.json|mini-[a-z0-9-]+\.png)$">
+  <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>

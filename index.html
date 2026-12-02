@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Trinchera</title>
   <meta name="description" content="Juego de estrategia de conquista territorial en el navegador.">
+  <!-- Logotipo (fase 5): favicon e icono de Apple; el empaquetado los incluye con su huella -->
+  <link rel="icon" type="image/svg+xml" href="img/logo.svg">
+  <link rel="apple-touch-icon" href="img/icono-180.png">
+  <meta name="theme-color" content="#0b1120">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
   <!-- versiones: generado por herramientas/versionar.js -->
   <script type="importmap">
@@ -12,7 +16,7 @@
     "imports": {
       "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=125ba0761f",
       "./src/ajustes.js": "./src/ajustes.js?v=d7ca42a229",
-      "./src/arte-hud.js": "./src/arte-hud.js?v=f26c211640",
+      "./src/arte-hud.js": "./src/arte-hud.js?v=4d139865f7",
       "./src/arte-progreso.js": "./src/arte-progreso.js?v=94fa06f903",
       "./src/attack.js": "./src/attack.js?v=374f121932",
       "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=7bd0e67c6e",
@@ -64,6 +68,7 @@
       "./src/movimiento.js": "./src/movimiento.js?v=ab2918104e",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
       "./src/multiplayer.js": "./src/multiplayer.js?v=c3ee8afc8d",
+      "./src/muralla.js": "./src/muralla.js?v=3859969c4f",
       "./src/musica.js": "./src/musica.js?v=1c7e053d4e",
       "./src/names.js": "./src/names.js?v=700e2cf33d",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
@@ -78,7 +83,7 @@
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=da8bfe8cc8",
       "./src/rangos.js": "./src/rangos.js?v=eca497afe9",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=0c3e30d071",
+      "./src/render.js": "./src/render.js?v=fe1a06569e",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
       "./src/resumen.js": "./src/resumen.js?v=eb5f1754ae",
@@ -103,7 +108,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=91b6f23348">
+  <link rel="stylesheet" href="css/estilo.css?v=978d485ab8">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -113,6 +118,8 @@
         <stop offset="0" stop-color="#ffe39a"/>
         <stop offset="1" stop-color="#d99a2b"/>
       </linearGradient>
+      <!-- Logotipo (fase 5): copia de img/logo.svg; todos los logos de la página lo usan con <use> -->
+      <symbol id="logo-trinchera" viewBox="0 0 64 64"><defs><linearGradient id="lt-borde" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff4cf"/><stop offset="0.38" stop-color="#f6c04e"/><stop offset="0.72" stop-color="#c98a22"/><stop offset="1" stop-color="#8a5610"/></linearGradient><linearGradient id="lt-campo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#31446c"/><stop offset="1" stop-color="#0c1322"/></linearGradient><linearGradient id="lt-rojo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7d64"/><stop offset="1" stop-color="#b3221a"/></linearGradient><linearGradient id="lt-saco" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7c98a"/><stop offset="1" stop-color="#a5793a"/></linearGradient><clipPath id="lt-recorte"><path d="M32 7.8 L52.4 13.6 V29 C52.4 42.3 43.9 50.7 32 55.4 C20.1 50.7 11.6 42.3 11.6 29 V13.6 Z"/></clipPath></defs><path d="M32 4.6 L57 11.6 V30 C57 46 46.5 56 32 61.6 C17.5 56 7 46 7 30 V11.6 Z" fill="#000" opacity="0.35"/><path d="M32 3 L57 10 V29 C57 45 46.5 55 32 60.6 C17.5 55 7 45 7 29 V10 Z" fill="url(#lt-borde)" stroke="#4d3006" stroke-width="1.1" stroke-linejoin="round"/><path d="M32 5.2 L55 11.6 V29" fill="none" stroke="#fff8dc" stroke-opacity="0.7" stroke-width="0.9"/><path d="M32 7.8 L52.4 13.6 V29 C52.4 42.3 43.9 50.7 32 55.4 C20.1 50.7 11.6 42.3 11.6 29 V13.6 Z" fill="url(#lt-campo)" stroke="#3a2405" stroke-width="1.1"/><g clip-path="url(#lt-recorte)"><path d="M10 22 C20 18.5 44 18.5 54 22 V6 H10 Z" fill="#fff" opacity="0.06"/><path d="M10 46 H54 V58 H10 Z" fill="#1d1408"/><g fill="url(#lt-saco)" stroke="#3b2706" stroke-width="0.8"><rect x="12.4" y="41.6" width="8.2" height="4.8" rx="2.4"/><rect x="20.8" y="41.6" width="8.2" height="4.8" rx="2.4"/><rect x="29.2" y="41.6" width="8.2" height="4.8" rx="2.4"/><rect x="37.6" y="41.6" width="8.2" height="4.8" rx="2.4"/><rect x="46" y="41.6" width="8.2" height="4.8" rx="2.4"/><rect x="16.6" y="37.4" width="8.2" height="4.8" rx="2.4"/><rect x="25" y="37.4" width="8.2" height="4.8" rx="2.4"/><rect x="33.4" y="37.4" width="8.2" height="4.8" rx="2.4"/><rect x="41.8" y="37.4" width="8.2" height="4.8" rx="2.4"/></g><path d="M14 47.6 L50 47.6" stroke="#7c8c52" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/></g><path d="M26.2 12.6 V38.6" stroke="#1b2333" stroke-width="3.4" stroke-linecap="round"/><path d="M26.2 12.6 V38.6" stroke="#dfe6f2" stroke-width="2" stroke-linecap="round"/><circle cx="26.2" cy="11.8" r="1.9" fill="#ffe39a" stroke="#5c3a09" stroke-width="0.6"/><path d="M27.4 13.6 C31.4 11.9 34.4 15.6 38.6 14.5 C41.2 13.8 42.8 12.8 44.8 12.4 L44.8 22.6 C42.8 23 41.2 24 38.6 24.7 C34.4 25.8 31.4 22.1 27.4 23.8 Z" fill="url(#lt-rojo)" stroke="#5e0f0a" stroke-width="0.8" stroke-linejoin="round"/><path d="M27.6 18.7 C31.4 17 34.4 20.7 38.6 19.6 C41.2 18.9 42.8 17.9 44.6 17.5" fill="none" stroke="#fff" stroke-opacity="0.28" stroke-width="1"/><circle cx="13.6" cy="13.2" r="0.9" fill="#5c3a09" opacity="0.6"/><circle cx="50.4" cy="13.2" r="0.9" fill="#5c3a09" opacity="0.6"/></symbol>
       <!-- Siluetas del frente (arranque y carga de partida) -->
           <g id="arr-soldado"><path d="M-5.5 -33 q5.5 -7.5 11 0 z"/><circle cx="0" cy="-30" r="3.6"/><path d="M-4 -26 h8 l2 13 h-3 l-1 13 h-3 l-1 -10 l-1 10 h-3 l1 -13 h-2 z"/><path d="M2 -23 l15 -9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g>
           <g id="arr-poste"><path d="M0 0 v-22 M-14 -18 q7 4 14 0 q7 -4 14 0 M-14 -10 q7 4 14 0 q7 -4 14 0" fill="none" stroke="currentColor" stroke-width="1.6"/></g>
@@ -153,13 +160,7 @@
     <div class="arr-centro">
       <span class="arr-rayos" aria-hidden="true"></span>
       <div class="logo logo-grande arr-logo" role="img" aria-label="Trinchera">
-        <svg class="logo-marca" viewBox="0 0 64 64" aria-hidden="true">
-          <path class="logo-escudo" d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="3"/>
-          <path d="M30 11 V37" stroke="#e9eef7" stroke-width="2.4" stroke-linecap="round"/>
-          <path class="logo-banderin" d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/>
-          <path class="logo-zanja" d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M15 48 H49" stroke="#7c8c52" stroke-width="3" stroke-linecap="round"/>
-        </svg>
+        <svg class="logo-marca" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-trinchera"/></svg>
         <span class="logo-texto">TRINCHERA</span>
         <span class="arr-lema">Conquista el mundo, casilla a casilla</span>
       </div>
@@ -197,13 +198,7 @@
     <header class="ini-barra">
       <div class="ini-barra-dentro">
         <div class="logo" role="img" aria-label="Trinchera">
-          <svg class="logo-marca" viewBox="0 0 64 64" aria-hidden="true">
-            <path class="logo-escudo" d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="3"/>
-            <path d="M30 11 V37" stroke="#e9eef7" stroke-width="2.4" stroke-linecap="round"/>
-            <path class="logo-banderin" d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/>
-            <path class="logo-zanja" d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M15 48 H49" stroke="#7c8c52" stroke-width="3" stroke-linecap="round"/>
-          </svg>
+          <svg class="logo-marca" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-trinchera"/></svg>
           <div class="logo-textos">
             <span class="logo-texto">TRINCHERA</span>
           </div>
@@ -757,13 +752,7 @@
     <div class="carga-centro">
       <span class="arr-rayos" aria-hidden="true"></span>
       <header class="carga-cab">
-        <svg class="carga-escudo" viewBox="0 0 64 64" aria-hidden="true">
-          <path class="logo-escudo" d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="3"/>
-          <path d="M30 11 V37" stroke="#e9eef7" stroke-width="2.4" stroke-linecap="round"/>
-          <path class="logo-banderin" d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/>
-          <path class="logo-zanja" d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M15 48 H49" stroke="#7c8c52" stroke-width="3" stroke-linecap="round"/>
-        </svg>
+        <svg class="carga-escudo" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-trinchera"/></svg>
         <div class="carga-titulos">
           <p class="carga-kicker">Preparando la batalla</p>
           <h2 id="carga-mapa" class="carga-mapa"></h2>
@@ -798,7 +787,7 @@
   <div id="crear-sala" class="pantalla pantalla-sala" hidden>
     <header class="sala-barra">
       <button type="button" class="sala-atras" id="crear-atras" aria-label="Volver a Multijugador">←</button>
-      <span class="sala-marca"><svg class="sala-logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="4"/><path d="M30 11 V37" stroke="#e9eef7" stroke-width="3" stroke-linecap="round"/><path d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/><path d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>TRINCHERA</span></span>
+      <span class="sala-marca"><svg class="sala-logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-trinchera"/></svg><span>TRINCHERA</span></span>
       <span class="sala-seccion">Multijugador</span>
     </header>
     <main class="sala-cuerpo">
@@ -844,7 +833,7 @@
   <div id="sala" class="pantalla pantalla-sala" hidden>
     <header class="sala-barra">
       <button type="button" class="sala-atras" id="btn-salir-sala" aria-label="Salir de la sala">←</button>
-      <span class="sala-marca"><svg class="sala-logo" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="4"/><path d="M30 11 V37" stroke="#e9eef7" stroke-width="3" stroke-linecap="round"/><path d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/><path d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>TRINCHERA</span></span>
+      <span class="sala-marca"><svg class="sala-logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo-trinchera"/></svg><span>TRINCHERA</span></span>
       <span class="sala-seccion">Multijugador</span>
       <span class="sala-red" id="sala-red"></span>
     </header>
@@ -950,7 +939,7 @@
 
     <!-- Barra superior: tu nación y lo esencial (tropas, oro, territorio); lo avanzado sale con Mayús -->
     <div id="barra-superior" class="panel">
-      <span class="bs-marca" aria-hidden="true"><svg class="bs-escudo" viewBox="0 0 32 36"><defs><linearGradient id="bs-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset="0.5" stop-color="#f2b33d"/><stop offset="1" stop-color="#8a5d14"/></linearGradient></defs><path d="M16 1.5 29.5 6v11c0 8.6-5.7 14.4-13.5 17.5C8.2 31.4 2.5 25.6 2.5 17V6z" fill="#1b2236" stroke="url(#bs-oro)" stroke-width="2.4"/><path d="M16 8v18M9 15h14" stroke="url(#bs-oro)" stroke-width="3" stroke-linecap="round"/></svg><span>Trinchera</span></span>
+      <span class="bs-marca" aria-hidden="true"><svg class="bs-escudo" viewBox="0 0 64 64"><use href="#logo-trinchera"/></svg><span>Trinchera</span></span>
       <span class="bs-nacion" title="Tu nación">
         <span id="pj-color" class="muestra"></span>
         <canvas id="pj-bandera" class="bs-bandera" width="68" height="48" aria-hidden="true" hidden></canvas>
@@ -1324,7 +1313,7 @@
     <div class="dialogo-caja dialogo-cuenta">
       <header class="cu-cabecera">
         <span class="cu-escudo" aria-hidden="true">
-          <svg viewBox="0 0 64 64"><path d="M32 4 L56 12 V30 C56 45 45 55 32 60 C19 55 8 45 8 30 V12 Z" fill="#131b2b" stroke="url(#lg-oro)" stroke-width="3"/><path d="M30 11 V37" stroke="#e9eef7" stroke-width="2.4" stroke-linecap="round"/><path class="logo-banderin" d="M31.5 12 L46 16.5 L31.5 21.5 Z" fill="#e0483f"/><path d="M12 41 L19 34.5 L26 41 L33 34.5 L40 41 L47 34.5 L52.5 39" fill="none" stroke="url(#lg-oro)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 64 64"><use href="#logo-trinchera"/></svg>
         </span>
         <div class="cu-titulos">
           <h2 id="dcu-titulo">Tu cuenta de Trinchera</h2>

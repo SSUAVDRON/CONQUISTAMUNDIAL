@@ -36,8 +36,8 @@ fi
 if [ "$DESTINO" = prueba ]; then
   npm run empaquetar >/dev/null
   mkdir -p prueba
-  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png
-  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png prueba/
+  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png
+  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png prueba/
   # API en PHP (rangos, cuentas, progreso…): en prueba/api/ crea su propia base
   # de datos (trinchera-rangos-prueba.sqlite, ver api/comun.php)
   rm -rf prueba/api
@@ -50,13 +50,13 @@ else
     exit 1
   fi
   mkdir -p web
-  rm -f web/index.html web/mapas-*.json web/mini-*.png
-  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png web/
+  rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png
+  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png web/
   CARPETA=web
 fi
 
-# Comprobación: están todos los mapas y miniaturas que pide index.html
-for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|mini-[a-z0-9-]*\.png)' "$CARPETA/index.html" | sort -u); do
+# Comprobación: están todos los mapas, miniaturas e iconos que pide index.html
+for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png)' "$CARPETA/index.html" | sort -u); do
   if [ ! -f "$CARPETA/$f" ]; then
     echo "Falta $CARPETA/$f, que pide index.html." >&2
     exit 1

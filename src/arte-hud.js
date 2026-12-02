@@ -138,7 +138,7 @@ function torre(ctx, x, y, w, h, tejado, oro, t) {
 /**
  * Castillo del ayuntamiento de nivel `lvl` centrado en (cx, cy) en una caja
  * de `size`. opts: { fundado (false: boceto en gris), t (segundos, para la
- * bandera) }.
+ * bandera), bandera (su color; en el mapa, el del dueño) }.
  */
 export function drawCastillo(ctx, cx, cy, size, lvl = 0, opts = {}) {
   const fundado = opts.fundado !== false;
@@ -228,7 +228,7 @@ export function drawCastillo(ctx, cx, cy, size, lvl = 0, opts = {}) {
     ctx.fillStyle = '#ffd36b';
     ctx.fillRect(bx + 1.1, 46.4, 1.3, 1.3);
   }
-  bandera(ctx, 50, 21.5, 15, '#c0392b', t);
+  bandera(ctx, 50, 21.5, 15, opts.bandera || '#c0392b', t); // (en el mapa, del color de su dueño)
   // Muralla delantera con almenas
   ctx.fillStyle = piedra(ctx, 16, 56, 68, 22);
   ctx.fillRect(16, 56, 68, 22);
