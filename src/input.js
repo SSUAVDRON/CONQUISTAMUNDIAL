@@ -6,6 +6,7 @@ const DRAG_THRESHOLD = 6;
 // Con el dedo, más margen: el dedo tiembla y muchos toques se volvían arrastres
 const DRAG_THRESHOLD_TOUCH = 10;
 const LONG_PRESS_MS = 500;
+const HOLD_REPEAT_MS = 500; // clic mantenido sobre un objetivo: otra orden cada 0,5 s (F4)
 const FLING_WINDOW_MS = 90; // la velocidad al soltar se mide con los últimos movimientos
 /** Píxeles por unidad de `deltaY` según `deltaMode` (píxeles, líneas, páginas). */
 const WHEEL_UNIT = [1, 16, 400];
@@ -64,6 +65,21 @@ export class Input {
       this.camera.stop();
       // Mantener pulsado (táctil) equivale al clic derecho
       clearTimeout(this.longPressTimer);
+      this._stopHold();
+      // Con el ratón, mantener el clic izquierdo sobre un objetivo repite la
+      // orden cada 0,5 s (F4: «seguir atacando»); al soltar no se repite otra vez
+      if (e.pointerType === 'mouse' && e.button === 0 && this.h.onHold) {
+        this.holdTimer = setTimeout(() => {
+          if (this.dragging || this.pointers.size !== 1) return;
+          const p = this.pointers.get(e.pointerId);
+          if (!p || !this.h.onHold(p.x, p.y)) return;
+          this.held = true;
+          this.holdTimer = setInterval(() => {
+            const q = this.pointers.get(e.pointerId);
+            if (!q || this.dragging || !this.h.onHold(q.x, q.y)) this._stopHold();
+          }, HOLD_REPEAT_MS);
+        }, HOLD_REPEAT_MS);
+      }
       if (e.pointerType !== 'mouse') {
         this.longPressTimer = setTimeout(() => {
           if (!this.dragging && this.pointers.size === 1) {
@@ -84,6 +100,14 @@ export class Input {
     }
   }
 
+  /** Deja de repetir la orden del clic mantenido. */
+  _stopHold() {
+    clearTimeout(this.holdTimer);
+    clearInterval(this.holdTimer);
+    this.holdTimer = 0;
+    this.held = false;
+  }
+
   _move(e) {
     const [x, y] = this._pos(e);
     const ptr = this.pointers.get(e.pointerId);
@@ -95,6 +119,7 @@ export class Input {
       if (!this.dragging && Math.hypot(x - ptr.sx, y - ptr.sy) > (ptr.touch ? DRAG_THRESHOLD_TOUCH : DRAG_THRESHOLD)) {
         this.dragging = true;
         clearTimeout(this.longPressTimer);
+        this._stopHold();
       }
       if (this.dragging) this.camera.pan(x - ptr.x, y - ptr.y);
       ptr.x = x;
@@ -123,7 +148,9 @@ export class Input {
     if (!ptr) return;
     this.pointers.delete(e.pointerId);
     clearTimeout(this.longPressTimer);
-    if (!cancelled && !this.dragging && !this.longPressed && !this.braked && this.pointers.size === 0) {
+    const held = this.held;
+    this._stopHold();
+    if (!cancelled && !held && !this.dragging && !this.longPressed && !this.braked && this.pointers.size === 0) {
       // Con el dedo cuenta donde se apoyó (al levantarlo suele rodar unos píxeles)
       const x = ptr.touch ? ptr.sx : ptr.x;
       const y = ptr.touch ? ptr.sy : ptr.y;

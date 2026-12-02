@@ -46,6 +46,33 @@ export function placement(game, p) {
   return { place, of: nations.length };
 }
 
+/**
+ * Tu puesto para el HUD (la clasificación y la barra de arriba): el mismo
+ * que el informe final y sobre el mismo total (todas las naciones de la
+ * partida, también las eliminadas). Durante el despliegue, ninguno (antes
+ * salía «91.º / 90»: tú aún sin casillas y el total, de las que las tenían).
+ */
+export function hudRank(game, p) {
+  if (!p || (game.phase !== 'playing' && game.phase !== 'ended')) return null;
+  return placement(game, p);
+}
+
+/**
+ * ¿Te importa un aviso sobre los países `ids`? (C4) Sí si eres tú o un
+ * aliado, si es tu vecino o si está entre los tres primeros; si no, el aviso
+ * va solo al historial de la campana.
+ */
+export function eventRelevant(game, human, ids) {
+  if (!game || !human) return true;
+  if (ids.some((id) => id === human.id || human.allies.has(id))) return true;
+  if (human.alive) {
+    const nbs = game.neighborSummaryView ? game.neighborSummaryView(human).counts : null;
+    if (nbs && ids.some((id) => nbs.has(id))) return true;
+  }
+  const top = game.players.filter((p) => p && p.alive && !p.weak).sort((a, b) => b.tiles - a.tiles).slice(0, 3);
+  return ids.some((id) => top.some((p) => p.id === id));
+}
+
 /** Puntuación del puesto: 1 el primero, 0 el último. */
 export function placementScore({ place, of }) {
   return of <= 1 ? 1 : 1 - (place - 1) / (of - 1);

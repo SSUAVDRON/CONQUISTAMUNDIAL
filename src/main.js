@@ -630,7 +630,7 @@ function guidedIntro() {
 }
 
 const GUIDED_TIPS = {
-  ayto: '🏰 Ayuntamiento fundado: guarda tropas en su reserva (tecla X) y súbelo de nivel para más edificios',
+  crecer: '🌍 Ya tienes el 1 % del mundo. Las colonias (tonos de tierra y piedra) dan oro al caer: conquista una',
   colonia: '💰 Las colonias dan oro al caer. Ahora usa ese oro: una ciudad da más población y tropas',
   ciudad: '🏙️ Ciudad construida. Ahora ve a por una nación vecina más débil: mira sus tropas al pasar por encima',
   nacion: '⚔️ ¡Nación eliminada! Te quedas su oro. Sigue creciendo hasta la mitad del mapa',
@@ -2140,6 +2140,29 @@ function myPosition() {
   return [game.map.x(human.spawnTile) + 0.5, game.map.y(human.spawnTile) + 0.5];
 }
 
+/**
+ * (C3) Cámara que acompaña: los primeros minutos, mientras tu país crece, se
+ * aleja poco a poco para que quepa entero (que ocupe un tercio de la pantalla)
+ * y lo sigue si se desplaza; nunca se acerca. Deja de hacerlo en cuanto
+ * mueves la cámara tú (arrastrar, rueda, pellizco o teclas: tocar para atacar
+ * no cuenta) y se puede apagar en Ajustes → Controles.
+ */
+const FOLLOW_TICKS = 4 * 600;
+function followCamera(now) {
+  const { game, human, renderer } = state;
+  if (!game || state.demo || !human || !human.alive || game.phase !== 'playing' || camera.touched || camera.moving) return;
+  if (profile.ajustes.camaraAuto === false || game.ticks > CONFIG.spawnTicks + FOLLOW_TICKS) return;
+  if (now < (state.followAt || 0)) return;
+  state.followAt = now + 1200;
+  const L = renderer && renderer.labels.find((l) => l.player === human);
+  if (!L || !L.r) return;
+  const want = Math.min(camera.zoom, (Math.min(camera.viewW, camera.viewH) * 0.33) / (2 * L.r));
+  const cx = camera.x + camera.viewW / camera.zoom / 2;
+  const cy = camera.y + camera.viewH / camera.zoom / 2;
+  const off = Math.hypot(L.x - cx, L.y - cy) * camera.zoom;
+  if (want < camera.zoom * 0.92 || off > Math.min(camera.viewW, camera.viewH) * 0.2) camera.flyTo(L.x, L.y, want, 1600);
+}
+
 /** Vuela hasta tu nación y la marca (tecla C, botón «Ir a mi país» y puntero). */
 function centerOnHuman() {
   const at = myPosition();
@@ -2657,6 +2680,18 @@ const input = new Input(canvas, camera, {
       }
     }
   },
+  // (F4) Mantener el clic sobre un objetivo: otro envío con tu % cada 0,5 s
+  // (devuelve false para dejar de repetir: tu tierra, un aliado, el mar…)
+  onHold(sx, sy) {
+    const { game, human } = state;
+    if (state.demo || !game || !human || !human.alive || state.buildMode || game.phase !== 'playing') return false;
+    const tile = tileAt(sx, sy);
+    if (tile < 0 || !game.map.isLand(tile)) return false;
+    const o = game.owner[tile];
+    if (o === human.id || (o && human.allies.has(o))) return false;
+    humanIntent({ type: 'action', tile, ratio: state.ratio });
+    return true;
+  },
   onRightClick(sx, sy) {
     if (state.buildMode) {
       state.buildMode = null;
@@ -2774,6 +2809,8 @@ ui.on({
   onEmoji: (id, emoji) => humanIntent({ type: 'emoji', targetId: id, emoji }),
   onRespondAlliance: (fromId, accept) => humanIntent({ type: 'respondAlliance', fromId, accept }),
   onCancelAttack: (targetId) => humanIntent({ type: 'cancelAttack', targetId }),
+  // «＋» de una tarjeta de combate: otro envío con tu % (F4)
+  onReinforce: (targetId) => humanIntent({ type: 'reinforce', targetId, ratio: state.ratio }),
 });
 
 // -------------------------------------------------------------------- bucle
@@ -2925,7 +2962,9 @@ function frameWorld(now, dt, game) {
   if (game && !state.demo && state.lastPhase === 'spawn' && game.phase === 'playing') {
     const at = myPosition();
     if (at) camera.flyTo(at[0], at[1], Math.max(camera.zoom, camera.viewW / (80 * RES)), 900);
+    camera.touched = false; // (C3) desde aquí la cámara te acompaña hasta que la muevas
   }
+  followCamera(now);
   state.lastPhase = game ? game.phase : null;
 
   if (state.buildMode && (state.game.phase !== 'playing' || !state.human?.alive)) state.buildMode = null;

@@ -2292,7 +2292,11 @@ export class Renderer {
         const ps = this._poiPill(named || zr >= 1.8 ? T.name : '', T.short, state, mine, Math.round(size * 0.55));
         const pw = ps.width / this.dpr;
         const ph = ps.height / this.dpr;
-        ctx.drawImage(ps, Math.round(sx - size * 0.55 - 2), Math.round(sy - ph / 2), pw, ph);
+        const px = Math.round(sx - size * 0.55 - 2);
+        const py = Math.round(sy - ph / 2);
+        // (C1) Si taparía tu nombre, solo el icono (la píldora, al apartar la vista)
+        const B = this._myLabelBox;
+        if (!(B && game.human?.alive && px < B[2] && px + pw > B[0] && py < B[3] && py + ph > B[1])) ctx.drawImage(ps, px, py, pw, ph);
       }
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
       if (capital || pill) continue;
@@ -3683,12 +3687,31 @@ export class Renderer {
       L.shown = false;
       L.fading = false;
     }
+    this._myLabelBox = null;
     // En el despliegue, los rivales en línea llevan su propia marca (ver _drawRivalSpawns)
     const spawnPhase = this.game.phase === 'spawn';
+    // (C1) Emblemas de las capitales a la vista: cada nombre se aparta del de
+    // su país (se pone encima) y no pisa los de los demás
+    const map = this.game.map;
+    const capSize = clamp(this._buildingSize() * 1.45, 12, 34);
+    const capHalf = capSize * 0.62;
+    const zrCap = camera.zoom * RES;
+    const capOf = (p) => {
+      const b = p.capital;
+      if (!b || this.game.buildingAt?.get(b.tile) !== b) return null;
+      if (zrCap < 0.6 && !(p === human || (human && human.allies.has(p.id)))) return null;
+      return camera.worldToScreen(map.x(b.tile) + 0.5, map.y(b.tile) + 0.5);
+    };
+    for (const b of this.game.capitals || []) {
+      const p = this.game.players[b.owner];
+      const c = p && p.capital === b ? capOf(p) : null;
+      if (c) boxes.push(c[0] - capHalf, c[1] - capHalf, c[0] + capHalf, c[1] + capHalf);
+    }
     for (const L of order) {
       const p = L.player;
       if (spawnPhase && p.isHuman && p !== human && hasSpawn(p)) continue;
-      const [sx, sy] = camera.worldToScreen(L.x, L.y);
+      let [sx, sy] = camera.worldToScreen(L.x, L.y);
+      L.sy = sy;
       if (sx < -200 || sy < -100 || sx > camera.viewW + 200 || sy > camera.viewH + 100) continue;
       const radiusPx = L.r * camera.zoom;
       const allied = human && p !== human && human.allies.has(p.id);
@@ -3740,6 +3763,12 @@ export class Renderer {
       const w = N.w * k;
       const x0 = sx - w / 2 - N.iconW * k - 2;
       const x1 = sx + w / 2 + 2;
+      // (C1) Si cae sobre el emblema de su capital, el rótulo sube y queda encima
+      const cap = capOf(p);
+      if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - capHalf < sy + size * 0.6 + s2 * 0.6) {
+        sy = cap[1] - capHalf - (size * 0.6 + s2 * 0.6) - 2;
+        L.sy = sy;
+      }
       const y0 = sy - size * 0.95;
       const y1 = sy + size * 0.6 + s2 * 0.6;
       // Margen: el que ya se veía solo se quita si el choque es claro, y el
@@ -3765,6 +3794,10 @@ export class Renderer {
         continue;
       }
       boxes.push(x0, y0, x1, y1);
+      // (C1) El «TÚ», pegado encima de tu nombre: su sitio también cuenta
+      if (me && this.options.pointer !== false && !spawnPhase) boxes.push(sx - 20, y0 - 24, sx + 20, y0);
+      // (y lo que ocupa tu rótulo: las píldoras de los lugares no lo tapan, ver _drawPoints)
+      if (me) this._myLabelBox = [x0, y0 - 24, x1, y1];
       if (!me) hits.push(L, x0, y0, x1, y1);
       L.size = size;
       // Nombre (con su icono) y tropas: imágenes ya dibujadas, centradas
@@ -3993,12 +4026,14 @@ export class Renderer {
     if (!human || !human.alive || !human.spawned || this.options.pointer === false) return;
     const L = this.labelById.get(human.id);
     if (!L) return;
-    const [sx, sy] = camera.worldToScreen(L.x, L.y);
+    const [sx, wy] = camera.worldToScreen(L.x, L.y);
+    // (C1) Donde se ha dibujado el nombre en este fotograma (puede haber subido
+    // para no tapar el emblema de tu capital), pegado encima, sin vaivén: un
+    // solo rótulo con el nombre y las tropas
+    const sy = L.size ? L.sy : wy;
     if (sx < -40 || sy < -60 || sx > camera.viewW + 40 || sy > camera.viewH + 40) return;
-    // Por encima del nombre tal y como se ha dibujado en este fotograma, con
-    // un pequeño vaivén
     const nameSize = L.size || 0;
-    const lift = (nameSize ? nameSize * 1.1 : 0) + 18 + Math.sin(now / 260) * 3;
+    const lift = (nameSize ? nameSize * 0.95 : 0) + 10;
     // El globo se dibuja una vez (por color y resolución) y se copia
     const d = this.dpr;
     const key = `verde|${d}`;

@@ -765,17 +765,24 @@ export class Game {
   // ------------------------------------------------------------- capital
 
   /**
-   * Al empezar la partida, cada nación de la IA (no las colonias) funda su
-   * capital donde se desplegó (doc-1.6). Los jugadores la colocan ellos, como
-   * un edificio más («Fundar capital»): hasta entonces no pueden construir.
+   * Al empezar la partida, cada nación (no las colonias) funda su capital
+   * donde se desplegó (doc-1.6); desde doc-2.10 también los jugadores (antes
+   * la colocaban ellos, como un edificio más). Quien quiera, la muda luego
+   * con «Mover»: la primera vez, sin esperar. Igual en todos los jugadores en
+   * línea (solo lee el estado de la partida).
    */
   _foundCapitals() {
     if (!this.rules.capitals) return;
     for (let i = 1; i < this.players.length; i++) {
       const p = this.players[i];
-      if (!p.alive || p.weak || p.spawnTile < 0 || p.capital || p.isHuman) continue;
-      if (this.buildingAt.has(p.spawnTile)) continue;
-      this._newCapital(p, p.spawnTile, 0);
+      if (!p.alive || p.weak || p.spawnTile < 0 || p.capital) continue;
+      let t = p.spawnTile;
+      if (p.isHuman) {
+        // Si justo ahí no cabe, la casilla propia libre más cercana al centro de su territorio
+        if (this.owner[t] !== p.id || this.pointAt.has(t) || this.buildingAt.has(t) || this.buildingNear(t, CONFIG.buildingMinDist)) t = this._capitalSite(p, p.spawnTile);
+        if (t == null || t < 0 || this.owner[t] !== p.id) continue;
+      } else if (this.buildingAt.has(t)) continue;
+      this._newCapital(p, t, 0);
     }
   }
 
@@ -1864,6 +1871,9 @@ export class Game {
       } else if (it.type === 'cancelAttack') {
         const atk = p.attacks.get(it.targetId);
         if (atk) this.retreat(atk);
+      } else if (it.type === 'reinforce') {
+        // Otro envío a un ataque por tierra en marcha, con tu % (el «＋» de su tarjeta; F4)
+        if (this.phase === 'playing') this.reinforce(p, it.targetId, it.ratio);
       } else if (this.phase !== 'playing') {
         // Durante el despliegue no se investiga, ni se especializa, ni hay diplomacia
         if (it.type !== 'emoji') this._notify(p, 'Espera a que empiece la partida', 'warn');
@@ -1914,6 +1924,22 @@ export class Game {
     } else {
       this.launchBoat(p, tile, troops);
     }
+  }
+
+  /**
+   * Otro envío al ataque por tierra de `p` contra `targetId` (0: tierra
+   * libre) que ya está en marcha, con la parte `ratio` de sus tropas y hacia
+   * el mismo sitio. Si se estaba retirando, vuelve al frente.
+   */
+  reinforce(p, targetId, ratio) {
+    const atk = p.attacks.get(targetId);
+    if (!atk || atk.done) return false;
+    const troops = Math.floor(p.troops * clamp(Number(ratio) || 0, 0, 1));
+    if (troops < 1) {
+      this._notify(p, 'No tienes tropas suficientes', 'warn');
+      return false;
+    }
+    return this.launchAttack(p, targetId, troops, { focus: atk.focus ?? -1 });
   }
 
   /**
@@ -4742,7 +4768,8 @@ export class Game {
     for (const bot of this.bots) bot.nextThink = this.ticks + this.rng.int(1, CONFIG.botThinkMax);
     this._emit('¡Comienza la conquista!', 'good', { sfx: 'start' });
     const h = this.human;
-    if (h && h.alive && this.rules.capitals && !h.capital) this._emit('🏰 Funda tu capital: pulsa «Capital» y elige dónde, dentro de tu territorio. Hasta entonces no puedes construir', 'info', { capital: true });
+    if (h && h.alive && h.capital) this._emit('🏰 Tu ayuntamiento está donde empezaste. Si prefieres otro sitio, muévelo gratis con «Mover» en su panel', 'info', { tile: h.capital.tile });
+    else if (h && h.alive && this.rules.capitals && !h.capital) this._emit('🏰 Funda tu capital: pulsa «Capital» y elige dónde, dentro de tu territorio. Hasta entonces no puedes construir', 'info', { capital: true });
   }
 
   _checkEliminations() {
@@ -4785,7 +4812,8 @@ export class Game {
         this._emit(`🏆 Has conquistado ${p.name}: +${formatNumber(loot)} de oro`, 'good', { sfx: p.weak ? 'conquerColony' : 'conquer', loot, x: lx, y: ly, weak: p.weak });
       } else {
         // `bot`: la muerte de un bot no va al recuadro de avisos (solo la de jugadores)
-        this._emit(`${p.name} ha sido eliminado`, 'info', { bot: !p.isHuman, ...(p.weak ? null : { sfx: 'fall' }) });
+        // (C4) Las naciones, con quién cae y quién la tumba (las colonias no se avisan)
+        this._emit(`${p.name} ha sido eliminado`, 'info', { bot: !p.isHuman, ...(p.weak ? null : { sfx: 'fall', who: killer ? [p.id, killer.id] : [p.id] }) });
       }
     }
   }
@@ -5154,8 +5182,9 @@ export class Game {
     if (human) {
       const other = human === a ? b : a;
       this._emit(`🤝 Alianza firmada con ${other.name}`, 'good', { sfx: 'alliance' });
-    } else if (this._isNotable(a) || this._isNotable(b)) {
-      this._emit(`🤝 ${a.name} y ${b.name} forman una alianza`, 'info');
+    } else {
+      // (C4) Con quiénes: la interfaz decide si sale en pantalla o solo en el historial
+      this._emit(`🤝 ${a.name} y ${b.name} forman una alianza`, 'info', { who: [a.id, b.id] });
     }
     this.brains.get(a.id)?.onAllied(b);
     this.brains.get(b.id)?.onAllied(a);
@@ -5171,7 +5200,7 @@ export class Game {
     this.diploVersion++;
     if (p === this.human) this._emit(`Has roto la alianza con ${other.name}. Eres traidor durante ${CONFIG.traitorTicks / 10} s`, 'warn');
     else if (other === this.human) this._emit(`💔 ${p.name} ha roto vuestra alianza`, 'danger', { sfx: 'betray' });
-    else this._emit(`💔 ${p.name} traiciona a ${other.name}`, 'info');
+    else this._emit(`💔 ${p.name} traiciona a ${other.name}`, 'info', { who: [p.id, other.id] });
     this.brains.get(other.id)?.onBetrayed(p);
     return true;
   }

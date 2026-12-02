@@ -14,8 +14,8 @@ export function buildNow(game, p, kind, tile) {
 }
 
 /**
- * Cada jugador funda su capital (sin ella no construye): los tests que no
- * miran eso la fundan donde se desplegaron, como hacían antes las naciones.
+ * Desde doc-2.10 cada jugador ya tiene su capital al empezar; esto solo la
+ * funda donde se desplegó si aún no la tiene (partidas montadas a mano).
  */
 export function fundarCapitales(game) {
   for (const p of game.players) {

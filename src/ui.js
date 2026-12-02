@@ -19,7 +19,7 @@ import { reportError } from './errores.js';
 import { activeBonuses, ownedCard, shortEffect } from './fichas.js';
 import { drawCapitalEmblem, drawCapitalFx } from './icons.js';
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
-import { placement } from './resumen.js';
+import { eventRelevant, hudRank, placement } from './resumen.js';
 import { describeSpawn } from './salida.js';
 import { hasSpawn, onlineRivals, rivalSpawnCount, rivalSpawnText } from './rivales.js';
 import { abrirDialogo, actualizarHtml, alternar, cerrarDialogo, cerrarDialogos, mostrar, ocultar } from './movimiento.js';
@@ -442,9 +442,26 @@ export class UI {
         list.append(btn);
         this._buildButtons.set(kind, btn);
       }
+      // Lo que el ayuntamiento aún no desbloquea, en una sola ficha al final
+      // del grupo (C6): «🔒 Nv 2 · puerto»; lo disponible va primero
+      const lock = document.createElement('button');
+      lock.type = 'button';
+      lock.className = 'obra obra-candado';
+      lock.hidden = true;
+      lock.innerHTML = '<span class="oc-nv"></span><span class="oc-que"></span>';
+      lock.addEventListener('click', () => {
+        if (lock._msg) this.hint(lock._msg, 'info');
+      });
+      lock.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse' && lock._kind && this._game && this._human) this._ficha.showBuilding(this._game, this._human, lock._kind, lock, 'hover');
+      });
+      lock.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && this._ficha.cur?.mode === 'hover') this._ficha.hide();
+      });
+      list.append(lock);
       box.append(tab, list);
       bar.append(box);
-      this._groups.push({ group, box, tab, list, icon: gIcon, count: gCount, shown: group.icon });
+      this._groups.push({ group, box, tab, list, lock, icon: gIcon, count: gCount, shown: group.icon });
     }
     // Ficha de lo que da cada cosa (doc-1.7)
     this._ficha = new FichaUI($('hud'), {
@@ -577,8 +594,29 @@ export class UI {
         if (root.getPropertyValue(name) !== v) root.setProperty(name, v);
       };
       new ResizeObserver(() => setVar('--pj-alto', `${Math.round(pie.offsetHeight)}px`)).observe(pie);
-      // Y la del banco (el minimapa va encima); 0 si no hay capital
-      new ResizeObserver(() => setVar('--banco-alto', `${Math.round($('pj-banco').offsetHeight)}px`)).observe($('pj-banco'));
+      // Y la del banco (el minimapa va encima; en pantallas medianas, el pie a
+      // su derecha); 0 si no hay capital
+      const banco = $('pj-banco');
+      new ResizeObserver(() => {
+        setVar('--banco-alto', `${Math.round(banco.offsetHeight)}px`);
+        setVar('--banco-w', `${Math.round(banco.offsetWidth)}px`);
+      }).observe(banco);
+      // La pila de abajo en el móvil (C5): el cartel del dominio; encima, el
+      // aviso central o la ficha del edificio que colocas; luego la pista; y
+      // arriba del todo, los avisos. Cada altura lleva ya su separación (8 px)
+      // y vale 0 si no está.
+      const ficha = this._ficha?.el;
+      const tall = (el) => (el && !el.hidden && el.offsetHeight ? `${Math.round(el.offsetHeight) + 8}px` : '0px');
+      const stack = () => {
+        const dock = ficha && ficha.classList.contains('ficha-dock') ? ficha : null;
+        const aviso = $('aviso');
+        setVar('--dominio-alto', tall($('dominio')));
+        setVar('--modo-alto', tall(!aviso.hidden && aviso.offsetHeight ? aviso : dock));
+        setVar('--pista-alto', tall($('pista')));
+        setVar('--avisos-alto', tall($('avisos')));
+      };
+      const ro = new ResizeObserver(stack);
+      for (const el of [$('dominio'), $('aviso'), $('pista'), $('avisos'), ficha]) if (el) ro.observe(el);
     }
 
     // Clasificación: los 3 primeros y tú; «Ver todas» la amplía (se recuerda)
@@ -710,6 +748,7 @@ export class UI {
 
     // Tarjetas de combate: ✕ = retirarse; el resto de la tarjeta lleva la cámara al frente
     $('frentes').addEventListener('click', (e) => {
+      if (e.target.closest('.f-mas')) return; // (lo lleva su propio botón)
       const retreat = e.target.closest('button[data-target]');
       if (retreat) {
         this.handlers.onCancelAttack?.(Number(retreat.dataset.target));
@@ -1044,14 +1083,34 @@ export class UI {
     return human ? hudSnapshot(human.troops, this._ratio).envio : 0;
   }
 
+  /** Al historial de la campana (los últimos 15). */
+  _remember(evt) {
+    if (!this._history) return;
+    this._history.unshift({ text: stripLeadingEmoji(evt.text), kind: evt.kind || 'info', cat: eventCategory(evt.text), tick: evt.tick ?? this._game?.ticks ?? 0 });
+    if (this._history.length > 15) this._history.length = 15;
+    if (!$('avisos-historial').hidden) this._renderHistory();
+  }
+
+  /** (C4) ¿Toca a ti, a tus aliados, a tus vecinos o a alguno de los tres primeros? */
+  _relevant(ids) {
+    return eventRelevant(this._game, this._human, ids);
+  }
+
   pushEvent(evt) {
     // Respuestas a tus acciones: una pista breve encima del panel
     if (evt.feedback) {
       this._hint(stripLeadingEmoji(evt.text), evt.kind);
       return;
     }
-    // La muerte de los bots no se avisa (se ve en el mapa y en la clasificación)
-    if (evt.bot || !isImportant(evt.text)) return;
+    if (!isImportant(evt.text)) return;
+    // (C4) Lo que pasa entre otros (alianzas, traiciones, eliminaciones) solo
+    // sale en pantalla si toca a tus aliados, a tus vecinos o a los tres
+    // primeros; si no, queda en el historial de la campana
+    if (evt.bot && !evt.who) return; // (las colonias que caen: se ve en el mapa)
+    if (evt.who && !this._relevant(evt.who)) {
+      this._remember(evt);
+      return;
+    }
     const box = $('eventos');
     const now = performance.now();
     // El mismo aviso varias veces seguidas: un solo aviso con contador
@@ -1067,9 +1126,7 @@ export class UI {
     }
     const el = document.createElement('div');
     const cat = eventCategory(evt.text);
-    this._history?.unshift({ text: stripLeadingEmoji(evt.text), kind: evt.kind || 'info', cat, tick: evt.tick ?? this._game?.ticks ?? 0 });
-    if (this._history && this._history.length > 15) this._history.length = 15;
-    if (!$('avisos-historial').hidden) this._renderHistory();
+    this._remember(evt);
     el.className = `evento ${evt.kind || 'info'} cat-${cat}`;
     el.style.setProperty('--dur', `${EVENT_MS}ms`);
     const icon = document.createElement('span');
@@ -1097,6 +1154,72 @@ export class UI {
       cab.classList.add(evt.kind === 'danger' ? 'aviso-peligro' : 'aviso-nuevo');
     }
     this._syncAvisos();
+  }
+
+  /**
+   * Pulsar repite (F4): `fire` al pulsar y, mientras se mantenga, cada 0,5 s
+   * (con el ratón, el dedo o la tecla Intro/Espacio).
+   */
+  _holdRepeat(el, fire) {
+    let timer = 0;
+    const stop = () => {
+      clearInterval(timer);
+      timer = 0;
+      el.classList.remove('pulsado');
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      stop();
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {}
+      el.classList.add('pulsado');
+      fire();
+      timer = setInterval(fire, 500);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, stop);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // (el teclado: Intro o Espacio dan un clic sin pointerdown)
+      if (e.detail === 0) fire();
+    });
+  }
+
+  /**
+   * La ficha del candado de un grupo (C6): el nivel del ayuntamiento que
+   * desbloquea lo siguiente y qué («🔒 Nv 2 · puerto y buque»; «+1» si hay
+   * más para después). Oculta si no queda nada bloqueado.
+   */
+  _lockChip(g, game) {
+    const low = (s) => (/^[A-ZÁÉÍÓÚÑ]{2,}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+    const locked = g.group.kinds.filter((k) => game.isAllowed(k) && this._buildButtons.get(k)._need > 0).map((k) => ({ k, need: this._buildButtons.get(k)._need }));
+    const lock = g.lock;
+    if (!locked.length) {
+      if (!lock.hidden) lock.hidden = true;
+      return;
+    }
+    const lvl = Math.min(...locked.map((x) => x.need));
+    const next = locked.filter((x) => x.need === lvl);
+    const names = next.map((x) => low(BUILDINGS[x.k].short || BUILDINGS[x.k].name));
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
+    const more = locked.length - next.length;
+    const key = `${lvl}|${list}|${more}`;
+    if (lock._key !== key) {
+      lock._key = key;
+      lock._kind = next[0].k;
+      lock._msg = `Sube el ayuntamiento al nivel ${lvl} para desbloquear ${list}`;
+      lock.querySelector('.oc-nv').textContent = `🔒 Nv ${lvl}`;
+      lock.querySelector('.oc-que').textContent = more ? `${list} +${more}` : list;
+      lock.title = locked
+        .slice()
+        .sort((a, b) => a.need - b.need)
+        .map((x) => `Nv ${x.need}: ${low(BUILDINGS[x.k].name)}`)
+        .join(' · ');
+      lock.setAttribute('aria-label', lock._msg);
+    }
+    if (lock.hidden) lock.hidden = false;
   }
 
   /** Pista breve (2,5 s) encima del panel de abajo. */
@@ -1196,8 +1319,8 @@ export class UI {
       }
       onChange?.(folded);
     };
-    // En el móvil, la clasificación empieza plegada (una píldora con tu puesto) si no se eligió otra cosa
-    const smallDefault = section.dataset.plegable === 'clasificacion' && typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
+    // En el móvil (también en horizontal), la clasificación empieza plegada (una píldora con tu puesto) si no se eligió otra cosa
+    const smallDefault = section.dataset.plegable === 'clasificacion' && typeof matchMedia === 'function' && matchMedia('(max-width: 720px), (max-height: 500px)').matches;
     let folded = smallDefault;
     try {
       const saved = localStorage.getItem(smallDefault ? `${key}.movil` : key);
@@ -1696,6 +1819,7 @@ export class UI {
       }
       // Aún sin desbloquear por el ayuntamiento (doc-2.5): candado y el nivel que falta
       const need = founding || needCap ? 0 : game.lockedBy(human, kind);
+      btn._need = need;
       if (btn.classList.contains('bloqueado') !== !!need) btn.classList.toggle('bloqueado', !!need);
       if (need) {
         unavailable = true;
@@ -1712,7 +1836,8 @@ export class UI {
       }
       if (needCap && !founding) unavailable = true;
       btn.classList.toggle('caro', unavailable);
-      btn.hidden = !game.isAllowed(kind);
+      // (lo bloqueado va en la ficha del candado de su grupo)
+      btn.hidden = !game.isAllowed(kind) || !!need;
       btn.classList.toggle('activo', buildMode === kind || (founding && buildMode === 'capital'));
       btn.disabled = !playing || !human.alive;
     }
@@ -1722,7 +1847,8 @@ export class UI {
     for (const g of this._groups) {
       const btns = g.group.kinds.map((k) => this._buildButtons.get(k));
       const visible = btns.filter((b) => !b.hidden);
-      g.box.hidden = !visible.length;
+      this._lockChip(g, game);
+      g.box.hidden = !visible.length && g.lock.hidden;
       const affordable = playing ? visible.filter((b) => !b.classList.contains('caro')).length : 0;
       g.tab.classList.toggle('listo', affordable > 0);
       const cnt = `(${affordable})`;
@@ -2304,6 +2430,7 @@ export class UI {
           ? ['te ataca con', 'tus tropas']
           : target ? ['atacas con', 'sus tropas'] : ['expandes con', ''],
         retreat: mine && !atk.retreatAt ? atk.targetId : null,
+        more: mine ? atk.targetId : null,
         prep: atk.retreatAt > 0,
         // Retirada: lo que volvería (el mismo cálculo que aplica el motor)
         outcome: mine ? game.retreatOutcome(atk) : null,
@@ -2535,6 +2662,18 @@ export class UI {
     bar.append(barA, barD);
     li.append(top, mid, legend, bar);
     li.setAttribute('aria-label', c.incoming ? `Te atacan: ${c.left.name}` : `Atacas: ${c.right.name}`);
+    // «＋»: otro envío con tu % (mantenerlo pulsado repite cada 0,5 s; F4)
+    if (c.more !== null && c.more !== undefined) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'f-mas';
+      more.dataset.mas = c.more;
+      more.title = 'Enviar más tropas (mantén pulsado para seguir enviando)';
+      more.setAttribute('aria-label', 'Enviar más tropas');
+      more.textContent = '＋';
+      this._holdRepeat(more, () => this.handlers.onReinforce?.(Number(more.dataset.mas)));
+      aEl.after(more); // junto a tus tropas: «948 ＋  VS  1,2k»
+    }
     let btn = null;
     if (c.retreat !== null && c.retreat !== undefined) {
       btn = document.createElement('button');
@@ -2626,13 +2765,16 @@ export class UI {
     const rows = alive.slice(0, 10);
     const rank = alive.indexOf(human);
     if (rank >= 10) rows.push(human);
-    const pl = placement(game, human);
-    // «91.º» y, plegada (la píldora del móvil), «/ 91»
-    const puesto = byValue ? (rank >= 0 ? `${rank + 1}.º` : '—') : `${pl.place}.º`;
-    const cabKey = `${puesto}|${alive.length}`;
+    // «91.º» y, plegada (la píldora del móvil), «/ 91»: por territorio, el
+    // puesto del informe final sobre todas las naciones; por valor, entre las
+    // que siguen en pie. Durante el despliegue, sin puesto (F4)
+    const pl = hudRank(game, human);
+    const puesto = !pl ? '—' : byValue ? (rank >= 0 ? `${rank + 1}.º` : '—') : `${pl.place}.º`;
+    const total = pl && byValue ? alive.length : game.players.reduce((n, p) => n + (p && !p.weak ? 1 : 0), 0);
+    const cabKey = `${puesto}|${total}`;
     if ($('cab-puesto').dataset.k !== cabKey) {
       $('cab-puesto').dataset.k = cabKey;
-      $('cab-puesto').innerHTML = `${puesto}<small class="cab-de"> / ${alive.length}</small>`;
+      $('cab-puesto').innerHTML = `${puesto}<small class="cab-de"> / ${total}</small>`;
     }
     const verTxt = $('clasificacion').classList.contains('lb-ampliada') ? 'Ver menos ‹' : 'Ver todas ›';
     const enPartida = `${alive.length} naciones`;
@@ -2944,6 +3086,10 @@ export class UI {
         extraAv.push(zone && wall >= def ? `${zone === 2 ? 'murallas' : 'afueras'} ×${def.toFixed(1)}` : `defensa ×${def.toFixed(1)}`);
       }
       const human = game.human;
+      // Tu capital: dos líneas (antes repetía nombre y cifras, el castillo y la tarjeta «Capital de…»)
+      if (p === human && b && b.kind === 'capital' && b.owner === p.id) {
+        return `<b>${escapeHtml(p.name)}</b> <span class="suave">(tú) · ${fmtTroops(p.troops)} · ${formatShare(p.tiles, map.landCount)}</span><br><span class="suave">🏰 Tu ayuntamiento, nivel ${b.up || 0}${b.bank >= 1 ? ` · reserva ${fmtTroops(b.bank)}` : ''}</span>`;
+      }
       const tag = p === human ? ' <span class="suave">(tú)</span>' : human && human.allies.has(p.id) ? ' 🤝' : game.isTraitor(p) ? ' ⚠' : p.weak ? ' <span class="suave">· colonia</span>' : '';
       return `<b>${escapeHtml(p.name)}</b>${tag}<br>${fmtTroops(p.troops)} · ${formatShare(p.tiles, map.landCount)}${extra.length ? `<br><span class="suave">${extra.join(' · ')}</span>` : ''}${extraAv.length ? `<span class="suave av">${extra.length ? ' · ' : '<br>'}${extraAv.join(' · ')}</span>` : ''}${this._pointTip(game, tile)}${this._attackTip(game, o, tile)}`;
     }

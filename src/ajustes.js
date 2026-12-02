@@ -29,6 +29,7 @@ export const SETTINGS_DEFAULTS = {
   velCamara: 1, // multiplica la velocidad de WASD / flechas
   zoomRueda: 1, // multiplica lo que acerca cada golpe de rueda
   invertirRueda: false,
+  camaraAuto: true, // (C3) los primeros minutos la cámara se aleja con tu país hasta que la mueves
 };
 
 /** Lo que fija cada preajuste de calidad (el resto de opciones no cambia). */
@@ -87,7 +88,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda', 'camaraAuto', 'objetivos']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);
@@ -183,6 +184,7 @@ export const SECTIONS = [
       { key: 'velCamara', type: 'seg', label: 'Velocidad de la cámara', desc: 'Al moverla con WASD o las flechas.', options: [[0.6, 'Lenta'], [1, 'Normal'], [1.6, 'Rápida']] },
       { key: 'zoomRueda', type: 'seg', label: 'Zoom con la rueda', desc: 'Cuánto acerca o aleja cada golpe de rueda (o del panel táctil).', options: [[0.6, 'Suave'], [1, 'Normal'], [1.6, 'Rápido']] },
       { key: 'invertirRueda', type: 'toggle', label: 'Invertir la rueda', desc: 'Rueda hacia arriba para alejar.' },
+      { key: 'camaraAuto', type: 'toggle', label: 'Cámara que acompaña', desc: 'Los primeros minutos la cámara se aleja sola a medida que crece tu país (hasta que la muevas tú).' },
       { key: 'atajos', type: 'shortcuts', label: 'Atajos de teclado' },
     ],
   },

@@ -43,7 +43,7 @@ test('economía: el territorio produce oro (más cuanto más grande, con rendimi
   assert.equal(play({ taxes: false }).h.goldBreakdown().tax, 0);
 });
 
-test('capital: las naciones de la IA nacen con ella; el jugador la funda donde quiera de su territorio y, hasta entonces, no construye', () => {
+test('capital: todas las naciones (también el jugador, doc-2.10) la tienen al empezar, donde se desplegaron; la primera mudanza, sin esperar', () => {
   const map = generateMap(220 * RES, 130 * RES, 9);
   const game = new Game({ map, seed: 9, rules: { profile: 'trinchera' } });
   const h = game.addPlayer('Yo', [0, 0, 255], true);
@@ -53,43 +53,36 @@ test('capital: las naciones de la IA nacen con ella; el jugador la funda donde q
   game.start();
   game.spawnPlayer(h, game.findSpawnTile());
   game.spawnPlayer(o, game.findSpawnTile());
-  // En el despliegue aún no se funda
+  // En el despliegue aún no hay
+  assert.ok(!h.capital && !o.capital);
   assert.equal(game.canBuild(h, 'capital', h.spawnTile).ok, false);
   while (game.phase === 'spawn') game.tick();
   game.bots.length = 0;
   assert.ok(o.capital, 'la IA la tiene desde el principio');
   assert.equal(o.capital.tile, o.spawnTile);
   assert.ok(game.players.filter((p) => p && p.weak).every((p) => !p.capital), 'las colonias no');
-  assert.ok(!h.capital, 'el jugador, todavía no');
-  assert.ok(game.eventLog.some((e) => /Funda tu capital/.test(e.text)), 'se le avisa');
-  // Sin capital no se construye nada (ni con oro de sobra)
-  h.gold = 1e9;
-  // Una casilla propia lejos de donde se desplegó (en el borde de lo suyo)
-  const d = (t) => Math.hypot(map.x(t) - map.x(h.spawnTile), map.y(t) - map.y(h.spawnTile));
-  const spot = [...map.landTiles].filter((t) => game.owner[t] === h.id).sort((a, b) => d(b) - d(a))[0];
-  assert.ok(spot !== undefined && d(spot) > RES);
-  const city = game.canBuild(h, 'city', spot);
-  assert.equal(city.ok, false);
-  assert.ok(city.needCapital);
-  assert.equal(game.canBuild(h, 'capUp').ok, false);
-  // Fuera de su territorio, no
-  const foreign = [...map.landTiles].find((t) => game.owner[t] === o.id);
-  assert.equal(game.canBuild(h, 'capital', foreign).ok, false);
-  // Gratis y al momento, donde elija (con la orden de la partida, como en línea)
-  const g0 = h.gold;
-  game.queueIntent({ type: 'build', kind: 'capital', tile: spot, playerId: h.id });
-  game.tick();
-  assert.ok(h.capital, 'fundada');
-  assert.equal(h.capital.tile, spot);
-  assert.equal(game.buildingAt.get(spot), h.capital);
-  assert.ok(h.gold >= g0, 'no cuesta oro');
+  assert.ok(h.capital, 'el jugador también');
+  assert.equal(h.capital.tile, h.spawnTile, 'donde se desplegó');
+  assert.equal(h.capital.up, 0);
+  assert.ok(game.eventLog.some((e) => /Tu ayuntamiento está donde empezaste/.test(e.text)), 'se le dice que puede moverlo');
   // Su punto estratégico va con ella (perfil Trinchera)
-  assert.equal(game.pointAt.get(spot)?.kind, 'capital');
-  assert.equal(game.pointAt.get(spot).nation, h.id);
+  assert.equal(game.pointAt.get(h.spawnTile)?.kind, 'capital');
+  assert.equal(game.pointAt.get(h.spawnTile).nation, h.id);
   // Una sola, y ya se puede construir
+  h.gold = 1e9;
   assert.equal(game.canBuild(h, 'capital', h.spawnTile).ok, false);
   assert.equal(game.canBuild(h, 'capUp').ok, true);
-  assert.ok(game.canBuild(h, 'city', h.spawnTile).ok || game.canBuild(h, 'city', h.spawnTile).reason !== 'Primero funda tu capital');
+  const d = (t) => Math.hypot(map.x(t) - map.x(h.spawnTile), map.y(t) - map.y(h.spawnTile));
+  const spot = [...map.landTiles].filter((t) => game.owner[t] === h.id && game.canMoveCapital(h, t).ok).sort((x, y) => d(y) - d(x))[0];
+  assert.ok(spot !== undefined, 'tiene dónde mudarla');
+  assert.notEqual(game.canBuild(h, 'city', spot).reason, 'Primero funda tu capital');
+  // Mudarla la primera vez: al momento, sin esperar (con la orden de la partida, como en línea)
+  assert.equal(game.capitalMoveLeft(h), 0);
+  game.queueIntent({ type: 'moveCapital', tile: spot, playerId: h.id });
+  game.tick();
+  assert.equal(h.capital.tile, spot, 'mudada');
+  assert.equal(game.pointAt.get(spot)?.kind, 'capital', 'con su punto estratégico');
+  assert.ok(game.capitalMoveLeft(h) > 0, 'la siguiente, después de esperar');
   // Sin la regla, ni capital ni bloqueo
   const sin = play({ capitals: false });
   assert.ok(!sin.h.capital && !sin.o.capital);

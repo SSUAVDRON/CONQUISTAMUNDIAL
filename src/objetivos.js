@@ -2,7 +2,8 @@
 // pausar nada. Solo lee el estado de la partida (no toca la simulación, así
 // que vale igual en línea): cada objetivo sabe si está cumplido y, si tiene
 // sentido, cuánto le falta (0-1). El orden normal sirve para cualquier
-// partida; la primera partida guiada usa cinco fijos (GUIDED_ORDER).
+// partida; la primera partida guiada usa cinco fijos (GUIDED_ORDER). El
+// ayuntamiento ya no es un objetivo: se funda solo al empezar (doc-2.10).
 import { CONFIG } from './config.js';
 import { placement } from './resumen.js';
 
@@ -67,9 +68,9 @@ export const OBJECTIVES = {
 };
 
 /** Orden en cualquier partida (los ya cumplidos se tachan solos al llegarles el turno). */
-export const NORMAL_ORDER = ['ayto', 'crecer', 'colonia', 'ciudad', 'nivel', 'top10', 'nacion', 'diez', 'podio', 'victoria'];
+export const NORMAL_ORDER = ['crecer', 'colonia', 'ciudad', 'nivel', 'top10', 'nacion', 'diez', 'podio', 'victoria'];
 /** La primera partida guiada: cinco pasos fijos. */
-export const GUIDED_ORDER = ['ayto', 'colonia', 'ciudad', 'nacion', 'victoria'];
+export const GUIDED_ORDER = ['crecer', 'colonia', 'ciudad', 'nacion', 'victoria'];
 
 /** ¿Está cumplido el objetivo `id`? */
 export function objectiveDone(id, g, h) {

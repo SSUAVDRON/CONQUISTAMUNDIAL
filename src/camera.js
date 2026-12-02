@@ -28,6 +28,7 @@ export class Camera {
     this.mapH = 1;
     this.tween = null;
     this.zoomTarget = null; // { zoom, sx, sy, wx, wy }: zoom suave anclado a un punto
+    this.touched = false; // ¿la ha movido el jugador (arrastrar, rueda, pellizco, teclas)?
     this.vx = 0; // inercia, en píxeles de pantalla por segundo
     this.vy = 0;
     this._last = 0;
@@ -141,6 +142,7 @@ export class Camera {
   }
 
   pan(dx, dy) {
+    this.touched = true; // (C3: la cámara que acompaña se aparta)
     this.tween = null; // el jugador toma el control
     this.vx = this.vy = 0;
     this.x -= dx / this.zoom;
@@ -164,6 +166,7 @@ export class Camera {
 
   /** Zoom al momento (pellizco: sigue a los dedos). */
   zoomAt(sx, sy, factor) {
+    this.touched = true;
     this.tween = null;
     this.zoomTarget = null;
     const [wx, wy] = this.screenToWorld(sx, sy);
@@ -175,6 +178,7 @@ export class Camera {
 
   /** Zoom suave (rueda y teclas): acumula sobre el objetivo y mantiene el punto (sx, sy). */
   zoomToward(sx, sy, factor) {
+    this.touched = true;
     this.tween = null;
     this.vx = this.vy = 0;
     const base = this.zoomTarget ? this.zoomTarget.zoom : this.zoom;
@@ -189,11 +193,21 @@ export class Camera {
     this.clamp();
   }
 
-  /** Impide perder el mapa de vista: su centro siempre queda en pantalla. */
+  /**
+   * El mapa no se pierde de vista: si cabe más mapa del que se ve, no se deja
+   * ver más que un margen fuera de sus bordes (12 % de la pantalla a los
+   * lados, 22 % arriba y abajo, donde están las barras y paneles); si se ve
+   * entero, queda dentro de la pantalla con ese margen. Antes se podía dejar
+   * fuera hasta el 75 % de la pantalla (en el móvil en vertical, media
+   * pantalla de vacío bajo el mapa).
+   */
   clamp() {
     const vw = this.viewW / this.zoom;
     const vh = this.viewH / this.zoom;
-    this.x = Math.min(this.mapW - vw * 0.25, Math.max(-vw * 0.75, this.x));
-    this.y = Math.min(this.mapH - vh * 0.25, Math.max(-vh * 0.75, this.y));
+    const mx = vw * 0.12;
+    const my = vh * 0.22;
+    const lim = (v, size, view, m) => (view <= size + 2 * m ? Math.min(size - view + m, Math.max(-m, v)) : Math.min(m, Math.max(size - view - m, v)));
+    this.x = lim(this.x, this.mapW, vw, mx);
+    this.y = lim(this.y, this.mapH, vh, my);
   }
 }

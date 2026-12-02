@@ -11,6 +11,42 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Interfaz en partida y ayuntamiento automático (2-dic-2026, `doc-2.10`).**
+Cuarta fase del plan:
+
+- **El ayuntamiento se funda solo** al empezar la conquista, donde te
+  desplegaste, como ya hacía la IA (si justo ahí no cabe, en la casilla libre
+  más cercana al centro de tu territorio). Si prefieres otro sitio, «Mover» en
+  su panel: la primera mudanza no espera; después, 3 minutos entre una y otra.
+  Igual para todos en línea. El objetivo «Funda tu ayuntamiento» desaparece y
+  la partida guiada empieza por «Llega al 1 % del mundo».
+- **Tu país, un solo rótulo** (C1): nombre, tropas y «TÚ» juntos; el emblema
+  de la capital ya no lo tapa.
+- **Cámara que acompaña** (C3) los primeros minutos, alejándose según crece
+  tu país, hasta que la mueves tú (Ajustes › Controles › Cámara automática).
+  El mapa ya no se escapa de la pantalla al arrastrar.
+- **Avisos que importan** (C4): lo que pasa entre otros (alianzas, traiciones,
+  eliminaciones) solo sale en pantalla si toca a ti, a tus aliados, a tus
+  vecinos o a los tres primeros; el resto, en la campana.
+- **Nada se pisa en el móvil ni en la tableta** (C5). En vertical, abajo hay
+  una pila: el pie, el ayuntamiento, el cartel del dominio, el aviso central
+  o la ficha del edificio, la pista y los avisos (que antes tapaban el
+  objetivo y los combates). En horizontal y en la tableta, el ayuntamiento a
+  la izquierda y el pie a su derecha. `herramientas/revisar-hud.cjs` lo
+  comprueba en 7 pantallas (Pixel 7 en vertical y horizontal, iPhone SE en
+  vertical y horizontal, iPad, 1366×768 y 1920×1080) y 6 momentos de la
+  partida, con capturas; hoy, 0 solapes (`docs/revisar-hud.md`).
+- **Barra de edificios** (C6): lo disponible primero; lo que el ayuntamiento
+  aún no desbloquea, en una sola ficha por grupo («🔒 Nv 2 · puerto +1»).
+- **Seguir atacando** (C7): «＋» junto a tus tropas en cada tarjeta de combate
+  manda otro envío con tu %; mantenido, uno cada 0,5 s. En el ordenador,
+  mantener el clic sobre el objetivo hace lo mismo. Es una orden normal
+  (`reinforce`): vale en línea.
+- **Fallos:** el puesto ya no sale «91.º / 90» (mismo total que el informe
+  final y nada durante el despliegue); la ficha de tu capital, en dos líneas;
+  sin huecos de «Invitar» en la cola contra la IA; «Conectado» en vez de
+  «varios servidores a la vez».
+
 **Ayuntamiento y botín (2-dic-2026, `doc-2.9`).** Tercera fase del plan:
 
 - **Ciudad y puesto defensivo desde el principio** (nivel 0 del ayuntamiento;
@@ -938,7 +974,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.9` (`doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.10` (`doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -1367,6 +1403,7 @@ CONQUISTAMUNDIAL/
 │   ├── empaquetar.js   Genera dist/dominia.html (todo en un fichero) y dist/web (npm run empaquetar)
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
 │   ├── mapas.js        Genera src/mapas-reales.js desde Natural Earth
+│   ├── revisar-hud.cjs Comprueba que los paneles del HUD no se pisan (7 pantallas, capturas)
 │   └── rios.js         Genera src/rios.js (ríos de los mapas reales)
 ├── src/
 │   ├── config.js       ← Números de equilibrio propios (empieza aquí para ajustar)
@@ -1495,6 +1532,12 @@ Mediciones (no son tests; regeneran su informe en `docs/`):
   fotogramas p50/p95/p99, tareas largas, simulación y dibujo, memoria, LCP,
   CLS y respuesta a un toque, en ordenador y en móvil con la CPU ×4 más lenta
   (con el juego servido en el puerto 8081).
+- `node herramientas/revisar-hud.cjs [url]` → `docs/revisar-hud.md` y
+  capturas en `dist/revisar-hud/`: que ningún panel del HUD pise a otro en 7
+  pantallas y 6 momentos de la partida (por defecto, contra la web
+  empaquetada en el puerto 8082; sale con código 1 si hay solapes).
+- `node herramientas/duracion.js` → `docs/duracion.md`: duración de partidas
+  completas sin pantalla.
 - `node herramientas/aperturas.js` y `node herramientas/calibrar.js`, como
   antes.
 

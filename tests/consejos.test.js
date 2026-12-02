@@ -26,5 +26,6 @@ test('consejo de soldados sin usar: con oro fijo no habla del reparto (no existe
   assert.match(idleAdvice('workers', true), /trabajadores/);
   assert.doesNotMatch(idleAdvice('fixed', true), /Reparto|trabajadores/);
   assert.match(idleAdvice('fixed', true), /reserva/);
-  assert.match(idleAdvice('fixed', false), /funda/);
+  assert.match(idleAdvice('fixed', false), /ataque/); // (sin capital, raro desde doc-2.10: se funda sola)
+  assert.doesNotMatch(idleAdvice('fixed', false), /reserva/);
 });

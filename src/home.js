@@ -72,7 +72,7 @@ const SWATCHES = [
 
 /** Lo que se muestra en el arsenal: dibujo del juego, nombre y para qué sirve (según las reglas). */
 const ARSENAL = {
-  capital: { name: 'Fundar capital', text: 'Tu primer edificio: murallas, banco de tropas y escudo antimisiles. Sin ella no construyes nada', price: 'Gratis', detail: 'Al empezar la conquista, pulsa «Fundar capital» y elige dónde, dentro de tu territorio. Lejos de la frontera es más difícil de tomar; si cae, la corte se traslada con la mitad de sus mejoras.' },
+  capital: { name: 'Capital', text: 'Tu ayuntamiento: murallas, banco de tropas y escudo antimisiles. Se funda solo al empezar', price: 'Gratis', detail: 'Al empezar la conquista ya la tienes, donde te desplegaste; si prefieres otro sitio, múdala con «Mover» (gratis, conserva nivel y banco). Lejos de la frontera es más difícil de tomar; si cae, la corte se traslada con la mitad de sus mejoras.' },
   capUp: { name: 'Mejorar la capital', text: '+20 % de oro, más banco y murallas más fuertes por nivel (hasta 12)', price: '150k oro + tropas' },
   city: { text: '+25 000 de techo de tropas por nivel' },
   port: { text: 'Mercantes: oro para ti y para el puerto de destino' },
@@ -95,7 +95,8 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
-  { tag: 'Partida', title: 'Tu ayuntamiento abre el camino', text: 'Ya no hay pueblos: cada nivel del ayuntamiento desbloquea edificios (ciudad y puesto al 1, puerto al 2, fábrica al 4, antimisiles al 5, silo y bomba atómica al 6, bomba H al 8 y MIRV al 12), y su panel lo enseña en un camino de niveles. Puedes mudarlo gratis (luego, 3 minutos de espera). El suelo cuenta: la hierba se conquista antes que la roca o la nieve. Se gana con el 50 % del mundo, los puestos enemigos que tomas se derriban y las bombas dejan una zona arrasada que hay que reconquistar.', art: 1 },
+  { tag: 'Partida', title: 'Directo a jugar', text: 'Tu ayuntamiento se funda solo al empezar, donde te despliegas (si prefieres otro sitio, «Mover» en su panel, la primera vez sin esperar). Una tarjeta 🎯 te dice el siguiente objetivo, quien llega al 50 % tiene que aguantarlo 30 s con todos avisados, la previsión de ataque dice el botín y en el móvil ya no se tapan los paneles. Y la primera partida es una guiada en el Mediterráneo.', art: 1 },
+  { tag: 'Partida', title: 'Tu ayuntamiento abre el camino', text: 'Ya no hay pueblos: cada nivel del ayuntamiento desbloquea edificios (ciudad y puesto desde el principio, puerto al 2, fábrica al 4, antimisiles al 5, silo y bomba atómica al 6, bomba H al 8 y MIRV al 12), y su panel lo enseña en un camino de niveles. Puedes mudarlo gratis (luego, 3 minutos de espera). El suelo cuenta: la hierba se conquista antes que la roca o la nieve. Se gana con el 50 % del mundo, los puestos enemigos que tomas se derriban y las bombas dejan una zona arrasada que hay que reconquistar.', art: 1 },
   { tag: 'En línea', title: 'Si se va el anfitrión, seguís jugando', text: 'La sala y la partida ya no se acaban cuando se va quien la creó: el siguiente toma el relevo y seguís todos sincronizados. Y el clan tiene su propia página, con botón arriba: estandarte, cifras y la tabla de miembros. En las banderas, los países del mundo van primero, por continentes.', art: 0 },
   { tag: 'Partida', title: 'Más fluido al final de la partida', text: 'Con cientos de edificios y barcos el final iba a tirones: ahora la simulación es un 40 % más ligera, los barcos y los edificios lejanos se dibujan desde imágenes guardadas (los de otros países, de lejos, como puntos de su color) y, si tu equipo va justo, el juego baja solo los efectos. El oro ya no baja «solo»: ningún edificio se mejora sin que lo pidas. Y en el competitivo, cada jugador lleva el marco de su liga.', art: 0 },
   { tag: 'Partida', title: 'Mejora tus edificios tocándolos', text: 'Toca un edificio tuyo para ver su nivel, lo que gana con el siguiente y el botón «Mejorar» (también el antimisiles: más alcance, más disparos y más acierto). Y cada subida del ayuntamiento sale en el centro de la pantalla con lo que te da. Las fábricas unen como mucho 3 estaciones, las vías y los trenes son más finos y el final de partida ya no da tanto oro.', art: 1 },
@@ -1641,7 +1642,7 @@ export class Home {
     let n = 0;
     $('arsenal').replaceChildren(
       el('h2', { class: 'titulo-seccion' }, el('span', { text: 'Arsenal' })),
-      el('p', { class: 'arsenal-intro', text: 'Todo lo que puedes construir y lanzar en una partida, con su precio inicial, en los mismos grupos que la barra de la partida. Lo primero, fundar tu capital. Subir de nivel cuesta lo mismo que uno nuevo.' }),
+      el('p', { class: 'arsenal-intro', text: 'Todo lo que puedes construir y lanzar en una partida, con su precio inicial, en los mismos grupos que la barra de la partida. Tu capital se funda sola al empezar. Subir de nivel cuesta lo mismo que uno nuevo.' }),
       // Cada familia en su bloque: Economía y Defensa lado a lado, Ataque a lo ancho
       ...ARSENAL_CATS.map((cat) =>
         el(
@@ -2587,7 +2588,9 @@ export class Home {
     const net = this.netKind;
     const netOk = net === 'claude' || net === 'mqtt' || net === 'local';
     $('cp-lider').hidden = !(sala && sala.isHost && others.length);
-    const key = JSON.stringify([!!sala, !!hunt, netOk, net, others.map((p) => [p.peer, p.name, p.stale, p.host, p.level, p.banner, p.frame, p.title, p.nameColor, claims.get(p.peer)?.puntos ?? null])]);
+    // En la cola contra la IA (sin escuadra) no hay huecos que invitar: la escuadra juega en línea
+    const soloIa = this.queue === 'ia' && !sala;
+    const key = JSON.stringify([soloIa, !!sala, !!hunt, netOk, net, others.map((p) => [p.peer, p.name, p.stale, p.host, p.level, p.banner, p.frame, p.title, p.nameColor, claims.get(p.peer)?.puntos ?? null])]);
     if (key === this._squadKey) return;
     this._squadKey = key;
     const seen = this._squadPeers;
@@ -2598,7 +2601,7 @@ export class Home {
       return memberCard(p, { points: pts, leader: !!p.host, fresh: !!seen && !seen.has(p.peer), onOpen: () => this.openPlayerCard({ ...p, rank: pts != null ? rankOf(pts).label : '' }, 'sala') });
     });
     const hint = !netOk ? (net === 'connecting' || net === undefined ? 'Conectando…' : 'Sin conexión') : hunt ? 'Buscando rivales' : '';
-    for (let i = cards.length; i < SQUAD - 1; i++) cards.push(emptySlot({ onInvite: () => this._openInvite(), disabled: !!hint, hint }));
+    if (!soloIa) for (let i = cards.length; i < SQUAD - 1; i++) cards.push(emptySlot({ onInvite: () => this._openInvite(), disabled: !!hint, hint }));
     // Los dos primeros, a tu izquierda (el primero, a tu lado); el resto, a tu derecha
     $('cp-huecos-izq').replaceChildren(...cards.slice(0, 2).reverse());
     $('cp-huecos-der').replaceChildren(...cards.slice(2));
@@ -3484,7 +3487,7 @@ export class Home {
       (kind === 'claude'
         ? 'Comparte el código con quien tenga este enlace. Para jugar necesitan permiso de colaborador.'
         : kind === 'mqtt'
-          ? 'Las salas van por varios servidores a la vez (los públicos y el de Trinchera): entra quien tenga el enlace o el código desde cualquier dispositivo. Las públicas salen aquí.'
+          ? 'Conectado. Entra quien tenga el enlace o el código, desde cualquier dispositivo; las salas públicas salen aquí.'
           : kind === 'local'
             ? 'Prueba entre pestañas: sin conexión con el servidor de salas, solo pueden unirse otras pestañas de este navegador. Copia el código y ábrelo en otra pestaña.'
             : kind === 'connecting'

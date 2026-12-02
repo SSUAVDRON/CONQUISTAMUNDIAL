@@ -132,13 +132,11 @@ function setup(seed, bots = 0) {
   for (let i = 0; i < 400 && hostGame.phase !== 'playing'; i++) env.step(1);
   env.catchUp();
   assert.equal(guestGame.phase, 'playing');
-  // Los dos fundan su ayuntamiento
-  host.localIntent({ type: 'build', kind: 'capital', tile: hostGame.players[1].spawnTile });
-  guest.localIntent({ type: 'build', kind: 'capital', tile: guestGame.players[2].spawnTile });
-  net.deliver();
+  // Los dos tienen ya su ayuntamiento (doc-2.10: se funda solo al empezar), igual en los dos
   env.step(6);
   env.catchUp();
-  assert.ok(guestGame.players[2].capital, 'el invitado fundó su ayuntamiento');
+  assert.ok(guestGame.players[2].capital, 'el invitado tiene su ayuntamiento');
+  assert.equal(hostGame.players[2].capital.tile, guestGame.players[2].capital.tile, 'en el mismo sitio para los dos');
   return env;
 }
 

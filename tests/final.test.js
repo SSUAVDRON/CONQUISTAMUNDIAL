@@ -142,14 +142,15 @@ test('objetivos: el seguidor salta los ya cumplidos y avisa de los que se acaban
   const t = new ObjectiveTracker(NORMAL_ORDER);
   let { g, h } = falsa();
   let st = t.update(g, h);
-  assert.equal(st.current, 'ayto');
+  assert.equal(st.current, 'crecer');
   assert.deepEqual(st.justDone, []);
-  // Funda el ayuntamiento y ya tenía el 1 %: los dos de golpe
-  ({ g, h } = falsa({ capital: { up: 0 }, tiles: 20 }));
+  // Ya tenía el 1 % y una colonia: los dos de golpe
+  ({ g, h } = falsa({ tiles: 20, colonies: 1 }));
   st = t.update(g, h);
-  assert.deepEqual(st.justDone, ['ayto', 'crecer']);
-  assert.equal(st.current, 'colonia');
+  assert.deepEqual(st.justDone, ['crecer', 'colonia']);
+  assert.equal(st.current, 'ciudad');
   assert.equal(st.index, 2);
+  assert.ok(!NORMAL_ORDER.includes('ayto') && !GUIDED_ORDER.includes('ayto'), 'el ayuntamiento se funda solo (doc-2.10)');
   // La guiada: cinco pasos
   assert.equal(GUIDED_ORDER.length, 5);
   const gt = new ObjectiveTracker(GUIDED_ORDER);
