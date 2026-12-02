@@ -13,7 +13,7 @@ import { CoverArt } from './portada.js';
 import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
-import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawEmblem, drawFrame, drawMedallion, drawPointIcon, flagCss, flagName } from './icons.js';
+import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawEmblem, drawEmblemFramed, drawMedallion, drawPointIcon, flagCss, flagName } from './icons.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { EMOJI_ITEMS } from './emojis.js';
 import { LUGARES, lugarSpan } from './lugares.js';
@@ -57,9 +57,37 @@ const COLLECTION = [
   { cat: 'emoji', col: 'emoji', name: 'Emojis', type: 'Emoji de partida', list: EMOJI_ITEMS, desc: 'Se manda en la partida y sale en un globo sobre tu nación (también en línea).' },
 ];
 const CATALOG = new Map(COLLECTION.map((c) => [c.cat, c]));
-/** Pestañas de la colección (Aspecto). */
-const COL_TABS = [
-  ['emblema', 'Emblema'], ['marco', 'Marco'], ['estandarte', 'Estandarte'], ['patron', 'Patrón'], ['nombre', 'Nombre'], ['titulo', 'Título'], ['edificios', 'Edificios'], ['barcos', 'Barcos'], ['bombas', 'Bombas'], ['emoji', 'Emojis'],
+/** Pestañas de Aspecto: cinco grupos (cada parte de la colección va en uno). */
+const COL_TABS = [['escudo', 'Escudo'], ['marco', 'Marco'], ['tarjeta', 'Tarjeta'], ['mapa', 'En el mapa'], ['emoji', 'Emojis']];
+const GROUP_OF = { emblema: 'escudo', marco: 'marco', estandarte: 'tarjeta', nombre: 'tarjeta', titulo: 'tarjeta', patron: 'mapa', edificios: 'mapa', barcos: 'mapa', bombas: 'mapa', emoji: 'emoji' };
+/** Qué es cada pestaña, en una frase. */
+const COL_HELP = {
+  escudo: 'Tu escudo sale en tu ficha, en las salas, en la clasificación y sobre tu país en el mapa.',
+  marco: 'El marco rodea tu escudo en el menú, las salas y la presentación de la partida.',
+  tarjeta: 'El fondo, el color de tu nombre y el título de tu ficha.',
+  mapa: 'Cómo se ven tu territorio, tus edificios, tus barcos y tus bombas en la partida (también para los demás en línea).',
+  emoji: 'Se mandan en la partida con el botón 😀 y salen en un globo sobre tu país.',
+};
+/** Escudos listos: forma, símbolo y colores de una vez. */
+const PRESETS = [
+  { name: 'Vanguardia', shape: 'escudo', symbol: 'estrella', bg: '#9b1c2c', fg: '#ffd23f' },
+  { name: 'Marea', shape: 'circulo', symbol: 'ola', bg: '#1b4f9c', fg: '#f2f4f8' },
+  { name: 'Cumbre', shape: 'escudo', symbol: 'montana', bg: '#1f6b3a', fg: '#ffd23f' },
+  { name: 'Diana', shape: 'circulo', symbol: 'diana', bg: '#15171c', fg: '#ff4d6d' },
+  { name: 'Cruzada', shape: 'escudo', symbol: 'cruz', bg: '#f2f4f8', fg: '#b3122e' },
+  { name: 'Corazón', shape: 'escudo', symbol: 'corazon', bg: '#5b2a86', fg: '#f2f4f8' },
+  { name: 'Bosque', shape: 'octogono', symbol: 'arbol', bg: '#1f6b3a', fg: '#e8eef8' },
+  { name: 'Corona', shape: 'escudo', symbol: 'corona', bg: '#5b2a86', fg: '#ffd23f' },
+  { name: 'Almirante', shape: 'rombo', symbol: 'ancla', bg: '#1b3f8f', fg: '#ffd23f' },
+  { name: 'Pirata', shape: 'hexagono', symbol: 'calavera', bg: '#15171c', fg: '#e8eef8' },
+  { name: 'Imperio', shape: 'estandarte', symbol: 'aguila', bg: '#15171c', fg: '#ffd23f' },
+  { name: 'Realeza', shape: 'insignia', symbol: 'lis', bg: '#1b3f8f', fg: '#ffd23f' },
+];
+/** Colores heráldicos (fondo y símbolo) para el escudo. */
+const PALETTES = [
+  ['Gules y oro', '#9b1c2c', '#ffd23f'], ['Azur y plata', '#1b4f9c', '#f2f4f8'], ['Sinople y oro', '#1f6b3a', '#ffd23f'], ['Sable y oro', '#15171c', '#ffd23f'],
+  ['Púrpura y plata', '#5b2a86', '#f2f4f8'], ['Azur y oro', '#1b3f8f', '#ffd23f'], ['Gules y plata', '#b3122e', '#ffffff'], ['Sable y plata', '#1b2133', '#e8eef8'],
+  ['Naranja y negro', '#ff7a1c', '#1b2133'], ['Oro y gules', '#e6b422', '#9b1c2c'], ['Plata y azur', '#e8eef8', '#1b3f8f'], ['Turquesa y blanco', '#138a8a', '#ffffff'],
 ];
 
 /** Plazas que se ofrecen: hasta el mayor aforo validado (DEV06). */
@@ -770,7 +798,7 @@ function clock(ms) {
 function emblemCanvas(emblem, size = 32) {
   const c = el('canvas', { width: size * 2, height: size * 2, class: 'emblema', 'aria-hidden': 'true' });
   c.style.width = c.style.height = `${size}px`;
-  drawEmblem(c.getContext('2d'), emblem, size, size, size * 1.9);
+  drawEmblem(c.getContext('2d'), emblem, size, size, size * 1.8);
   return c;
 }
 
@@ -1153,14 +1181,16 @@ export class Home {
     // Bandera del emblema: pestañas por grupo y buscador (sin tildes ni mayúsculas)
     this._flagGroup = null;
     $('in-bandera-buscar').addEventListener('input', () => this._renderFlagPicker());
-    $('in-emb-fondo').addEventListener('input', () => {
-      this.profile.emblema.bg = $('in-emb-fondo').value;
-      this._profileChanged();
-    });
-    $('in-emb-figura').addEventListener('input', () => {
-      this.profile.emblema.fg = $('in-emb-figura').value;
-      this._profileChanged();
-    });
+    // Colores propios del escudo: al arrastrar solo cambia la vista grande; las
+    // cartas (unos 40 escudos) se repintan al soltar (cuestan ~150 ms)
+    const embColor = (field, input) => {
+      this.profile.emblema[field] = input.value;
+      this.renderPreview();
+      clearTimeout(this._embColorT);
+      this._embColorT = setTimeout(() => this._profileChanged(), 320);
+    };
+    $('in-emb-fondo').addEventListener('input', () => embColor('bg', $('in-emb-fondo')));
+    $('in-emb-figura').addEventListener('input', () => embColor('fg', $('in-emb-figura')));
 
     // Perfil (perfil-ui.js): sub-pestañas Resumen, Estadísticas, Historial, Aspecto y Amigos
     this.profileTab = 'resumen';
@@ -1841,8 +1871,7 @@ export class Home {
       case 'marco': {
         const c = cv();
         const g = c.getContext('2d');
-        drawEmblem(g, p.emblema, px, px, px * 1.15);
-        drawFrame(g, item.id, px, px, px * 1.15);
+        drawEmblemFramed(g, p.emblema, item.id, px, px, px * 1.94);
         return c;
       }
       case 'estandarte':
@@ -1910,11 +1939,12 @@ export class Home {
   /** Abre la colección (Perfil → Aspecto) en una de sus partes. */
   openCollection(col) {
     hideTip();
-    this.colTab = col;
+    this.colTab = GROUP_OF[col] || col;
     if (this.view !== 'perfil') this.go('perfil');
     this._profileTab('aspecto', true);
     this.renderCollectionNav();
-    requestAnimationFrame(() => $('col-pestanas')?.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }));
+    const target = (col !== this.colTab && document.querySelector(`#perfil-aspecto [data-sec="${col}"]`)) || $('col-pestanas');
+    requestAnimationFrame(() => target?.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }));
   }
 
   /** Cuántos objetos tienes de una parte de la colección (o de toda). */
@@ -1923,7 +1953,7 @@ export class Home {
     let have = 0;
     let total = 0;
     for (const c of COLLECTION) {
-      if (col && c.col !== col) continue;
+      if (col && GROUP_OF[c.col] !== col) continue;
       total += c.list.length;
       have += c.list.filter((i) => isUnlocked(p, i)).length;
     }
@@ -1933,7 +1963,7 @@ export class Home {
   /** Pestañas, filtro y total de la colección; enseña la parte elegida. */
   renderCollectionNav() {
     if (!$('col-pestanas')) return;
-    this.colTab ??= 'emblema';
+    if (!COL_HELP[this.colTab]) this.colTab = GROUP_OF[this.colTab] || 'escudo';
     this.colFilter ??= 'todos';
     $('col-pestanas').replaceChildren(
       ...COL_TABS.map(([id, name]) => {
@@ -1951,8 +1981,10 @@ export class Home {
       this._applyColFilter();
     });
     for (const b of document.querySelectorAll('#perfil-aspecto .col-bloque')) b.hidden = b.dataset.col !== this.colTab;
+    $('asp-ayuda').textContent = COL_HELP[this.colTab];
     const all = this._collectionCount();
-    $('col-total').textContent = `Colección: ${all.have}/${all.total} · ${Math.round((100 * all.have) / Math.max(1, all.total))} %`;
+    $('col-total').textContent = `Colección ${all.have}/${all.total}`;
+    $('col-total').title = `Tienes ${all.have} de ${all.total} objetos (${Math.round((100 * all.have) / Math.max(1, all.total))} %)`;
     this._applyColFilter();
   }
 
@@ -2006,10 +2038,10 @@ export class Home {
       $(box).replaceChildren(
         ...list.map((item) => {
           const s = this._shop(item);
-          return el('button', { type: 'button', role: 'radio', 'aria-checked': String(item.id === p[field]), class: `opcion opcion-skin${s.cls}`, 'data-k': itemKey(item), onclick: () => this._pick(item, () => (p[field] = item.id)) },
-            this._itemIcon(item, 64),
-            el('span', { class: 'skin-nombre', text: item.name }),
-            s.ok ? null : el('small', { class: 'skin-req', text: s.label }));
+          return el('button', { type: 'button', role: 'radio', 'aria-checked': String(item.id === p[field]), class: `opcion opcion-skin asp-carta${s.cls}`, 'data-k': itemKey(item), onclick: () => this._pick(item, () => (p[field] = item.id)) },
+            this._itemIcon(item, 84),
+            el('span', { class: 'skin-nombre asp-nombre', text: item.name }),
+            this._chip(s, item.id === p[field]));
         }),
       );
     }
@@ -2042,25 +2074,25 @@ export class Home {
     $('sel-marcos').replaceChildren(
       ...FRAMES.map((f) => {
         const s = this._shop(f);
-        const cv = el('canvas', { width: 80, height: 80, class: 'emblema', 'aria-hidden': 'true' });
-        cv.style.width = cv.style.height = '40px';
+        const cv = el('canvas', { width: 192, height: 192, class: 'emblema', 'aria-hidden': 'true' });
+        cv.style.width = cv.style.height = '96px';
         const cx = cv.getContext('2d');
-        drawEmblem(cx, p.emblema, 40, 40, 44);
-        drawFrame(cx, f.id, 40, 40, 44);
+        drawEmblemFramed(cx, p.emblema, f.id, 96, 96, 188);
         return el(
           'button',
           {
             type: 'button',
             role: 'radio',
             'aria-checked': String(f.id === p.marco),
-            class: `opcion${s.cls}`,
+            class: `opcion asp-carta${s.cls}`,
             'data-k': itemKey(f),
             disabled: s.disabled,
             title: s.title,
             onclick: () => this._pick(f, () => (p.marco = f.id)),
           },
           cv,
-          el('span', { text: s.ok ? f.name : s.label }),
+          el('span', { class: 'asp-nombre', text: f.name }),
+          this._chip(s, f.id === p.marco),
         );
       }),
     );
@@ -2336,8 +2368,7 @@ export class Home {
     const ec = $('cp-emblema');
     const ectx = ec.getContext('2d');
     ectx.clearRect(0, 0, ec.width, ec.height);
-    drawEmblem(ectx, p.emblema, ec.width / 2, ec.height / 2, ec.width * 0.62);
-    drawFrame(ectx, p.marco, ec.width / 2, ec.height / 2, ec.width * 0.62);
+    drawEmblemFramed(ectx, p.emblema, p.marco, ec.width / 2, ec.height / 2, ec.width * 0.96);
     $('cp-nombre').textContent = p.nombre || 'Sin nombre';
     $('cp-nombre').style.color = nameColorOf(p);
     $('cp-titulo').textContent = titleName(p) || 'Recluta';
@@ -3140,9 +3171,7 @@ export class Home {
     const c = $('chip-emblema');
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
-    const framed = p.marco && p.marco !== 'ninguno';
-    drawEmblem(ctx, p.emblema, c.width / 2, c.height / 2, c.width * (framed ? 0.72 : 0.95));
-    drawFrame(ctx, p.marco, c.width / 2, c.height / 2, c.width * 0.72);
+    drawEmblemFramed(ctx, p.emblema, p.marco, c.width / 2, c.height / 2, c.width);
     $('chip-perfil').className = `chip-perfil est-${p.estandarte}${this.view === 'perfil' ? ' activo' : ''}`;
     $('chip-nombre').style.color = nameColorOf(p);
     const info = levelInfo(p.xp);
@@ -3280,8 +3309,7 @@ export class Home {
     c.style.width = c.style.height = '96px';
     const cx = c.getContext('2d');
     const emb = item.cat === 'forma' ? { ...p.emblema, shape: item.id, flag: '' } : item.cat === 'simbolo' ? { ...p.emblema, symbol: item.id, flag: '' } : p.emblema;
-    drawEmblem(cx, emb, 96, 96, 110);
-    if (item.cat === 'marco') drawFrame(cx, item.id, 96, 96, 110);
+    drawEmblemFramed(cx, emb, item.cat === 'marco' ? item.id : null, 96, 96, 184);
     return c;
   }
 
@@ -3319,15 +3347,106 @@ export class Home {
     this._renderFlagPicker();
     this._renderEmojiShop();
 
+    this._renderPresets();
     this._renderSelector($('sel-formas'), SHAPES, p.emblema.shape, (item) => ({ ...p.emblema, shape: item.id }), (id) => {
       p.emblema.shape = id;
     });
-    this._renderSelector($('sel-simbolos'), SYMBOLS, p.emblema.symbol, (item) => ({ ...p.emblema, symbol: item.id }), (id) => {
+    // Elegir un símbolo quita la bandera (si no, no se vería)
+    this._renderSelector($('sel-simbolos'), SYMBOLS, p.emblema.flag ? null : p.emblema.symbol, (item) => ({ ...p.emblema, symbol: item.id }), (id) => {
       p.emblema.symbol = id;
+      p.emblema.flag = '';
     });
+    this._renderPalettes();
     this._decorateCollection($('sel-formas'));
     this._decorateCollection($('sel-simbolos'));
     this._applyColFilter();
+  }
+
+  /** Estado de un objeto en su carta: equipado, tuyo, en venta (precio) o bloqueado (cómo se gana). */
+  _chip(s, on) {
+    if (on) return el('small', { class: 'asp-chip puesto', text: '✔ Equipado' });
+    if (s.ok) return null;
+    return el('small', { class: `asp-chip ${s.cls.includes('en-venta') ? 'precio' : 'gesta'}`, text: s.label.replace('Logro: ', '') });
+  }
+
+  /** Paso 1: escudos listos (forma, símbolo y colores de una vez). */
+  _renderPresets() {
+    const box = $('sel-presets');
+    if (!box) return;
+    const p = this.profile;
+    const e = p.emblema;
+    const lc = (c) => String(c || '').toLowerCase();
+    box.replaceChildren(
+      ...PRESETS.map((pr) => {
+        const parts = [SHAPES.find((i) => i.id === pr.shape), SYMBOLS.find((i) => i.id === pr.symbol)].filter(Boolean);
+        const missing = parts.filter((i) => !isUnlocked(p, i));
+        const on = !e.flag && e.shape === pr.shape && e.symbol === pr.symbol && lc(e.bg) === lc(pr.bg) && lc(e.fg) === lc(pr.fg);
+        const price = missing.reduce((t, i) => t + (precioDe(i) || 0), 0);
+        const locked = missing.find((i) => !precioDe(i));
+        const chip = on
+          ? el('small', { class: 'asp-chip puesto', text: '✔ Equipado' })
+          : locked
+            ? el('small', { class: 'asp-chip gesta', text: `🔒 ${unlockText(locked).replace('Logro: ', '')}` })
+            : missing.length
+              ? el('small', { class: 'asp-chip precio', text: `🪙 ${formatNumber(price)}` })
+              : null;
+        return el('button', {
+          type: 'button',
+          class: `asp-preset${missing.length ? ' bloqueada' : ''}`,
+          'aria-pressed': String(on),
+          'aria-label': `${pr.name}${missing.length ? `: ${chip.textContent}` : ''}`,
+          title: locked ? `${pr.name}: ${unlockText(locked)}` : pr.name,
+          onclick: () => this._applyPreset(pr),
+        }, emblemCanvas({ shape: pr.shape, symbol: pr.symbol, bg: pr.bg, fg: pr.fg, flag: '' }, 64), el('span', { class: 'asp-nombre', text: pr.name }), chip);
+      }),
+    );
+  }
+
+  /** Pone un escudo listo; si le falta una parte, se compra (o se dice cómo ganarla). */
+  _applyPreset(pr) {
+    const p = this.profile;
+    const parts = [SHAPES.find((i) => i.id === pr.shape), SYMBOLS.find((i) => i.id === pr.symbol)].filter(Boolean);
+    const missing = parts.filter((i) => !isUnlocked(p, i));
+    const locked = missing.find((i) => !precioDe(i));
+    if (locked) {
+      this.h.sound?.('bloqueado');
+      this._flash(`Para «${pr.name}» necesitas ${locked.name.toLowerCase()}: ${unlockText(locked)}.`);
+      return;
+    }
+    if (missing.length) {
+      this._pick(missing[0], () => this._applyPreset(pr));
+      return;
+    }
+    Object.assign(p.emblema, { shape: pr.shape, symbol: pr.symbol, bg: pr.bg, fg: pr.fg, flag: '' });
+    this.h.sound?.('equipar');
+    this._profileChanged();
+  }
+
+  /** Paso 4: colores heráldicos, cada uno como tu escudo pintado con ellos. */
+  _renderPalettes() {
+    const box = $('sel-paletas');
+    if (!box) return;
+    const e = this.profile.emblema;
+    const lc = (c) => String(c || '').toLowerCase();
+    box.replaceChildren(
+      ...PALETTES.map(([name, bg, fg]) => {
+        const on = lc(e.bg) === lc(bg) && lc(e.fg) === lc(fg);
+        return el('button', {
+          type: 'button',
+          role: 'radio',
+          class: 'asp-paleta',
+          'aria-checked': String(on),
+          title: name,
+          'aria-label': name,
+          onclick: () => {
+            Object.assign(this.profile.emblema, { bg, fg });
+            this.h.sound?.('equipar');
+            this._profileChanged();
+          },
+        }, emblemCanvas({ shape: e.shape, symbol: e.symbol, bg, fg, flag: '' }, 44), el('span', { class: 'asp-nombre', text: name }));
+      }),
+    );
+    teclasGrupo(box);
   }
 
   /**
@@ -3433,14 +3552,15 @@ export class Home {
             type: 'button',
             role: 'radio',
             'aria-checked': String(item.id === current),
-            class: `opcion${s.cls}`,
+            class: `opcion asp-carta${s.cls}`,
             'data-k': itemKey(item),
             disabled: s.disabled,
             title: s.title,
             onclick: () => this._pick(item, () => apply(item.id)),
           },
-          emblemCanvas({ ...preview(item), flag: '' }, 30),
-          el('span', { text: s.ok ? item.name : s.label }),
+          emblemCanvas({ ...preview(item), flag: '' }, 56),
+          el('span', { class: 'asp-nombre', text: item.name }),
+          this._chip(s, item.id === current),
         );
         return btn;
       }),
@@ -3554,12 +3674,35 @@ export class Home {
     const c = $('vp-emblema');
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
-    drawEmblem(ctx, p.emblema, c.width / 2, c.height / 2, c.width * 0.62);
-    drawFrame(ctx, p.marco, c.width / 2, c.height / 2, c.width * 0.62);
+    drawEmblemFramed(ctx, p.emblema, p.marco, c.width / 2, c.height / 2, c.width * 0.96);
     $('vp-nombre').textContent = p.nombre || 'Mi nación';
     $('vp-nombre').style.color = nameColorOf(p);
     $('vp-titulo').textContent = titleName(p) || 'Sin título';
+    this._renderWorn();
     this.pf.renderAspectPreview();
+  }
+
+  /** «Lo que llevas»: una ficha por parte (marco, tarjeta y mapa) que lleva a cambiarla. */
+  _renderWorn() {
+    const box = $('asp-puesto');
+    if (!box) return;
+    const p = this.profile;
+    const find = (list, id) => list.find((i) => i.id === id) || list[0];
+    const slots = [
+      ['marco', 'Marco', find(FRAMES, p.marco)],
+      ['estandarte', 'Fondo', find(BANNERS, p.estandarte)],
+      ['titulo', 'Título', find(TITLES, p.titulo)],
+      ['patron', 'Patrón', find(PATTERNS, p.patron)],
+      ['edificios', 'Edificios', find(BUILDING_SKINS, p.skinEdificios)],
+      ['barcos', 'Barcos', find(SHIP_SKINS, p.skinBarcos)],
+      ['bombas', 'Bombas', find(BOMB_SKINS, p.skinBombas)],
+    ];
+    box.replaceChildren(
+      ...slots.map(([sec, label, item]) =>
+        el('button', { type: 'button', class: 'asp-hueco', 'data-sec': sec, style: `--rar:${rarityOf(item).color}`, 'aria-label': `${label}: ${item.name}. Cambiar`, onclick: () => this.openCollection(sec) },
+          el('span', { class: 'asp-hueco-icono' }, this._itemIcon(item, 30)),
+          el('span', { class: 'asp-hueco-txt' }, el('small', { text: label }), el('b', { text: item.name })))),
+    );
   }
 
   /** «Restablecer ajustes»: todas las opciones como venían (el perfil, las monedas y el rango no cambian). */

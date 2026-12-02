@@ -4,7 +4,7 @@
 //
 // Sin cuenta: invita a crearla. En el enlace de Claude (sin API): explica que
 // amigos y clanes están en la web con cuenta.
-import { drawEmblem, drawFrame } from './icons.js';
+import { drawEmblemFramed } from './icons.js';
 import { NAME_COLORS, SHAPES, SYMBOLS } from './profile.js';
 import { timeAgo } from './cuenta-ui.js';
 
@@ -50,8 +50,7 @@ function emblemImg(emblema, marco, size = 48) {
     const c = document.createElement('canvas');
     c.width = c.height = size * 2;
     const ctx = c.getContext('2d');
-    drawEmblem(ctx, emblema || { shape: 'escudo', symbol: 'estrella', bg: '#2f7dff', fg: '#ffffff' }, size, size, size * 1.32);
-    if (marco) drawFrame(ctx, marco, size, size, size * 1.32);
+    drawEmblemFramed(ctx, emblema || { shape: 'escudo', symbol: 'estrella', bg: '#2f7dff', fg: '#ffffff' }, marco, size, size, size * 1.92);
     url = c.toDataURL();
     if (emblemCache.size > 300) emblemCache.clear();
     emblemCache.set(key, url);

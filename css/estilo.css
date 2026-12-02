@@ -8291,3 +8291,111 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 /* Iconos de los grupos de edificios (arte-grupos.js): en el ordenador, también
    junto al título de cada grupo */
 #hud.escritorio .g-tab .g-icono { display: block; width: 22px; height: 22px; margin: -5px 0 -5px -2px; padding: 0; border-radius: 0; background: none; }
+
+/* ===================================================== Aspecto (personalización, dic-2026)
+   Vista grande de tu escudo a la izquierda (arriba y compacta en el móvil),
+   cinco pestañas y cartas grandes con su estado: ✔ equipado, 🪙 precio o 🔒 cómo se gana. */
+.asp-rejilla { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
+.asp-heroe { gap: var(--e3); }
+.asp-heroe .vp-estandarte { min-height: 290px; gap: 2px; isolation: isolate; }
+.asp-heroe .vp-estandarte::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at 50% 40%, rgba(255, 226, 150, 0.3), transparent 58%); pointer-events: none; }
+.asp-heroe .vp-estandarte > :not(.asp-brillo) { position: relative; z-index: 1; }
+.asp-heroe .vp-estandarte canvas { width: 184px; height: 184px; margin-bottom: 2px; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)); }
+.asp-heroe .vp-nombre { font-size: 22px; }
+.asp-brillo { position: absolute; inset: -20% -40%; z-index: 2; pointer-events: none; background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, 0.16) 50%, transparent 58%); transform: translateX(-70%); animation: asp-brillo 6s ease-in-out infinite; mix-blend-mode: screen; }
+@keyframes asp-brillo { 0%, 62% { transform: translateX(-70%); } 100% { transform: translateX(70%); } }
+@media (prefers-reduced-motion: reduce) { .asp-brillo { display: none; } }
+.asp-puesto { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#inicio .asp-hueco { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid color-mix(in srgb, var(--rar, #888) 38%, transparent); color: var(--texto-1); text-align: left; box-shadow: none; }
+#inicio .asp-hueco:hover, #inicio .asp-hueco:focus-visible { border-color: var(--rar, #888); background: rgba(255, 255, 255, 0.08); }
+.asp-hueco-icono { display: grid; place-items: center; width: 30px; height: 30px; flex: none; }
+.asp-hueco-icono > * { max-width: 30px; max-height: 30px; }
+.asp-hueco-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.asp-hueco-txt small { font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--texto-3); }
+.asp-hueco-txt b { font-size: 12.5px; color: color-mix(in srgb, var(--rar, #fff) 70%, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asp-bolsa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.asp-bolsa .bolsa-monedas { font-weight: 900; color: var(--oro-200); }
+
+.asp-cuerpo { min-width: 0; }
+.asp-cuerpo .col-barra { margin: 0 0 8px; }
+.asp-ayuda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; font-size: 13.5px; color: var(--texto-2); }
+.asp-leyenda { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.asp-leyenda b { padding: 2px 8px; border-radius: var(--r-pildora); font-size: 11px; font-weight: 800; }
+.ley-tuyo { background: rgba(120, 220, 140, 0.13); color: #a8efb7; }
+.ley-precio { background: rgba(233, 185, 85, 0.15); color: var(--oro-200); }
+.ley-gesta { background: rgba(255, 255, 255, 0.07); color: var(--texto-2); }
+
+.asp-editor { display: flex; flex-direction: column; gap: 20px; }
+.asp-paso h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px; font-family: var(--serif); font-size: 17px; }
+.asp-paso h3 small { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 600; color: var(--texto-3); }
+.asp-num { display: grid; place-items: center; width: 26px; height: 26px; flex: none; border-radius: 50%; background: linear-gradient(#ffe7a3, #c78d1d); color: #2a1a05; font-family: system-ui, sans-serif; font-size: 14px; font-weight: 900; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.6); }
+
+/* Cartas: escudos listos, formas, símbolos, colores, marcos y aspectos */
+.asp-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.asp-paletas { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.selector.asp-cartas { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
+.selector.asp-cartas-grandes { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.selector-skin { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+#inicio .asp-preset, #inicio .asp-paleta, #inicio .asp-carta {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; min-width: 0; padding: 10px 6px 9px;
+  border-radius: 12px; border: 1.5px solid var(--borde-2); color: var(--texto-1); box-shadow: none;
+  background: radial-gradient(circle at 50% 32%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.3) 72%);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#inicio .asp-preset:hover, #inicio .asp-paleta:hover, #inicio .asp-carta:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.35); }
+#inicio .asp-preset[aria-pressed="true"], #inicio .asp-paleta[aria-checked="true"], #perfil-aspecto .asp-carta[aria-checked="true"] {
+  border-color: var(--oro-400); background: radial-gradient(circle at 50% 32%, rgba(255, 214, 120, 0.22), rgba(0, 0, 0, 0.3) 72%);
+  box-shadow: 0 0 0 2px rgba(242, 179, 61, 0.3), 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+#perfil-aspecto .asp-carta[aria-checked="true"]::after { content: none; }
+.asp-preset canvas { width: 64px; height: 64px; }
+.asp-paleta canvas { width: 44px; height: 44px; }
+.asp-carta canvas { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45)); }
+.asp-cartas-grandes .asp-carta canvas { width: 96px; height: 96px; }
+.opcion-skin.asp-carta canvas { width: 84px; height: 84px; }
+#inicio .asp-carta .asp-nombre, .asp-preset .asp-nombre, .asp-paleta .asp-nombre { font-size: 12.5px; font-weight: 800; line-height: 1.15; text-align: center; color: var(--texto-1); }
+.asp-paleta .asp-nombre { font-size: 11px; font-weight: 700; color: var(--texto-2); }
+.opcion-skin.asp-carta .asp-nombre { color: var(--rar, #fff); }
+#inicio .asp-carta.bloqueada, #inicio .asp-preset.bloqueada { opacity: 0.9; }
+.asp-carta.bloqueada canvas, .asp-preset.bloqueada canvas { filter: grayscale(0.6) brightness(0.72); }
+#inicio .asp-carta.bloqueada .asp-nombre, #inicio .asp-preset.bloqueada .asp-nombre { color: var(--texto-2); }
+.asp-chip { max-width: 100%; padding: 1px 8px; border-radius: var(--r-pildora); font-size: 10.5px; font-weight: 800; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+.asp-chip.puesto { background: rgba(242, 179, 61, 0.22); color: var(--oro-200); }
+.asp-chip.precio { background: rgba(233, 185, 85, 0.14); color: var(--oro-200); }
+.asp-chip.gesta { background: rgba(255, 255, 255, 0.07); color: var(--texto-3); font-weight: 700; }
+.en-venta.cara .asp-chip.precio { opacity: 0.7; }
+
+/* Partes plegables: colores propios y bandera */
+.asp-plegable { margin-top: 10px; }
+.asp-plegable > summary { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--borde-2); font-size: 13px; font-weight: 700; cursor: pointer; list-style: none; }
+.asp-plegable > summary::-webkit-details-marker { display: none; }
+.asp-plegable > summary::before { content: "▸"; color: var(--oro-400); transition: transform 0.15s ease; }
+.asp-plegable[open] > summary::before { transform: rotate(90deg); }
+.asp-plegable > :not(summary) { margin-top: 10px; }
+.campo-banderas .bandera-cab { margin-bottom: 0; }
+#perfil-aspecto [data-sec], #col-pestanas { scroll-margin-top: calc(var(--alto-cabecera, 80px) + 14px); }
+
+@media (max-width: 900px) {
+  .asp-rejilla { grid-template-columns: 1fr; gap: 10px; }
+  .asp-heroe .vp-estandarte { min-height: 0; }
+  .asp-heroe .vp-estandarte::before { background: radial-gradient(circle at 14% 50%, rgba(255, 226, 150, 0.28), transparent 40%); }
+  .asp-heroe .vp-estandarte { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 12px; row-gap: 2px; }
+  .asp-heroe .vp-estandarte canvas { grid-row: 1 / span 2; width: 72px; height: 72px; margin: 0; }
+  .asp-heroe .vp-nombre { align-self: end; }
+  .asp-heroe .vp-titulo { align-self: start; }
+  .asp-heroe .vp-nombre { font-size: 17px; }
+  .asp-puesto, .asp-bolsa { display: none; }
+  .asp-ayuda { font-size: 12.5px; margin-bottom: 10px; }
+  .asp-leyenda { display: none; }
+  .asp-editor { gap: 16px; }
+  .asp-presets { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+  .selector.asp-cartas { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
+  .selector.asp-cartas-grandes { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+  .asp-paletas { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+  .selector-skin { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .asp-cartas-grandes .asp-carta canvas { width: 84px; height: 84px; }
+  .opcion-skin.asp-carta canvas { width: 72px; height: 72px; }
+  #perfil-aspecto [data-sec], #col-pestanas { scroll-margin-top: calc(var(--alto-cabecera, 104px) + 118px); }
+  #perfil-aspecto .patrones { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  #perfil-aspecto .patron { padding: 6px; gap: 4px; font-size: 12px; }
+}

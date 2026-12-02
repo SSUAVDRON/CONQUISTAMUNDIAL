@@ -3,7 +3,7 @@
 // insignia grande con la luz de tu liga, tu liga y tus PL, tu emblema, tu
 // nombre y las cifras de la temporada. Se dibuja en el momento (no se guarda).
 import { PLACEMENT_GAMES, drawBadge, inPlacement, rankOf, rankArtReady, whenRankArt } from './rangos.js';
-import { drawEmblem, drawFrame } from './icons.js';
+import { drawEmblemFramed } from './icons.js';
 
 const W = 1080;
 const H = 1350;
@@ -170,8 +170,7 @@ export async function rankCard(d) {
   ctx.font = '800 46px Cinzel, Georgia, serif';
   const nameW = Math.min(620, ctx.measureText(d.nombre).width);
   const ex = cx - (nameW + 104) / 2 + 40;
-  drawEmblem(ctx, d.emblema, ex, nameY - 22, 84);
-  if (d.marco) drawFrame(ctx, d.marco, ex, nameY - 22, 84);
+  drawEmblemFramed(ctx, d.emblema, d.marco, ex, nameY - 22, 108);
   text(ctx, d.nombre, ex + 64, nameY - 4, { font: '800 {px} Cinzel, Georgia, serif', size: 46, color: d.colorNombre || '#ffffff', max: 620, align: 'left', glow: 'rgba(0, 0, 0, 0.8)' });
   text(ctx, `${d.titulo} · Nivel ${d.nivel}`, ex + 64, nameY + 34, { font: '600 {px} system-ui, sans-serif', size: 24, color: 'rgba(255, 255, 255, 0.7)', max: 620, align: 'left' });
 

@@ -4,6 +4,7 @@ import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { FLAG_COLS, FLAG_H, FLAG_INDEX, FLAG_SPRITE, FLAG_W } from './banderas.js';
 import { POI_TYPES } from './estrategia.js';
 import { EXTRA_COLS, EXTRA_H, EXTRA_INDEX, EXTRA_SPRITE, EXTRA_W, FLAG_CATALOG } from './banderas-extra.js';
+import { FRAME_EXTENT, SYMBOLS as EMBLEM_SYMBOL_ART, makeCanvas, paintEmblem, paintFrame, paintFrameBack } from './arte-emblemas.js';
 
 const TAU = Math.PI * 2;
 
@@ -85,84 +86,6 @@ export function badgePath(ctx, shape, R) {
     ctx.closePath();
   } else ctx.arc(0, 0, R, 0, TAU);
 }
-
-// ------------------------------------------------------------- emblemas
-
-const EMBLEM_SHAPES = {
-  circulo(ctx) {
-    ctx.arc(0, 0, 9.5, 0, TAU);
-  },
-  insignia(ctx) {
-    ctx.moveTo(0, -10);
-    ctx.lineTo(8.8, -5.5);
-    ctx.lineTo(8.8, 3.5);
-    ctx.lineTo(0, 10);
-    ctx.lineTo(-8.8, 3.5);
-    ctx.lineTo(-8.8, -5.5);
-    ctx.closePath();
-  },
-  sello(ctx) {
-    // Círculo con el borde ondulado, como un sello de lacre
-    for (let i = 0; i <= 48; i++) {
-      const a = (i / 48) * TAU;
-      const r = 9.2 + Math.sin(a * 12) * 0.7;
-      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-  },
-  escudo(ctx) {
-    ctx.moveTo(-8.5, -9);
-    ctx.lineTo(8.5, -9);
-    ctx.lineTo(8.5, 0);
-    ctx.quadraticCurveTo(8.5, 7, 0, 10);
-    ctx.quadraticCurveTo(-8.5, 7, -8.5, 0);
-    ctx.closePath();
-  },
-  rombo(ctx) {
-    ctx.moveTo(0, -10);
-    ctx.lineTo(9.5, 0);
-    ctx.lineTo(0, 10);
-    ctx.lineTo(-9.5, 0);
-    ctx.closePath();
-  },
-  hexagono(ctx) {
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i - Math.PI / 2;
-      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 9.8, Math.sin(a) * 9.8);
-    }
-    ctx.closePath();
-  },
-  estandarte(ctx) {
-    ctx.moveTo(-8, -10);
-    ctx.lineTo(8, -10);
-    ctx.lineTo(8, 10);
-    ctx.lineTo(0, 5);
-    ctx.lineTo(-8, 10);
-    ctx.closePath();
-  },
-  octogono(ctx) {
-    for (let i = 0; i < 8; i++) {
-      const a = (Math.PI / 4) * i + Math.PI / 8;
-      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 10, Math.sin(a) * 10);
-    }
-    ctx.closePath();
-  },
-  cruzado(ctx) {
-    ctx.moveTo(-3.5, -10);
-    ctx.lineTo(3.5, -10);
-    ctx.lineTo(3.5, -3.5);
-    ctx.lineTo(10, -3.5);
-    ctx.lineTo(10, 3.5);
-    ctx.lineTo(3.5, 3.5);
-    ctx.lineTo(3.5, 10);
-    ctx.lineTo(-3.5, 10);
-    ctx.lineTo(-3.5, 3.5);
-    ctx.lineTo(-10, 3.5);
-    ctx.lineTo(-10, -3.5);
-    ctx.lineTo(-3.5, -3.5);
-    ctx.closePath();
-  },
-};
 
 // --------------------------------------------- iconos de edificios (mapa)
 // Pictogramas lisos de un solo color (blanco), sin detalles: un bloque de
@@ -395,6 +318,8 @@ function platePath(ctx, kind, shape) {
       else ctx.moveTo(x, y);
     }
     ctx.closePath();
+  } else if (shape === 'round') {
+    ctx.arc(0, 0, 10.4, 0, TAU);
   } else if (shape === 'shield') {
     ctx.moveTo(-9.4, -9.2);
     ctx.lineTo(9.4, -9.2);
@@ -405,104 +330,418 @@ function platePath(ctx, kind, shape) {
   } else badgePath(ctx, 'placa', 10);
 }
 
+/** Aleatorio fijo (las texturas salen siempre iguales). */
+function seeded(n) {
+  let s = n * 9301 + 49297;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
+
 /**
- * Edificio con un aspecto (skins.js): placa con su material y degradado,
- * aro del color del dueño, filo exterior, adornos (remaches, laurel, runas),
- * brillo y el pictograma de su color.
+ * Textura de cada material, dentro de la placa (ya recortada): sillares de
+ * piedra, bronce martillado, vetas de mármol, facetas de obsidiana, oro
+ * cincelado y cielo de runas.
+ */
+const MATERIALS = {
+  piedra(ctx) {
+    const r = seeded(3);
+    // Hiladas de sillares con juntas alternas
+    ctx.strokeStyle = 'rgba(38, 40, 46, 0.6)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    for (let row = 0, y = -10.8; y < 11; row++, y += 3.6) {
+      ctx.moveTo(-12, y);
+      ctx.lineTo(12, y);
+      for (let x = -12 + (row % 2 ? 2.6 : 0); x < 12; x += 5.2) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 3.6);
+      }
+    }
+    ctx.stroke();
+    // Luz en el canto de arriba de cada sillar y motas de la piedra
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.beginPath();
+    for (let y = -10.3; y < 11; y += 3.6) {
+      ctx.moveTo(-12, y);
+      ctx.lineTo(12, y);
+    }
+    ctx.stroke();
+    for (let i = 0; i < 26; i++) {
+      ctx.fillStyle = r() < 0.5 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.18)';
+      ctx.fillRect(r() * 22 - 11, r() * 22 - 11, 0.6, 0.6);
+    }
+  },
+  bronce(ctx) {
+    // Martillado: hoyuelos con luz arriba a la izquierda y sombra abajo
+    for (let i = 0; i < 22; i++) {
+      const a = i * 2.39996;
+      const d = Math.sqrt(i + 0.5) * 2.05;
+      const x = Math.cos(a) * d;
+      const y = Math.sin(a) * d;
+      ctx.fillStyle = 'rgba(60, 30, 8, 0.28)';
+      ctx.beginPath();
+      ctx.arc(x + 0.25, y + 0.25, 1.05, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 228, 170, 0.3)';
+      ctx.beginPath();
+      ctx.arc(x - 0.2, y - 0.2, 0.7, 0, TAU);
+      ctx.fill();
+    }
+    // Brillo circular del bruñido
+    const g = ctx.createRadialGradient(-3.5, -4, 0, -3.5, -4, 9);
+    g.addColorStop(0, 'rgba(255, 240, 200, 0.45)');
+    g.addColorStop(1, 'rgba(255, 240, 200, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-12, -12, 24, 24);
+  },
+  marmol(ctx) {
+    // Vetas grises (unas gruesas y otras finas) y un toque dorado
+    const veins = [
+      [-12, -6, -4, -9, 2, 1, 12, -2, 0.7],
+      [-12, 5, -5, 2, 1, 9, 12, 6, 0.5],
+      [-6, -12, -2, -4, -7, 3, -3, 12, 0.35],
+      [4, -12, 7, -6, 3, -1, 8, 6, 0.3],
+    ];
+    for (const [x0, y0, x1, y1, x2, y2, x3, y3, w] of veins) {
+      ctx.strokeStyle = 'rgba(110, 112, 124, 0.45)';
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(x1, y1, x2, y2, x3, y3);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(214, 172, 58, 0.45)';
+    ctx.lineWidth = 0.3;
+    ctx.beginPath();
+    ctx.moveTo(-12, 1);
+    ctx.bezierCurveTo(-4, -3, 3, 6, 12, 0);
+    ctx.stroke();
+  },
+  obsidiana(ctx, L) {
+    // Facetas talladas: triángulos desde el centro, claros y oscuros
+    for (let i = 0; i < 6; i++) {
+      const a0 = Math.PI / 6 + (i * Math.PI) / 3;
+      const a1 = a0 + Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(0.6, -0.8);
+      ctx.lineTo(Math.cos(a0) * 12, Math.sin(a0) * 12);
+      ctx.lineTo(Math.cos(a1) * 12, Math.sin(a1) * 12);
+      ctx.closePath();
+      ctx.fillStyle = i === 3 || i === 4 ? 'rgba(200, 170, 255, 0.16)' : i === 0 || i === 1 ? 'rgba(0, 0, 0, 0.32)' : 'rgba(120, 90, 200, 0.08)';
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(190, 160, 255, 0.35)';
+    ctx.lineWidth = 0.35;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      ctx.moveTo(0.6, -0.8);
+      ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12);
+    }
+    ctx.stroke();
+    // Destellos
+    ctx.fillStyle = L.glow;
+    for (const [x, y, s] of [[-5, -5.5, 0.9], [4.5, 3.5, 0.6], [-2, 6, 0.5]]) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - s * 2);
+      ctx.lineTo(x + s * 0.5, y - s * 0.5);
+      ctx.lineTo(x + s * 2, y);
+      ctx.lineTo(x + s * 0.5, y + s * 0.5);
+      ctx.lineTo(x, y + s * 2);
+      ctx.lineTo(x - s * 0.5, y + s * 0.5);
+      ctx.lineTo(x - s * 2, y);
+      ctx.lineTo(x - s * 0.5, y - s * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  },
+  oro(ctx) {
+    // Oro cincelado: rayos finos desde arriba y un filete grabado por dentro
+    ctx.strokeStyle = 'rgba(120, 80, 10, 0.25)';
+    ctx.lineWidth = 0.35;
+    ctx.beginPath();
+    for (let i = -6; i <= 6; i++) {
+      ctx.moveTo(0, -12);
+      ctx.lineTo(i * 2.6, 12);
+    }
+    ctx.stroke();
+    const g = ctx.createRadialGradient(-2, -6, 0, -2, -6, 12);
+    g.addColorStop(0, 'rgba(255, 250, 220, 0.55)');
+    g.addColorStop(1, 'rgba(255, 250, 220, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-12, -12, 24, 24);
+  },
+  arcano(ctx, L) {
+    // Cielo profundo con estrellas y dos círculos de conjuro
+    const r = seeded(11);
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = `rgba(200, 250, 255, ${0.25 + r() * 0.5})`;
+      const s = 0.3 + r() * 0.45;
+      ctx.fillRect(r() * 20 - 10, r() * 20 - 10, s, s);
+    }
+    ctx.strokeStyle = L.glow;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 0.35;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.6, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + (i * TAU) / 3;
+      const b = a + TAU / 3;
+      ctx.moveTo(Math.cos(a) * 5.6, Math.sin(a) * 5.6);
+      ctx.lineTo(Math.cos(b) * 5.6, Math.sin(b) * 5.6);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  },
+};
+
+/** Hoja de laurel apuntada (de 0,0 hacia +x). */
+function laurelLeaf(ctx, len, wid) {
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.45, -wid, len, 0);
+  ctx.quadraticCurveTo(len * 0.45, wid, 0, 0);
+  ctx.closePath();
+}
+
+/** Corona de laurel: dos ramas que suben por los lados desde abajo. */
+function laurelWreath(ctx) {
+  const R = 12.2;
+  for (const side of [-1, 1]) {
+    // Tallo
+    ctx.strokeStyle = '#3f6b25';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(0, 0.6, R - 0.4, Math.PI / 2 - side * 0.25, Math.PI / 2 - side * 2.3, side > 0);
+    ctx.stroke();
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI / 2 - side * (0.4 + i * 0.3);
+      const x = Math.cos(a) * R;
+      const y = Math.sin(a) * R + 0.6;
+      const len = 4.4 - i * 0.26;
+      // Dirección de la rama (tangente hacia arriba) y hojas a cada lado
+      const t = a - side * Math.PI / 2;
+      for (const off of [-0.6, 0.6]) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t + off);
+        laurelLeaf(ctx, len, 1.45);
+        const g = ctx.createLinearGradient(0, -1, 0, 1);
+        g.addColorStop(0, '#a7d86f');
+        g.addColorStop(1, '#4f8a2c');
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.strokeStyle = '#2c4d18';
+        ctx.lineWidth = 0.3;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+  // Lazo rojo abajo
+  ctx.fillStyle = '#b3202e';
+  ctx.beginPath();
+  ctx.moveTo(0, 11.6);
+  ctx.lineTo(-2.6, 13.6);
+  ctx.lineTo(-1.6, 11.2);
+  ctx.closePath();
+  ctx.moveTo(0, 11.6);
+  ctx.lineTo(2.6, 13.6);
+  ctx.lineTo(1.6, 11.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 11.4, 1, 0, TAU);
+  ctx.fill();
+}
+
+/** Corona pequeña de tres puntas sobre el escudo imperial. */
+function tinyCrown(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(-3.6, -9.6);
+  ctx.lineTo(-4, -13);
+  ctx.lineTo(-1.8, -11.2);
+  ctx.lineTo(0, -13.8);
+  ctx.lineTo(1.8, -11.2);
+  ctx.lineTo(4, -13);
+  ctx.lineTo(3.6, -9.6);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, -14, 0, -9.6);
+  g.addColorStop(0, '#fff1b0');
+  g.addColorStop(1, '#c48d22');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = '#5a3b05';
+  ctx.lineWidth = 0.45;
+  ctx.stroke();
+  ctx.fillStyle = '#e03a4a';
+  ctx.beginPath();
+  ctx.arc(0, -11.3, 0.7, 0, TAU);
+  ctx.fill();
+}
+
+/** Remache de metal con su brillo. */
+function stud(ctx, x, y, r) {
+  ctx.fillStyle = 'rgba(20, 22, 26, 0.7)';
+  ctx.beginPath();
+  ctx.arc(x + 0.2, y + 0.25, r, 0, TAU);
+  ctx.fill();
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, 0, x, y, r);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.45, '#c9ccd2');
+  g.addColorStop(1, '#5d6068');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.85, 0, TAU);
+  ctx.fill();
+}
+
+/** Anillo de runas que brillan (doce signos pequeños). */
+function runeRing(ctx, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 1.6;
+  ctx.lineWidth = 0.55;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, 9.4, 0, TAU);
+  ctx.moveTo(7.2, 0);
+  ctx.arc(0, 0, 7.2, 0, TAU);
+  ctx.stroke();
+  ctx.lineWidth = 0.45;
+  for (let i = 0; i < 12; i++) {
+    ctx.save();
+    ctx.rotate((i * TAU) / 12);
+    ctx.translate(0, -8.3);
+    ctx.beginPath();
+    const k = i % 4;
+    if (k === 0) {
+      ctx.moveTo(0, -0.7);
+      ctx.lineTo(0, 0.7);
+      ctx.moveTo(-0.5, -0.2);
+      ctx.lineTo(0.5, 0.3);
+    } else if (k === 1) {
+      ctx.moveTo(-0.5, 0.7);
+      ctx.lineTo(0, -0.7);
+      ctx.lineTo(0.5, 0.7);
+    } else if (k === 2) {
+      ctx.moveTo(-0.5, -0.6);
+      ctx.lineTo(0.5, 0);
+      ctx.lineTo(-0.5, 0.6);
+    } else {
+      ctx.arc(0, 0, 0.5, 0, TAU);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/**
+ * Edificio con un aspecto (skins.js): placa con su material (textura propia),
+ * bisel de luz, filo del material, aro del dueño, adornos (remaches, laurel y
+ * corona, runas), reflejo y el pictograma en relieve.
  */
 function paintSkinnedPlate(ctx, kind, g, ring, outline, L) {
   const tri = kind === 'sam' || kind === 'silo';
   ctx.lineJoin = 'round';
-  // Brillo detrás de la placa
+  // Sombra y brillo detrás de la placa
+  ctx.save();
+  ctx.translate(0.5, 0.9);
+  platePath(ctx, kind, L.shape);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.fill();
+  ctx.restore();
   if (L.glow) {
     ctx.save();
     ctx.shadowColor = L.glow;
-    ctx.shadowBlur = 7;
+    ctx.shadowBlur = 8;
     platePath(ctx, kind, L.shape);
     ctx.fillStyle = L.plate[1];
     ctx.fill();
     ctx.restore();
   }
+  if (L.ornament === 'laurel' && !tri) laurelWreath(ctx);
+  // Placa con su degradado y la textura del material
   platePath(ctx, kind, L.shape);
-  const grad = ctx.createLinearGradient(0, -11, 0, 11);
+  const grad = ctx.createLinearGradient(-6, -11, 6, 11);
   grad.addColorStop(0, L.plate[0]);
   grad.addColorStop(1, L.plate[1]);
   ctx.fillStyle = grad;
   ctx.fill();
+  ctx.save();
+  platePath(ctx, kind, L.shape);
+  ctx.clip();
+  MATERIALS[L.mat]?.(ctx, L);
+  // Bisel: luz arriba a la izquierda, sombra abajo a la derecha (solo por dentro)
+  const bevel = ctx.createLinearGradient(-8, -9, 8, 9);
+  bevel.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+  bevel.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+  bevel.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
+  platePath(ctx, kind, L.shape);
+  ctx.strokeStyle = bevel;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.restore();
+  // Filo exterior del material
+  platePath(ctx, kind, L.shape);
   if (outline) {
     ctx.lineWidth = 3.6;
     ctx.strokeStyle = '#ffffff';
     ctx.stroke();
   }
-  // Filo exterior del material y, dentro, el aro del dueño
-  if (L.rim2) {
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = L.rim2;
-    ctx.stroke();
-  }
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = L.rim2;
+  ctx.stroke();
+  // Aro del dueño por dentro
   ctx.save();
-  ctx.scale(0.84, 0.84);
-  if (tri) ctx.translate(0, 0.6);
+  ctx.scale(0.8, 0.8);
+  if (tri) ctx.translate(0, 0.8);
   platePath(ctx, kind, L.shape);
   ctx.restore();
   ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.stroke();
+  ctx.lineWidth = 1.05;
   ctx.strokeStyle = ring;
   ctx.stroke();
   // Adornos
   if (L.ornament === 'rivets' && !tri) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
     for (let i = 0; i < 6; i++) {
       const a = Math.PI / 6 + (i * Math.PI) / 3;
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 9.2, Math.sin(a) * 9.2, 0.8, 0, TAU);
-      ctx.fill();
+      stud(ctx, Math.cos(a) * 9.1, Math.sin(a) * 9.1, 0.95);
     }
-  } else if (L.ornament === 'laurel' && !tri) {
-    ctx.strokeStyle = '#6fa24a';
-    ctx.fillStyle = '#8cc35e';
-    ctx.lineWidth = 0.7;
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 4; i++) {
-        const a = Math.PI / 2 + side * (0.5 + i * 0.32);
-        const x = Math.cos(a) * 11.4;
-        const y = Math.sin(a) * 11.4;
-        ctx.beginPath();
-        ctx.ellipse(x, y, 1.9, 0.9, a + side * 0.9, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-  } else if (L.ornament === 'runes' && !tri) {
-    ctx.strokeStyle = L.rim2 || '#ffffff';
-    ctx.lineWidth = 0.8;
-    for (let i = 0; i < 12; i++) {
-      const a = (i * TAU) / 12;
-      const r0 = 7.6;
-      const r1 = i % 3 === 0 ? 9.6 : 8.6;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-      ctx.stroke();
-    }
-  }
+  } else if (L.ornament === 'laurel' && !tri) tinyCrown(ctx);
+  else if (L.ornament === 'runes' && !tri) runeRing(ctx, L.glow || L.rim2);
   // Reflejo de la placa
   ctx.save();
   platePath(ctx, kind, L.shape);
   ctx.clip();
-  const shine = ctx.createLinearGradient(-8, -10, 4, 2);
-  shine.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
-  shine.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+  const shine = ctx.createLinearGradient(-8, -10, 2, 0);
+  shine.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
+  shine.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = shine;
-  ctx.fillRect(-12, -12, 24, 24);
+  ctx.beginPath();
+  ctx.ellipse(-3, -6, 9, 4.6, -0.5, 0, TAU);
+  ctx.fill();
   ctx.restore();
-  // Pictograma
+  // Pictograma en relieve: sombra oscura debajo y el color del material encima
   if (tri) {
     ctx.translate(0, 2.4);
-    ctx.scale(0.62, 0.62);
-  } else ctx.scale(0.66, 0.66);
+    ctx.scale(0.6, 0.6);
+  } else ctx.scale(0.62, 0.62);
+  ctx.save();
+  ctx.translate(0.7, 1);
+  paintGlyph(ctx, g, L.glyphShadow || 'rgba(0, 0, 0, 0.45)', false);
+  ctx.restore();
   if (L.glow) {
     ctx.shadowColor = L.glow;
-    ctx.shadowBlur = 4;
+    ctx.shadowBlur = 5;
   }
   paintGlyph(ctx, g, L.glyph, false);
   ctx.shadowBlur = 0;
@@ -687,610 +926,133 @@ export function drawCapitalFx(ctx, cx, cy, size, level, t, { back = true } = {})
   ctx.restore();
 }
 
-function star(ctx, r1, r2, points) {
-  ctx.beginPath();
-  for (let i = 0; i < points * 2; i++) {
-    const r = i % 2 ? r2 : r1;
-    const a = (Math.PI / points) * i - Math.PI / 2;
-    ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-  }
-  ctx.closePath();
-  ctx.fill();
+// ------------------------------------------------------------- emblemas
+// El dibujo está en arte-emblemas.js (formas biseladas, símbolos en relieve,
+// marcos ornamentados). Aquí se guarda ya pintado en una caché por tamaño,
+// así en el mapa y en las listas cada emblema es un solo drawImage.
+
+/** Escala del contexto a píxeles de verdad (1 si no se puede saber). */
+function deviceScale(ctx) {
+  if (typeof ctx.getTransform !== 'function') return 1;
+  const t = ctx.getTransform();
+  return Math.hypot(t.a, t.b) || 1;
 }
 
-/** Símbolos en una caja de unos 12×12 centrada en el origen. */
-const EMBLEM_SYMBOLS = {
-  estrella(ctx) {
-    star(ctx, 6.5, 2.7, 5);
-  },
-  aguila(ctx) {
-    // Águila de frente con las alas abiertas
-    ctx.beginPath();
-    ctx.moveTo(0, -4.5);
-    ctx.quadraticCurveTo(-3.5, -6.5, -7.5, -5);
-    ctx.quadraticCurveTo(-6.5, -2.5, -4.5, -1.5);
-    ctx.quadraticCurveTo(-7, -0.8, -7.5, 1.2);
-    ctx.quadraticCurveTo(-4.5, 1, -2.4, 0.8);
-    ctx.lineTo(-2.6, 4.2);
-    ctx.lineTo(-1, 3.2);
-    ctx.lineTo(0, 6.8);
-    ctx.lineTo(1, 3.2);
-    ctx.lineTo(2.6, 4.2);
-    ctx.lineTo(2.4, 0.8);
-    ctx.quadraticCurveTo(4.5, 1, 7.5, 1.2);
-    ctx.quadraticCurveTo(7, -0.8, 4.5, -1.5);
-    ctx.quadraticCurveTo(6.5, -2.5, 7.5, -5);
-    ctx.quadraticCurveTo(3.5, -6.5, 0, -4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, -5.6, 1.6, 0, TAU);
-    ctx.fill();
-  },
-  castillo(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-6.5, 6);
-    ctx.lineTo(-6.5, -4.5);
-    for (const x of [-6.5, -3.5, -0.5, 2.5]) {
-      ctx.lineTo(x, -6.5);
-      ctx.lineTo(x + 1.5, -6.5);
-      ctx.lineTo(x + 1.5, -4.5);
-      ctx.lineTo(x + 3, -4.5);
-    }
-    ctx.lineTo(6.5, -6.5);
-    ctx.lineTo(6.5, 6);
-    ctx.lineTo(1.8, 6);
-    ctx.lineTo(1.8, 2);
-    ctx.quadraticCurveTo(0, 0, -1.8, 2);
-    ctx.lineTo(-1.8, 6);
-    ctx.closePath();
-    ctx.fill();
-  },
-  copo(ctx) {
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      ctx.moveTo(0, 0);
-      ctx.lineTo(c * 7, s * 7);
-      // Ramitas
-      for (const d of [3.5, 5.3]) {
-        const bx = c * d;
-        const by = s * d;
-        ctx.moveTo(bx, by);
-        ctx.lineTo(bx + Math.cos(a + 0.8) * 1.8, by + Math.sin(a + 0.8) * 1.8);
-        ctx.moveTo(bx, by);
-        ctx.lineTo(bx + Math.cos(a - 0.8) * 1.8, by + Math.sin(a - 0.8) * 1.8);
-      }
-    }
-    ctx.stroke();
-  },
-  ojo(ctx, bg) {
-    ctx.beginPath();
-    ctx.moveTo(-7.5, 0);
-    ctx.quadraticCurveTo(0, -7, 7.5, 0);
-    ctx.quadraticCurveTo(0, 7, -7.5, 0);
-    ctx.closePath();
-    ctx.fill();
-    const prev = ctx.fillStyle;
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(0, 0, 2.8, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = prev;
-    ctx.beginPath();
-    ctx.arc(0, 0, 1.3, 0, TAU);
-    ctx.fill();
-  },
-  lis(ctx) {
-    // Flor de lis
-    ctx.beginPath();
-    ctx.moveTo(0, -7.5);
-    ctx.quadraticCurveTo(2.6, -4, 1, 0.5);
-    ctx.lineTo(-1, 0.5);
-    ctx.quadraticCurveTo(-2.6, -4, 0, -7.5);
-    ctx.closePath();
-    ctx.fill();
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(s * 1, 0.5);
-      ctx.quadraticCurveTo(s * 2.5, -4.5, s * 6, -3);
-      ctx.quadraticCurveTo(s * 7, -0.5, s * 4.5, 0.2);
-      ctx.quadraticCurveTo(s * 5, 2.5, s * 2.2, 2.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillRect(-4.5, 1.6, 9, 1.6);
-    ctx.beginPath();
-    ctx.moveTo(-1.2, 3.2);
-    ctx.lineTo(1.2, 3.2);
-    ctx.lineTo(0.6, 7);
-    ctx.lineTo(-0.6, 7);
-    ctx.closePath();
-    ctx.fill();
-  },
-  brujula(ctx, bg) {
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 6.8, 0, TAU);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(1.8, 0);
-    ctx.lineTo(0, 6);
-    ctx.lineTo(-1.8, 0);
-    ctx.closePath();
-    ctx.fill();
-    const prev = ctx.fillStyle;
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.moveTo(0, 6);
-    ctx.lineTo(1.8, 0);
-    ctx.lineTo(-1.8, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = prev;
-    ctx.beginPath();
-    ctx.moveTo(-6, 0);
-    ctx.lineTo(0, -1.2);
-    ctx.lineTo(6, 0);
-    ctx.lineTo(0, 1.2);
-    ctx.closePath();
-    ctx.fill();
-  },
-  engranaje(ctx, bg) {
-    ctx.beginPath();
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * TAU;
-      const r = i % 2 ? 5.2 : 7;
-      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-    const prev = ctx.fillStyle;
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(0, 0, 2.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = prev;
-  },
-  montana(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-7, 5);
-    ctx.lineTo(-2, -4);
-    ctx.lineTo(1, 1);
-    ctx.lineTo(3, -2);
-    ctx.lineTo(7, 5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  ola(ctx) {
-    ctx.lineWidth = 1.8;
-    for (const y of [-2.5, 2.5]) {
-      ctx.beginPath();
-      ctx.moveTo(-7, y);
-      ctx.quadraticCurveTo(-3.5, y - 3.5, 0, y);
-      ctx.quadraticCurveTo(3.5, y + 3.5, 7, y);
-      ctx.stroke();
-    }
-  },
-  arbol(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(6, 3);
-    ctx.lineTo(-6, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(-1.2, 3, 2.4, 4);
-  },
-  corona(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-7, 5);
-    ctx.lineTo(-7, -4);
-    ctx.lineTo(-3.5, 0);
-    ctx.lineTo(0, -6);
-    ctx.lineTo(3.5, 0);
-    ctx.lineTo(7, -4);
-    ctx.lineTo(7, 5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  torre(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-5, 7);
-    ctx.lineTo(-5, -6);
-    ctx.lineTo(-3, -6);
-    ctx.lineTo(-3, -4);
-    ctx.lineTo(-1, -4);
-    ctx.lineTo(-1, -6);
-    ctx.lineTo(1, -6);
-    ctx.lineTo(1, -4);
-    ctx.lineTo(3, -4);
-    ctx.lineTo(3, -6);
-    ctx.lineTo(5, -6);
-    ctx.lineTo(5, 7);
-    ctx.closePath();
-    ctx.fill();
-  },
-  ancla(ctx) {
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, -5, 1.6, 0, TAU);
-    ctx.moveTo(0, -3.4);
-    ctx.lineTo(0, 6.5);
-    ctx.moveTo(-3.5, -1);
-    ctx.lineTo(3.5, -1);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 1, 5.5, 0.12 * Math.PI, 0.88 * Math.PI);
-    ctx.stroke();
-  },
-  espadas(ctx) {
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-6, 6);
-    ctx.lineTo(6, -6);
-    ctx.moveTo(6, 6);
-    ctx.lineTo(-6, -6);
-    ctx.moveTo(-5.5, 2);
-    ctx.lineTo(-2, 5.5);
-    ctx.moveTo(5.5, 2);
-    ctx.lineTo(2, 5.5);
-    ctx.stroke();
-  },
-  luna(ctx, bg) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 6.5, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(3, -2, 5.5, 0, TAU);
-    ctx.fill();
-  },
-  sol(ctx) {
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.6, 0, TAU);
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (Math.PI / 4) * i;
-      ctx.moveTo(Math.cos(a) * 5.2, Math.sin(a) * 5.2);
-      ctx.lineTo(Math.cos(a) * 7.5, Math.sin(a) * 7.5);
-    }
-    ctx.stroke();
-  },
-  rayo(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(1.5, -7.5);
-    ctx.lineTo(-4.5, 1);
-    ctx.lineTo(-0.5, 1);
-    ctx.lineTo(-2, 7.5);
-    ctx.lineTo(4.5, -1.5);
-    ctx.lineTo(0.5, -1.5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  cruz(ctx) {
-    ctx.fillRect(-1.6, -7, 3.2, 14);
-    ctx.fillRect(-6, -2.8, 12, 3.2);
-  },
-  diana(ctx, bg) {
-    for (const [r, c] of [[7, null], [4.8, bg], [2.6, null]]) {
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      if (c) {
-        const prev = ctx.fillStyle;
-        ctx.fillStyle = c;
-        ctx.fill();
-        ctx.fillStyle = prev;
-      } else ctx.fill();
-    }
-  },
-  corazon(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(0, 6.5);
-    ctx.bezierCurveTo(-8, 1, -6.5, -7, 0, -3);
-    ctx.bezierCurveTo(6.5, -7, 8, 1, 0, 6.5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  trebol(ctx) {
-    for (const [x, y] of [[0, -3.6], [-3.6, 0.6], [3.6, 0.6]]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 3.1, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillRect(-0.8, 1, 1.6, 6);
-  },
-  flecha(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(0, -7.5);
-    ctx.lineTo(5.5, -1.5);
-    ctx.lineTo(2, -1.5);
-    ctx.lineTo(2, 7);
-    ctx.lineTo(-2, 7);
-    ctx.lineTo(-2, -1.5);
-    ctx.lineTo(-5.5, -1.5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  casco(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(-7.5, 3);
-    ctx.quadraticCurveTo(-7, -6, 0, -6.5);
-    ctx.quadraticCurveTo(7, -6, 7.5, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(-8.5, 3, 17, 2.2);
-  },
-  avion(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(0, -7.5);
-    ctx.quadraticCurveTo(1.4, -6, 1.3, -2);
-    ctx.lineTo(7.5, 1.5);
-    ctx.lineTo(7.5, 3);
-    ctx.lineTo(1.2, 1.2);
-    ctx.lineTo(1, 5);
-    ctx.lineTo(3, 6.8);
-    ctx.lineTo(3, 7.6);
-    ctx.lineTo(0, 6.8);
-    ctx.lineTo(-3, 7.6);
-    ctx.lineTo(-3, 6.8);
-    ctx.lineTo(-1, 5);
-    ctx.lineTo(-1.2, 1.2);
-    ctx.lineTo(-7.5, 3);
-    ctx.lineTo(-7.5, 1.5);
-    ctx.lineTo(-1.3, -2);
-    ctx.quadraticCurveTo(-1.4, -6, 0, -7.5);
-    ctx.closePath();
-    ctx.fill();
-  },
-  calavera(ctx, bg) {
-    ctx.beginPath();
-    ctx.arc(0, -1.5, 5.6, 0, TAU);
-    ctx.fill();
-    ctx.fillRect(-3.2, 2.5, 6.4, 4.2);
-    const prev = ctx.fillStyle;
-    ctx.fillStyle = bg;
-    for (const x of [-2.2, 2.2]) {
-      ctx.beginPath();
-      ctx.arc(x, -1.6, 1.5, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillRect(-0.4, 3.2, 0.8, 3.5);
-    ctx.fillRect(-2.3, 3.2, 0.8, 3.5);
-    ctx.fillRect(1.5, 3.2, 0.8, 3.5);
-    ctx.fillStyle = prev;
-  },
-  llama(ctx) {
-    ctx.beginPath();
-    ctx.moveTo(0, -7.5);
-    ctx.bezierCurveTo(5, -2, 6, 2, 4, 5);
-    ctx.quadraticCurveTo(0, 8.5, -4, 5);
-    ctx.bezierCurveTo(-6, 2, -3, -1, -1.5, -2.5);
-    ctx.quadraticCurveTo(-0.5, 0, 1, -0.5);
-    ctx.quadraticCurveTo(1.5, -4, 0, -7.5);
-    ctx.closePath();
-    ctx.fill();
-  },
-};
+/** Tamaño en píxeles redondeado a escalones (menos entradas en la caché). */
+function sizeBucket(px) {
+  const step = px <= 16 ? 2 : px <= 48 ? 4 : px <= 128 ? 8 : 16;
+  return Math.min(640, Math.max(8, Math.ceil(px / step) * step));
+}
+
+const ART_CACHE = new Map();
+let artPixels = 0;
+const ART_BUDGET = 6e6; // píxeles (unos 24 MB)
+
+function cached(key, make) {
+  let c = ART_CACHE.get(key);
+  if (c) {
+    ART_CACHE.delete(key);
+    ART_CACHE.set(key, c);
+    return c;
+  }
+  c = make();
+  if (!c) return null;
+  ART_CACHE.set(key, c);
+  artPixels += c.width * c.height;
+  for (const [k, v] of ART_CACHE) {
+    if (artPixels <= ART_BUDGET || ART_CACHE.size <= 1) break;
+    ART_CACHE.delete(k);
+    artPixels -= v.width * v.height;
+  }
+  return c;
+}
+
+const EMB_PAD = 1.1; // el lienzo del emblema cubre su sombra y su contorno
+
+/** Emblema ya pintado a `px` píxeles (lienzo de px × EMB_PAD), o null sin lienzos. */
+function emblemImage(e, px) {
+  const b = sizeBucket(px);
+  const cell = e.flag ? flagCell(e.flag) : null;
+  const key = `e|${e.shape}|${e.symbol}|${e.bg}|${e.fg}|${cell ? e.flag : ''}|${b}`;
+  return cached(key, () => {
+    const n = Math.ceil(b * EMB_PAD);
+    const c = makeCanvas(n, n);
+    if (!c) return null;
+    const g = c.getContext('2d');
+    g.translate(n / 2, n / 2);
+    paintEmblem(g, e, b, b, cell);
+    return c;
+  });
+}
+
+/** Marco ya pintado (`back`: el fondo del medallón) para un emblema de `px` píxeles. */
+function frameImage(kind, px, back) {
+  const ext = (FRAME_EXTENT[kind] || 50) / 100;
+  const b = sizeBucket(px);
+  return cached(`f|${kind}|${back ? 1 : 0}|${b}`, () => {
+    const n = Math.ceil(b * ext * 2 + 4);
+    const c = makeCanvas(n, n);
+    if (!c) return null;
+    const g = c.getContext('2d');
+    g.translate(n / 2, n / 2);
+    if (back) paintFrameBack(g, kind, b);
+    else paintFrame(g, kind, b);
+    return c;
+  });
+}
+
+function blitFrame(ctx, kind, cx, cy, size, back) {
+  if (!kind || kind === 'ninguno' || !(kind in FRAME_EXTENT)) return;
+  const px = size * deviceScale(ctx);
+  const img = frameImage(kind, px, back);
+  if (img) {
+    const s = (size * img.width) / sizeBucket(px);
+    ctx.drawImage(img, cx - s / 2, cy - s / 2, s, s);
+    return;
+  }
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (back) paintFrameBack(ctx, kind, size);
+  else paintFrame(ctx, kind, size);
+  ctx.restore();
+}
 
 /**
- * Marco alrededor del emblema (perfil). `kind`: ninguno, bronce, plata, oro o
- * laurel. Se dibuja centrado en (cx, cy) para un emblema de tamaño `size`.
+ * Marco alrededor del emblema (perfil), centrado en (cx, cy) para un
+ * emblema de diámetro `size`: aro de metal, gemas, laurel, llamas…
  */
 export function drawFrame(ctx, kind, cx, cy, size) {
-  if (!kind || kind === 'ninguno') return;
-  const r = size * 0.56;
+  blitFrame(ctx, kind, cx, cy, size, false);
+}
+
+/** Emblema = forma con aro de metal, campo y símbolo en relieve. `e` = { shape, symbol, bg, fg, flag? }. */
+export function drawEmblem(ctx, e, cx, cy, size) {
+  if (!e) return;
+  const img = emblemImage(e, size * deviceScale(ctx));
+  if (img) {
+    const s = (size * img.width) / sizeBucket(size * deviceScale(ctx));
+    ctx.drawImage(img, cx - s / 2, cy - s / 2, s, s);
+    return;
+  }
+  // Sin lienzos (pruebas): dibujo directo
   ctx.save();
   ctx.translate(cx, cy);
-  if (kind === 'laurel') {
-    ctx.fillStyle = '#7fc46a';
-    ctx.strokeStyle = 'rgba(0, 40, 0, 0.6)';
-    ctx.lineWidth = Math.max(1, size * 0.012);
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 7; i++) {
-        const a = Math.PI / 2 + side * (0.35 + i * 0.32);
-        const x = Math.cos(a) * r;
-        const y = Math.sin(a) * r;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(a + (side > 0 ? -Math.PI / 2.6 : Math.PI / 2.6) + Math.PI / 2);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, size * 0.035, size * 0.085, 0, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-    return;
-  }
-  if (kind === 'llamas') {
-    // Lenguas de fuego alrededor
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * TAU;
-      const len = size * (0.12 + (i % 2) * 0.07);
-      ctx.save();
-      ctx.rotate(a);
-      const g = ctx.createLinearGradient(0, -r, 0, -r - len);
-      g.addColorStop(0, '#ff4a1c');
-      g.addColorStop(0.6, '#ffb02e');
-      g.addColorStop(1, 'rgba(255, 240, 160, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(-size * 0.07, -r + size * 0.02);
-      ctx.quadraticCurveTo(-size * 0.02, -r - len * 0.6, 0, -r - len);
-      ctx.quadraticCurveTo(size * 0.02, -r - len * 0.6, size * 0.07, -r + size * 0.02);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.lineWidth = size * 0.05;
-    ctx.strokeStyle = '#ff7a1c';
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  const gems = { esmeralda: ['#7dffb2', '#0c7a45'], rubi: ['#ff8aa1', '#9c0f2e'], zafiro: ['#8ec5ff', '#1641a8'], hielo: ['#ffffff', '#7fd3ff'], diamante: ['#ffffff', '#9fb8d6'], corona: ['#fff0a8', '#b8860b'] }[kind];
-  if (gems) {
-    const g = ctx.createLinearGradient(-r, -r, r, r);
-    g.addColorStop(0, gems[0]);
-    g.addColorStop(0.5, gems[1]);
-    g.addColorStop(1, gems[0]);
-    ctx.lineWidth = size * (kind === 'diamante' ? 0.09 : 0.075);
-    ctx.strokeStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, TAU);
-    ctx.stroke();
-    // Gemas talladas alrededor (o cristales de hielo)
-    const n = kind === 'diamante' ? 12 : 6;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU - Math.PI / 2;
-      ctx.save();
-      ctx.translate(Math.cos(a) * r, Math.sin(a) * r);
-      ctx.rotate(a);
-      const s = size * (kind === 'diamante' ? 0.05 : 0.065);
-      ctx.beginPath();
-      if (kind === 'hielo') {
-        ctx.moveTo(0, -s * 1.8);
-        ctx.lineTo(s * 0.6, 0);
-        ctx.lineTo(0, s * 1.8);
-        ctx.lineTo(-s * 0.6, 0);
-      } else {
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s, 0);
-        ctx.lineTo(0, s);
-        ctx.lineTo(-s, 0);
-      }
-      ctx.closePath();
-      ctx.fillStyle = gems[0];
-      ctx.fill();
-      ctx.lineWidth = Math.max(0.6, size * 0.008);
-      ctx.strokeStyle = gems[1];
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (kind === 'corona') {
-      // Corona dorada encima
-      ctx.save();
-      ctx.translate(0, -r - size * 0.06);
-      const w = size * 0.32;
-      const h = size * 0.17;
-      ctx.beginPath();
-      ctx.moveTo(-w / 2, h / 2);
-      ctx.lineTo(-w / 2, -h / 2);
-      ctx.lineTo(-w / 4, 0);
-      ctx.lineTo(0, -h * 0.8);
-      ctx.lineTo(w / 4, 0);
-      ctx.lineTo(w / 2, -h / 2);
-      ctx.lineTo(w / 2, h / 2);
-      ctx.closePath();
-      ctx.fillStyle = '#ffd34d';
-      ctx.fill();
-      ctx.lineWidth = Math.max(0.8, size * 0.01);
-      ctx.strokeStyle = '#8a5d08';
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (kind === 'diamante') {
-      // Destellos
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      for (const a of [-2.3, -0.4, 1.9]) {
-        ctx.save();
-        ctx.translate(Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12);
-        ctx.scale(size / 140, size / 140);
-        star(ctx, 7, 1.6, 4);
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-    return;
-  }
-  const tones = { bronce: ['#f0b37a', '#8a4f22'], plata: ['#f4f7fb', '#7d8794'], oro: ['#fff0a8', '#b8860b'] }[kind];
-  if (!tones) {
-    ctx.restore();
-    return;
-  }
-  const g = ctx.createLinearGradient(-r, -r, r, r);
-  g.addColorStop(0, tones[0]);
-  g.addColorStop(0.5, tones[1]);
-  g.addColorStop(1, tones[0]);
-  ctx.lineWidth = size * 0.07;
-  ctx.strokeStyle = g;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, TAU);
-  ctx.stroke();
-  // Remaches
-  ctx.fillStyle = tones[0];
-  for (let i = 0; i < 8; i++) {
-    const a = (Math.PI / 4) * i;
-    ctx.beginPath();
-    ctx.arc(Math.cos(a) * r, Math.sin(a) * r, size * 0.02, 0, TAU);
-    ctx.fill();
-  }
-  if (kind === 'oro') {
-    // Estrellitas arriba
-    ctx.fillStyle = '#ffe680';
-    for (const dx of [-0.22, 0, 0.22]) {
-      ctx.save();
-      ctx.translate(dx * size, -r - size * (dx ? 0.02 : 0.07));
-      ctx.scale(size / 120, size / 120);
-      star(ctx, 6, 2.6, 5);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
+  paintEmblem(ctx, e, size, size * deviceScale(ctx), e.flag ? flagCell(e.flag) : null);
   ctx.restore();
 }
 
-/** Emblema = forma de fondo + símbolo. `e` = { shape, symbol, bg, fg }. */
-export function drawEmblem(ctx, e, cx, cy, size) {
-  if (!e) return;
-  ctx.save();
-  ctx.translate(cx, cy);
-  const k = size / 20;
-  ctx.scale(k, k);
-  ctx.beginPath();
-  (EMBLEM_SHAPES[e.shape] || EMBLEM_SHAPES.escudo)(ctx);
-  // Bandera de un país como emblema: rellena la forma (si ya está cargada)
-  const cell = e.flag ? flagCell(e.flag) : null;
-  if (cell) {
-    ctx.save();
-    ctx.clip();
-    const h = 22;
-    const w = (h * 4) / 3;
-    ctx.drawImage(cell.img, cell.sx, cell.sy, cell.sw, cell.sh, -w / 2, -h / 2, w, h);
-    // Brillo suave para que parezca un escudo y no un recorte
-    const g = ctx.createLinearGradient(-10, -10, 10, 10);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
-    g.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0.25)');
-    ctx.fillStyle = g;
-    ctx.fillRect(-11, -11, 22, 22);
-    ctx.restore();
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  ctx.fillStyle = e.bg;
-  ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-  ctx.stroke();
-  ctx.fillStyle = e.fg;
-  ctx.strokeStyle = e.fg;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  (EMBLEM_SYMBOLS[e.symbol] || EMBLEM_SYMBOLS.estrella)(ctx, e.bg);
-  ctx.restore();
+/**
+ * Emblema con su marco, encajado en un cuadrado de lado `box` centrado en
+ * (cx, cy): con marco, el emblema se encoge lo justo para que quepan los
+ * adornos (corona, alas, llamas…); sin marco ocupa casi todo.
+ */
+export function drawEmblemFramed(ctx, e, marco, cx, cy, box) {
+  const framed = marco && marco !== 'ninguno' && marco in FRAME_EXTENT;
+  const size = framed ? box / ((FRAME_EXTENT[marco] / 100) * 2) : box / EMB_PAD;
+  if (framed) blitFrame(ctx, marco, cx, cy, size, true);
+  drawEmblem(ctx, e, cx, cy, size);
+  if (framed) blitFrame(ctx, marco, cx, cy, size, false);
+  return size;
 }
 
 /** Emblema estable para quien no ha elegido uno (los bots): sale de su nombre. */
@@ -1300,7 +1062,7 @@ export function emblemFor(player) {
   for (let i = 0; i < player.name.length; i++) h = Math.imul(h ^ player.name.charCodeAt(i), 16777619);
   h >>>= 0;
   const shapes = ['escudo', 'circulo', 'rombo', 'hexagono', 'estandarte'];
-  const symbols = Object.keys(EMBLEM_SYMBOLS);
+  const symbols = Object.keys(EMBLEM_SYMBOL_ART);
   const [r, g, b] = player.color;
   const light = r * 0.3 + g * 0.59 + b * 0.11 > 150;
   player.emblem = {

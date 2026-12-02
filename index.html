@@ -16,6 +16,7 @@
     "imports": {
       "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=125ba0761f",
       "./src/ajustes.js": "./src/ajustes.js?v=d7ca42a229",
+      "./src/arte-emblemas.js": "./src/arte-emblemas.js?v=f53fdf336a",
       "./src/arte-grupos.js": "./src/arte-grupos.js?v=51948953e8",
       "./src/arte-hud.js": "./src/arte-hud.js?v=4d139865f7",
       "./src/arte-progreso.js": "./src/arte-progreso.js?v=94fa06f903",
@@ -25,7 +26,7 @@
       "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=166af99405",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
       "./src/banderas.js": "./src/banderas.js?v=079a0c12a9",
-      "./src/barcos.js": "./src/barcos.js?v=c1385c50b7",
+      "./src/barcos.js": "./src/barcos.js?v=4b006c11fc",
       "./src/bot.js": "./src/bot.js?v=c261f007cb",
       "./src/camera.js": "./src/camera.js?v=afb019c2ac",
       "./src/capital-tier.js": "./src/capital-tier.js?v=8c5a486702",
@@ -34,7 +35,7 @@
       "./src/catalogo.js": "./src/catalogo.js?v=367483d2a6",
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
-      "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=73b7b677df",
+      "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=1209246723",
       "./src/config.js": "./src/config.js?v=9659bebf2c",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
       "./src/consejos.js": "./src/consejos.js?v=e0b17978f9",
@@ -50,12 +51,12 @@
       "./src/fichas.js": "./src/fichas.js?v=8a276447cf",
       "./src/fin.js": "./src/fin.js?v=e753216e43",
       "./src/format.js": "./src/format.js?v=3a70a55999",
-      "./src/fx.js": "./src/fx.js?v=cdb016216e",
+      "./src/fx.js": "./src/fx.js?v=1a9dc2f33f",
       "./src/game.js": "./src/game.js?v=29701ba0e1",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=b649da637d",
-      "./src/icons.js": "./src/icons.js?v=ac9692b149",
+      "./src/home.js": "./src/home.js?v=f80b2ee988",
+      "./src/icons.js": "./src/icons.js?v=0563f674ae",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
       "./src/input.js": "./src/input.js?v=2f75155206",
@@ -78,11 +79,11 @@
       "./src/noise.js": "./src/noise.js?v=142ffe2f2b",
       "./src/objetivos.js": "./src/objetivos.js?v=0594ab4d6a",
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=8d7352dfc8",
-      "./src/perfil-ui.js": "./src/perfil-ui.js?v=56e2688150",
+      "./src/perfil-ui.js": "./src/perfil-ui.js?v=a1a34219b1",
       "./src/player.js": "./src/player.js?v=5c12dbf79c",
       "./src/portada.js": "./src/portada.js?v=92e46a1eb5",
-      "./src/presentacion.js": "./src/presentacion.js?v=ea8c6c6d42",
-      "./src/presumir.js": "./src/presumir.js?v=a08a16e747",
+      "./src/presentacion.js": "./src/presentacion.js?v=888504f1b3",
+      "./src/presumir.js": "./src/presumir.js?v=0c82b52d18",
       "./src/profile.js": "./src/profile.js?v=9412bbaf94",
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=da8bfe8cc8",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
@@ -99,8 +100,8 @@
       "./src/rng.js": "./src/rng.js?v=f9717328bc",
       "./src/rpg.js": "./src/rpg.js?v=6d8bbfee1b",
       "./src/salida.js": "./src/salida.js?v=e58982c21b",
-      "./src/skins.js": "./src/skins.js?v=119ec22427",
-      "./src/social-ui.js": "./src/social-ui.js?v=cd1bd35444",
+      "./src/skins.js": "./src/skins.js?v=424b5cd8e3",
+      "./src/social-ui.js": "./src/social-ui.js?v=ce413089a6",
       "./src/social.js": "./src/social.js?v=449ef7c63d",
       "./src/sonido.js": "./src/sonido.js?v=8c6a7a9a88",
       "./src/suelo.js": "./src/suelo.js?v=aa0cdf52bf",
@@ -114,7 +115,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=44f7dda392">
+  <link rel="stylesheet" href="css/estilo.css?v=7d5c559ee7">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -546,93 +547,107 @@
         <div id="perfil-historial" class="perfil-panel pf-historial" role="tabpanel" aria-labelledby="pp-historial" hidden></div>
         <!-- Amigos y clan (en la web, con cuenta): los pinta social-ui.js -->
         <div id="perfil-amigos" class="perfil-panel perfil-social" role="tabpanel" aria-labelledby="pp-amigos" hidden></div>
-        <div id="perfil-aspecto" class="perfil-panel" role="tabpanel" aria-labelledby="pp-aspecto" hidden>
-          <div class="bolsa col-cab">
-            <span class="bolsa-monedas" id="bolsa-monedas"></span>
-            <span class="col-total" id="col-total"></span>
-            <span class="bolsa-texto">Lo marcado con 🪙 se compra; lo que tiene 🔒 se gana con gestas o subiendo de nivel. Pasa el ratón (o mantén pulsado) sobre cualquier objeto para ver su ficha.</span>
-            <span class="aspecto-tienda"><button type="button" class="btn-enlace" data-ir="tienda">Ver la tienda ›</button></span>
-          </div>
-          <div class="col-barra">
-            <div class="sub-pestanas col-pestanas" id="col-pestanas" role="tablist" aria-label="Colección"></div>
-            <div class="segmentos col-filtro" id="col-filtro" role="radiogroup" aria-label="Mostrar"></div>
-          </div>
-          <div class="aspecto-rejilla">
-            <aside class="vista-previa" aria-label="Vista previa de tu nación">
+        <div id="perfil-aspecto" class="perfil-panel asp" role="tabpanel" aria-labelledby="pp-aspecto" hidden>
+          <div class="asp-rejilla">
+            <!-- Vista previa: tu tarjeta con el escudo y el marco a lo grande, lo que llevas puesto y tu territorio -->
+            <aside class="asp-heroe vista-previa" aria-label="Vista previa de tu nación">
               <div id="vp-estandarte" class="vp-estandarte est-noche">
-                <canvas id="vp-emblema" width="240" height="240" aria-hidden="true"></canvas>
+                <span class="asp-brillo" aria-hidden="true"></span>
+                <canvas id="vp-emblema" width="360" height="360" aria-hidden="true"></canvas>
                 <strong id="vp-nombre" class="vp-nombre"></strong>
                 <span id="vp-titulo" class="vp-titulo"></span>
               </div>
-              <!-- Tu territorio como se ve en el mapa: patrón, edificios, barcos y bombas (se mueve un poco) -->
+              <div id="asp-puesto" class="asp-puesto" role="group" aria-label="Lo que llevas puesto (toca para cambiarlo)"></div>
               <div class="vp-mapa"><canvas id="vp-territorio" role="img" aria-label="Tu territorio en el mapa: patrón, edificios, barcos y bombas"></canvas></div>
-              <p class="nota">Así te ven los demás en el menú, en las salas y en el mapa. Pasa por encima de un edificio o un barco para verlo.</p>
+              <div class="asp-bolsa">
+                <span class="bolsa-monedas" id="bolsa-monedas"></span>
+                <span class="col-total" id="col-total"></span>
+                <button type="button" class="btn-enlace" data-ir="tienda">Tienda ›</button>
+              </div>
             </aside>
-            <div class="aspecto-opciones">
-              <div class="bloque rpg-panel col-bloque" data-col="emblema">
-                <h2>Emblema</h2>
-                <!-- Bandera como emblema: países, comunidades, Euskal Herria, históricas y regiones (también sale contigo en la partida) -->
-                <div class="campo campo-banderas">
-                  <div class="bandera-cab"><span>Bandera como emblema</span><span class="bandera-actual" id="bandera-actual"></span></div>
-                  <input id="in-bandera-buscar" class="bandera-buscar" type="search" placeholder="Buscar país, comunidad o región…" aria-label="Buscar una bandera" autocomplete="off" spellcheck="false">
-                  <div class="sub-pestanas bandera-grupos" id="bandera-grupos" role="tablist" aria-label="Grupos de banderas"></div>
-                  <div class="bandera-rejilla" id="bandera-rejilla" role="listbox" aria-label="Banderas"></div>
-                  <p class="nota bandera-nota">Tu bandera sale contigo en la partida: en el mapa, en la clasificación y en tus barcos (también en línea).</p>
+            <div class="asp-cuerpo">
+              <div class="col-barra">
+                <div class="sub-pestanas col-pestanas" id="col-pestanas" role="tablist" aria-label="Personalización"></div>
+                <div class="segmentos col-filtro" id="col-filtro" role="radiogroup" aria-label="Mostrar"></div>
+              </div>
+              <p class="asp-ayuda"><span id="asp-ayuda"></span> <span class="asp-leyenda"><b class="ley-tuyo">Toca para equipar</b> <b class="ley-precio">🪙 se compra</b> <b class="ley-gesta">🔒 se gana</b></span></p>
+              <div class="aspecto-opciones">
+                <div class="bloque rpg-panel col-bloque asp-editor" data-col="escudo" data-sec="emblema">
+                  <section class="asp-paso">
+                    <h3><span class="asp-num">1</span>Escudos listos <small>Un toque y lo llevas puesto</small></h3>
+                    <div id="sel-presets" class="asp-presets" role="group" aria-label="Escudos listos"></div>
+                  </section>
+                  <section class="asp-paso">
+                    <h3><span class="asp-num">2</span>Forma</h3>
+                    <div id="sel-formas" class="selector asp-cartas" role="radiogroup" aria-label="Forma"></div>
+                  </section>
+                  <section class="asp-paso">
+                    <h3><span class="asp-num">3</span>Símbolo</h3>
+                    <div id="sel-simbolos" class="selector asp-cartas" role="radiogroup" aria-label="Símbolo"></div>
+                  </section>
+                  <section class="asp-paso">
+                    <h3><span class="asp-num">4</span>Colores</h3>
+                    <div id="sel-paletas" class="asp-paletas" role="radiogroup" aria-label="Colores del escudo"></div>
+                    <details class="asp-plegable asp-propios">
+                      <summary>Elegir mis propios colores</summary>
+                      <div class="fila-2">
+                        <label class="campo"><span>Fondo</span><input id="in-emb-fondo" type="color" value="#2f7dff"></label>
+                        <label class="campo"><span>Símbolo</span><input id="in-emb-figura" type="color" value="#ffffff"></label>
+                      </div>
+                      <div class="fila-2">
+                        <div class="muestras" id="mu-emb-fondo" data-campo="in-emb-fondo" role="group" aria-label="Fondos rápidos"></div>
+                        <div class="muestras" id="mu-emb-figura" data-campo="in-emb-figura" role="group" aria-label="Colores de símbolo rápidos"></div>
+                      </div>
+                    </details>
+                  </section>
+                  <section class="asp-paso campo-banderas">
+                    <h3><span class="asp-num">5</span>Bandera <small>Opcional: en lugar del símbolo</small></h3>
+                    <div class="bandera-cab"><span class="bandera-actual" id="bandera-actual"></span></div>
+                    <details class="asp-plegable asp-banderas" id="asp-banderas">
+                      <summary>Usar la bandera de un país, comunidad o región</summary>
+                      <input id="in-bandera-buscar" class="bandera-buscar" type="search" placeholder="Buscar país, comunidad o región…" aria-label="Buscar una bandera" autocomplete="off" spellcheck="false">
+                      <div class="sub-pestanas bandera-grupos" id="bandera-grupos" role="tablist" aria-label="Grupos de banderas"></div>
+                      <div class="bandera-rejilla" id="bandera-rejilla" role="listbox" aria-label="Banderas"></div>
+                      <p class="nota bandera-nota">Tu bandera sale contigo en la partida: en el mapa, en la clasificación y en tus barcos (también en línea).</p>
+                    </details>
+                  </section>
                 </div>
-                <h3>Forma</h3>
-                <div id="sel-formas" class="selector" role="radiogroup" aria-label="Forma"></div>
-                <h3>Símbolo</h3>
-                <div id="sel-simbolos" class="selector" role="radiogroup" aria-label="Símbolo"></div>
-                <div class="fila-2">
-                  <label class="campo"><span>Fondo del emblema</span><input id="in-emb-fondo" type="color" value="#2f7dff"></label>
-                  <label class="campo"><span>Color del símbolo</span><input id="in-emb-figura" type="color" value="#ffffff"></label>
+                <div class="bloque rpg-panel col-bloque" data-col="marco" data-sec="marco">
+                  <h2>Marco del escudo</h2>
+                  <div id="sel-marcos" class="selector asp-cartas asp-cartas-grandes" role="radiogroup" aria-label="Marco"></div>
                 </div>
-                <div class="fila-2">
-                  <div class="muestras" id="mu-emb-fondo" data-campo="in-emb-fondo" role="group" aria-label="Fondos rápidos"></div>
-                  <div class="muestras" id="mu-emb-figura" data-campo="in-emb-figura" role="group" aria-label="Colores de símbolo rápidos"></div>
+                <div class="bloque rpg-panel col-bloque" data-col="tarjeta" data-sec="estandarte">
+                  <h2>Estandarte <small>El fondo de tu tarjeta</small></h2>
+                  <div id="sel-estandartes" class="estandartes" role="radiogroup" aria-label="Estandarte"></div>
                 </div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="emoji">
-                <h2>Emojis de partida</h2>
-                <p class="nota">Se mandan en la partida con el botón 😀 de la barra de arriba (a todos) o desde la ficha de una nación (solo a ella), y salen en un globo sobre tu nación; también en línea. Los de serie ya son tuyos; otros se ganan subiendo de nivel o con gestas, o se compran.</p>
-                <div id="sel-emojis" class="selector selector-emojis" role="group" aria-label="Emojis"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="marco">
-                <h2>Marco del emblema</h2>
-                <div id="sel-marcos" class="selector" role="radiogroup" aria-label="Marco"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="estandarte">
-                <h2>Estandarte</h2>
-                <p class="nota">El fondo de tu tarjeta de perfil y de tu insignia en el menú.</p>
-                <div id="sel-estandartes" class="estandartes" role="radiogroup" aria-label="Estandarte"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="patron">
-                <h2>Patrón del territorio</h2>
-                <p class="nota">Se ve en tu territorio durante la partida, también para los demás jugadores online.</p>
-                <div id="sel-patrones" class="patrones" role="radiogroup" aria-label="Patrón"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="nombre">
-                <h2>Color de tu nombre en el mapa</h2>
-                <div id="sel-color-nombre" class="colores-nombre" role="radiogroup" aria-label="Color del nombre"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="titulo">
-                <h2>Título</h2>
-                <div id="sel-titulos" class="titulos" role="radiogroup" aria-label="Título"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="edificios">
-                <h2>Edificios</h2>
-                <p class="nota">El aspecto de tus edificios en el mapa (ciudades, puertos, fábricas, defensas…). También lo ven los demás online.</p>
-                <div id="sel-edificios" class="selector selector-skin" role="radiogroup" aria-label="Edificios"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="barcos">
-                <h2>Barcos</h2>
-                <p class="nota">Tus barcos de desembarco y tus buques de guerra.</p>
-                <div id="sel-barcos" class="selector selector-skin" role="radiogroup" aria-label="Barcos"></div>
-              </div>
-              <div class="bloque rpg-panel col-bloque" data-col="bombas">
-                <h2>Bombas</h2>
-                <p class="nota">Tus misiles, bombas H y MIRV en vuelo: cuerpo, ojiva y llama.</p>
-                <div id="sel-bombas" class="selector selector-skin" role="radiogroup" aria-label="Bombas"></div>
+                <div class="bloque rpg-panel col-bloque" data-col="tarjeta" data-sec="nombre">
+                  <h2>Color de tu nombre <small>Sobre el mapa y en tu tarjeta</small></h2>
+                  <div id="sel-color-nombre" class="colores-nombre" role="radiogroup" aria-label="Color del nombre"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="tarjeta" data-sec="titulo">
+                  <h2>Título <small>Bajo tu nombre</small></h2>
+                  <div id="sel-titulos" class="titulos" role="radiogroup" aria-label="Título"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="mapa" data-sec="patron">
+                  <h2>Patrón del territorio</h2>
+                  <div id="sel-patrones" class="patrones" role="radiogroup" aria-label="Patrón"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="mapa" data-sec="edificios">
+                  <h2>Edificios <small>Ciudades, puertos, fábricas y defensas</small></h2>
+                  <div id="sel-edificios" class="selector selector-skin" role="radiogroup" aria-label="Edificios"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="mapa" data-sec="barcos">
+                  <h2>Barcos <small>De desembarco y de guerra</small></h2>
+                  <div id="sel-barcos" class="selector selector-skin" role="radiogroup" aria-label="Barcos"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="mapa" data-sec="bombas">
+                  <h2>Bombas <small>Misiles, bombas H y MIRV en vuelo</small></h2>
+                  <div id="sel-bombas" class="selector selector-skin" role="radiogroup" aria-label="Bombas"></div>
+                </div>
+                <div class="bloque rpg-panel col-bloque" data-col="emoji" data-sec="emoji">
+                  <h2>Emojis de partida</h2>
+                  <div id="sel-emojis" class="selector selector-emojis" role="group" aria-label="Emojis"></div>
+                </div>
               </div>
             </div>
           </div>

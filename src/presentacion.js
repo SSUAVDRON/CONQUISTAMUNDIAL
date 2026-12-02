@@ -5,7 +5,7 @@
 // adaptan a cuántos sean: grandes hasta 4, medianas hasta 8 y, con más,
 // fichas compactas en rejilla. Contra la IA, su tarjeta va junto a la tuya.
 // La partida no avanza mientras se ve (ver main.js: state.holdSim).
-import { drawEmblem, drawFrame, flagCss, hasFlag } from './icons.js';
+import { drawEmblemFramed, flagCss, hasFlag } from './icons.js';
 import { paintBadgeIn, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
 
@@ -32,9 +32,7 @@ function emblemCanvas(emblem, frame, px) {
   c.style.width = c.style.height = `${px}px`;
   c.setAttribute('aria-hidden', 'true');
   const ctx = c.getContext('2d');
-  const framed = frame && frame !== 'ninguno';
-  drawEmblem(ctx, emblem, c.width / 2, c.height / 2, c.width * (framed ? 0.64 : 0.8));
-  if (framed) drawFrame(ctx, frame, c.width / 2, c.height / 2, c.width * 0.64);
+  drawEmblemFramed(ctx, emblem, frame, c.width / 2, c.height / 2, c.width * 0.96);
   return c;
 }
 

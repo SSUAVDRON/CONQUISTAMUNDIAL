@@ -3,7 +3,7 @@
 // daría tu próxima partida (calculado con tu rango) y el destello que cruza
 // tu insignia de vez en cuando.
 import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
-import { drawEmblem, drawFrame } from './icons.js';
+import { drawEmblemFramed } from './icons.js';
 import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
 
@@ -61,8 +61,7 @@ function emblemCanvas(emblem, frame, px) {
   const c = el('canvas', { width: String(Math.round(px * dpr)), height: String(Math.round(px * dpr)), 'aria-hidden': 'true' });
   const ctx = c.getContext('2d');
   const s = c.width;
-  drawEmblem(ctx, emblem, s / 2, s / 2, s * 0.62);
-  if (frame) drawFrame(ctx, frame, s / 2, s / 2, s * 0.62);
+  drawEmblemFramed(ctx, emblem, frame, s / 2, s / 2, s * 0.96);
   return c;
 }
 

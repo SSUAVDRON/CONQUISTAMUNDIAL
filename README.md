@@ -11,6 +11,35 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Escudos, marcos, skins y personalización renovados (2-dic-2026).**
+
+- **Escudos nuevos** (`src/arte-emblemas.js`): las 9 formas y los 27 símbolos
+  se dibujan de nuevo con borde de metal (oro, plata, bronce o hierro según el
+  color del símbolo), campo con rayos y sombra interior, símbolo en relieve
+  (degradado, contorno, sombra y filos de luz) y brillo. Por debajo de 30 px el
+  símbolo crece y el borde adelgaza para que se lea. Se pintan una vez y se
+  guardan (`icons.js`, caché con tope de memoria).
+- **12 marcos ornamentados** al estilo de las insignias del competitivo
+  (bronce con remaches, plata, oro con alas y estrellas, laurel, gemas,
+  hielo, llamas, corona y diamante), con un fondo oscuro detrás del escudo.
+  `drawEmblemFramed` encaja escudo y marco en la misma caja en todas partes.
+- **Perfil › Aspecto más sencillo**: 5 pestañas (Escudo, Marco, Tarjeta, En el
+  mapa, Emojis) con una frase que dice dónde se ve cada cosa. A la izquierda,
+  tu escudo con su marco a lo grande y «lo que llevas» (toca una ficha para
+  cambiarla). El escudo se hace en 5 pasos: escudos listos (un toque),
+  forma, símbolo, colores heráldicos (cada uno pintado sobre tu escudo; los
+  colores propios, plegados) y bandera (opcional, plegada). Cartas grandes
+  con su estado: ✔ Equipado, 🪙 precio o 🔒 cómo se gana. En el móvil, la
+  vista se queda arriba y compacta. Al arrastrar un color propio solo se
+  repinta la vista grande (7 ms en vez de 150 ms).
+- **Skins con material propio**: edificios de piedra (sillares y remaches),
+  bronce martillado, mármol con vetas, obsidiana tallada con destellos, oro
+  imperial con corona de laurel y lazo, y sello arcano con anillo de runas;
+  todos con bisel, sombra y pictograma en relieve. Barcos con tablones,
+  remaches, proa rompehielos, banderín corsario, mascarón de oro o quilla
+  espectral. Bombas con manchas de camuflaje, rayo, vetas de plasma y brillo
+  del cilindro. Son solo aspecto: no cambian nada de la partida.
+
 **Competitivo más vistoso, plegable y pensado para el móvil (2-dic-2026).**
 
 - **Tu rango, arriba y a lo grande**: la insignia con un estallido de luz al

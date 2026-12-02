@@ -726,11 +726,43 @@ export function drawMissileSprite(ctx, x, y, ang, len, color, time, look = null)
   ctx.lineWidth = 1;
   ctx.strokeStyle = 'rgba(0,0,0,0.55)';
   ctx.stroke();
-  // Franja en mitad del cuerpo
-  if (look && look.stripe) {
+  // Dibujo del aspecto: manchas de camuflaje, rayo, vetas de plasma o franja
+  const pat = look && look.pattern;
+  if (pat === 'manchas') {
+    ctx.fillStyle = look.spots;
+    for (const [px, py, rx] of [[-0.3, -0.18, 0.09], [-0.05, 0.16, 0.11], [0.12, -0.2, 0.07]]) {
+      ctx.beginPath();
+      ctx.ellipse(len * px, w * py, len * rx, w * 0.24, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (pat === 'rayo') {
+    ctx.strokeStyle = look.stripe;
+    ctx.lineWidth = Math.max(1, w * 0.2);
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.42, -w * 0.1);
+    ctx.lineTo(-len * 0.2, w * 0.22);
+    ctx.lineTo(-len * 0.12, -w * 0.18);
+    ctx.lineTo(len * 0.1, w * 0.14);
+    ctx.stroke();
+  } else if (pat === 'vetas') {
+    ctx.strokeStyle = look.stripe;
+    ctx.lineWidth = Math.max(0.8, w * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.46, 0);
+    ctx.lineTo(len * 0.22, 0);
+    ctx.moveTo(-len * 0.3, -w * 0.32);
+    ctx.lineTo(len * 0.05, -w * 0.32);
+    ctx.moveTo(-len * 0.3, w * 0.32);
+    ctx.lineTo(len * 0.05, w * 0.32);
+    ctx.stroke();
+  } else if (look && look.stripe) {
     ctx.fillStyle = look.stripe;
     ctx.fillRect(-len * 0.12, -w * 0.5, len * 0.1, w);
   }
+  // Brillo del cilindro (la luz cae de arriba)
+  ctx.fillStyle = look && look.pattern === 'brillo' ? 'rgba(255, 252, 225, 0.7)' : 'rgba(255, 255, 255, 0.32)';
+  ctx.fillRect(-len * 0.46, -w * 0.36, len * 0.66, w * 0.13);
   // Ojiva con el color del lanzador (o la del aspecto)
   ctx.beginPath();
   ctx.moveTo(len * 0.5, 0);

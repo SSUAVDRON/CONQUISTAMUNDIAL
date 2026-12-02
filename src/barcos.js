@@ -72,6 +72,91 @@ function tiny(ctx, x, y, ang, len, color, mine) {
   ctx.restore();
 }
 
+/**
+ * Detalle de cada aspecto (skins.js) sobre el casco, en coordenadas del barco
+ * (proa hacia +x, eslora `L`, manga `W`): tablones de roble, remaches del
+ * acero, proa rompehielos, banderín corsario, adornos de oro o la quilla
+ * espectral. Pocas órdenes: se pinta en cada fotograma.
+ */
+function skinDetail(ctx, look, L, W) {
+  const d = look.detail;
+  if (!d) return;
+  ctx.save();
+  // Sombra del costado de abajo (da volumen al casco)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.fillRect(-L * 0.44, W * 0.18, L * 0.6, W * 0.3);
+  if (d === 'tablones') {
+    ctx.strokeStyle = 'rgba(48, 26, 8, 0.6)';
+    ctx.lineWidth = Math.max(0.5, W * 0.05);
+    ctx.beginPath();
+    for (const f of [-0.4, -0.3, 0.3, 0.4]) {
+      ctx.moveTo(-L * 0.46, W * f);
+      ctx.lineTo(L * 0.22, W * f);
+    }
+    ctx.stroke();
+  } else if (d === 'remaches') {
+    ctx.fillStyle = 'rgba(214, 226, 238, 0.6)';
+    const s = Math.max(0.6, W * 0.07);
+    for (let i = 0; i < 6; i++) {
+      const x = -L * 0.42 + i * L * 0.11;
+      ctx.fillRect(x, -W * 0.42, s, s);
+      ctx.fillRect(x, W * 0.42 - s, s, s);
+    }
+  } else if (d === 'hielo') {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(L * 0.5, 0);
+    ctx.lineTo(L * 0.28, -W * 0.44);
+    ctx.lineTo(L * 0.28, W * 0.44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = look.trim;
+    ctx.lineWidth = Math.max(0.8, W * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(L * 0.28, -W * 0.44);
+    ctx.lineTo(L * 0.28, W * 0.44);
+    ctx.stroke();
+  } else if (d === 'pirata') {
+    // Banderín negro a popa con una calavera blanca
+    ctx.fillStyle = '#121216';
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.36, -W * 0.06);
+    ctx.lineTo(-L * 0.6, -W * 0.3);
+    ctx.lineTo(-L * 0.55, W * 0.06);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f1ece0';
+    ctx.beginPath();
+    ctx.arc(-L * 0.5, -W * 0.08, Math.max(0.6, W * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+  } else if (d === 'oro') {
+    // Mascarón de oro en la proa y dos faroles a popa
+    ctx.fillStyle = look.trim;
+    ctx.beginPath();
+    ctx.moveTo(L * 0.53, 0);
+    ctx.lineTo(L * 0.38, -W * 0.16);
+    ctx.lineTo(L * 0.38, W * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffe7a0';
+    const s = Math.max(0.8, W * 0.12);
+    ctx.fillRect(-L * 0.49, -W * 0.36, s, s);
+    ctx.fillRect(-L * 0.49, W * 0.36 - s, s, s);
+  } else if (d === 'espectro') {
+    ctx.strokeStyle = 'rgba(210, 255, 248, 0.75)';
+    ctx.lineWidth = Math.max(0.6, W * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(L * 0.42, 0);
+    ctx.lineTo(-L * 0.46, 0);
+    ctx.moveTo(L * 0.1, -W * 0.38);
+    ctx.lineTo(-L * 0.3, -W * 0.38);
+    ctx.moveTo(L * 0.1, W * 0.38);
+    ctx.lineTo(-L * 0.3, W * 0.38);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Lancha de desembarco con las tropas en cubierta. */
 export function drawTransport(ctx, x, y, ang, len, color, mine, moving = 1, look = null) {
   if (len < 8) return tiny(ctx, x, y, ang, Math.max(5, len), color, mine);
@@ -111,6 +196,7 @@ export function drawTransport(ctx, x, y, ang, len, color, mine, moving = 1, look
     ctx.lineWidth = Math.max(0.8, len * 0.035);
     ctx.strokeRect(-len * 0.42, -w * 0.42, len * 0.84, w * 0.84);
   }
+  if (look && len >= 12) skinDetail(ctx, look, len, w);
   // Bodega con el color del dueño
   ctx.fillStyle = color;
   ctx.fillRect(-len * 0.34, -w * 0.32, len * 0.7, w * 0.64);
@@ -223,6 +309,7 @@ export function drawWarship(ctx, x, y, ang, r, color, mine, aim = null, moving =
     ctx.lineWidth = Math.max(0.8, r * 0.06);
     ctx.stroke();
   }
+  if (look && r >= 5) skinDetail(ctx, look, L, W);
   ctx.fillStyle = color;
   ctx.fillRect(-L * 0.36, -W * 0.24, L * 0.62, W * 0.48);
   ctx.fillStyle = look ? look.bridge : '#eef2f5';

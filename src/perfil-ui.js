@@ -3,7 +3,7 @@
 // (rendimiento, gráficas y récords personales), Historial (con filtros), la
 // vista previa animada de tu territorio y el perfil público de otro jugador
 // (#/jugador/<código>). Lo usa home.js; las cuentas están en perfil-datos.js.
-import { drawBuildingReal, drawCapitalEmblem, drawEmblem, drawFrame, PATTERN_FNS } from './icons.js';
+import { drawBuildingReal, drawCapitalEmblem, drawEmblemFramed, PATTERN_FNS } from './icons.js';
 import { drawTransport, drawWarship } from './barcos.js';
 import { drawMissileSprite } from './fx.js';
 import { skinLook } from './skins.js';
@@ -127,8 +127,7 @@ function emblemCanvas(emblema, marco, px) {
   const c = el('canvas', { width: Math.round(px * dpr * 1.2), height: Math.round(px * dpr * 1.2), 'aria-hidden': 'true' });
   c.style.width = c.style.height = `${Math.round(px * 1.2)}px`;
   const g = c.getContext('2d');
-  drawEmblem(g, emblema, c.width / 2, c.height / 2, c.width * 0.62);
-  drawFrame(g, marco, c.width / 2, c.height / 2, c.width * 0.62);
+  drawEmblemFramed(g, emblema, marco, c.width / 2, c.height / 2, c.width * 0.96);
   return c;
 }
 
@@ -710,8 +709,7 @@ export class ProfileView {
     const c = $('tarjeta-emblema');
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
-    drawEmblem(g, p.emblema, c.width / 2, c.height / 2, c.width * 0.62);
-    drawFrame(g, p.marco, c.width / 2, c.height / 2, c.width * 0.62);
+    drawEmblemFramed(g, p.emblema, p.marco, c.width / 2, c.height / 2, c.width * 0.96);
     if (document.activeElement !== $('in-nombre')) $('in-nombre').value = p.nombre || '';
     $('in-nombre').style.color = nameColorOf(p);
     $('tp-color').style.setProperty('--c', p.color);
