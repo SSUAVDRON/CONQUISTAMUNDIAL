@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Trinchera</title>
-<meta name="trinchera-build" content="f6f4937 2026-12-02 12:01 UTC">
+<meta name="trinchera-build" content="2f6aee4 2026-12-02 12:29 UTC">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&display=swap">
 <style>
 /* ===================================================== Sistema de diseño
@@ -8125,6 +8125,15 @@ body.arrancando #inicio { visibility: hidden; }
   .na-texto small { font-size: 12px; }
 }
 
+/* Botín si eliminas al objetivo (doc-2.9, ui._attackTip) */
+.tip-botin { color: #ffd36b; font-weight: 700; }
+
+/* Pantallas bajas: la tarjeta de objetivos sin la pista (sale al pasar el ratón) para no recortar la clasificación */
+@media (min-width: 721px) and (max-height: 820px) {
+  #hud .objetivo .ob-pista { display: none; }
+  #hud .objetivo { padding-top: 7px; padding-bottom: 8px; }
+}
+
 </style>
 <link rel="preload" href="mapas-mundo-c9d36ef6b5f3.json" as="fetch" crossorigin="anonymous">
 </head>
@@ -9229,6 +9238,7 @@ body.arrancando #inicio { visibility: hidden; }
       <div class="pn-cifras">
         <div><span class="etq">Tropas</span><span class="valor" id="pn-tropas"></span></div>
         <div><span class="etq">Territorio</span><span class="valor" id="pn-terr"></span></div>
+        <div><span class="etq">Botín si la eliminas</span><span class="valor" id="pn-botin"></span></div>
         <div><span class="etq">Aliados</span><span class="valor" id="pn-aliados"></span></div>
       </div>
       <div class="pn-acciones">
@@ -9538,7 +9548,7 @@ body.arrancando #inicio { visibility: hidden; }
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "f6f4937 2026-12-02 12:01 UTC";</script>
+<script>window.__TRINCHERA_BUILD = "2f6aee4 2026-12-02 12:29 UTC";</script>
 <script>window.__TRINCHERA_MAPAS = {"mundo":"mapas-mundo-c9d36ef6b5f3.json","europa":"mapas-europa-ebbe2ddf9fe4.json","norteamerica":"mapas-norteamerica-c9f1d457cb52.json","sudamerica":"mapas-sudamerica-c8ed3e3fa0d8.json","africa":"mapas-africa-cfa13cfb915c.json","asia":"mapas-asia-2f86ef6f1d27.json","mediterraneo":"mapas-mediterraneo-3513bc167b87.json","orientemedio":"mapas-orientemedio-b9a0e19f62ca.json","caribe":"mapas-caribe-2f5f2c8a7caa.json","sudesteasiatico":"mapas-sudesteasiatico-b9a4d4cae670.json","extremooriente":"mapas-extremooriente-2fa89ca02c64.json","asiasur":"mapas-asiasur-bc950490c0b4.json"};</script>
 <script>
 (function () {
@@ -14558,6 +14568,8 @@ offerCooldownTicks: 600,
 helpCooldownTicks: 300,
 capitalShare: 0.4,
 dominionHoldTicks: 300,
+lootShare: 0.6,
+colonyGoldPerArea: 40,
 dominionWarnAt: [0.7, 0.9],
 capitalHoldTicks: 600,
 economyGoalPerMin: 900000,
@@ -14713,7 +14725,7 @@ hbomb: { name: 'Bomba H', fem: true, base: 5000000, build: 0, key: 'KeyJ', unit:
 mirv: { name: 'MIRV', fem: false, base: 25000000, build: 0, key: 'KeyK', unit: 'missile', fixed: true, desc: 'Se divide en muchas cabezas que caen por todo el país enemigo' },
 };
 const STRUCTURE_KINDS = ['city', 'capital', 'port', 'fort', 'factory', 'silo', 'sam'];
-const UNLOCK_LEVEL = { city: 1, fort: 1, port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 };
+const UNLOCK_LEVEL = { port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 };
 function unlockLevel(kind) {
 return UNLOCK_LEVEL[kind] || 0;
 }
@@ -19635,6 +19647,7 @@ reserve,
 incoming,
 attackers,
 exposure,
+loot: targetId && this.players[targetId] ? Math.floor(Math.max(0, this.players[targetId].gold) * CONFIG.lootShare) : 0,
 tiles: est.tiles,
 risk: est.risk,
 uncertain: est.uncertain,
@@ -21518,6 +21531,10 @@ p.income.base += gb.base;
 p.income.tax += gb.tax;
 p.income.workers += gb.workers;
 p.income.bonus += gb.bonus;
+if (p.weak && CONFIG.colonyGoldPerArea > 0) {
+const cap = CONFIG.colonyGoldPerArea * (Math.max(p.tiles, p.maxTilesReached) / DOC_AREA);
+if (p.gold > cap) p.gold = cap;
+}
 this._growPopulation(p);
 if (p.capital) this._bankRecruit(p);
 if (p.research && this.ticks >= p.research.end) this._finishResearch(p);
@@ -21604,7 +21621,7 @@ if (killer && killer.alive) {
 killer.stats.kills++;
 if (p.weak) killer.stats.colonies++;
 else killer.stats.nations++;
-loot = Math.max(0, p.gold);
+loot = Math.floor(Math.max(0, p.gold) * CONFIG.lootShare);
 killer.gold += loot;
 killer.income.loot += loot;
 if (lt >= 0) this.effects.push({ kind: 'loot', x: lx, y: ly, gold: loot, owner: killer.id, weak: p.weak, tick: this.ticks });
@@ -30716,7 +30733,8 @@ if (troops >= 1) {
 const pv = g.attackPreview(h, tile, troops);
 const who = o ? g.players[o].name : 'Tierra libre';
 const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tus soldados no bastan)' : ''}` : '';
-ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
+const loot = pv.loot >= 1000 ? ` · botín si la eliminas ~${formatNumber(pv.loot)}` : '';
+ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${loot}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
 }
 }
 },
@@ -32001,10 +32019,10 @@ const REAL_MAP_DATA = {"mundo":{"name":"Mundo","w":4000,"h":2000,"lon":[-180,180
 return { REAL_MAP_DATA };
 });
 __define('mecanicas', function () {
-const MECH_VERSION = 'doc-2.8';
+const MECH_VERSION = 'doc-2.9';
 const PROFILES = {
-clasico: { id: 'clasico-20', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
-trinchera: { id: 'trinchera-18', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
+clasico: { id: 'clasico-21', name: 'Clásico', paceNeutral: 0.25, pacePvp: 1, paceRegen: 1, points: true, techs: false, provisional: ['paceNeutral', 'pacePvp'] },
+trinchera: { id: 'trinchera-19', name: 'Trinchera', paceNeutral: 0.07, pacePvp: 0.5, paceRegen: 0.6, points: true, techs: true, provisional: [] },
 };
 function profileOf(rules) {
 return PROFILES[rules && rules.profile] || PROFILES.trinchera;
@@ -47549,6 +47567,7 @@ swatch.style.cssText = `background:${rgbToCss(p.color)}`;
 $('pn-nombre').textContent = p.name;
 $('pn-tropas').textContent = fmtTroops(p.troops);
 $('pn-terr').textContent = formatShare(p.tiles, game.map.landCount);
+$('pn-botin').textContent = `~${formatNumber(Math.floor(Math.max(0, p.gold) * CONFIG.lootShare))}`;
 $('pn-aliados').textContent = p.allies.size
 ? [...p.allies].map((id) => game.players[id].name).join(', ')
 : 'ninguno';
@@ -47991,6 +48010,7 @@ this._objKey = key;
 $('ob-paso').textContent = tr.guided ? `Paso ${st.index + 1} de ${st.total}` : 'Siguiente objetivo';
 $('ob-texto').textContent = objectiveText(id, game);
 $('ob-pista').textContent = detail ? `${OBJECTIVES[id].hint} · ${detail}` : OBJECTIVES[id].hint;
+box.title = $('ob-pista').textContent;
 $('ob-barra-caja').hidden = prog == null;
 }
 if (prog != null) $('ob-barra').style.transform = `scaleX(${prog.toFixed(3)})`;
@@ -49005,7 +49025,9 @@ text = `${name} ${share} % / ${goal} %`;
 near = share >= goal * 0.75;
 const left = game.dominionLeft?.();
 if (left != null) {
-text += ` · gana en ${left} s`;
+const holder = game.players[game.dominion.id];
+const who = holder && holder !== leader ? `${holder === human ? 'tú' : holder.name} ` : '';
+text += ` · ${who}gana en ${left} s`;
 near = true;
 }
 } else if (st.mode === 'capitales') {
@@ -49239,6 +49261,7 @@ if (troops < 1) return '';
 const pv = game.attackPreview(h, tile, troops);
 const lines = [];
 lines.push(`<div class="tip-orden ${targetId ? 'ataque' : 'expansion'}">${targetId ? '⚔' : '➜'} ${fmtTroops(pv.send)} · ~${formatNumber(pv.tiles)} cas.${targetId ? ` · riesgo ${pv.risk}` : ''}<span class="av"> · te quedan ${fmtTroops(pv.reserve)} en casa${pv.uncertain ? ' · previsión incierta' : ''}</span></div>`);
+if (targetId && pv.loot >= 1000) lines.push(`<div class="tip-botin">💰 Botín si la eliminas: ~${formatNumber(pv.loot)}</div>`);
 const mods = defenseText(pv.defense);
 if (mods) lines.push(`<div class="tip-mods av">${targetId ? 'Defensa aquí' : 'Terreno'}: ${mods}</div>`);
 if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tus soldados no les alcanzan' : `exposición ${pv.exposure}`}</div>`);
