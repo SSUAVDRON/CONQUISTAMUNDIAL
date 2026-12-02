@@ -1,0 +1,9 @@
+# Solo se sirven rangos.php, cuentas.php, social.php, progreso.php, relay.php y telemetria.php: ni las
+# piezas internas (comun.php, sesion.php, social-comun.php, progreso-comun.php y
+# economia.json) ni bases de datos u otros archivos
+<FilesMatch "\.(sqlite|sqlite-wal|sqlite-shm|sal|db|log)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "^((comun|sesion|social-comun|progreso-comun)\.php|economia\.json)$">
+  Require all denied
+</FilesMatch>
