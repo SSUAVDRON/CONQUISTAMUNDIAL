@@ -62,7 +62,7 @@ for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|mini-[a-z0-9-]*\.png)' "$CARPETA/in
     exit 1
   fi
 done
-BUILD=$(grep -o '<meta name="trinchera-build" content="[^"]*"' "$CARPETA/index.html" | sed 's/.*content="//; s/"$//')
+BUILD=$(grep -o -m1 '<meta name="trinchera-build" content="[^"]*"' "$CARPETA/index.html" | head -1 | sed 's/.*content="//; s/"$//')
 
 git add -A "$CARPETA"
 if git diff --cached --quiet; then
