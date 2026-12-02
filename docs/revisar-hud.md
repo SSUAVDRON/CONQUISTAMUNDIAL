@@ -1,6 +1,6 @@
 # Revisión del HUD (solapes)
 
-Generado por `node herramientas/revisar-hud.cjs` contra http://127.0.0.1:8081/. En cada pantalla y momento de la partida, los paneles visibles del HUD que se pisan (más de 16 px², sin contar uno dentro de otro). Capturas en `dist/revisar-hud/`.
+Generado por `node herramientas/revisar-hud.cjs` contra http://127.0.0.1:8082/. En cada pantalla y momento de la partida, los paneles visibles del HUD que se pisan (más de 16 px², sin contar uno dentro de otro). Capturas en `dist/revisar-hud/`.
 
 **Solapes: 0.**
 
