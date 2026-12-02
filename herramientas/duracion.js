@@ -46,6 +46,29 @@ async function playOne(seed, brainLevel, maxMin, profile, pvp) {
     game.brains.set(h.id, brain);
   }
   const land = map.landCount;
+  // Botín: el oro con el que cae cada colonia y cada nación (antes de repartirlo)
+  const deaths = { colony: [], nation: [] };
+  const check = game._checkEliminations.bind(game);
+  game._checkEliminations = () => {
+    const dying = game.players.filter((p) => p && p.alive && p.tiles === 0).map((p) => [p, p.gold]);
+    check();
+    for (const [p, g] of dying) if (!p.alive) (p.weak ? deaths.colony : deaths.nation).push(Math.round(g));
+  };
+  // De dónde sale el botín del «jugador»: eliminaciones, caída de ayuntamientos
+  // y capitales estratégicas (lo que queda)
+  const lootFrom = { eliminar: 0, ayuntamiento: 0 };
+  const falls = game._capitalFalls.bind(game);
+  game._capitalFalls = (b, oldId, newId) => {
+    const before = h.income.loot;
+    falls(b, oldId, newId);
+    lootFrom.ayuntamiento += h.income.loot - before;
+  };
+  const elim = game._checkEliminations;
+  game._checkEliminations = () => {
+    const before = h.income.loot;
+    elim();
+    lootFrom.eliminar += h.income.loot - before;
+  };
   const leader = []; // % del líder al final de cada minuto
   const marks = {};
   const t0 = Date.now();
@@ -66,6 +89,12 @@ async function playOne(seed, brainLevel, maxMin, profile, pvp) {
     if (s % 60 === 0) leader.push(+(100 * top).toFixed(1));
   }
   const s = (game.ticks - CONFIG.spawnTicks) / TPS;
+  // Qué parte de todo el oro ingresado vino del botín (el «jugador» y el ganador)
+  const lootShare = (p) => {
+    if (!p) return null;
+    const total = Object.values(p.income).reduce((a, b) => a + b, 0);
+    return total > 0 ? +(p.income.loot / total).toFixed(3) : 0;
+  };
   return {
     seed,
     ended: game.phase === 'ended',
@@ -74,6 +103,7 @@ async function playOne(seed, brainLevel, maxMin, profile, pvp) {
     reason: game.winReason || null,
     leader,
     marks,
+    loot: { jugador: lootShare(h), ganador: lootShare(game.winner), colonias: deaths.colony, naciones: deaths.nation, fuentes: { ...lootFrom, capitales: h.income.loot - lootFrom.eliminar - lootFrom.ayuntamiento, total: Object.values(h.income).reduce((a, b) => a + b, 0) } },
     wall: Math.round((Date.now() - t0) / 1000),
   };
 }
@@ -128,6 +158,14 @@ if (process.env.DURACION_HIJO) {
   lines.push('| Semilla | Fin | Gana | Motivo | Tierra al 50 % | Al 90 % | Sin colonias | Jugador eliminado |');
   lines.push('|---|---|---|---|---|---|---|---|');
   for (const r of results) lines.push(`| ${r.seed} | ${r.ended ? fmt(r.s) : 'no acaba'} | ${r.winner || '—'} | ${r.reason || '—'} | ${fmt(r.marks.land50)} | ${fmt(r.marks.land90)} | ${fmt(r.marks.noColonies)} | ${fmt(r.marks.humanDead)} |`);
+  lines.push('');
+  // Botín: parte del oro que viene de eliminar a otros, y oro con el que caen
+  const pctS = (x) => (x == null ? '—' : `${String(Math.round(x * 100))} %`);
+  const all = (k) => results.flatMap((r) => r.loot[k]);
+  const k = (x) => (x == null ? '—' : `${Math.round(x / 1000)}k`);
+  lines.push(`**Botín.** Parte de todo el oro ingresado que viene de eliminar a otros: el «jugador», mediana ${pctS(median(results.map((r) => r.loot.jugador)))}; el ganador, mediana ${pctS(median(results.map((r) => r.loot.ganador)))}. Oro con el que cae una colonia: mediana ${k(median(all('colonias')))} (máximo ${k(Math.max(0, ...all('colonias')))}); una nación: mediana ${k(median(all('naciones')))} (máximo ${k(Math.max(0, ...all('naciones')))}).`);
+  const src = (key) => pctS(median(results.map((r) => (r.loot.fuentes.total ? r.loot.fuentes[key] / r.loot.fuentes.total : null))));
+  lines.push(`Del oro del «jugador» (mediana): eliminar a otros ${src('eliminar')}, tomar ayuntamientos ${src('ayuntamiento')}, capitales estratégicas ${src('capitales')}.`);
   lines.push('');
   lines.push('Tierra del líder (mediana de las semillas, en %) al final de cada minuto:');
   lines.push('');

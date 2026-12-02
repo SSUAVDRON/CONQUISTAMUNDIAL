@@ -26,7 +26,7 @@ function ownTiles(game, p) {
   return out;
 }
 
-test('oro: pasivo fijo (100 por tick), nada por expandirse y todo el oro del eliminado', () => {
+test('oro: pasivo fijo (100 por tick), nada por expandirse y una parte del oro del eliminado', () => {
   const { map, game, human } = setup();
   assert.equal(human.gold, CONFIG.startGold);
   for (let i = 0; i < 50; i++) game.tick();
@@ -53,7 +53,7 @@ test('oro: pasivo fijo (100 por tick), nada por expandirse y todo el oro del eli
   assert.ok(human.tiles > tiles0, 'se ha expandido');
   assert.ok(Math.abs(human.gold - expected) < 1e-6, `expandirse no da oro extra (${human.gold.toFixed(0)} frente a ${expected.toFixed(0)})`);
 
-  // Conquistar casillas de otro no da oro; eliminarlo, todo el suyo (y un efecto donde cayó)
+  // Conquistar casillas de otro no da oro; eliminarlo, una parte del suyo (doc-2.9: CONFIG.lootShare; y un efecto donde cayó)
   const colony = game.addPlayer('Colonia de prueba', [200, 200, 200], false);
   colony.weak = true;
   const t = map.landTiles.find((x) => game.owner[x] === 0);
@@ -65,7 +65,7 @@ test('oro: pasivo fijo (100 por tick), nada por expandirse y todo el oro del eli
   assert.equal(human.gold, g0, 'la casilla no trae oro');
   game._checkEliminations();
   assert.equal(colony.alive, false);
-  assert.ok(Math.abs(human.gold - g0 - 5000) < 1e-6, 'se queda con todo su oro y nada más');
+  assert.ok(Math.abs(human.gold - g0 - Math.floor(5000 * CONFIG.lootShare)) < 1e-6, 'se queda con su parte del oro y nada más');
   const fx = game.effects.find((e) => e.kind === 'loot');
   assert.ok(fx && fx.owner === human.id && fx.x === map.x(t) + 0.5, 'efecto de botín en su última casilla');
 });

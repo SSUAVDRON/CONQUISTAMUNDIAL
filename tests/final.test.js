@@ -155,3 +155,32 @@ test('objetivos: el seguidor salta los ya cumplidos y avisa de los que se acaban
   const gt = new ObjectiveTracker(GUIDED_ORDER);
   assert.equal(gt.update(g, h).total, 5);
 });
+
+// ------------------------------------------------------------- botín (doc-2.9)
+
+test('botín: quien elimina a alguien se queda con CONFIG.lootShare de su oro, y la previsión lo dice', () => {
+  const { game, a, b } = partida();
+  b.gold = 100000;
+  const tile = [...game.map.landTiles].find((t) => game.owner[t] === b.id);
+  assert.equal(game.attackPreview(a, tile, 10).loot, Math.floor(100000 * CONFIG.lootShare));
+  for (let t = 0; t < game.owner.length; t++) if (game.owner[t] === b.id) {
+    game.setOwner(t, a.id);
+    b.lastConqueredBy = a.id;
+  }
+  const left = b.gold; // (al tomar su ayuntamiento ya se llevó una parte)
+  game.tick();
+  assert.equal(b.alive, false);
+  // (el de la eliminación; tomar su capital estratégica da además su recompensa aparte)
+  const fx = game.effects.find((e) => e.kind === 'loot' && e.owner === a.id);
+  assert.ok(fx, 'lluvia de monedas del botín');
+  assert.equal(fx.gold, Math.floor(left * CONFIG.lootShare));
+});
+
+test('una colonia no atesora más oro del que da su tamaño', () => {
+  const { game, b } = partida();
+  b.weak = true;
+  b.gold = 1e9;
+  game.tick();
+  const area = b.tiles / ((RES / 2) ** 2);
+  assert.ok(b.gold <= CONFIG.colonyGoldPerArea * area + 1, `oro ${b.gold} con área ${area}`);
+});

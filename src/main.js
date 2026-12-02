@@ -2651,7 +2651,9 @@ const input = new Input(canvas, camera, {
         const pv = g.attackPreview(h, tile, troops);
         const who = o ? g.players[o].name : 'Tierra libre';
         const expo = pv.incoming ? ` · ⚠ te atacan con ${fmtTroops(pv.incoming)}${pv.exposure === 'alta' ? ' (tus soldados no bastan)' : ''}` : '';
-        ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
+        // (doc-2.9) Lo que te llevarías si la eliminas
+        const loot = pv.loot >= 1000 ? ` · botín si la eliminas ~${formatNumber(pv.loot)}` : '';
+        ui.hint(`${who}: envías ${fmtTroops(pv.send)}, te quedan ${fmtTroops(pv.reserve)} · previsión ~${formatNumber(pv.tiles)} cas.${o ? ` (riesgo ${pv.risk})` : ''}${loot}${expo}`, pv.exposure === 'alta' || (o && pv.risk === 'alto') ? 'warn' : 'info');
       }
     }
   },

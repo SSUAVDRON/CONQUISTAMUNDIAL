@@ -2322,6 +2322,8 @@ export class Game {
       incoming,
       attackers,
       exposure,
+      // (doc-2.9) El oro que te llevarías si la eliminas (una parte del suyo)
+      loot: targetId && this.players[targetId] ? Math.floor(Math.max(0, this.players[targetId].gold) * CONFIG.lootShare) : 0,
       tiles: est.tiles,
       risk: est.risk,
       uncertain: est.uncertain,
@@ -3102,8 +3104,8 @@ export class Game {
     // Sin capital no se construye nada (las colonias no tienen: no les afecta)
     if (this.rules.capitals && !p.weak && !p.capital && p.isHuman) return { ok: false, reason: 'Primero funda tu capital', needCapital: true };
     if (def.unit === 'capital') return this._canUpgradeCapital(p);
-    // Lo que desbloquea el ayuntamiento (doc-2.5): ciudad y puesto a nivel 1,
-    // puerto y buque al 2, fábrica al 4, antimisiles al 5, silo y bomba
+    // Lo que desbloquea el ayuntamiento (doc-2.5): ciudad y puesto desde el
+    // principio (doc-2.9; antes, a nivel 1), puerto y buque al 2, fábrica al 4, antimisiles al 5, silo y bomba
     // atómica al 6, bomba H al 8 y MIRV al 12
     const need = this.lockedBy(p, kind);
     if (need) return { ok: false, reason: `${def.short || def.name}: se desbloquea con el ayuntamiento a nivel ${need}`, locked: need };
@@ -4652,6 +4654,13 @@ export class Game {
       p.income.tax += gb.tax;
       p.income.workers += gb.workers;
       p.income.bonus += gb.bonus;
+      // (doc-2.9) Una colonia no atesora más de lo que da su tamaño (el mayor que
+      // llegó a tener: si no, al perder casillas perdería también el oro y no
+      // dejaría botín)
+      if (p.weak && CONFIG.colonyGoldPerArea > 0) {
+        const cap = CONFIG.colonyGoldPerArea * (Math.max(p.tiles, p.maxTilesReached) / DOC_AREA);
+        if (p.gold > cap) p.gold = cap;
+      }
       this._growPopulation(p);
       if (p.capital) this._bankRecruit(p);
       if (p.research && this.ticks >= p.research.end) this._finishResearch(p);
@@ -4755,8 +4764,9 @@ export class Game {
         killer.stats.kills++;
         if (p.weak) killer.stats.colonies++;
         else killer.stats.nations++;
-        // Documento (04.1, 05.3): quien conquista por completo a un rival se queda con todo su oro
-        loot = Math.max(0, p.gold);
+        // Documento (04.1, 05.3): quien conquista por completo a un rival se queda
+        // con su oro; desde doc-2.9, con una parte (CONFIG.lootShare)
+        loot = Math.floor(Math.max(0, p.gold) * CONFIG.lootShare);
         killer.gold += loot;
         killer.income.loot += loot;
         if (lt >= 0) this.effects.push({ kind: 'loot', x: lx, y: ly, gold: loot, owner: killer.id, weak: p.weak, tick: this.ticks });

@@ -11,6 +11,24 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Ayuntamiento y botín (2-dic-2026, `doc-2.9`).** Tercera fase del plan:
+
+- **Ciudad y puesto defensivo desde el principio** (nivel 0 del ayuntamiento;
+  antes, a nivel 1). El resto de desbloqueos no cambia (puerto y buque al 2,
+  fábrica al 4…).
+- **Menos botín al eliminar:** quien elimina a alguien se queda con el 60 % de
+  su oro (`CONFIG.lootShare`; antes, todo). **Las colonias ya no atesoran:**
+  como mucho 40 de oro por superficie de RES 2 del mayor tamaño que tuvieron
+  (`CONFIG.colonyGoldPerArea`); caen con una mediana de 56k (antes 143k).
+- **El botín, antes de atacar:** en la ficha del ataque («💰 Botín si la
+  eliminas: ~240k»), en la pista del móvil y en la ficha de la nación.
+- **Medido** (`herramientas/duracion.js`, 14 partidas, que ahora también
+  desglosa el botín): mediana de fin 13:01, igual que antes. Del oro del
+  «jugador», un 62 % sigue viniendo del botín: un 10 % de eliminar a otros y un
+  50 % de **tomar ayuntamientos** (250k fijos más el 20 % del oro del dueño).
+  Bajar esos 250k a 80k dejaba el botín en el 46 %, pero alargaba la partida a
+  16:17 (ese oro es lo que hace despegar al líder), así que se deja como estaba.
+
 **Final con aviso, objetivos y partida guiada (2-dic-2026, `doc-2.8`).**
 Segunda fase del plan de depuración:
 
@@ -920,7 +938,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.8` (`doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.9` (`doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -1125,8 +1143,8 @@ se pintan una vez y se reutilizan.
 ### Ayuntamiento que desbloquea, suelo, bombas y relevo (doc-2.5)
 
 - **El ayuntamiento desbloquea los edificios** (`UNLOCK_LEVEL` en
-  `src/config.js`; `Game.lockedBy`): recién fundado está a nivel 0 y solo se
-  puede mejorar. **Nivel 1:** ciudad y puesto defensivo. **2:** puerto (y
+  `src/config.js`; `Game.lockedBy`): recién fundado está a nivel 0. **Desde
+  el principio** (desde `doc-2.9`; antes, a nivel 1): ciudad y puesto defensivo. **2:** puerto (y
   buque). **4:** fábrica. **5:** antimisiles. **6:** silo y bomba atómica.
   **8:** bomba H. **12:** MIRV. Sin capitales en la partida, todo abierto. En
   la barra, lo bloqueado sale en gris con «🔒 Nv N»; la ficha y el Arsenal lo

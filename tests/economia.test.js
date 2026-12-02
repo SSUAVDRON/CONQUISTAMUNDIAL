@@ -284,31 +284,29 @@ function findOwn(game, p) {
   return -1;
 }
 
-test('el ayuntamiento desbloquea los edificios por nivel (doc-2.5); el pueblo ya no existe', () => {
+test('el ayuntamiento desbloquea los edificios por nivel; ciudad y puesto, desde el nivel 0 (doc-2.9)', () => {
   const { game, h } = play();
   h.gold = 1e10;
   h.troops = h.maxTroops();
   assert.equal(BUILDINGS.village, undefined);
-  assert.deepEqual(UNLOCK_LEVEL, { city: 1, fort: 1, port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 });
-  // Recién fundada (nivel 0): solo se puede mejorar
+  assert.deepEqual(UNLOCK_LEVEL, { port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 });
+  // Recién fundada (nivel 0): ciudad y puesto, ya; el puerto, no
   assert.equal(h.capital.up || 0, 0);
   const t = [...game.map.landTiles].find((x) => game.owner[x] === h.id && !game.buildingNear(x, CONFIG.buildingMinDist + 2));
-  const city = game.canBuild(h, 'city', t);
-  assert.equal(city.ok, false);
-  assert.equal(city.locked, 1);
-  assert.match(city.reason, /ayuntamiento a nivel 1/);
+  assert.ok(game.canBuild(h, 'city', t).ok, game.canBuild(h, 'city', t).reason);
+  assert.ok(game.canBuild(h, 'fort', t).ok, game.canBuild(h, 'fort', t).reason);
+  const port = game.canBuild(h, 'port', t);
+  assert.equal(port.ok, false);
+  assert.equal(game.lockedBy(h, 'port'), 2);
   assert.ok(game.canBuild(h, 'capUp').ok, 'mejorar, sí');
   // Nivel a nivel, lo que se abre
-  for (const [lvl, open, closed] of [[1, ['city', 'fort'], ['port', 'factory']], [2, ['port'], ['factory']], [4, ['factory'], ['sam']], [5, ['sam'], ['silo']], [6, ['silo'], ['hbomb', 'mirv']], [8, [], ['mirv']]]) {
+  for (const [lvl, open, closed] of [[0, ['city', 'fort'], ['port', 'factory']], [2, ['port'], ['factory']], [4, ['factory'], ['sam']], [5, ['sam'], ['silo']], [6, ['silo'], ['hbomb', 'mirv']], [8, [], ['mirv']]]) {
     h.capital.up = lvl;
     for (const k of open) assert.equal(game.lockedBy(h, k), 0, `${k} a nivel ${lvl}`);
     for (const k of closed) assert.ok(game.lockedBy(h, k) > lvl, `${k} cerrado a nivel ${lvl}`);
   }
   h.capital.up = 12;
   for (const k of Object.keys(UNLOCK_LEVEL)) assert.equal(game.lockedBy(h, k), 0);
-  // Con el ayuntamiento a nivel 1, la ciudad se construye
-  h.capital.up = 1;
-  assert.ok(game.canBuild(h, 'city', t).ok, game.canBuild(h, 'city', t).reason);
   // Sin capitales en la partida, todo abierto
   const free = play({ capitals: false });
   assert.equal(free.game.lockedBy(free.h, 'mirv'), 0);

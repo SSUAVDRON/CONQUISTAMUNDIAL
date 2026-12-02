@@ -843,6 +843,8 @@ export class UI {
     $('pn-nombre').textContent = p.name;
     $('pn-tropas').textContent = fmtTroops(p.troops);
     $('pn-terr').textContent = formatShare(p.tiles, game.map.landCount);
+    // (doc-2.9) Lo que te llevarías de su oro si la eliminas
+    $('pn-botin').textContent = `~${formatNumber(Math.floor(Math.max(0, p.gold) * CONFIG.lootShare))}`;
     $('pn-aliados').textContent = p.allies.size
       ? [...p.allies].map((id) => game.players[id].name).join(', ')
       : 'ninguno';
@@ -1376,6 +1378,7 @@ export class UI {
       $('ob-paso').textContent = tr.guided ? `Paso ${st.index + 1} de ${st.total}` : 'Siguiente objetivo';
       $('ob-texto').textContent = objectiveText(id, game);
       $('ob-pista').textContent = detail ? `${OBJECTIVES[id].hint} · ${detail}` : OBJECTIVES[id].hint;
+      box.title = $('ob-pista').textContent;
       $('ob-barra-caja').hidden = prog == null;
     }
     if (prog != null) $('ob-barra').style.transform = `scaleX(${prog.toFixed(3)})`;
@@ -2572,7 +2575,9 @@ export class UI {
         // (doc-2.8) Con el 50 %: los segundos que le faltan para ganar
         const left = game.dominionLeft?.();
         if (left != null) {
-          text += ` · gana en ${left} s`;
+          const holder = game.players[game.dominion.id];
+          const who = holder && holder !== leader ? `${holder === human ? 'tú' : holder.name} ` : '';
+          text += ` · ${who}gana en ${left} s`;
           near = true;
         }
       } else if (st.mode === 'capitales') {
@@ -2850,6 +2855,8 @@ export class UI {
     const pv = game.attackPreview(h, tile, troops);
     const lines = [];
     lines.push(`<div class="tip-orden ${targetId ? 'ataque' : 'expansion'}">${targetId ? '⚔' : '➜'} ${fmtTroops(pv.send)} · ~${formatNumber(pv.tiles)} cas.${targetId ? ` · riesgo ${pv.risk}` : ''}<span class="av"> · te quedan ${fmtTroops(pv.reserve)} en casa${pv.uncertain ? ' · previsión incierta' : ''}</span></div>`);
+    // (doc-2.9) Botín si la eliminas: una parte de su oro
+    if (targetId && pv.loot >= 1000) lines.push(`<div class="tip-botin">💰 Botín si la eliminas: ~${formatNumber(pv.loot)}</div>`);
     const mods = defenseText(pv.defense);
     if (mods) lines.push(`<div class="tip-mods av">${targetId ? 'Defensa aquí' : 'Terreno'}: ${mods}</div>`);
     if (pv.incoming) lines.push(`<div class="tip-expo ${pv.exposure}${pv.exposure === 'alta' ? '' : ' av'}">⚠ Te atacan con ${fmtTroops(pv.incoming)}${pv.attackers > 1 ? ` en ${pv.attackers} frentes` : ''}: ${pv.exposure === 'alta' ? 'tus soldados no les alcanzan' : `exposición ${pv.exposure}`}</div>`);

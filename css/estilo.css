@@ -8115,3 +8115,12 @@ body.arrancando #inicio { visibility: hidden; }
   .na-texto strong { font-size: 16px; }
   .na-texto small { font-size: 12px; }
 }
+
+/* Botín si eliminas al objetivo (doc-2.9, ui._attackTip) */
+.tip-botin { color: #ffd36b; font-weight: 700; }
+
+/* Pantallas bajas: la tarjeta de objetivos sin la pista (sale al pasar el ratón) para no recortar la clasificación */
+@media (min-width: 721px) and (max-height: 820px) {
+  #hud .objetivo .ob-pista { display: none; }
+  #hud .objetivo { padding-top: 7px; padding-bottom: 8px; }
+}

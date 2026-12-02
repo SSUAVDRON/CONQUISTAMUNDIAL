@@ -103,6 +103,12 @@ export const CONFIG = {
   // en el acto: sin aviso ni ocasión de reaccionar. Avisos al 70 % y al 90 % de
   // winShare (el 35 % y el 45 % del mundo con la victoria al 50 %)
   dominionHoldTicks: 300,
+  // (doc-2.9) Botín: quien elimina a alguien se queda con esta parte de su oro
+  // (antes, todo: el botín decidía demasiado). Y una colonia no guarda más de
+  // colonyGoldPerArea de oro por cada superficie de RES 2 de su territorio
+  // (el mayor que llegó a tener; no gasta: lo acumulaba entero para quien la tomara)
+  lootShare: 0.6,
+  colonyGoldPerArea: 40,
   dominionWarnAt: [0.7, 0.9],
   capitalHoldTicks: 600,
   economyGoalPerMin: 900000,
@@ -334,7 +340,9 @@ export const STRUCTURE_KINDS = ['city', 'capital', 'port', 'fort', 'factory', 's
  * (doc-2.5; el pueblo ya no existe). Recién fundada está a nivel 0: solo se
  * puede mejorar. Sin capitales en la partida, todo está abierto.
  */
-export const UNLOCK_LEVEL = { city: 1, fort: 1, port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 };
+// (doc-2.9) La ciudad y el puesto defensivo, desde el principio (nivel 0): son lo
+// básico para crecer y defenderse y antes había que subir el ayuntamiento para ellos
+export const UNLOCK_LEVEL = { port: 2, warship: 2, factory: 4, sam: 5, silo: 6, missile: 6, hbomb: 8, mirv: 12 };
 export function unlockLevel(kind) {
   return UNLOCK_LEVEL[kind] || 0;
 }
