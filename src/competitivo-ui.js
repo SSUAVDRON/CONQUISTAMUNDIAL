@@ -57,8 +57,8 @@ const ICONS = {
 /** Emblema con su marco en un lienzo de `px` (a la densidad de la pantalla). */
 function emblemCanvas(emblem, frame, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  // El tamaño en pantalla lo pone la hoja de estilos (grande en el ordenador, pequeño en la ficha del móvil)
   const c = el('canvas', { width: String(Math.round(px * dpr)), height: String(Math.round(px * dpr)), 'aria-hidden': 'true' });
-  c.style.width = c.style.height = `${px}px`;
   const ctx = c.getContext('2d');
   const s = c.width;
   drawEmblem(ctx, emblem, s / 2, s / 2, s * 0.62);

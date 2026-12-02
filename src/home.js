@@ -24,7 +24,7 @@ import { abrirDialogo, cerrarDialogo, contar, llenarAlVer, mostrar, ocultar, rod
 import { abrirGuia } from './guia.js';
 import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, paintBadge, paintBadgeIn, pointsFromMmr, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
@@ -39,6 +39,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
+import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
@@ -95,6 +96,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Competitivo', title: 'Presume de tu rango', text: 'La página de Competitivo es más vistosa: tu insignia entra con un fogonazo, tus PL suben a la vista y tus cifras van en fichas (con tu racha 🔥). «Presumir» crea una tarjeta con tu rango para compartirla o guardarla. Lo demás (ligas, temporada, partidas, mejores, recompensas y cómo se ganan los PL) va plegado con un resumen: tócalo para abrirlo.', art: 0 },
   { tag: 'Web', title: 'Instálala y juega sin conexión', text: 'Trinchera se instala como una aplicación (Ajustes › Más › Instalar; en el iPhone, Compartir › Añadir a pantalla de inicio): icono propio, carga al momento y contra la IA se juega sin internet. Logo nuevo, murallas de verdad alrededor de tu ayuntamiento (madera, piedra, torres y oro según su nivel) y, en el ordenador, la tecla ? con todos los atajos.', art: 2 },
   { tag: 'Partida', title: 'Directo a jugar', text: 'Tu ayuntamiento se funda solo al empezar, donde te despliegas (si prefieres otro sitio, «Mover» en su panel, la primera vez sin esperar). Una tarjeta 🎯 te dice el siguiente objetivo, quien llega al 50 % tiene que aguantarlo 30 s con todos avisados, la previsión de ataque dice el botín y en el móvil ya no se tapan los paneles. Y la primera partida es una guiada en el Mediterráneo.', art: 1 },
   { tag: 'Partida', title: 'Tu ayuntamiento abre el camino', text: 'Ya no hay pueblos: cada nivel del ayuntamiento desbloquea edificios (ciudad y puesto desde el principio, puerto al 2, fábrica al 4, antimisiles al 5, silo y bomba atómica al 6, bomba H al 8 y MIRV al 12), y su panel lo enseña en un camino de niveles. Puedes mudarlo gratis (luego, 3 minutos de espera). El suelo cuenta: la hierba se conquista antes que la roca o la nieve. Se gana con el 50 % del mundo, los puestos enemigos que tomas se derriban y las bombas dejan una zona arrasada que hay que reconquistar.', art: 1 },
@@ -154,6 +156,55 @@ function el(tag, attrs = {}, ...children) {
   }
   for (const c of children) if (c != null) node.append(c);
   return node;
+}
+
+// ------------------------------------------------- Competitivo: utilidades
+
+/** Racha de clasificatorias: del último resultado hacia atrás, mientras sea del mismo signo. */
+function rankedStreak(hist) {
+  let n = 0;
+  let sign = 0;
+  for (const h of hist) {
+    const sg = h.delta > 0 || (h.delta === 0 && h.puesto === 1) ? 1 : h.delta < 0 || h.abandono ? -1 : 0;
+    if (!sg) break;
+    if (!sign) sign = sg;
+    if (sg !== sign) break;
+    n++;
+  }
+  return { n, sign };
+}
+
+/** Color de un resultado: victoria (oro), suma (verde), resta (rojo) o neutro. */
+function resultClass(h) {
+  if (h.anulada) return 'neutra';
+  if (!h.abandono && h.puesto === 1) return 'victoria';
+  if (h.delta > 0) return 'buena';
+  return h.delta < 0 ? 'derrota' : 'neutra';
+}
+
+/** «hace 5 min», «hace 3 h», «hace 2 días». */
+function haceTiempo(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 60) return `hace ${Math.max(1, m)} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.round(h / 24);
+  return `hace ${d} día${d === 1 ? '' : 's'}`;
+}
+
+/** Curva pequeña de tus PL para la cabecera de «Esta temporada». */
+function miniCurve(pts) {
+  const W = 84;
+  const H = 26;
+  const lo = Math.min(...pts);
+  const span = Math.max(30, Math.max(...pts) - lo);
+  const line = pts.map((v, i) => `${(2 + (i / (pts.length - 1)) * (W - 4)).toFixed(1)},${(H - 3 - ((v - lo) / span) * (H - 6)).toFixed(1)}`).join(' ');
+  const up = pts[pts.length - 1] >= pts[0];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', `cp-minicurva ${up ? 'sube' : 'baja'}`);
+  svg.innerHTML = `<polyline points="${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return svg;
 }
 
 /**
@@ -1002,7 +1053,28 @@ export class Home {
     this.party = null;
     segmented($('cp-colas'), [['ia', 'Contra la IA'], ['sala', 'En línea']], this.queue, (v) => this._setQueue(v));
     $('cp-buscar').addEventListener('click', () => this._findMatch());
-    $('cp-ver-pl').addEventListener('click', () => $('cp-pl-guia').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' }));
+    $('cp-ver-pl').addEventListener('click', () => {
+      const ya = this._cpOpen.has('guia');
+      this._toggleSection('guia', true);
+      // Si se acaba de abrir, se baja cuando ha crecido (es el último apartado y la página aún no da para subirlo)
+      const ir = () => $('cp-pl-guia').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' });
+      if (ya || sinMovimiento()) ir();
+      else setTimeout(ir, 340);
+    });
+    // El resto de la página, plegado: cada apartado se abre con su cabecera y se recuerda abierto
+    this._cpOpen = new Set();
+    try {
+      for (const k of JSON.parse(localStorage.getItem('trinchera.cpAbiertos') || '[]')) if (typeof k === 'string') this._cpOpen.add(k);
+    } catch {
+      /* sin almacenamiento */
+    }
+    for (const sec of document.querySelectorAll('.cp-pleg')) {
+      this._paintSection(sec, this._cpOpen.has(sec.dataset.pleg));
+      sec.querySelector('.cp-pleg-cab').addEventListener('click', () => this._toggleSection(sec.dataset.pleg));
+    }
+    $('cp-presumir').addEventListener('click', () => this._openBrag());
+    $('dp-compartir').addEventListener('click', () => this._shareBrag());
+    $('dp-guardar').addEventListener('click', () => this._saveBrag());
     $('cp-salir-grupo').addEventListener('click', () => this.h.onPartyLeave?.());
     $('cp-invitar-cerrar').addEventListener('click', () => this._closeInvite());
     $('cp-invitar-copiar').addEventListener('click', () => this.h.onPartyCopy?.());
@@ -2119,7 +2191,7 @@ export class Home {
       if (prepared || this.view !== view) return;
       prepared = true;
       if (view === 'clasificacion') this.renderTable();
-      if (view === 'competitivo') this.renderCompetitive();
+      if (view === 'competitivo') this.renderCompetitive({ entrada: true });
       if (view === 'tienda') this.progreso.renderTienda();
       if (view === 'logros') this.progreso.render();
       if (view === 'jugador') {
@@ -2250,7 +2322,7 @@ export class Home {
     return this.queue === 'sala' ? this.profile.rangoOnline : this.profile.rango;
   }
 
-  renderCompetitive() {
+  renderCompetitive({ entrada = false } = {}) {
     const r = this._queueRank();
     if (!r || !$('cp-insignia')) return;
     const p = this.profile;
@@ -2286,27 +2358,230 @@ export class Home {
     band.classList.toggle('en-colocacion', placing);
     $('cp-cola-rango').textContent = this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA';
     $('cp-liga').textContent = placing ? 'Sin clasificar' : k.label;
-    $('cp-pl').textContent = placing ? `Colocación: ${r.colocacion} de ${PLACEMENT_GAMES} partidas` : k.league.apex ? `${k.pl} PL` : `${k.pl} / 100 PL`;
+    // Tus PL (al entrar, suben desde cero) y su barra
+    const plBox = $('cp-pl');
+    if (placing) {
+      plBox.textContent = `Colocación: ${r.colocacion} de ${PLACEMENT_GAMES} partidas`;
+    } else {
+      let num = plBox.querySelector('b');
+      if (!num) {
+        num = el('b', {});
+        plBox.replaceChildren(num, el('span', {}));
+      }
+      plBox.lastChild.textContent = k.league.apex ? ' PL' : ' / 100 PL';
+      contar(num, k.pl, { de: entrada ? 0 : undefined, formato: (n) => formatNumber(Math.round(n)), ms: entrada ? 1100 : undefined });
+    }
     const frac = placing ? r.colocacion / PLACEMENT_GAMES : k.league.apex ? Math.min(1, k.pl / 300) : k.pl / 100;
-    $('cp-barra').style.setProperty('--p', frac.toFixed(3));
+    const bar = $('cp-barra');
+    if (entrada && !sinMovimiento()) {
+      bar.style.transition = 'none';
+      bar.style.transform = 'scaleX(0)';
+      void bar.offsetWidth;
+      bar.style.transition = '';
+    }
+    bar.style.transform = `scaleX(${Math.min(1, frac).toFixed(3)})`;
+    // Tus cifras, en fichas: victorias, derrotas, porcentaje, racha y escudo
+    const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
+    const streak = rankedStreak(hist);
     const losses = Math.max(0, r.partidas - r.victorias);
     const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
     $('cp-vd').replaceChildren(
-      el('span', { class: 'cp-v', text: `${r.victorias} V` }),
-      ' · ',
-      el('span', { class: 'cp-d', text: `${losses} D` }),
-      ` · ${pct} % de victorias`,
-      r.escudo ? el('span', { class: 'cp-escudo', title: 'No bajas de división en estas partidas', text: ` · 🛡 escudo ${r.escudo}` }) : '',
+      el('span', { class: 'cp-chip cp-v', text: `${r.victorias} V` }),
+      el('span', { class: 'cp-chip cp-d', text: `${losses} D` }),
+      el('span', { class: 'cp-chip', text: `${pct} %` }),
+      streak.sign > 0 && streak.n >= 2 ? el('span', { class: 'cp-chip cp-racha', title: 'Partidas seguidas sumando PL', text: `🔥 ${streak.n} seguidas` }) : '',
+      r.escudo ? el('span', { class: 'cp-chip cp-escudo', title: 'No bajas de división en estas partidas', text: `🛡 ${r.escudo}` }) : '',
     );
+    $('cp-presumir').hidden = placing && !r.partidas;
+    if (entrada && !sinMovimiento()) {
+      const rango = document.querySelector('.cp-rango');
+      rango.classList.remove('cp-entra');
+      void rango.offsetWidth;
+      rango.classList.add('cp-entra');
+      clearTimeout(this._entraT);
+      this._entraT = setTimeout(() => rango.classList.remove('cp-entra'), 1600);
+    }
     this._squadKey = null;
     this._renderSquad();
     this.renderQueue();
     this._renderHow(r);
-    this._renderLeagues(r);
-    this._renderSeasonStats(r);
-    this._renderRankedHistory(r);
-    this._renderTop(r);
-    this._renderRewards(r);
+    // Los apartados: el resumen de su cabecera siempre; el contenido, solo si están abiertos
+    this._sectionSummaries(r);
+    for (const key of this._cpOpen) this._renderSection(key, r);
+  }
+
+  /** Abre o pliega un apartado de Competitivo (y lo recuerda). */
+  _toggleSection(key, open) {
+    const sec = document.querySelector(`.cp-pleg[data-pleg="${key}"]`);
+    if (!sec) return;
+    const want = open ?? !this._cpOpen.has(key);
+    if (want === this._cpOpen.has(key)) return;
+    if (want) this._cpOpen.add(key);
+    else this._cpOpen.delete(key);
+    try {
+      localStorage.setItem('trinchera.cpAbiertos', JSON.stringify([...this._cpOpen]));
+    } catch {
+      /* sin almacenamiento */
+    }
+    if (want) this._renderSection(key, this._queueRank());
+    this._paintSection(sec, want);
+  }
+
+  _paintSection(sec, open) {
+    sec.classList.toggle('abierto', open);
+    sec.querySelector('.cp-pleg-cab').setAttribute('aria-expanded', String(open));
+    // Plegado no se lee ni se recorre con el tabulador
+    sec.querySelector('.cp-pleg-cuerpo').inert = !open;
+  }
+
+  /** Pinta el contenido de un apartado abierto. */
+  _renderSection(key, r) {
+    if (!r) return;
+    if (key === 'ligas') this._renderLeagues(r);
+    else if (key === 'temporada') this._renderSeasonStats(r);
+    else if (key === 'partidas') this._renderRankedHistory(r);
+    else if (key === 'mejores') this._renderTop(r);
+    else if (key === 'recompensas') this._renderRewards(r);
+    else if (key === 'guia') renderPlGuide(r, this.queue);
+  }
+
+  /**
+   * La cabecera de cada apartado plegado: una línea con lo importante y una
+   * vista previa (la escalera de ligas, la curva de tus PL, tus últimos
+   * resultados, el podio, tu premio y lo que te daría la próxima partida).
+   */
+  _sectionSummaries(r) {
+    if (!$('cp-res-ligas')) return;
+    const placing = inPlacement(r);
+    const k = rankOf(r.puntos);
+    const set = (key, text, ...vista) => {
+      $(`cp-res-${key}`).textContent = text;
+      $(`cp-vista-${key}`).replaceChildren(...vista.filter(Boolean));
+    };
+    // Ligas: ocho escalones, los superados encendidos y el tuyo latiendo
+    const cur = placing ? -1 : k.index;
+    const goal = placing ? null : nextGoal(r);
+    set(
+      'ligas',
+      placing ? `Juega la colocación (${r.colocacion}/${PLACEMENT_GAMES}) para entrar en tu liga` : goal ? `${k.label} · faltan ${goal.need} PL para ${goal.label}` : `${k.label} · la liga más alta`,
+      el('span', { class: 'cp-pips' }, ...LEAGUES.map((L, i) => el('i', { class: i === cur ? 'actual' : i < cur ? 'hecha' : '', style: `--c: ${L.color.join(', ')}` }))),
+    );
+    // Esta temporada: victorias y porcentaje, con la curva de tus PL
+    const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
+    const streak = rankedStreak(hist);
+    const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
+    const pts = hist.slice(0, 12).map((h) => h.puntos).reverse();
+    set(
+      'temporada',
+      r.partidas ? `${r.victorias} ${r.victorias === 1 ? 'victoria' : 'victorias'} en ${r.partidas} · ${pct} %${streak.n >= 2 ? (streak.sign > 0 ? ` · 🔥 ${streak.n} seguidas` : ` · ${streak.n} seguidas a la baja`) : ''}` : 'Aún no has jugado esta temporada',
+      pts.length >= 2 ? miniCurve(pts) : null,
+    );
+    // Partidas: la última y los cinco últimos resultados en color
+    const last = hist[0];
+    set(
+      'partidas',
+      last ? `Última: ${last.abandono ? '🏳️ ' : ''}${last.puesto ? `${last.puesto}.º de ${last.de}` : '—'} · ${last.delta ? `${last.delta > 0 ? '+' : '−'}${Math.abs(last.delta)} PL` : 'colocación'} · ${haceTiempo(last.fecha)}` : 'Tus partidas aparecerán aquí',
+      hist.length ? el('span', { class: 'cp-ultimas' }, ...hist.slice(0, 5).reverse().map((h) => el('i', { class: resultClass(h), title: h.delta ? `${h.delta > 0 ? '+' : '−'}${Math.abs(h.delta)} PL` : '' }))) : null,
+    );
+    // Mejores: tu puesto en la tabla de la temporada, o quién la lidera, y el podio
+    const L = this.ladder;
+    const rows = L.available ? L.rows.filter((x) => x.temporada === r.temporada) : [];
+    const mine = rows.findIndex((x) => x.id === L.myId);
+    set(
+      'mejores',
+      mine >= 0 ? `Vas ${mine + 1}.º de la temporada${this.queue === 'sala' ? ' (contra la IA)' : ''}` : rows.length ? `Líder: ${rows[0].nombre} · ${rankOf(rows[0].puntos).label}` : L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla aún no está disponible',
+      rows.length ? el('span', { class: 'cp-podio' }, ...rows.slice(0, 3).map((row) => badgeCanvas(row.puntos, 22))) : null,
+    );
+    // Recompensas: lo que te llevas ahora mismo al acabar la temporada
+    const best = r.partidas && !placing ? rankOf(Math.max(r.mejor, r.puntos)) : null;
+    set(
+      'recompensas',
+      best ? `Te llevas 🪙 ${formatNumber(seasonReward(Math.max(r.mejor, r.puntos)).coins)} por llegar a ${best.league.name}` : placing ? 'Acaba la colocación y sabrás tu premio de temporada' : 'Monedas al acabar la temporada según tu mejor liga',
+      best ? el('span', { class: 'cp-premio-mini', style: `--liga: ${best.league.color.join(', ')}`, text: best.league.name }) : null,
+    );
+    // Cómo funcionan los PL: lo que te daría ganar y quedar el último
+    const prev = previewResults(r, this.queue === 'sala' ? 'sala' : 'ia');
+    const win = prev.rows[0].delta;
+    const lose = prev.rows[prev.rows.length - 1].delta;
+    const sg = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0');
+    set(
+      'guia',
+      placing ? `Colocación: con tu nivel de ahora entrarías en ${prev.estimate}` : `Si ganas ${sg(win)} PL · si quedas el último ${sg(lose)} PL`,
+      placing ? null : el('span', { class: 'cp-deltas' }, el('b', { class: 'sube', text: sg(win) }), el('b', { class: 'baja', text: sg(lose) })),
+    );
+  }
+
+  /** Datos de tu tarjeta para presumir. */
+  _bragData() {
+    const p = this.profile;
+    const r = this._queueRank();
+    const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
+    const streak = rankedStreak(hist);
+    return {
+      r,
+      cola: this.queue,
+      temporada: seasonName(r.temporada),
+      nombre: p.nombre || 'Sin nombre',
+      colorNombre: nameColorOf(p),
+      titulo: titleName(p) || 'Recluta',
+      nivel: levelInfo(p.xp).level,
+      emblema: p.emblema,
+      marco: p.marco,
+      racha: streak.sign > 0 ? streak.n : 0,
+      mejor: r.partidas && !inPlacement(r) ? rankOf(Math.max(r.mejor, r.puntos)).label : '—',
+    };
+  }
+
+  /** «Presumir»: dibuja tu tarjeta de rango y la enseña con «Compartir» y «Guardar imagen». */
+  async _openBrag() {
+    const btn = $('cp-presumir');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const data = this._bragData();
+      const blob = await rankCard(data);
+      const k = rankOf(data.r.puntos);
+      this._brag = {
+        blob,
+        file: typeof File === 'function' ? new File([blob], 'trinchera-rango.png', { type: 'image/png' }) : null,
+        text: inPlacement(data.r) ? 'Estoy jugando la colocación en Trinchera. ¿Te atreves?' : `Soy ${k.label} en Trinchera (${formatNumber(k.pl)} PL). ¿Te atreves a alcanzarme?`,
+      };
+      if (this._bragUrl) URL.revokeObjectURL(this._bragUrl);
+      this._bragUrl = URL.createObjectURL(blob);
+      $('dp-imagen').src = this._bragUrl;
+      let share = false;
+      try {
+        share = !!(this._brag.file && navigator.canShare && navigator.canShare({ files: [this._brag.file] }));
+      } catch {
+        share = false;
+      }
+      $('dp-compartir').hidden = !share;
+      $('dp-nota').textContent = share ? 'Compártela con tus amigos o guárdala en tu galería.' : 'Guárdala y compártela donde quieras.';
+      abrirDialogo($('dialogo-presumir'), { foco: share ? '#dp-compartir' : '#dp-guardar' });
+      this.h.sound?.('nivel');
+    } catch {
+      this._flash('No se pudo crear tu tarjeta. Inténtalo otra vez.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async _shareBrag() {
+    const b = this._brag;
+    if (!b?.file) return;
+    try {
+      await navigator.share({ files: [b.file], title: 'Mi rango en Trinchera', text: b.text });
+    } catch (e) {
+      if (e?.name !== 'AbortError') this._saveBrag();
+    }
+  }
+
+  _saveBrag() {
+    if (!this._bragUrl) return;
+    const a = el('a', { href: this._bragUrl, download: 'trinchera-rango.png' });
+    document.body.append(a);
+    a.click();
+    a.remove();
   }
 
   /**
@@ -2350,7 +2625,6 @@ export class Home {
       this._howTip = true;
       attachTip($('cp-info'), () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#ffe08a">Cómo se puntúa</strong><div class="rt-fila"><span>${this.queue === 'sala' ? 'En línea' : 'Contra la IA'}</span><span class="rt-tipo">${esc(seasonName(this._queueRank().temporada))}</span></div></div><p class="rt-desc">${esc($('cp-como').textContent)}</p><p class="rt-linea">${esc(this._queueNote || '')}</p>`);
     }
-    renderPlGuide(r, this.queue);
     $('cp-como').textContent = online
       ? `En línea: tus puntos salen de quién queda por delante de quién entre las personas de la sala (Elo, con el nivel de cada una) y, un poco, de tu puesto entre todas las naciones. Abandonar cuenta como quedar el último. Si se pierde al anfitrión, la partida se anula: no cuenta para nadie. Las ${PLACEMENT_GAMES} primeras partidas de la temporada son de colocación.`
       : `Contra la IA: cuenta tu puesto final entre las ${RANKED_AI.bots + 1} naciones, comparado con lo que se espera de tu nivel frente a esa dificultad (la IA se ajusta a tu liga). Abandonar cuenta como quedar el último. Es el rango de la tabla de la temporada. Las ${PLACEMENT_GAMES} primeras partidas son de colocación.`;
@@ -2698,16 +2972,7 @@ export class Home {
     const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
     const games = hist.filter((h) => !h.abandono && h.de > 0);
     const avg = games.length ? games.reduce((a, h) => a + h.puesto, 0) / games.length : 0;
-    // Racha: del último resultado hacia atrás, mientras sea del mismo signo
-    let streak = 0;
-    let sign = 0;
-    for (const h of hist) {
-      const sg = h.delta > 0 || (h.delta === 0 && h.puesto === 1) ? 1 : h.delta < 0 || h.abandono ? -1 : 0;
-      if (!sg) break;
-      if (!sign) sign = sg;
-      if (sg !== sign) break;
-      streak++;
-    }
+    const { n: streak, sign } = rankedStreak(hist);
     const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
     const ring = el('span', { class: 'cp-anillo', style: `--p: ${pct / 100}`, 'aria-hidden': 'true' }, el('span', { text: `${pct}%` }));
     const card = (label, value, extra = null) => el('div', { class: 'cp-cifra' }, extra, el('strong', { text: value }), el('small', { text: label }));
@@ -2753,19 +3018,10 @@ export class Home {
       list.replaceChildren(el('li', { class: 'cp-vacio' }, emptyState('⚔', 'Aún no hay clasificatorias esta temporada', 'Tus partidas aparecerán aquí con el puesto y los puntos que ganes o pierdas.')));
       return;
     }
-    const ago = (t) => {
-      const m = Math.round((Date.now() - t) / 60000);
-      if (m < 60) return `hace ${Math.max(1, m)} min`;
-      const h = Math.round(m / 60);
-      if (h < 24) return `hace ${h} h`;
-      const d = Math.round(h / 24);
-      return `hace ${d} día${d === 1 ? '' : 's'}`;
-    };
     list.replaceChildren(
       ...hist.map((h) => {
         const won = !h.abandono && !h.anulada && h.puesto === 1;
-        const good = won || h.delta > 0;
-        const cls = h.anulada ? 'neutra' : won ? 'victoria' : good ? 'buena' : h.delta < 0 ? 'derrota' : 'neutra';
+        const cls = resultClass(h);
         // Rendido o fuera: su puesto de retirada (sin castigo aparte), con la bandera blanca
         const where = h.puesto ? `${h.puesto}.º de ${h.de}` : '—';
         const title = h.anulada ? 'Anulada' : h.abandono ? `🏳️ ${where}` : won ? 'Victoria' : where;
@@ -2775,7 +3031,7 @@ export class Home {
           el('span', { class: 'cp-res' }, el('strong', { text: title })),
           el('span', { class: 'cp-tras' }, badgeCanvas(h.puntos, 18)),
           el('span', { class: 'cp-delta', text: delta }),
-          el('small', { class: 'cp-cuando', text: ago(h.fecha) }));
+          el('small', { class: 'cp-cuando', text: haceTiempo(h.fecha) }));
         attachTip(li, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#fff">${esc(title)}</strong><div class="rt-fila"><span>${esc(rankOf(h.puntos).label)}</span><span class="rt-tipo">${esc(delta)}</span></div></div><p class="rt-linea">${esc(detail)}</p><p class="rt-linea">${esc(new Date(h.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</p>`);
         return li;
       }),
@@ -2828,7 +3084,11 @@ export class Home {
   setLadder(state) {
     this.ladder = { ...this.ladder, ...state };
     if (this.view === 'clasificacion' && this.table === 'rangos') this.renderTable();
-    if (this.view === 'competitivo') this._renderTop(this._queueRank());
+    if (this.view === 'competitivo') {
+      const r = this._queueRank();
+      this._sectionSummaries(r);
+      if (this._cpOpen.has('mejores')) this._renderTop(r);
+    }
   }
 
   _ranksTable() {
