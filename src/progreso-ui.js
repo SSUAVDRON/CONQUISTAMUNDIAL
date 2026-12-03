@@ -14,6 +14,7 @@ import { RARITIES } from './skins.js';
 import { estClass } from './estandartes.js';
 import { drawRankBadge, drawReward, drawTrincheraBackdrop, rewardImage } from './arte-progreso.js';
 import { contar, mostrar, sinMovimiento } from './movimiento.js';
+import { FxCofre } from './cofre-fx.js';
 
 const $ = (id) => document.getElementById(id);
 const DIA = 86400000;
@@ -830,84 +831,267 @@ export class ProgresoUI {
   }
 
   /**
-   * Apertura de un cofre: tiembla, se abre con un destello y enseña lo que
-   * ha salido (ya está anotado antes de verlo). Se puede saltar; si sale un
-   * objeto nuevo, «Equipar».
+   * Apertura de un cofre (lo que sale ya está anotado antes de verlo): cae y
+   * rebota, tiembla cada vez más mientras la luz de lo mejor que trae (el
+   * color de su rareza) se escapa por la tapa, revienta con un destello,
+   * monedas y chispas, y las cartas salen volando del cofre y se dan la
+   * vuelta una a una. Tocar abre antes y, ya abierto, enseña todo; «Saltar»
+   * o Escape van al final. Sin animaciones se ve el final directamente.
    */
   _abrirAnimacion(tipo, res) {
     const def = COFRES[tipo];
-    const lienzo = el('canvas', { class: 'pz-abrir-lienzo', width: 440, height: 440, 'aria-hidden': 'true' });
-    const premios = el('div', { class: 'pz-abrir-premios', 'aria-live': 'polite' });
-    const saltar = el('button', { type: 'button', class: 'pz-abrir-saltar' }, 'Saltar');
-    const botones = el('div', { class: 'pz-abrir-botones', hidden: true });
-    const capa = el('div', { class: 'pz-abrir', role: 'dialog', 'aria-modal': 'true', 'aria-label': def.nombre },
-      el('div', { class: 'pz-abrir-rayos', 'aria-hidden': 'true' }),
-      el('strong', { class: 'pz-abrir-tit', text: def.nombre }),
-      lienzo, premios, botones, saltar);
-    document.body.append(capa);
-    const ctx = lienzo.getContext('2d');
+    const quieto = sinMovimiento();
+    const rarId = res.objeto ? res.rareza : null;
+    const rar = rarId ? RARITIES[rarId] || RARITIES.comun : null;
+    const luz = rar && rarId !== 'comun' ? rar.color : '#ffd36b';
+    const especial = rarId === 'epico' || rarId === 'legendario';
+    const item = res.objeto ? objetoPorClave(res.objeto) : null;
     const antes = monedasDe(this.p) - res.total;
-    const t0 = performance.now();
-    const DUR = sinMovimiento() ? 0 : 1300;
+
+    // Las cartas (ya en su sitio, para que nada se mueva al salir)
+    const carta = (clase, estilo, ...hijos) => el('div', { class: `pz-premio${clase}`, style: estilo }, el('span', { class: 'pz-premio-dorso', 'aria-hidden': 'true' }), ...hijos);
+    const cifra = el('strong', { text: `+${num(res.monedas)}` });
+    const tarjetas = [carta('', '', img('monedas', 72), cifra, el('small', { text: 'monedas' }))];
+    if (res.objeto) {
+      const arte = el('div', { class: 'pz-premio-arte' });
+      try {
+        arte.append(this.home._itemIcon(item, 72));
+      } catch {
+        arte.append(img('marco', 72));
+      }
+      tarjetas.push(carta(` pz-premio-obj${res.repetido ? ' repetido' : ''}${especial ? ' top' : ''}`, `--rar:${rar.color}`,
+        el('span', { class: 'pz-rareza', text: rar.name }),
+        arte,
+        el('strong', { text: item ? item.name : res.objeto }),
+        el('small', { text: res.repetido ? `Ya lo tenías: +${num(res.compensacion)} monedas` : '¡Nuevo!' })));
+    } else if (res.compensacion) tarjetas.push(carta('', '', img('moneda', 56), el('strong', { text: `+${num(res.compensacion)}` }), el('small', { text: 'por repetido' })));
+    const equipable = item && !res.repetido && EQUIPAR[item.cat];
+    const botones = el('div', { class: 'pz-abrir-botones espera' },
+      ...[
+        equipable ? el('button', { type: 'button', class: 'pz-boton-oro', onclick: () => { EQUIPAR[item.cat](this.p, item.id); this._sound('equipar'); this.home._profileChanged?.(); cerrar(); } }, 'Equipar') : null,
+        el('button', { type: 'button', class: equipable ? 'pz-boton-sec' : 'pz-boton-oro', onclick: () => cerrar() }, 'Continuar'),
+      ].filter(Boolean));
+
+    const fxLienzo = el('canvas', { class: 'pz-abrir-fx', 'aria-hidden': 'true' });
+    const destello = el('div', { class: 'pz-abrir-destello', 'aria-hidden': 'true' });
+    const tit = el('strong', { class: 'pz-abrir-tit', text: def.nombre });
+    const hueco = el('div', { class: 'pz-abrir-cofre', 'aria-hidden': 'true' }, el('span', { class: 'pz-abrir-pista', text: 'Toca para abrir' }));
+    const premios = el('div', { class: 'pz-abrir-premios espera', 'aria-live': 'polite' }, ...tarjetas);
+    const saltar = el('button', { type: 'button', class: 'pz-abrir-saltar' }, 'Saltar');
+    const capa = el('div', { class: 'pz-abrir', role: 'dialog', 'aria-modal': 'true', 'aria-label': def.nombre, style: `--luz:${luz}` },
+      el('div', { class: 'pz-abrir-rayos', 'aria-hidden': 'true' }),
+      fxLienzo, destello, tit, hueco, premios, botones, saltar);
+    document.body.append(capa);
+    const fx = new FxCofre(fxLienzo);
+
+    // Tiempos (s): cae, rebota, se carga y se abre (antes si se toca)
+    const T_CAE = 0.42;
+    const T_CARGA = 0.7;
+    const DUR_CARTA = 800;
+    let tAbre = 1.75;
     let abierto = false;
     let fin = false;
-    let raf = 0;
-    const dibujar = (now) => {
+    let tFin = 0;
+    let altoIni = 0;
+    let chispasAcc = 0;
+    const sono = {};
+    const timers = [];
+    const anims = [];
+    const t0 = performance.now();
+    const despues = (ms, fn) => timers.push(setTimeout(fn, ms));
+    // Dónde está el cofre en la pantalla (en px CSS)
+    const sitio = () => {
+      const r = hueco.getBoundingClientRect();
+      const size = r.width * 0.68;
+      return { cx: r.left + r.width / 2, cy: r.top + r.height * 0.54, size, boca: r.top + r.height * 0.54 - size * 0.1 };
+    };
+    const temblor = (px, ms) => {
+      if (!quieto) capa.animate([{ transform: 'none' }, { transform: `translate(${-px}px, ${px * 0.6}px)` }, { transform: `translate(${px * 0.8}px, ${-px * 0.7}px)` }, { transform: `translate(${-px * 0.4}px, ${px * 0.3}px)` }, { transform: 'none' }], { duration: ms, easing: 'ease-out' });
+    };
+
+    fx.escena = (ctx, now, dt) => {
       const t = (now - t0) / 1000;
-      ctx.clearRect(0, 0, 440, 440);
-      const sh = !abierto && t < 0.75 ? Math.sin(t * 46) * (2 + t * 10) : 0;
-      ctx.save();
-      ctx.translate(sh, 0);
+      const { cx, cy, size } = sitio();
+      if (!(size > 0)) return !fin;
+      let alto = 0;
+      let sx = 1;
+      let sy = 1;
+      let rot = 0;
+      let tapa = 0;
+      let brillo = 0;
+      if (abierto) {
+        const a = (now - t0) / 1000 - tAbre;
+        const pop = !quieto && a < 2 ? 0.24 * Math.exp(-a * 6) * Math.cos(a * 17) : 0;
+        sx = 1 + pop;
+        sy = 1 + pop;
+        brillo = 1;
+      } else if (t < T_CAE) {
+        if (!altoIni) altoIni = ((cy + size * 0.6) / size) * 100;
+        const f = t / T_CAE;
+        alto = altoIni * (1 - f * f);
+      } else {
+        const a = t - T_CAE;
+        if (!sono.cae) {
+          sono.cae = true;
+          this._sound('cofreCae');
+          fx.polvo(cx, cy + size * 0.38, 18);
+          temblor(4, 180);
+        }
+        // Aplastado al caer y un saltito
+        const sq = 0.2 * Math.exp(-a * 9) * Math.cos(a * 26);
+        sy = 1 - sq;
+        sx = 1 + sq * 0.7;
+        if (a > 0.06 && a < 0.26) alto = 6 * Math.sin((Math.PI * (a - 0.06)) / 0.2);
+        if (t >= T_CARGA) {
+          const k = Math.min(1, (t - T_CARGA) / Math.max(0.3, tAbre - T_CARGA));
+          if (!sono.carga && tAbre - t > 0.6) {
+            sono.carga = true;
+            this._sound('cofreCarga');
+          }
+          capa.classList.add('carga');
+          rot = Math.sin(t * 36) * (0.012 + 0.07 * k * k);
+          alto += 4 * k * Math.abs(Math.sin(t * 10));
+          tapa = k ** 1.4 * (0.3 + 0.5 * Math.max(0, Math.sin(t * 21)));
+          brillo = k;
+          // Se encoge justo antes de reventar
+          const pre = 1 - Math.min(1, Math.max(0, (tAbre - t) / 0.14));
+          sy *= 1 - 0.1 * pre;
+          sx *= 1 + 0.06 * pre;
+          // Chispas de su color que suben por la rendija
+          chispasAcc += dt * (8 + 46 * k);
+          while (chispasAcc >= 1) {
+            chispasAcc -= 1;
+            fx.chispas(cx + (Math.random() - 0.5) * size * 0.6, cy - size * 0.12, 1, luz, { ang: -Math.PI / 2, abre: 0.9, vel: 150, g: -50, vida: 0.9, size: 6 });
+          }
+        }
+        if (!sono.abre && t >= tAbre - 0.3) {
+          sono.abre = true;
+          this._sound('cofreAbre');
+        }
+        if (t >= tAbre) abrir();
+      }
+      // Aura de su color alrededor del cofre
+      if (brillo > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 1.5);
+        g.addColorStop(0, `${luz}${Math.round(0x55 * brillo).toString(16).padStart(2, '0')}`);
+        g.addColorStop(1, `${luz}00`);
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - size * 1.5, cy - size * 1.5, size * 3, size * 3);
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      const suelo = cy + size * 0.36;
+      ctx.translate(cx, suelo);
+      ctx.rotate(rot);
+      ctx.scale(sx, sy);
       try {
-        drawReward(ctx, `cofre-${tipo}`, 220, 236, 300, { abierto, brillo: abierto ? 1 : Math.min(1, t / 0.75), t });
+        drawReward(ctx, `cofre-${tipo}`, 0, -size * 0.36, size, { abierto, brillo, t, tapa, alto, luz });
       } catch {
         /* sin arte */
       }
-      ctx.restore();
-      if (!fin) raf = requestAnimationFrame(dibujar);
+      // Cuando ya está todo a la vista, unos segundos más de brillo y quieto
+      return !(fin && now - tFin > 3500);
     };
-    const abrir = () => {
-      if (abierto) return;
-      abierto = true;
-      capa.classList.add('abierto');
-    };
-    const mostrarPremios = () => {
+
+    const final = () => {
       if (fin) return;
       fin = true;
-      abrir();
-      cancelAnimationFrame(raf);
-      dibujar(t0 + 2000);
+      tFin = performance.now();
+      timers.forEach(clearTimeout);
       saltar.hidden = true;
-      const tarjetas = [el('div', { class: 'pz-premio' }, img('monedas', 72), el('strong', { text: `+${num(res.monedas)}` }), el('small', { text: 'monedas' }))];
-      let item = null;
-      if (res.objeto) {
-        item = objetoPorClave(res.objeto);
-        const rar = RARITIES[res.rareza] || RARITIES.comun;
-        const arte = el('div', { class: 'pz-premio-arte' });
-        try {
-          arte.append(this.home._itemIcon(item, 72));
-        } catch {
-          arte.append(img('marco', 72));
+      capa.classList.remove('carga');
+      premios.classList.remove('espera');
+      botones.classList.remove('espera');
+      if (!quieto) botones.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      botones.querySelector('button')?.focus({ preventScroll: true });
+      fx.mover();
+    };
+
+    // Cada carta al darse la vuelta
+    const revelar = (n, sonar = true) => {
+      n.classList.add('brilla');
+      const r = n.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (n === tarjetas[0]) {
+        contar(cifra, res.monedas, { de: 0, ms: sonar ? 700 : 0, formato: (v) => `+${num(v)}` });
+        if (sonar) {
+          this._sound('monedas');
+          if (!quieto) fx.chispas(x, y, 16, '#ffd36b', { vel: 260, vida: 0.7, size: 7 });
         }
-        tarjetas.push(el('div', { class: `pz-premio pz-premio-obj${res.repetido ? ' repetido' : ''}`, style: `--rar:${rar.color}` },
-          el('span', { class: 'pz-rareza', text: rar.name }),
-          arte,
-          el('strong', { text: item ? item.name : res.objeto }),
-          el('small', { text: res.repetido ? `Ya lo tenías: +${num(res.compensacion)} monedas` : '¡Nuevo!' })));
-      } else if (res.compensacion) tarjetas.push(el('div', { class: 'pz-premio' }, img('moneda', 56), el('strong', { text: `+${num(res.compensacion)}` }), el('small', { text: 'por repetido' })));
-      premios.replaceChildren(...tarjetas);
-      if (!sinMovimiento()) tarjetas.forEach((n, i) => n.animate([{ opacity: 0, transform: 'translateY(16px) scale(0.85)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 120, easing: 'cubic-bezier(0.2, 1.3, 0.4, 1)', fill: 'both' }));
-      const equipable = item && !res.repetido && EQUIPAR[item.cat];
-      botones.replaceChildren(
-        equipable ? el('button', { type: 'button', class: 'pz-boton-oro', onclick: () => { EQUIPAR[item.cat](this.p, item.id); this._sound('equipar'); this.home._profileChanged?.(); cerrar(); } }, 'Equipar') : null,
-        el('button', { type: 'button', class: equipable ? 'pz-boton-sec' : 'pz-boton-oro', onclick: () => cerrar() }, 'Continuar'),
-      );
-      botones.hidden = false;
-      botones.querySelector('button')?.focus();
-      this._sound('monedas');
+        return;
+      }
+      if (especial) {
+        tit.textContent = `¡${rar.name}!`;
+        tit.classList.add('raro');
+        if (sonar && !quieto) {
+          tit.animate([{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'scale(0.92)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(0.2, 1, 0.4, 1)' });
+          fx.confeti(x, y - r.height * 0.3, 80, [luz, '#ffd36b', '#ffffff', '#ffe6a3'], { vel: 640 });
+          fx.onda(x, y, luz, { r: r.width * 1.2, vida: 0.7, ancho: 8 });
+        }
+      }
+      if (sonar) {
+        this._sound(especial ? 'cofreRaro' : 'reclamar');
+        if (!quieto) fx.chispas(x, y, especial ? 40 : 22, luz, { vel: especial ? 480 : 320, vida: 0.9, size: 9 });
+      }
+    };
+
+    // Revienta: destello, temblor, onda, chispas y monedas; luego salen las cartas
+    function abrir() {
+      if (abierto) return;
+      abierto = true;
+      tAbre = (performance.now() - t0) / 1000;
+      capa.classList.remove('carga');
+      capa.classList.add('abierto');
+      premios.classList.remove('espera');
+      if (quieto) return;
+      const { cx, boca, size } = sitio();
+      destello.animate([{ opacity: 0.8 }, { opacity: 0 }], { duration: 480, easing: 'ease-out' });
+      temblor(9, 320);
+      fx.onda(cx, boca, luz, { r: size * 1.5, vida: 0.7, ancho: 12 });
+      fx.onda(cx, boca, '#fff6d6', { r: size * 0.9, vida: 0.45, ancho: 6 });
+      fx.chispas(cx, boca, 70, luz, { vel: 720, vida: 1.1, size: 12 });
+      fx.chispas(cx, boca, 28, '#ffe6a3', { vel: 520, vida: 0.9, size: 9 });
+      fx.monedas(cx, boca, Math.max(8, Math.min(26, Math.round(6 + res.monedas / 8))));
+      if (especial) fx.confeti(cx, boca, 70, [luz, '#ffd36b', '#ffffff'], { vel: 700 });
+      tarjetas.forEach((n, i) => {
+        const delay = 300 + i * 380;
+        const r = n.getBoundingClientRect();
+        const dx = cx - (r.left + r.width / 2);
+        const dy = boca - (r.top + r.height / 2);
+        const P = 'perspective(800px)';
+        anims.push(n.animate([
+          { transform: `${P} translate(${dx}px, ${dy}px) scale(0.15) rotateY(180deg)`, opacity: 0, easing: 'cubic-bezier(0.15, 0.8, 0.3, 1)' },
+          { opacity: 1, offset: 0.14 },
+          { transform: `${P} translate(0px, -26px) scale(1.05) rotateY(180deg)`, offset: 0.5, easing: 'ease-in' },
+          { transform: `${P} translate(0px, -12px) scale(1.1) rotateY(90deg)`, offset: 0.7, easing: 'cubic-bezier(0.2, 1.5, 0.4, 1)' },
+          { transform: `${P} translate(0px, 0px) scale(1) rotateY(0deg)`, opacity: 1 },
+        ], { duration: DUR_CARTA, delay, fill: 'backwards' }));
+        anims.push(n.querySelector('.pz-premio-dorso').animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0, offset: 0.71 }, { opacity: 0 }], { duration: DUR_CARTA, delay, fill: 'backwards' }));
+        despues(delay + DUR_CARTA * 0.7, () => revelar(n));
+      });
+      despues(300 + (tarjetas.length - 1) * 380 + DUR_CARTA + 250, final);
+    }
+
+    // Saltar: todo a la vista ya
+    const terminar = () => {
+      if (fin) return;
+      timers.forEach(clearTimeout);
+      const yaAbierto = abierto;
+      abrir();
+      anims.forEach((a) => a.finish());
+      tarjetas.forEach((n) => revelar(n, false));
+      if (!yaAbierto) this._sound(especial ? 'cofreRaro' : 'monedas');
+      final();
+    };
+    const adelantar = () => {
+      if (abierto) return;
+      const t = (performance.now() - t0) / 1000;
+      tAbre = Math.max(T_CARGA + 0.3, Math.min(tAbre, t + 0.3));
     };
     const cerrar = () => {
-      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      fx.destroy();
       capa.remove();
       document.removeEventListener('keydown', tecla);
       this.home.renderChip?.();
@@ -918,20 +1102,26 @@ export class ProgresoUI {
     const tecla = (e) => {
       if (e.key === 'Escape') {
         if (fin) cerrar();
-        else mostrarPremios();
+        else terminar();
       }
     };
     document.addEventListener('keydown', tecla);
-    saltar.addEventListener('click', mostrarPremios);
-    lienzo.addEventListener('click', () => (fin ? null : mostrarPremios()));
-    this._sound('cofreAbre');
-    if (!DUR) {
-      mostrarPremios();
+    saltar.addEventListener('click', terminar);
+    capa.addEventListener('click', (e) => {
+      if (fin || e.target.closest('button')) return;
+      if (abierto) terminar();
+      else adelantar();
+    });
+    if (quieto) {
+      this._sound('cofreAbre');
+      abrir();
+      tarjetas.forEach((n) => revelar(n, false));
+      final();
+      fx.frame();
       return;
     }
-    raf = requestAnimationFrame(dibujar);
-    setTimeout(abrir, 760);
-    setTimeout(mostrarPremios, DUR);
+    saltar.focus({ preventScroll: true });
+    fx.mover();
   }
 
   /** Nuevo rango: insignia grande, nombre y fanfarria. */

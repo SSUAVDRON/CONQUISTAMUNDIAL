@@ -41,9 +41,9 @@ const MAX_SAME = { hover: 1, click: 2, tick: 2, cuenta: 2, boom: 4, boomGrande: 
 /** Importancia: 3, fanfarrias y avisos; 2, la interfaz; 1 (el resto), la batalla de fondo. */
 const PRIO = {
   victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
-  alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
+  alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, cofreRaro: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
   click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
-  tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2,
+  tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2, cofreCae: 2, cofreCarga: 2,
 };
 /** Efectos con varias versiones horneadas (para que repetidos no suenen idénticos). */
 const VARIANTS = { boom: 3, boomGrande: 2, cannon: 3, intercept: 2, missile: 2, coin: 2, coins: 2, monedas: 2, build: 2, click: 2, capture: 2, land: 2, sink: 2 };
@@ -897,6 +897,29 @@ export const SFX = {
     [midi('D5'), midi('F#5'), midi('A5'), midi('D6'), midi('F#6'), midi('A6')].forEach((m, i) => s.ins.pluck(s.sfxBus, t + 0.36 + i * 0.07, m, 0.16 * v, { rev: 0.55, dur: 1.2, bright: 4200 }));
     s._noiseBurst(t + 0.82, 'lowpass', 2600, 380, 0.4, 0.12 * v, { attack: 0.02, reverb: 0.4 });
     s.ins.bell(s.sfxBus, t + 0.82, midi('D6'), 0.2 * v, { dur: 1.4, rev: 0.6 });
+  },
+  // El cofre cae y golpea el suelo: golpe sordo de madera, retumbe y polvo
+  cofreCae: (s, t, v) => {
+    s.ins.drum(s.sfxBus, t, 'madera', 0.55 * v);
+    s._tone(t, 'sine', 120, 42, 0.26, 0.3 * v);
+    s._noiseBurst(t, 'lowpass', 1100, 220, 0.32, 0.12 * v);
+  },
+  // Carga antes de abrirse: traqueteo de la tapa que se acelera y un brillo que sube
+  cofreCarga: (s, t, v) => {
+    for (let i = 0; i < 10; i++) {
+      const d = 1.05 * (1 - (1 - i / 10) ** 1.7);
+      s._noiseBurst(t + d, 'bandpass', 680 + i * 45, 560, 0.035, (0.035 + i * 0.008) * v, { q: 5 });
+    }
+    s._tone(t + 0.1, 'sine', 520, 2100, 1.05, 0.028 * v, { attack: 0.85, reverb: 0.45 });
+    s._noiseBurst(t + 0.3, 'highpass', 4000, 9000, 0.85, 0.03 * v, { attack: 0.7, reverb: 0.3 });
+  },
+  // Premio épico o legendario: llamada corta de cuernos, coro y campana
+  cofreRaro: (s, t, v) => {
+    [['A4', 0, 0.1], ['D5', 0.1, 0.1], ['F#5', 0.2, 0.1]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.14 * v));
+    s.ins.horn(s.sfxBus, t + 0.3, midi('A5'), 0.9, 0.16 * v, { rev: 0.5 });
+    s.ins.choir(s.sfxBus, t + 0.3, [midi('D4'), midi('A4'), midi('D5'), midi('F#5')], 1, 0.14 * v, { attack: 0.15 });
+    s.ins.bell(s.sfxBus, t + 0.3, midi('D6'), 0.22 * v, { dur: 1.6, rev: 0.6 });
+    [2349, 2960, 3520, 4699, 5920].forEach((f, i) => s._tone(t + 0.36 + i * 0.06, 'sine', f, f, 0.3, 0.03 * v, { reverb: 0.5 }));
   },
   // Compra hecha: mecanismo de caja registradora, cajón y dos campanillas
   compra: (s, t, v) => {

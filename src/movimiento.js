@@ -247,14 +247,15 @@ export function contar(el, a, o = {}) {
   const de = o.de ?? el._cifra ?? a;
   el._cifra = a;
   cancelAnimationFrame(el._cuenta || 0);
-  if (de === a || sinMovimiento()) {
+  const ms = o.ms ?? Math.min(900, 380 + Math.abs(a - de) * 4);
+  if (de === a || !(ms > 0) || sinMovimiento()) {
     el.textContent = fmt(a);
     return;
   }
-  const ms = o.ms ?? Math.min(900, 380 + Math.abs(a - de) * 4);
   const t0 = performance.now();
   const paso = (now) => {
-    const t = Math.min(1, (now - t0) / ms);
+    // (el primer fotograma puede llevar una hora un poco anterior a t0)
+    const t = Math.min(1, Math.max(0, (now - t0) / ms));
     const k = 1 - (1 - t) ** 3;
     el.textContent = fmt(de + (a - de) * k);
     if (t < 1) el._cuenta = requestAnimationFrame(paso);

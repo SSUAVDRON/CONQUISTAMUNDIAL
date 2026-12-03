@@ -574,7 +574,22 @@ function chestBeams(ctx, t, c) {
 
 function chest(ctx, o, pal) {
   const { abierto, t } = o;
-  shadow(ctx, 39, 48, 7);
+  // En el aire (al caer) la sombra se queda en el suelo y encoge
+  const alto = Math.max(0, o.alto || 0);
+  shadow(ctx, 39, 48 * (1 - Math.min(0.55, alto / 140)), 7);
+  if (alto) ctx.translate(0, -alto);
+  // Tapa que se levanta un poco antes de abrirse: deja escapar la luz del tesoro
+  const tapa = abierto || GRIS ? 0 : clamp(+o.tapa || 0, 0, 1);
+  const luz = o.luz || '#ffd87a';
+  const levanta = () => {
+    ctx.translate(Math.sin(t * 27) * tapa * 1.5, -tapa * 13);
+    ctx.rotate(Math.sin(t * 31) * tapa * 0.05);
+  };
+  if (tapa) {
+    rr(ctx, -41, -24, 82, 18, 3);
+    ctx.fillStyle = lin(ctx, 0, -24, 0, -6, [[0, luz], [0.55, '#fff6d6'], [1, '#ffffff']]);
+    ctx.fill();
+  }
   if (pal.brasa) {
     // aura de brasa: halo que late y rayos solo por arriba
     halo(ctx, 0, 0, 56, pal.brasa, 0.5 + 0.12 * Math.sin(t * 2.4));
@@ -594,6 +609,11 @@ function chest(ctx, o, pal) {
     ctx.fill();
     halo(ctx, 0, -10, 30, '#ffe7a0', 0.5);
     chestTreasure(ctx, t);
+  } else if (tapa) {
+    ctx.save();
+    levanta();
+    chestLid(ctx, pal, false);
+    ctx.restore();
   } else {
     chestLid(ctx, pal, false);
   }
@@ -618,7 +638,30 @@ function chest(ctx, o, pal) {
     }
     ctx.restore();
   }
-  chestLock(ctx, pal, abierto);
+  if (tapa) {
+    // la luz que sale por la rendija: haces hacia arriba y resplandor
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, tapa * 1.3);
+    ctx.fillStyle = lin(ctx, 0, -10, 0, -70, [[0, '#fff6d6', 0.9], [0.35, luz, 0.45], [1, luz, 0]]);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const x = -34 + i * 13.6 + Math.sin(t * 3 + i * 2.1) * 2;
+      const w = i % 2 ? 2.2 : 3.6;
+      ctx.moveTo(x - w, -9);
+      ctx.lineTo(x + w, -9);
+      ctx.lineTo(x + w * 2.6 + (x / 40) * 10, -66);
+      ctx.lineTo(x - w * 2.6 + (x / 40) * 10, -66);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
+    halo(ctx, 0, -12, 56, luz, 0.6 * tapa);
+    ctx.save();
+    levanta();
+    chestLock(ctx, pal, false);
+    ctx.restore();
+  } else chestLock(ctx, pal, abierto);
   if (!abierto && !pal.candado) {
     sparkle(ctx, -30, -26, 5.5, twinkle(t, 0.8));
     sparkle(ctx, 36, -6, 4, twinkle(t, 2.9));
@@ -1717,21 +1760,22 @@ const BRILLO = { destello: '#b46bff', 'cofre-campana': '#7cc0ff', 'cofre-comanda
 /**
  * Dibuja el premio `kind` centrado en (cx, cy) dentro de un cuadrado de lado
  * `size`. opts: { abierto (cofres), gris (bloqueado), brillo (0-1, halo y
- * rayos), t (segundos, para el parpadeo de las chispas) }. Devuelve false si
- * no conoce el tipo.
+ * rayos), t (segundos, para el parpadeo de las chispas), y en los cofres:
+ * tapa (0-1, se levanta y sale luz), alto (en el aire, en centésimas de
+ * `size`) y luz (color del brillo) }. Devuelve false si no conoce el tipo.
  */
 export function drawReward(ctx, kind, cx, cy, size, opts = {}) {
   const fn = DIBUJOS[kind];
   if (!fn || !(size > 0)) return false;
   const prev = GRIS;
   GRIS = !!opts.gris || kind === 'cofre-cerrado-gris';
-  const o = { abierto: !!opts.abierto, brillo: GRIS ? 0 : clamp(+opts.brillo || 0, 0, 1), t: +opts.t || 0 };
+  const o = { abierto: !!opts.abierto, brillo: GRIS ? 0 : clamp(+opts.brillo || 0, 0, 1), t: +opts.t || 0, tapa: +opts.tapa || 0, alto: +opts.alto || 0, luz: opts.luz };
   ctx.save();
   try {
     ctx.translate(cx, cy);
     ctx.scale(size / 100, size / 100);
     if (o.brillo > 0) {
-      const c = BRILLO[kind] || '#ffd87a';
+      const c = o.luz || BRILLO[kind] || '#ffd87a';
       rays(ctx, 0, 0, 50, c, 0.3 * o.brillo, o.t * 0.3, 12);
       halo(ctx, 0, 0, 50, c, 0.55 * o.brillo);
     }
