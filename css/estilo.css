@@ -8503,3 +8503,35 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   .col-emoji { font-size: 42px; }
   .col-grupo { font-size: 13.5px; margin-top: 6px; }
 }
+
+/* =====================================================================
+   Barrido de fallos (dic-2026)
+   Barra de arriba del móvil: las tres cifras caben enteras. Con tropas y
+   oro en miles, «0.27%» se cortaba por la mitad; el hueco flexible y la
+   separación entre botones se comían ese sitio */
+@media (max-width: 720px) {
+  html body #hud.hud3 #barra-superior { gap: 4px; }
+  html body #hud.hud3 .bs-hueco { display: none; }
+  html body #hud.hud3 .bs-reloj { margin-left: auto; padding: 0 3px; }
+  /* El objetivo y la clasificación, opacos: los rótulos del mapa se transparentaban */
+  html body #hud.hud3 #objetivo, html body #hud.hud3 #clasificacion { background-color: rgba(10, 14, 25, 0.97); }
+}
+@media (max-width: 400px) {
+  /* Estrecho (iPhone, Galaxy, SE): sin el escudo (se aplastaba) y cifras algo menores */
+  html body #hud.hud3 .bs-nacion { display: none; }
+  html body #hud.hud3 .bs-dato { padding: 0 4px; column-gap: 3px; }
+  html body #hud.hud3 .bs-valor { font-size: 11.5px; }
+  html body #hud.hud3 .bs-ic { width: 13px; height: 13px; }
+  html body #hud.hud3 .bs-reloj { font-size: 11px; padding: 0 1px; }
+  html body #hud.hud3 #reloj { min-width: 5ch; }
+}
+@media (max-width: 350px) {
+  /* El territorio ya está en la clasificación: fuera antes que verlo cortado */
+  html body #hud.hud3 .bs-terr { display: none; }
+}
+
+/* Tiras que se deslizan de lado (src/tiras.js): fundido en el borde por el que siguen */
+#perfil-pestanas[data-desliza], .pz-pestanas[data-desliza], .aj-nav[data-desliza], .pz-camino[data-desliza], .pz-carrusel[data-desliza] { --fd: 28px; }
+[data-desliza="der"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--fd)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--fd)), transparent); }
+[data-desliza="izq"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fd)); mask-image: linear-gradient(90deg, transparent, #000 var(--fd)); }
+[data-desliza="ambos"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fd), #000 calc(100% - var(--fd)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fd), #000 calc(100% - var(--fd)), transparent); }

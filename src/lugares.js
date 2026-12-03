@@ -14,7 +14,7 @@ import { AREA } from './config.js';
  * que da en pocas palabras (el rótulo del mapa y los bonos del panel).
  */
 export const LUGARES = {
-  tesoro: { name: 'Tesoro escondido', icon: '💰', weight: 3, instant: 'gold', desc: 'Oro al momento (más cuanto más ingresas)', short: 'Oro al momento', color: '#f2c14e' },
+  tesoro: { name: 'Tesoro escondido', icon: '💰', weight: 3, instant: 'gold', desc: 'Oro al momento (más cuanto más ingresas)', short: 'Oro extra', color: '#f2c14e' },
   mercenarios: { name: 'Campamento de mercenarios', icon: '⚔️', weight: 2, instant: 'troops', desc: '+20 % de tropas al momento (sin pasar del techo)', short: '+20 % tropas', color: '#e0574c' },
   granero: { name: 'Granero', icon: '🌾', weight: 2, buff: { growth: 0.6 }, ticks: 600, desc: '+60 % de crecimiento de tropas durante 60 s', short: '+60 % crecimiento', color: '#7cc65a' },
   forja: { name: 'Forja antigua', icon: '🔥', weight: 2, buff: { attackCost: -0.3 }, ticks: 450, desc: 'Atacar cuesta un 30 % menos de tropas durante 45 s', short: 'Ataques −30 %', color: '#f08a3c' },

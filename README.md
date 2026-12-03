@@ -11,6 +11,50 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Sonido sin cortes ni saturación, mejores efectos y barrido de fallos (3-dic-2026).**
+
+- **Por qué se trababa el sonido**: cada efecto montaba decenas de osciladores
+  en el hilo del juego, sin tope de voces; en una batalla grande se juntaban
+  cientos, el audio se atascaba (chasquidos, cortes, retrasos) y varias
+  explosiones a la vez saturaban. La música, nota a nota con medio segundo de
+  margen, se cortaba con cualquier tirón del juego.
+- **Motor nuevo** (`src/sonido.js`): cada efecto se «hornea» la primera vez
+  (se renderiza aparte, fuera del hilo del juego) y luego es una sola fuente;
+  los de la partida se hornean al empezarla, por tandas y sin prisa (18 MB
+  como mucho; se sueltan los menos usados). **Tope de 22 voces** y pocas del
+  mismo efecto: si falta sitio se apaga suave la más vieja de lo menos
+  importante, y fanfarrias y avisos nunca quedan tapados por la batalla de
+  fondo. Al final, compresión suave, **limitador y recorte redondo**: nunca
+  satura. El audio se recupera solo al volver a la pestaña o tras una llamada
+  en el iPhone, y en el móvil usa un búfer algo mayor para no chasquear.
+- **Música** (`src/musica.js`): cada compás se renderiza aparte unos segundos
+  antes de sonar (izquierda, derecha y eco), así un tirón no deja huecos. Al
+  cambiar de ambiente se rehacen solo los compases que aún no han empezado
+  (la guerra entra con gong en el compás siguiente). Instrumentos colocados en
+  estéreo y entrada sin chasquido.
+- **Calidad**: eco de sala de piedra en estéreo, compartido por música y
+  efectos (primeras reflexiones distintas en cada oído y cola que se
+  oscurece). Lo que pasa en el mapa suena por su lado de la pantalla; lo
+  lejano, más flojo, apagado y con más eco. Los efectos de batalla tienen 2-3
+  versiones y un poco de tono al azar, para que repetidos no suenen idénticos.
+  Efectos rehechos con capas: misil (encendido, motor y silbido), explosiones
+  (chasquido, golpe, retumbo y cascotes), interceptación, cañonazo con eco
+  sobre el agua, monedas con timbre de metal…
+- **Fallos visuales arreglados**: barra superior que cabe en cualquier móvil
+  (hasta 320 px); tarjeta de objetivo y clasificación opacas en el móvil; los
+  carteles de puntos de interés y lugares ya no tapan los nombres de los
+  países ni se pisan entre sí (si no caben a un lado, prueban el otro; si
+  tampoco, no se dibujan); el tesoro decía «Oro al momento al momento» (ahora
+  «Oro extra»); la clasificación ya no baila cuando dos países van empatados;
+  las tiras que se deslizan de lado (pestañas del perfil, de la tienda, de
+  Ajustes, el camino de recompensas) se funden en el borde para que se vea que
+  hay más, y la pestaña tocada se pone entera a la vista (`src/tiras.js`).
+- **Rendimiento**: medido antes y después con `lag-final` (final de partida,
+  vista de todo el mundo y de cerca): los mismos fps.
+- Pruebas: `tests/sonido.test.js` (cada efecto suena sin números rotos ni
+  rampas inválidas y acaba en menos de 9 s; el recorte final no pasa de 1;
+  cambios de ambiente de la música; tope de voces). `revisar-hud`: 0 solapes.
+
 **Estandartes pintados, cofres y colección por rareza (3-dic-2026).**
 
 - **28 estandartes pintados** (`src/arte-estandartes.js`): escenas medievales y

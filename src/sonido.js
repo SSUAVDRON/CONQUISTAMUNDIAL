@@ -13,13 +13,78 @@
 //   una nación empieza a atacarte (con límites: si atacas o te atacan mucho,
 //   no se amontonan), retiradas, despliegue, obras (martillo) y edificios
 //   terminados con su sonido (campana, yunque…), cañonazos, misiles,
-//   explosiones, barcos, monedas, avisos y fanfarrias.
+//   explosiones, barcos, monedas, avisos y fanfarrias. Lo que pasa en el mapa
+//   suena a su lado (izquierda o derecha de la pantalla) y lo lejano, más
+//   apagado y con más eco.
+//
+// Para que no se trabe ni sature (dic-2026):
+// - cada efecto se «hornea» la primera vez que suena (se renderiza aparte,
+//   fuera del hilo del juego) y después es una sola fuente en vez de decenas
+//   de osciladores; los de batalla, con 2-3 variantes y un poco de tono al azar;
+//   los de la partida se hornean al empezarla, sin prisa, por tandas;
+// - como mucho 22 voces a la vez y pocas del mismo efecto: si hay que hacer
+//   sitio, se apaga suave la más vieja de lo menos importante;
+// - al final de todo, un limitador y un recorte suave: nunca satura;
+// - el contexto de audio se recupera solo al volver a la pestaña y con el
+//   primer toque si el sistema lo interrumpió (llamadas en el iPhone).
 // Solo escucha: no cambia nada de la simulación.
 import { CONFIG } from './config.js';
-import { Instrumentos, Musica, midi } from './musica.js';
+import { Instrumentos, Musica, midi, offlineCtor, panner, renderOffline } from './musica.js';
 
 /** Sonido al terminar cada tipo de edificio. */
 const BUILT_SFX = { city: 'campana', port: 'campanaPuerto', factory: 'yunque', fort: 'piedra', silo: 'mecanismo', sam: 'mecanismo' };
+
+/** Voces de efectos sonando a la vez, como mucho. */
+const MAX_VOICES = 22;
+/** Cuántas veces puede sonar a la vez el mismo efecto (3 si no se dice). */
+const MAX_SAME = { hover: 1, click: 2, tick: 2, cuenta: 2, boom: 4, boomGrande: 2, cannon: 3, intercept: 3, missile: 3, coin: 2, coins: 2, build: 2, capture: 2 };
+/** Importancia: 3, fanfarrias y avisos; 2, la interfaz; 1 (el resto), la batalla de fondo. */
+const PRIO = {
+  victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
+  alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
+  click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
+  tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2,
+};
+/** Efectos con varias versiones horneadas (para que repetidos no suenen idénticos). */
+const VARIANTS = { boom: 3, boomGrande: 2, cannon: 3, intercept: 2, missile: 2, coin: 2, coins: 2, monedas: 2, build: 2, click: 2, capture: 2, land: 2, sink: 2 };
+/** Efectos sin nota musical: suenan cada vez con un tono un poco distinto. */
+const JITTER = new Set(['boom', 'boomGrande', 'cannon', 'intercept', 'missile', 'build', 'click', 'hover', 'sink', 'piedra']);
+/** Memoria para los efectos horneados (los menos usados se sueltan). */
+const BUDGET = 18 * 1024 * 1024;
+/** Se hornean al primer toque (menú) y al empezar una partida, sin prisa. */
+const PREWARM_UI = ['click', 'hover', 'pagina', 'abrir', 'cerrar', 'elegir', 'interruptorOn', 'interruptorOff', 'error'];
+const PREWARM_GAME = ['despliegue', 'tick', 'start', 'build', 'ataque', 'expandir', 'defensa', 'capture', 'conquerColony', 'coin', 'coins', 'boom', 'cannon', 'intercept', 'missile', 'campana', 'alert', 'chime'];
+const PREWARM_GAME2 = ['conquer', 'land', 'sink', 'boomGrande', 'fall', 'retirada', 'boat', 'alliance', 'betray', 'victory', 'defeat', 'campanaPuerto', 'yunque', 'piedra', 'mecanismo', 'ding'];
+
+/** Dónde se tocan las recetas: los instrumentos y la salida (en directo o al hornear). */
+export class Mesa {
+  constructor(ins, bus) {
+    this.ins = ins;
+    this.sfxBus = bus;
+  }
+
+  /** Tono con envolvente: forma, frecuencia inicial → final, duración, volumen. */
+  _tone(t, type, f0, f1, dur, vol, { reverb = 0, attack = 0.005 } = {}) {
+    this.ins._sine(this.sfxBus, t, f0, f1, dur, vol, { rev: reverb, attack, type });
+  }
+
+  /** Ruido filtrado (soplos, explosiones): paso banda/bajo que se desliza de f0 a f1. */
+  _noiseBurst(t, type, f0, f1, dur, vol, { q = 1, reverb = 0, attack = 0.005 } = {}) {
+    this.ins._noise(this.sfxBus, t, type, f0, f1, dur, vol, { q, attack, rev: reverb });
+  }
+}
+
+/** Curva del recorte suave final: lineal hasta 0,85 y una rodilla redonda hasta 1. */
+export function softClipCurve() {
+  const n = 2048;
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    const a = Math.abs(x);
+    c[i] = a <= 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * Math.tanh((a - 0.85) / 0.15));
+  }
+  return c;
+}
 
 export class Sound {
   constructor() {
@@ -37,6 +102,14 @@ export class Sound {
     this._warCheck = 0;
     this._hold = false; // música en espera (durante la carga, hasta que se abre el menú)
     this._cues = []; // momentos de los últimos avisos de ataque (para bajarlos si se amontonan)
+    this._voices = [];
+    this._cache = new Map(); // 'efecto#variante' → { buf, rev } horneado (orden = uso reciente)
+    this._bytes = 0;
+    this._baking = new Set();
+    this._dur = new Map(); // efecto → segundos que dura
+    this._queue = Promise.resolve();
+    this._bakeFails = 0;
+    this._warmGame = null;
     this.onUnlock = null;
   }
 
@@ -45,16 +118,7 @@ export class Sound {
    * permiten en sitios que ya conocen). Devuelve true si ya puede sonar.
    */
   async prime() {
-    if (!this.ctx) {
-      const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-      if (!AC) return false;
-      try {
-        this._build(new AC());
-        this._watchVisibility();
-      } catch {
-        return false;
-      }
-    }
+    if (!this._ensure()) return false;
     if (this.ctx.state !== 'running') {
       try {
         await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
@@ -62,6 +126,7 @@ export class Sound {
         /* sin permiso hasta el primer gesto */
       }
     }
+    if (this.canPlay()) this.prewarm(PREWARM_UI);
     return this.canPlay();
   }
 
@@ -81,58 +146,115 @@ export class Sound {
     this._shots.clear();
     this._prev = null;
     this._warUntil = 0;
+    this._warmGame = null;
   }
 
-  /** Se llama en el primer gesto del usuario (los navegadores no dejan sonar antes). */
-  unlock() {
-    let first = false;
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return Promise.resolve(false);
-      this._build(new AC());
+  /** Crea el contexto de audio si no hay (o si el sistema lo cerró). */
+  _ensure() {
+    if (this.ctx && this.ctx.state !== 'closed') return true;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return false;
+    try {
+      this.music?.stop();
+      // En el móvil, un búfer algo mayor: evita chasquidos cuando el juego va cargado
+      const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      let ctx;
+      try {
+        ctx = new AC({ latencyHint: touch ? 'balanced' : 'interactive' });
+      } catch {
+        ctx = new AC();
+      }
+      this._build(ctx);
       this._watchVisibility();
-      first = true;
+      return true;
+    } catch {
+      return false;
     }
-    const wasRunning = this.ctx.state === 'running';
-    const p = this.ctx.state === 'suspended' && !document.hidden ? this.ctx.resume().catch(() => {}) : Promise.resolve();
-    if (first || !wasRunning) p.then(() => this.canPlay() && this.onUnlock?.());
+  }
+
+  /**
+   * Se llama en cada gesto del usuario (los navegadores no dejan sonar antes).
+   * También despierta el audio si el sistema lo interrumpió (una llamada en
+   * el iPhone, otra app con sonido…).
+   */
+  unlock() {
+    const had = !!this.ctx && this.ctx.state !== 'closed';
+    if (!this._ensure()) return Promise.resolve(false);
+    const wasRunning = had && this.ctx.state === 'running';
+    const p = this.ctx.state !== 'running' && !document.hidden ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+    if (!wasRunning) {
+      p.then(() => {
+        if (!this.canPlay()) return;
+        this.onUnlock?.();
+        this.prewarm(PREWARM_UI);
+      });
+    }
     return p.then(() => this.canPlay());
   }
 
   _watchVisibility() {
     if (this._watching) return;
     this._watching = true;
-    document.addEventListener('visibilitychange', () => {
-      if (!this.ctx) return;
-      if (document.hidden) this.ctx.suspend();
-      else this.ctx.resume();
-    });
+    const sync = () => {
+      const ctx = this.ctx;
+      if (!ctx || ctx.state === 'closed') return;
+      // Oculta: se suspende (no gasta batería); al volver, sigue donde iba
+      if (document.hidden) ctx.suspend?.().catch(() => {});
+      else if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pageshow', sync);
   }
 
-  /** Monta el grafo de audio sobre `ctx` (también sirve con un OfflineAudioContext). */
+  /** Monta el grafo de audio sobre `ctx`. */
   _build(ctx) {
     this.ctx = ctx;
     this.master = ctx.createGain();
+    // Compresión suave que empasta, limitador y, por si se escapa un pico, un
+    // recorte redondo: varias fanfarrias y explosiones juntas no saturan
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 8;
     comp.ratio.value = 4;
     comp.attack.value = 0.004;
     comp.release.value = 0.2;
-    this.master.connect(comp).connect(ctx.destination);
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -2.5;
+    lim.knee.value = 0;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.001;
+    lim.release.value = 0.1;
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClipCurve();
+    clip.oversample = '2x';
+    this.master.connect(comp).connect(lim).connect(clip).connect(ctx.destination);
+    this.outNode = clip;
     this.musicBus = ctx.createGain();
     this.sfxBus = ctx.createGain();
     this.musicBus.connect(this.master);
     this.sfxBus.connect(this.master);
-    // Eco (reverberación de sala de piedra) compartido: ruido que se apaga
+    // Eco de sala de piedra, en estéreo, compartido; la música y los efectos
+    // le mandan su parte con su propio volumen
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this._impulse(2.8);
     this.reverbOut = ctx.createGain();
     this.reverbOut.gain.value = 0.5;
     this.reverb.connect(this.reverbOut).connect(this.master);
+    this.sfxRev = ctx.createGain();
+    this.sfxRev.connect(this.reverb);
+    this.musRev = ctx.createGain();
+    this.musRev.connect(this.reverb);
     this._noise = this._noiseBuffer();
-    this.ins = new Instrumentos(ctx, this.reverb, this._noise);
-    this.music = new Musica(ctx, this.musicBus, this.ins);
+    this.ins = new Instrumentos(ctx, this.sfxRev, this._noise);
+    this.music = new Musica(ctx, this.musicBus, new Instrumentos(ctx, this.musRev, this._noise));
+    this._voices = [];
+    this._cache.clear();
+    this._bytes = 0;
+    this._canBake = !!offlineCtor();
+    // Al volver a sonar (tras una pausa o una interrupción), la música sigue sin esperar
+    ctx.onstatechange = () => {
+      if (ctx.state === 'running') this.music?._schedule();
+    };
     this._applyVolumes();
   }
 
@@ -145,11 +267,16 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const o = this.opts;
+    const music = o.music ? (o.musicVol ?? 0.5) : 0;
+    const sfx = o.sfx ? (o.sfxVol ?? 0.8) : 0;
     // La música, por debajo de los efectos; los efectos, bien audibles (el
-    // compresor del final evita que se saturen cuando coinciden varios)
+    // compresor y el limitador del final evitan que se saturen)
     this.master.gain.setTargetAtTime(o.muted ? 0 : (o.masterVol ?? 1), t, 0.08);
-    this.musicBus.gain.setTargetAtTime(o.music ? 0.36 * o.musicVol : 0, t, 0.4);
-    this.sfxBus.gain.setTargetAtTime(o.sfx ? 1.1 * o.sfxVol : 0, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(0.36 * music, t, 0.4);
+    this.sfxBus.gain.setTargetAtTime(1.1 * sfx, t, 0.05);
+    // El eco también sigue al volumen de cada uno (antes quedaba eco con el volumen a cero)
+    this.musRev.gain.setTargetAtTime(music / 0.5, t, 0.4);
+    this.sfxRev.gain.setTargetAtTime(sfx / 0.8, t, 0.05);
     this.music?.setEnabled(o.music && !o.muted && !this._hold);
   }
 
@@ -160,28 +287,243 @@ export class Sound {
 
   // -------------------------------------------------------------- efectos
 
-  /** Reproduce el efecto `name` con volumen `vol` (0-1). `gap`: ms mínimos entre dos iguales. */
-  play(name, vol = 1, gap = 60) {
+  /**
+   * Reproduce el efecto `name` con volumen `vol` (0-1). `gap`: ms mínimos entre
+   * dos iguales. `at`: { pan (-1 a 1), far (0 cerca – 1 lejos) } para lo que
+   * pasa en el mapa.
+   */
+  play(name, vol = 1, gap = 60, at = null) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running' || !this.opts.sfx || this.opts.muted || vol <= 0.02) return;
-    const now = performance.now();
-    if (now - (this._last.get(name) || 0) < gap) return;
-    this._last.set(name, now);
     const fn = SFX[name];
     if (!fn) return;
-    fn(this, ctx.currentTime + 0.01, vol);
+    const now = performance.now();
+    if (now - (this._last.get(name) || 0) < gap) return;
+    const prio = PRIO[name] ?? 1;
+    if (!this._admit(name, prio)) return;
+    this._last.set(name, now);
+    const t = ctx.currentTime + 0.01;
+    const pan = at?.pan || 0;
+    const far = Math.max(0, Math.min(1, at?.far || 0));
+    const baked = this._pick(name);
+    let voice;
+    try {
+      voice = baked ? this._playBuffer(name, baked, t, vol, pan, far) : this._playLive(fn, t, vol, pan, far);
+    } catch {
+      return;
+    }
+    voice.name = name;
+    voice.prio = prio;
+    this._voices.push(voice);
     // Las fanfarrias y avisos grandes se oyen por encima de la música
     if (DUCK[name]) this.music?.duck(0.3, DUCK[name]);
   }
 
-  /** Tono con envolvente: forma, frecuencia inicial → final, duración, volumen. */
-  _tone(t, type, f0, f1, dur, vol, { reverb = 0, attack = 0.005 } = {}) {
-    this.ins._sine(this.sfxBus, t, f0, f1, dur, vol, { rev: reverb, attack, type });
+  /** ¿Hay sitio para otra voz? Si no, se apaga suave la más vieja de lo menos importante. */
+  _admit(name, prio) {
+    const now = this.ctx.currentTime;
+    const vs = (this._voices = this._voices.filter((v) => v.end > now));
+    const same = vs.filter((v) => v.name === name);
+    if (same.length >= (MAX_SAME[name] ?? 3)) {
+      same[0].stop();
+      return true;
+    }
+    if (vs.length < MAX_VOICES) return true;
+    let victim = null;
+    for (const v of vs) if (v.prio <= prio && (!victim || v.prio < victim.prio)) victim = v;
+    if (!victim) return false;
+    victim.stop();
+    return true;
   }
 
-  /** Ruido filtrado (soplos, explosiones): paso banda/bajo que se desliza de f0 a f1. */
-  _noiseBurst(t, type, f0, f1, dur, vol, { q = 1, reverb = 0, attack = 0.005 } = {}) {
-    this.ins._noise(this.sfxBus, t, type, f0, f1, dur, vol, { q, attack, rev: reverb });
+  /** La salida de una voz: volumen, apagado por la distancia y paneo. */
+  _chain(vol, pan, far) {
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.value = vol * (1 - 0.3 * far);
+    let head = g;
+    if (far > 0.05) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 900 + 15000 * (1 - far) ** 2;
+      lp.Q.value = 0.6;
+      head.connect(lp);
+      head = lp;
+    }
+    if (pan) {
+      const p = panner(ctx, pan);
+      head.connect(p);
+      head = p;
+    }
+    head.connect(this.sfxBus);
+    return g;
+  }
+
+  /** Voz con un efecto ya horneado (el sonido y cuánto manda al eco). */
+  _playBuffer(name, { buf, rev }, t, vol, pan, far) {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    let rate = 1;
+    if (JITTER.has(name)) {
+      rate = 1 + (Math.random() - 0.5) * 0.07;
+      src.playbackRate.value = rate;
+    }
+    const g = this._chain(vol, pan, far);
+    src.connect(g);
+    // Lo lejano tiene proporcionalmente más eco
+    const send = ctx.createGain();
+    send.gain.value = vol * rev * (1 + 0.6 * far);
+    src.connect(send).connect(this.sfxRev);
+    src.start(t);
+    const voice = {
+      end: t + buf.duration / rate,
+      stop: () => {
+        const n = ctx.currentTime;
+        voice.end = 0;
+        for (const p of [g.gain, send.gain]) {
+          p.cancelScheduledValues(n);
+          p.setTargetAtTime(0, n, 0.012);
+        }
+        try {
+          src.stop(n + 0.08);
+        } catch {
+          /* ya parado */
+        }
+      },
+    };
+    return voice;
+  }
+
+  /** Voz en directo (la primera vez, mientras se hornea, o si el navegador no puede hornear). */
+  _playLive(fn, t, vol, pan, far) {
+    const ctx = this.ctx;
+    const g = this._chain(1, pan, far);
+    this.ins.end = 0;
+    fn(new Mesa(this.ins, g), t, vol);
+    const voice = {
+      end: this.ins.end || t + 1,
+      stop: () => {
+        const n = ctx.currentTime;
+        voice.end = 0;
+        g.gain.cancelScheduledValues(n);
+        g.gain.setTargetAtTime(0, n, 0.012);
+      },
+    };
+    return voice;
+  }
+
+  /** Una versión horneada del efecto (y encarga la que falte). */
+  _pick(name) {
+    if (!this._canBake) return null;
+    const n = VARIANTS[name] || 1;
+    const k = Math.floor(Math.random() * n);
+    const key = `${name}#${k}`;
+    const hit = this._cache.get(key);
+    if (hit) {
+      // El más usado, al final de la cola (lo último que se soltaría)
+      this._cache.delete(key);
+      this._cache.set(key, hit);
+      return hit;
+    }
+    this._bake(name, k);
+    for (let j = 0; j < n; j++) {
+      const b = this._cache.get(`${name}#${j}`);
+      if (b) return b;
+    }
+    return null;
+  }
+
+  /** Hornea por adelantado (uno detrás de otro, sin cargar el hilo del juego). */
+  prewarm(names) {
+    for (const n of names) this._bake(n, 0);
+  }
+
+  _bake(name, k = 0) {
+    if (!this._canBake || !this.ctx || !SFX[name]) return;
+    const key = `${name}#${k}`;
+    if (this._cache.has(key) || this._baking.has(key)) return;
+    this._baking.add(key);
+    const ctx = this.ctx;
+    this._queue = this._queue
+      .then(() => (this.ctx === ctx ? this._render(name) : null))
+      .then((baked) => {
+        if (baked && this.ctx === ctx) this._store(key, baked);
+      })
+      .catch(() => {
+        if (++this._bakeFails >= 3) this._canBake = false;
+      })
+      .then(() => {
+        this._baking.delete(key);
+        return new Promise((r) => setTimeout(r, 25));
+      });
+  }
+
+  /** Renderiza un efecto aparte: canal 0 el sonido, canal 1 lo que manda al eco (se guarda como una proporción). */
+  async _render(name) {
+    const OAC = offlineCtor();
+    const sr = this.ctx.sampleRate;
+    let dur = this._dur.get(name);
+    if (dur == null) {
+      // Primero, cuánto dura (se toca sobre un contexto que no llega a renderizarse)
+      const probe = new OAC(1, 128, sr);
+      const pins = new Instrumentos(probe, probe.createGain(), this._noise);
+      SFX[name](new Mesa(pins, probe.createGain()), 0.005, 1);
+      dur = Math.min(9, pins.end + 0.15);
+      this._dur.set(name, dur);
+    }
+    const off = new OAC(2, Math.max(128, Math.ceil(dur * sr)), sr);
+    const merger = off.createChannelMerger(2);
+    merger.connect(off.destination);
+    const dry = off.createGain();
+    dry.connect(merger, 0, 0);
+    const send = off.createGain();
+    send.connect(merger, 0, 1);
+    const ins = new Instrumentos(off, send, this._noise);
+    SFX[name](new Mesa(ins, dry), 0.005, 1);
+    const out = await renderOffline(off);
+    return this._trim(out);
+  }
+
+  /**
+   * Se queda con el sonido (mono, sin el silencio del final y con un fundido
+   * de 5 ms) y con cuánto manda al eco: la mitad de memoria que guardar las
+   * dos pistas, y suena igual.
+   */
+  _trim(buf) {
+    const a = buf.getChannelData(0);
+    const b = buf.getChannelData(1);
+    let last = -1;
+    for (let i = buf.length - 1; i >= 0; i--) {
+      if (Math.abs(a[i]) > 2e-4) {
+        last = i;
+        break;
+      }
+    }
+    if (last < 0) return null;
+    let ea = 0;
+    let eb = 0;
+    for (let i = 0; i < buf.length; i++) {
+      ea += a[i] * a[i];
+      eb += b[i] * b[i];
+    }
+    const len = Math.min(buf.length, last + 256);
+    const out = this.ctx.createBuffer(1, len, buf.sampleRate);
+    const d = out.getChannelData(0);
+    d.set(a.subarray(0, len));
+    const fade = Math.min(len, 256);
+    for (let i = 0; i < fade; i++) d[len - 1 - i] *= i / fade;
+    return { buf: out, rev: ea > 0 ? Math.min(2, Math.sqrt(eb / ea)) : 0 };
+  }
+
+  _store(key, baked) {
+    this._cache.set(key, baked);
+    this._bytes += baked.buf.length * 4;
+    while (this._bytes > BUDGET && this._cache.size > 1) {
+      const [k0, b0] = this._cache.entries().next().value;
+      this._cache.delete(k0);
+      this._bytes -= b0.buf.length * 4;
+    }
   }
 
   _noiseBuffer() {
@@ -192,13 +534,33 @@ export class Sound {
     return b;
   }
 
+  /**
+   * Eco de sala de piedra en estéreo: unas primeras reflexiones distintas en
+   * cada oído y una cola que se oscurece al apagarse (los agudos se pierden antes).
+   */
   _impulse(seconds) {
     const ctx = this.ctx;
-    const n = Math.floor(ctx.sampleRate * seconds);
-    const b = ctx.createBuffer(2, n, ctx.sampleRate);
+    const sr = ctx.sampleRate;
+    const n = Math.floor(sr * seconds);
+    const b = ctx.createBuffer(2, n, sr);
+    const pre = Math.floor(0.012 * sr);
+    const rt60 = 2.1;
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+      let lp = 0;
+      for (let i = pre; i < n; i++) {
+        const x = (i - pre) / sr;
+        const env = Math.exp((-6.9 * x) / rt60) * Math.min(1, x / 0.025);
+        const a = Math.min(0.9, 0.12 + x * 0.55); // más apagada cuanto más tarde
+        lp = lp * a + (Math.random() * 2 - 1) * (1 - a);
+        d[i] = lp * env * Math.sqrt((1 + a) / (1 - a));
+      }
+      // Primeras reflexiones (paredes cercanas), distintas a cada lado
+      for (let k = 0; k < 8; k++) {
+        const at = pre + Math.floor((0.004 + Math.random() * 0.075) * sr);
+        const amp = (0.9 - k * 0.08) * (Math.random() < 0.5 ? -1 : 1);
+        for (let j = 0; j < 24 && at + j < n; j++) d[at + j] += amp * (1 - j / 24) * (j % 2 ? -0.4 : 1);
+      }
     }
     return b;
   }
@@ -240,7 +602,8 @@ export class Sound {
 
   /**
    * Cada fotograma: mira qué ha pasado en la partida y suena lo que toca.
-   * Lo lejano suena flojo y lo que queda muy fuera de la vista, nada.
+   * Lo lejano suena flojo, apagado y con más eco; lo que queda muy fuera de
+   * la vista, nada. Lo de la izquierda de la pantalla, por la izquierda.
    */
   update(game, camera, human, demo) {
     if (!this.ctx) return;
@@ -249,6 +612,12 @@ export class Sound {
       return;
     }
     const now = performance.now();
+    // Partida nueva: se hornean sus efectos sin prisa (tras el tirón de la entrada)
+    if (game !== this._warmGame) {
+      this._warmGame = game;
+      setTimeout(() => this._warmGame === game && this.prewarm(PREWARM_GAME), 1500);
+      setTimeout(() => this._warmGame === game && this.prewarm(PREWARM_GAME2), 9000);
+    }
     // Música: en guerra mientras luchas contra una nación (o te atacan), y
     // un rato después; si no, calma
     if (game.phase === 'spawn' || !human) this.setMood('calma');
@@ -276,32 +645,45 @@ export class Sound {
       }
     }
     const map = game.map;
-    const cx = camera.x + camera.viewW / camera.zoom / 2;
+    const halfW = camera.viewW / camera.zoom / 2;
+    const cx = camera.x + halfW;
     const cy = camera.y + camera.viewH / camera.zoom / 2;
     const span = Math.max(camera.viewW, camera.viewH) / camera.zoom;
-    const near = (x, y) => {
+    const wide = camera.zoom > 0.5 ? 0 : 0.25;
+    const hear = (x, y) => {
       const d = Math.hypot(x - cx, y - cy) / span;
-      return d > 1.2 ? 0 : Math.min(1, 1.25 - d) * (camera.zoom > 0.5 ? 1 : 0.7);
+      if (d > 1.2) return null;
+      return {
+        vol: Math.min(1, 1.25 - d) * (wide ? 0.7 : 1),
+        pan: Math.max(-0.85, Math.min(0.85, ((x - cx) / halfW) * 0.7)),
+        far: Math.min(1, Math.max(0, (d - 0.3) / 0.9) + wide),
+      };
+    };
+    const at = (name, x, y, k, gap) => {
+      const h = hear(x, y);
+      if (h) this.play(name, h.vol * k, gap, h);
     };
     for (const e of game.effects) {
       if (this._seenFx.has(e)) continue;
       this._seenFx.add(e);
       if (game.ticks - e.tick > 5) continue;
-      if (e.kind === 'boom') this.play(e.r > CONFIG.missileRadius * 1.5 ? 'boomGrande' : 'boom', near(e.x, e.y), 120);
-      else if (e.kind === 'intercept' || e.kind === 'miss') this.play('intercept', near(e.x, e.y), 120);
-      else if (e.kind === 'train' && human && (e.owner === human.id || e.other === human.id)) this.play('coin', 0.5 * near(e.x, e.y), 700);
+      if (e.kind === 'boom') at(e.r > CONFIG.missileRadius * 1.5 ? 'boomGrande' : 'boom', e.x, e.y, 1, 120);
+      else if (e.kind === 'intercept' || e.kind === 'miss') at('intercept', e.x, e.y, 1, 120);
+      else if (e.kind === 'train' && human && (e.owner === human.id || e.other === human.id)) at('coin', e.x, e.y, 0.5, 700);
     }
     for (const m of game.missiles) {
       if (this._seenMissile.has(m)) continue;
       this._seenMissile.add(m);
-      const mine = human && m.owner === human.id;
-      const [x, y] = [map.x(m.from) + 0.5, map.y(m.from) + 0.5];
-      this.play('missile', mine ? 0.9 : near(x, y) * 0.8, 200);
+      const x = map.x(m.from) + 0.5;
+      const y = map.y(m.from) + 0.5;
+      // Los tuyos se oyen siempre (desde su lado de la pantalla)
+      if (human && m.owner === human.id) this.play('missile', 0.9, 200, { pan: hear(x, y)?.pan ?? 0 });
+      else at('missile', x, y, 0.8, 200);
     }
     for (const ws of game.warships) {
       if (this._shots.get(ws) === ws.fireTick || ws.fireTick < game.ticks - 3) continue;
       this._shots.set(ws, ws.fireTick);
-      this.play('cannon', near(map.x(ws.tile), map.y(ws.tile)) * 0.7, 150);
+      at('cannon', map.x(ws.tile), map.y(ws.tile), 0.7, 150);
     }
     if (human) {
       const builtNow = human.stats.built;
@@ -376,8 +758,24 @@ function atWar(game, human) {
 /** Segundos que la música se aparta para estos efectos. */
 const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8 };
 
-/** Recetas de efectos: (sonido, momento, volumen). */
-const SFX = {
+/** Tintineo de una moneda: parciales inarmónicos de metal y el roce del canto. */
+function tink(s, t, f, v, reverb = 0) {
+  s._tone(t, 'sine', f, f, 0.22, 0.07 * v, { reverb, attack: 0.001 });
+  s._tone(t, 'sine', f * 2.76, f * 2.76, 0.1, 0.03 * v, { attack: 0.001 });
+  s._tone(t, 'sine', f * 5.4, f * 5.4, 0.05, 0.014 * v, { attack: 0.001 });
+  s._noiseBurst(t, 'highpass', 8000, 7000, 0.012, 0.05 * v, { attack: 0.001 });
+}
+
+/** Cascotes que caen tras una explosión. */
+function debris(s, t, v, n, from, spread) {
+  for (let i = 0; i < n; i++) {
+    const d = from + Math.random() * spread;
+    s._noiseBurst(t + d, 'bandpass', 1400 + Math.random() * 2600, 800, 0.035 + Math.random() * 0.03, (0.03 + Math.random() * 0.04) * v, { q: 2.5 });
+  }
+}
+
+/** Recetas de efectos: (mesa, momento, volumen). */
+export const SFX = {
   // ---- apertura
   // Presentación de la partida: redoble que crece, golpe y acorde de cuernos
   presentacion: (s, t, v) => {
@@ -410,7 +808,10 @@ const SFX = {
 
   // ---- menú
   // Madera: un golpe seco y corto (botones)
-  click: (s, t, v) => s.ins.drum(s.sfxBus, t, 'madera', 0.32 * v),
+  click: (s, t, v) => {
+    s.ins.drum(s.sfxBus, t, 'madera', 0.32 * v);
+    s._noiseBurst(t, 'highpass', 5200, 4200, 0.012, 0.035 * v, { attack: 0.001 });
+  },
   // Pasar el ratón por encima: un roce casi inaudible
   hover: (s, t, v) => s._noiseBurst(t, 'bandpass', 2400, 2900, 0.035, 0.05 * v, { q: 3 }),
   // Pestañas: pergamino que se pasa
@@ -556,9 +957,11 @@ const SFX = {
   // ---- construcción
   // Obras: martillo sobre madera, dos golpes
   build: (s, t, v) => {
-    for (const [d, l] of [[0, 1], [0.16, 0.8]]) {
-      s._tone(t + d, 'sine', 300, 160, 0.08, 0.3 * l * v);
-      s._noiseBurst(t + d, 'bandpass', 1800, 1200, 0.05, 0.25 * l * v, { q: 2 });
+    for (const [d, l] of [[0, 1], [0.17, 0.82]]) {
+      s._noiseBurst(t + d, 'highpass', 4200, 3000, 0.012, 0.16 * l * v, { attack: 0.001 });
+      s._tone(t + d, 'sine', 310, 150, 0.09, 0.3 * l * v);
+      s._noiseBurst(t + d, 'bandpass', 880, 760, 0.13, 0.2 * l * v, { q: 7, reverb: 0.15 });
+      s._noiseBurst(t + d, 'bandpass', 1800, 1200, 0.05, 0.16 * l * v, { q: 2 });
     }
   },
   built: (s, t, v) => {
@@ -628,32 +1031,54 @@ const SFX = {
     // Remos en el agua
     [0.15, 0.55].forEach((d) => s._noiseBurst(t + d, 'bandpass', 900, 400, 0.25, 0.1 * v, { q: 0.7, attack: 0.04 }));
   },
-  missile: (s, t, v) => s._noiseBurst(t, 'bandpass', 300, 2600, 0.9, 0.2 * v, { q: 1.4, attack: 0.15, reverb: 0.3 }),
+  // Lanzamiento de misil: encendido, el rugido del motor y el silbido que se aleja subiendo
+  missile: (s, t, v) => {
+    s._noiseBurst(t, 'lowpass', 2600, 380, 0.2, 0.24 * v, { attack: 0.002 });
+    s._tone(t, 'sine', 92, 48, 0.3, 0.2 * v);
+    s._noiseBurst(t + 0.04, 'lowpass', 720, 300, 1.3, 0.12 * v, { attack: 0.08 });
+    s._noiseBurst(t + 0.06, 'bandpass', 300, 2600, 1.05, 0.2 * v, { q: 1.4, attack: 0.18, reverb: 0.35 });
+  },
+  // Explosión: chasquido, golpe de presión, retumbo grave que se arrastra y cascotes
   boom: (s, t, v) => {
-    s._noiseBurst(t, 'lowpass', 1100, 90, 1.5, 0.55 * v, { reverb: 0.4 });
-    s._tone(t, 'sine', 70, 38, 1.1, 0.45 * v);
+    s._noiseBurst(t, 'highpass', 2600, 1300, 0.05, 0.3 * v, { attack: 0.001 });
+    s._noiseBurst(t, 'lowpass', 1500, 90, 1.4, 0.55 * v, { reverb: 0.45, attack: 0.002 });
+    s._tone(t, 'sine', 78, 32, 0.9, 0.5 * v, { attack: 0.002 });
+    s._noiseBurst(t + 0.05, 'lowpass', 320, 60, 1.9, 0.26 * v, { attack: 0.16, reverb: 0.3 });
+    debris(s, t, v, 5, 0.22, 0.75);
   },
+  // Gran explosión: dos golpes, un retumbo largo y la onda que vuelve
   boomGrande: (s, t, v) => {
-    s._noiseBurst(t, 'lowpass', 1400, 60, 2.6, 0.7 * v, { reverb: 0.5 });
-    s._tone(t, 'sine', 60, 28, 2, 0.55 * v);
-    s._noiseBurst(t + 0.4, 'lowpass', 500, 80, 2, 0.3 * v, { reverb: 0.4, attack: 0.3 });
+    s._noiseBurst(t, 'highpass', 3000, 1500, 0.06, 0.36 * v, { attack: 0.001 });
+    s._noiseBurst(t, 'lowpass', 1900, 70, 2.4, 0.68 * v, { reverb: 0.55, attack: 0.002 });
+    s._tone(t, 'sine', 66, 24, 1.9, 0.58 * v, { attack: 0.002 });
+    s._tone(t + 0.02, 'sine', 118, 42, 0.5, 0.24 * v);
+    s._noiseBurst(t + 0.1, 'lowpass', 420, 50, 3, 0.36 * v, { attack: 0.35, reverb: 0.45 });
+    s._noiseBurst(t + 0.38, 'lowpass', 900, 120, 1.5, 0.2 * v, { attack: 0.18, reverb: 0.4 });
+    debris(s, t, v, 9, 0.3, 1.3);
   },
+  // Interceptación: el zumbido del antimisil, un estallido seco y un tañido de metal
   intercept: (s, t, v) => {
-    s._tone(t, 'sawtooth', 1700, 420, 0.16, 0.06 * v);
-    s._noiseBurst(t + 0.12, 'bandpass', 1800, 600, 0.25, 0.18 * v, { reverb: 0.3 });
+    s._tone(t, 'sawtooth', 1900, 380, 0.17, 0.05 * v);
+    s._noiseBurst(t + 0.13, 'highpass', 3600, 1800, 0.04, 0.2 * v, { attack: 0.001 });
+    s._noiseBurst(t + 0.13, 'bandpass', 2000, 500, 0.4, 0.2 * v, { q: 0.8, reverb: 0.4 });
+    s._tone(t + 0.13, 'sine', 170, 60, 0.3, 0.17 * v);
+    s._tone(t + 0.14, 'sine', 3300, 3240, 0.28, 0.025 * v, { reverb: 0.45, attack: 0.001 });
   },
+  // Cañonazo de un buque: estampido, cuerpo grave y el eco sobre el agua
   cannon: (s, t, v) => {
-    s._tone(t, 'sine', 95, 45, 0.22, 0.3 * v);
-    s._noiseBurst(t, 'lowpass', 900, 200, 0.12, 0.15 * v);
+    s._noiseBurst(t, 'highpass', 3000, 1500, 0.03, 0.2 * v, { attack: 0.001 });
+    s._noiseBurst(t, 'lowpass', 1400, 180, 0.35, 0.3 * v, { reverb: 0.35, attack: 0.002 });
+    s._tone(t, 'sine', 110, 42, 0.32, 0.36 * v, { attack: 0.002 });
+    s._noiseBurst(t + 0.05, 'lowpass', 300, 80, 0.8, 0.1 * v, { attack: 0.08, reverb: 0.3 });
   },
   coin: (s, t, v) => {
-    s._tone(t, 'sine', 1568, 1568, 0.18, 0.08 * v);
-    s._tone(t + 0.07, 'sine', 2093, 2093, 0.3, 0.07 * v, { reverb: 0.3 });
+    tink(s, t, 1568, v);
+    tink(s, t + 0.075, 2093, 0.95 * v, 0.3);
   },
   // Lluvia de monedas (botín)
   coins: (s, t, v) => {
     const notes = [1568, 1760, 2093, 2349, 2637, 2093, 3136, 2637];
-    notes.forEach((f, i) => s._tone(t + i * 0.055 + Math.random() * 0.02, 'sine', f, f, 0.22, 0.09 * v, { reverb: 0.25 }));
+    notes.forEach((f, i) => tink(s, t + i * 0.055 + Math.random() * 0.02, f * (0.99 + Math.random() * 0.02), 1.2 * v, 0.25));
   },
   // Has conquistado una nación: fanfarria de cuernos, timbales, gong y coro
   conquer: (s, t, v) => {
@@ -684,6 +1109,11 @@ const SFX = {
     s._noiseBurst(t, 'lowpass', 1200, 150, 1.0, 0.35 * v, { reverb: 0.4 });
     s._tone(t + 0.1, 'sine', 160, 50, 1.0, 0.2 * v);
     s._noiseBurst(t + 0.35, 'bandpass', 600, 250, 0.8, 0.15 * v, { q: 0.6, attack: 0.2 });
+    // Burbujas que suben
+    for (let i = 0; i < 7; i++) {
+      const f = 260 + Math.random() * 480;
+      s._tone(t + 0.5 + Math.random() * 0.9, 'sine', f, f * 2.2, 0.06, 0.035 * v);
+    }
   },
   land: (s, t, v) => {
     s._noiseBurst(t, 'lowpass', 1500, 300, 0.4, 0.25 * v);

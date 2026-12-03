@@ -13,7 +13,9 @@
 //   guerra → más rápida: tambores de batalla, ostinato grave al galope,
 //            coro y llamadas de cuerno.
 // Cada frase (4 compases) elige progresión y arreglo, así que no suena igual
-// dos veces seguidas. Solo escucha: no toca nada de la simulación.
+// dos veces seguidas. Cada compás se renderiza aparte, unos segundos antes de
+// sonar (ver Musica): un tirón del juego no la corta.
+// Solo escucha: no toca nada de la simulación.
 
 const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 /** 'D4', 'Bb3', 'C#5' → número MIDI (C4 = 60). */
@@ -140,16 +142,72 @@ const MOODS = {
 
 // ------------------------------------------------------------ instrumentos
 
+/** Cuerdas pulsadas ya calculadas, por frecuencia de muestreo y registro (sirven a cualquier contexto). */
+const KS = new Map();
+
+/** ¿Se pueden pre-renderizar sonidos (OfflineAudioContext con promesa o con evento)? */
+export function offlineCtor() {
+  if (typeof window === 'undefined') return null;
+  return window.OfflineAudioContext || window.webkitOfflineAudioContext || null;
+}
+
+/** Renderiza un contexto sin pantalla y devuelve el AudioBuffer (vale para la versión antigua de Safari). */
+export function renderOffline(off) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    off.oncomplete = (e) => {
+      if (!done) {
+        done = true;
+        resolve(e.renderedBuffer);
+      }
+    };
+    try {
+      const p = off.startRendering();
+      if (p && typeof p.then === 'function') {
+        p.then(
+          (b) => {
+            if (!done) {
+              done = true;
+              resolve(b);
+            }
+          },
+          (err) => {
+            if (!done) {
+              done = true;
+              reject(err);
+            }
+          },
+        );
+      }
+    } catch (err) {
+      done = true;
+      reject(err);
+    }
+  });
+}
+
+/** Paneo estéreo (si el navegador no lo tiene, una ganancia sin más). */
+export function panner(ctx, pan) {
+  if (pan && typeof ctx.createStereoPanner === 'function') {
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    return p;
+  }
+  return ctx.createGain();
+}
+
 /**
  * Instrumentos sintetizados, compartidos por la música y los efectos. Cada
- * nota crea sus nodos y los suelta al terminar.
+ * nota crea sus nodos y los suelta al terminar. Valen igual en el contexto
+ * de audio de verdad que en uno sin pantalla (para pre-renderizar): `end`
+ * guarda el último momento en que algo suena.
  */
 export class Instrumentos {
   constructor(ctx, reverb, noise) {
     this.ctx = ctx;
     this.reverb = reverb;
     this.noise = noise;
-    this._ks = new Map();
+    this.end = 0;
   }
 
   _send(node, amount) {
@@ -159,12 +217,19 @@ export class Instrumentos {
     node.connect(s).connect(this.reverb);
   }
 
-  /** Cuerda pulsada (Karplus-Strong) para la nota MIDI `base`, una sola vez. */
+  /** Programa el final de una fuente y apunta hasta cuándo suena algo. */
+  _stop(node, t) {
+    node.stop(t);
+    if (t > this.end) this.end = t;
+  }
+
+  /** Cuerda pulsada (Karplus-Strong) para la nota MIDI `base`, una sola vez por frecuencia de muestreo. */
   _ksBuffer(base) {
-    let e = this._ks.get(base);
-    if (e) return e;
     const ctx = this.ctx;
     const sr = ctx.sampleRate;
+    const key = `${sr}:${base}`;
+    let e = KS.get(key);
+    if (e) return e;
     const seconds = 2.6;
     const n = Math.floor(sr * seconds);
     const N = Math.max(2, Math.round(sr / mtof(base) - 0.5));
@@ -189,8 +254,11 @@ export class Instrumentos {
     }
     const k = peak > 0 ? 0.9 / peak : 1;
     for (let i = 0; i < n; i++) d[i] *= k;
+    // Sin chasquido al principio: entrada de 1,5 ms
+    const ramp = Math.min(n, Math.floor(sr * 0.0015));
+    for (let i = 0; i < ramp; i++) d[i] *= i / ramp;
     e = { buf, f: sr / (N + 0.5) };
-    this._ks.set(base, e);
+    KS.set(key, e);
     return e;
   }
 
@@ -213,7 +281,7 @@ export class Instrumentos {
     g.connect(dest);
     this._send(g, rev);
     src.start(t);
-    src.stop(t + dur);
+    this._stop(src, t + dur);
   }
 
   /** Cuerno de guerra: metal con el filtro que se abre al soplar y vibrato si dura. */
@@ -262,7 +330,7 @@ export class Instrumentos {
     }
     for (const o of oscs) {
       o.start(t);
-      o.stop(end + 0.4);
+      this._stop(o, end + 0.4);
     }
   }
 
@@ -301,7 +369,7 @@ export class Instrumentos {
     }
     for (const o of nodes) {
       o.start(t);
-      o.stop(end + 0.5);
+      this._stop(o, end + 0.5);
     }
   }
 
@@ -352,11 +420,11 @@ export class Instrumentos {
       ng.gain.setTargetAtTime(0, end - 0.05, 0.06);
       src.connect(bp).connect(ng).connect(g);
       src.start(t, Math.random() * 1.2);
-      src.stop(end + 0.3);
+      this._stop(src, end + 0.3);
     }
     for (const o of nodes) {
       o.start(t);
-      o.stop(end + 0.3);
+      this._stop(o, end + 0.3);
     }
   }
 
@@ -402,7 +470,7 @@ export class Instrumentos {
     }
     for (const o of nodes) {
       o.start(t);
-      o.stop(end + 1.6);
+      this._stop(o, end + 1.6);
     }
   }
 
@@ -429,7 +497,7 @@ export class Instrumentos {
       og.gain.value = lvl;
       o.connect(og).connect(lpf);
       o.start(t);
-      o.stop(t + dur + 0.05);
+      this._stop(o, t + dur + 0.05);
     }
   }
 
@@ -451,7 +519,7 @@ export class Instrumentos {
     src.connect(f).connect(g).connect(dest);
     this._send(g, rev);
     src.start(t, Math.random() * 1.5);
-    src.stop(t + dur + 0.05);
+    this._stop(src, t + dur + 0.05);
   }
 
   _sine(dest, t, f0, f1, dur, vol, { rev = 0, attack = 0.003, type = 'sine' } = {}) {
@@ -468,20 +536,24 @@ export class Instrumentos {
     o.connect(g).connect(dest);
     this._send(g, rev);
     o.start(t);
-    o.stop(t + dur + 0.05);
+    this._stop(o, t + dur + 0.05);
   }
 
   /** Percusión: 'grande' (tambor de guerra), 'tambor', 'caja', 'gong' o 'madera'. */
   drum(dest, t, kind, vol) {
     if (kind === 'grande') {
-      this._sine(dest, t, 92, 44, 0.55, 0.95 * vol, { rev: 0.18 });
-      this._sine(dest, t, 140, 70, 0.12, 0.35 * vol);
+      // Parche grave con su segundo modo, el golpe de la maza y el cuerpo
+      this._sine(dest, t, 92, 44, 0.6, 0.95 * vol, { rev: 0.18 });
+      this._sine(dest, t, 140, 68, 0.2, 0.3 * vol);
       this._noise(dest, t, 'lowpass', 900, 160, 0.14, 0.45 * vol);
+      this._noise(dest, t, 'bandpass', 2400, 1900, 0.018, 0.1 * vol, { q: 1.4 });
     } else if (kind === 'tambor') {
       this._sine(dest, t, 210, 128, 0.16, 0.5 * vol, { rev: 0.12 });
       this._noise(dest, t, 'bandpass', 1100, 700, 0.12, 0.55 * vol, { q: 1.1 });
     } else if (kind === 'caja') {
+      // Parche y bordones (el chisporroteo de la caja)
       this._noise(dest, t, 'bandpass', 2600, 1900, 0.13, 0.6 * vol, { q: 0.8, rev: 0.1 });
+      this._noise(dest, t, 'highpass', 5200, 4200, 0.07, 0.16 * vol);
       this._sine(dest, t, 240, 180, 0.06, 0.25 * vol, { type: 'triangle' });
     } else if (kind === 'gong') {
       for (const [r, d, l] of [[1, 3.2, 0.3], [1.48, 2.6, 0.2], [2.12, 2, 0.16], [2.95, 1.5, 0.1], [4.1, 1.1, 0.07]]) this._sine(dest, t, 96 * r, 96 * r * 0.985, d, l * vol, { rev: 0.5, attack: 0.01 });
@@ -540,7 +612,7 @@ export class Instrumentos {
       o.frequency.linearRampToValueAtTime(f * 0.9, s + dur);
       o.connect(sum);
       o.start(s);
-      o.stop(s + dur + 0.6);
+      this._stop(o, s + dur + 0.6);
     }
     this._noise(out, t, 'bandpass', 1400, 900, dur, 0.25, { q: 0.7, attack: 0.1 });
   }
@@ -548,47 +620,105 @@ export class Instrumentos {
 
 // ----------------------------------------------------------------- música
 
+/** Segundos de música preparados por delante (con el compás ya renderizado, un tirón del juego no la corta). */
+const AHEAD = 5;
+/** Por delante en el modo en directo (sin pre-renderizar): como antes, medio segundo. */
+const AHEAD_LIVE = 0.45;
+/** Margen al principio de cada compás renderizado (el laúd se adelanta unos milisegundos). */
+const PRE = 0.04;
+/** Cola que se renderiza tras el compás: el final del coro, del laúd y del gong (el eco se pone en directo). */
+const TAIL = 2.3;
+/** Lo que mandan al eco los compases renderizados (algo más seco que en directo: se entiende mejor). */
+const REV_MUSIC = 0.85;
+/** Milisegundos seguidos, como mucho, montando notas de un compás (el resto, en el siguiente hueco). */
+const SLICE_MS = 3;
+/** Dónde suena cada instrumento (paneo estéreo, de -1 a 1). */
+const STAGE = { lute: -0.32, flute: 0.3, horn: 0.12, choir: 0, bass: 0, grande: 0, tambor: -0.2, caja: 0.24 };
+
+/**
+ * La música se prepara por compases: cada compás se renderiza aparte (en un
+ * contexto sin pantalla, fuera del hilo del juego) y suena como un solo
+ * sonido programado unos segundos por delante. Así un tirón del juego no deja
+ * huecos, y el contexto de audio de verdad solo mueve una o dos fuentes en vez
+ * de cientos de osciladores. Cada compás trae tres pistas: izquierda, derecha
+ * y lo que va al eco (el eco es el compartido, ya montado: prepararlo en cada
+ * compás costaba 20 ms del hilo del juego). Las notas se montan a trozos de
+ * 3 ms. Si el navegador no puede, se toca en directo, nota a nota, como antes.
+ */
 export class Musica {
-  constructor(ctx, dest, ins) {
+  constructor(ctx, dest, ins, { live = false } = {}) {
     this.ctx = ctx;
     this.ins = ins;
     this.out = ctx.createGain();
     this.out.connect(dest);
+    // Entrada de los compases renderizados: dos pistas al sonido y una al eco
+    this.revSend = ctx.createGain();
+    this.revSend.gain.value = REV_MUSIC;
+    if (ins.reverb) this.revSend.connect(ins.reverb);
+    this.barIn = ctx.createChannelSplitter(3);
+    const lr = ctx.createChannelMerger(2);
+    this.barIn.connect(lr, 0, 0);
+    this.barIn.connect(lr, 1, 1);
+    lr.connect(this.out);
+    this.barIn.connect(this.revSend, 2);
+    this._jobs = [];
     this.enabled = true;
-    this.mood = 'menu';
     this.want = 'menu';
-    this.step = 0;
-    this.bar = 0;
-    this.phrase = 0;
-    this.next = ctx.currentTime + 0.4;
-    this._lastProg = null;
-    this._newPhrase();
+    this.mood = 'menu'; // el del compás que suena ahora
+    this.seq = { mood: 'menu', bar: -1, phrase: 0, prog: null, arr: null, lastProg: null };
+    this.bars = [];
+    this.next = ctx.currentTime + 0.3; // inicio del siguiente compás por preparar
+    this.offline = !live && !!offlineCtor();
+    this.renderMs = 120; // lo que tarda en renderizarse un compás (media móvil)
+    this._fails = 0;
+    this._liveBuses = null;
     this._makeDrone();
-    this._timer = setInterval(() => this._schedule(), 100);
+    this._timer = setInterval(() => this._schedule(), this.offline ? 200 : 100);
   }
 
   /** 'menu', 'calma' o 'guerra': entra en el compás siguiente (la calma tras una guerra, al acabar la frase). */
   setMood(m) {
-    if (MOODS[m]) this.want = m;
+    if (!MOODS[m] || m === this.want) return;
+    this.want = m;
+    // Los compases ya preparados con el ambiente de antes se rehacen si da tiempo
+    this._replan(Math.max(0.8, (this.renderMs / 1000) * 2.5));
   }
 
   setEnabled(on) {
+    if (on === this.enabled) return;
     this.enabled = on;
+    if (!on) this._replan(0);
     this._droneLevel();
+    if (on) this._schedule();
   }
 
-  /** Baja la música un momento (fanfarrias y avisos importantes por encima). */
+  /** Baja la música un momento (fanfarrias y avisos importantes por encima), sin saltos de volumen. */
   duck(depth = 0.35, secs = 2.5) {
     const t = this.ctx.currentTime;
-    const g = this.out.gain;
-    g.cancelScheduledValues(t);
-    g.setTargetAtTime(depth, t, 0.08);
-    g.setTargetAtTime(1, t + secs, 0.6);
+    for (const [g, full] of [[this.out.gain, 1], [this.revSend.gain, REV_MUSIC]]) {
+      if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(t);
+      else {
+        const v = g.value;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(v, t);
+      }
+      g.setTargetAtTime(depth * full, t, 0.08);
+      g.setTargetAtTime(full, t + secs, 0.6);
+    }
   }
 
   stop() {
     clearInterval(this._timer);
-    for (const o of this._droneOscs || []) o.stop();
+    clearTimeout(this._pumpTimer);
+    for (const o of this._droneOscs || []) {
+      try {
+        o.stop();
+      } catch {
+        /* ya parado */
+      }
+    }
+    for (const b of this.bars) this._cancel(b);
+    this.bars = [];
   }
 
   /** Bordón de zanfona: re y la graves sostenidos todo el rato, con el filtro que respira. */
@@ -631,59 +761,238 @@ export class Musica {
   }
 
   _newPhrase() {
-    const M = MOODS[this.mood];
+    const s = this.seq;
+    const M = MOODS[s.mood];
     // Otra progresión que la anterior (si hay donde elegir)
-    const options = M.progs.filter((p) => p !== this._lastProg);
+    const options = M.progs.filter((p) => p !== s.lastProg);
     const name = options[Math.floor(Math.random() * options.length)] || M.progs[0];
-    this._lastProg = name;
-    this.prog = PROGS[name];
-    this.arr = M.arrange(this.phrase);
+    s.lastProg = name;
+    s.prog = PROGS[name];
+    s.arr = M.arrange(s.phrase);
     // Si la progresión no tiene melodía para ese instrumento, se usa la otra
-    if (this.arr.melody && !this.prog[this.arr.melody]) this.arr.melody = this.prog.horn ? 'horn' : this.prog.flute ? 'flute' : null;
+    if (s.arr.melody && !s.prog[s.arr.melody]) s.arr.melody = s.prog.horn ? 'horn' : s.prog.flute ? 'flute' : null;
+  }
+
+  /** Decide el compás siguiente (ambiente, acorde y arreglo) y avanza la secuencia. */
+  _planBar() {
+    const s = this.seq;
+    let intro = null;
+    if (s.bar < 0) {
+      s.mood = this.want;
+      s.bar = 0;
+      s.phrase = 0;
+      this._newPhrase();
+    } else {
+      s.bar++;
+      const leavingWar = s.mood === 'guerra' && this.want === 'calma';
+      if (this.want !== s.mood && (!leavingWar || s.bar >= 4)) {
+        const fromWar = s.mood === 'guerra';
+        s.mood = this.want;
+        s.bar = 0;
+        s.phrase = s.mood === 'guerra' ? 0 : 1; // al volver a la calma, ya con melodía
+        this._newPhrase();
+        intro = s.mood === 'guerra' ? 'gong' : fromWar ? 'grande' : null;
+      } else if (s.bar >= 4) {
+        s.bar = 0;
+        s.phrase++;
+        this._newPhrase();
+      }
+    }
+    return { mood: s.mood, bar: s.bar, phrase: s.phrase, prog: s.prog, arr: s.arr, intro, dur: (60 / MOODS[s.mood].bpm) * 4 };
   }
 
   _schedule() {
     const ctx = this.ctx;
     if (ctx.state !== 'running') return;
     const now = ctx.currentTime;
-    // Tras una pausa (pestaña oculta), se sigue desde ahora, sin ráfaga de notas atrasadas
-    if (this.next < now - 0.05) this.next = now + 0.05;
-    while (this.next < now + 0.45) {
-      if (this.enabled) this._playStep(this.next);
-      this._advance();
-    }
-  }
-
-  _advance() {
-    this.next += 60 / MOODS[this.mood].bpm / 4;
-    if (++this.step < 16) return;
-    this.step = 0;
-    this.bar++;
-    const leavingWar = this.mood === 'guerra' && this.want === 'calma';
-    if (this.want !== this.mood && (!leavingWar || this.bar >= 4)) {
-      const fromWar = this.mood === 'guerra';
-      this.mood = this.want;
-      this.bar = 0;
-      this.phrase = this.mood === 'guerra' ? 0 : 1; // al volver a la calma, ya con melodía
-      this._newPhrase();
+    // Fuera los compases que ya han sonado del todo
+    if (this.bars.length && this.bars[0].start + this.bars[0].dur + TAIL < now) this.bars = this.bars.filter((b) => b.start + b.dur + TAIL >= now);
+    // El bordón sigue al ambiente del compás que suena
+    const cur = this.bars.find((b) => b.start <= now && now < b.start + b.dur);
+    if (cur && cur.mood !== this.mood) {
+      this.mood = cur.mood;
       this._droneLevel();
-      if (this.mood === 'guerra' && this.enabled) this.ins.drum(this.out, this.next, 'gong', 0.8);
-      else if (fromWar && this.enabled) this.ins.drum(this.out, this.next, 'grande', 0.6);
-    } else if (this.bar >= 4) {
-      this.bar = 0;
-      this.phrase++;
-      this._newPhrase();
+    }
+    if (!this.enabled) return;
+    // En directo: las notas del compás, poco a poco
+    if (!this.offline) this._liveSteps(now);
+    // Tras una pausa larga se sigue desde ahora, sin ráfaga de notas atrasadas
+    // (con margen para renderizar el primero: si no, entraría tarde y sin su primer golpe)
+    if (this.next < now + 0.02) this.next = now + (this.offline ? Math.min(0.6, 0.1 + (this.renderMs / 1000) * 1.3) : 0.12);
+    const ahead = this.offline ? AHEAD : AHEAD_LIVE;
+    while (this.next < now + ahead) {
+      const snap = { ...this.seq };
+      const b = this._planBar();
+      b.start = this.next;
+      b.snap = snap;
+      b.step = 0;
+      this.next += b.dur;
+      this.bars.push(b);
+      if (this.offline) this._render(b);
+      else this._liveSteps(now);
     }
   }
 
-  _playStep(t) {
-    const ins = this.ins;
-    const out = this.out;
-    const M = MOODS[this.mood];
-    const s = this.step;
-    const bar = this.bar;
+  /** Quita los compases que aún no han empezado (y empiezan dentro de más de `lead` s) y rehace la secuencia desde ahí. */
+  _replan(lead) {
+    const now = this.ctx.currentTime;
+    const i = this.bars.findIndex((b) => b.start > now + lead && b.step === 0);
+    if (i < 0) return;
+    const first = this.bars[i];
+    for (const b of this.bars.slice(i)) this._cancel(b);
+    this.bars.length = i;
+    this.seq = { ...first.snap };
+    this.next = first.start;
+    if (this.enabled) this._schedule();
+  }
+
+  _cancel(b) {
+    b.cancelled = true;
+    try {
+      b.src?.stop();
+    } catch {
+      /* no había empezado */
+    }
+  }
+
+  /** Prepara el compás `b` para renderizarlo sin pantalla: sus notas se montan a trozos (ver _pump). */
+  _render(b) {
+    const OAC = offlineCtor();
+    const sr = this.ctx.sampleRate;
+    try {
+      const off = new OAC(3, Math.ceil((PRE + b.dur + TAIL) * sr), sr);
+      b.job = { off, rig: this._rig(off), step: 0, t0: performance.now() };
+    } catch {
+      this._fallback(b);
+      return;
+    }
+    this._jobs.push(b);
+    this._pump();
+  }
+
+  /** Monta notas de los compases pendientes, como mucho 3 ms seguidos, y renderiza los que estén listos. */
+  _pump() {
+    clearTimeout(this._pumpTimer);
+    const t0 = performance.now();
+    while (this._jobs.length && performance.now() - t0 < SLICE_MS) {
+      const b = this._jobs[0];
+      const job = b.job;
+      if (b.cancelled || !job) {
+        this._jobs.shift();
+        b.job = null;
+        continue;
+      }
+      try {
+        this._playStep(job.rig, b, job.step, PRE + job.step * (b.dur / 16));
+      } catch {
+        this._jobs.shift();
+        b.job = null;
+        this._fallback(b);
+        continue;
+      }
+      if (++job.step < 16) continue;
+      this._jobs.shift();
+      b.job = null;
+      this._finish(b, job);
+    }
+    if (this._jobs.length) this._pumpTimer = setTimeout(() => this._pump(), 16);
+  }
+
+  /** Renderiza el compás ya montado y lo programa en su sitio. */
+  _finish(b, { off, t0 }) {
+    const ctx = this.ctx;
+    renderOffline(off).then(
+      (buf) => {
+        this.renderMs = this.renderMs * 0.7 + (performance.now() - t0) * 0.3;
+        this._fails = 0;
+        if (b.cancelled || !this.enabled) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.barIn);
+        const at = b.start - PRE;
+        const now = ctx.currentTime;
+        if (at >= now) src.start(at);
+        else {
+          // Llegó tarde (el juego estuvo ocupado): entra por donde iría
+          const skip = now - at;
+          if (skip > PRE + b.dur - 0.1) return;
+          src.start(now, skip);
+        }
+        b.src = src;
+      },
+      () => this._fallback(b),
+    );
+  }
+
+  /** Si no se puede renderizar, ese compás (y los siguientes, si falla seguido) se tocan en directo. */
+  _fallback(b) {
+    if (++this._fails >= 2) {
+      this.offline = false;
+      clearInterval(this._timer);
+      this._timer = setInterval(() => this._schedule(), 100);
+    }
+    if (!b.cancelled) {
+      b.live = true;
+      this._liveSteps(this.ctx.currentTime);
+    }
+  }
+
+  /** Instrumentos y atriles (paneo) sobre un contexto sin pantalla: pistas 0-1 el sonido, 2 lo que va al eco. */
+  _rig(off) {
+    const mix = off.createChannelMerger(3);
+    mix.connect(off.destination);
+    const dry = off.createGain();
+    const split = off.createChannelSplitter(2);
+    dry.connect(split);
+    split.connect(mix, 0, 0);
+    split.connect(mix, 1, 1);
+    const send = off.createGain();
+    send.connect(mix, 0, 2);
+    const ins = new Instrumentos(off, send, this.ins.noise);
+    const buses = {};
+    for (const [k, pan] of Object.entries(STAGE)) {
+      const p = panner(off, pan);
+      p.connect(dry);
+      buses[k] = p;
+    }
+    return { ins, buses };
+  }
+
+  /** Atriles en directo (modo sin pre-renderizar). */
+  _live() {
+    if (!this._liveBuses) {
+      const buses = {};
+      for (const [k, pan] of Object.entries(STAGE)) {
+        const p = panner(this.ctx, pan);
+        p.connect(this.out);
+        buses[k] = p;
+      }
+      this._liveBuses = { ins: this.ins, buses };
+    }
+    return this._liveBuses;
+  }
+
+  /** En directo: programa las notas de los compases que caen en el próximo medio segundo. */
+  _liveSteps(now) {
+    for (const b of this.bars) {
+      if (b.cancelled || (this.offline && !b.live)) continue;
+      const sd = b.dur / 16;
+      while (b.step < 16 && b.start + b.step * sd < now + AHEAD_LIVE) {
+        const t = b.start + b.step * sd;
+        if (t >= now - 0.05) this._playStep(this._live(), b, b.step, Math.max(t, now));
+        b.step++;
+      }
+    }
+  }
+
+  _playStep({ ins, buses }, b, s, t) {
+    const M = MOODS[b.mood];
+    const bar = b.bar;
     const stepDur = 60 / M.bpm / 4;
-    const chord = CHORD[this.prog.chords[bar]];
+    const war = b.mood === 'guerra';
+    // Cambio de ambiente: gong al entrar en guerra; tambor al salir
+    if (s === 0 && b.intro) ins.drum(buses.grande, t, b.intro, b.intro === 'gong' ? 0.8 : 0.6);
+    const chord = CHORD[b.prog.chords[bar]];
     const root = ((pc(chord[0]) - 48) % 12 + 12) % 12 + 48; // fundamental entre do3 y si3
     const tones = [root];
     for (const n of chord.slice(1)) {
@@ -692,48 +1001,48 @@ export class Musica {
       tones.push(m);
     }
     const [r, th, fi] = tones;
-    const arr = this.arr;
+    const arr = b.arr;
     // Coro: al empezar cada compás, todo el compás
     if (s === 0 && arr.choir) {
       const voices = arr.choir === 'quinta' ? [r, r + 7, r + 12] : [r + 12, th + 12, fi + 12];
-      ins.choir(out, t, voices, stepDur * 16 + 0.3, arr.choir === 'quinta' ? (this.mood === 'guerra' ? 0.16 : 0.13) : 0.09);
+      ins.choir(buses.choir, t, voices, stepDur * 16 + 0.3, arr.choir === 'quinta' ? (war ? 0.16 : 0.13) : 0.09);
     }
-    // Laúd
+    // Laúd (con un poco de vida: ni todas las notas iguales ni a la vez exacta)
     if (arr.lute === 'arpegio' && s % 2 === 0) {
       const seq = [r, fi, r + 12, th + 12, fi + 12, th + 12, r + 12, fi];
-      ins.pluck(out, t + (Math.random() - 0.5) * 0.012, seq[s / 2], s === 0 ? 0.34 : 0.22 + Math.random() * 0.05);
+      ins.pluck(buses.lute, t + Math.random() * 0.012, seq[s / 2], s === 0 ? 0.34 : 0.22 + Math.random() * 0.05);
     } else if (arr.lute === 'suelto' && (s === 0 || s === 6 || s === 8 || s === 12)) {
       const seq = { 0: r, 6: fi, 8: r + 12, 12: th + 12 };
-      ins.pluck(out, t, seq[s], s === 0 ? 0.3 : 0.2, { rev: 0.35 });
+      ins.pluck(buses.lute, t + Math.random() * 0.008, seq[s], s === 0 ? 0.3 : 0.2, { rev: 0.35 });
     }
     // Bajo al galope (guerra)
     if (arr.bass && [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15].includes(s)) {
       // Fundamental grave (re2…), con un salto de octava en el tercer tiempo
       const m = s >= 8 && s < 12 ? r : r - 12;
-      ins.bass(out, t, m, stepDur * (s % 4 === 0 ? 1.8 : 0.9), s % 4 === 0 ? 0.4 : 0.27);
+      ins.bass(buses.bass, t, m, stepDur * (s % 4 === 0 ? 1.8 : 0.9), s % 4 === 0 ? 0.4 : 0.27);
     }
     // Percusión
     if (arr.drums) {
       const D = DRUMS[arr.drums];
       // Por debajo de la melodía: la percusión marca, no tapa
-      const k = this.mood === 'guerra' ? 0.6 : 0.78;
-      for (const [st, v] of D.grande) if (st === s) ins.drum(out, t, 'grande', v * 0.9 * k);
-      for (const [st, v] of D.tambor) if (st === s) ins.drum(out, t, 'tambor', v * 0.8 * k);
-      for (const [st, v] of D.caja) if (st === s) ins.drum(out, t, 'caja', v * 0.7 * k);
+      const k = war ? 0.6 : 0.78;
+      for (const [st, v] of D.grande) if (st === s) ins.drum(buses.grande, t, 'grande', v * 0.9 * k);
+      for (const [st, v] of D.tambor) if (st === s) ins.drum(buses.tambor, t, 'tambor', v * 0.8 * k);
+      for (const [st, v] of D.caja) if (st === s) ins.drum(buses.caja, t, 'caja', v * 0.7 * k);
       // Redoble al final de la frase, cada vez más fuerte
       if (D.redoble && bar === 3 && s >= 12) {
-        for (let j = 0; j < 2; j++) ins.drum(out, t + (j * stepDur) / 2, 'caja', k * D.redoble * (0.25 + ((s - 12) * 2 + j) * 0.06));
+        for (let j = 0; j < 2; j++) ins.drum(buses.caja, t + (j * stepDur) / 2, 'caja', k * D.redoble * (0.25 + ((s - 12) * 2 + j) * 0.06));
       }
-      if (D.gong && bar === 0 && s === 0 && this.phrase % 2 === 0) ins.drum(out, t, 'gong', 0.5);
+      if (D.gong && bar === 0 && s === 0 && b.phrase % 2 === 0 && !b.intro) ins.drum(buses.grande, t, 'gong', 0.5);
     }
     // Melodía (cuerno o flauta)
     if (arr.melody) {
-      const notes = this.prog[arr.melody][bar];
+      const notes = b.prog[arr.melody][bar];
       for (const [st, name, len] of notes) {
         if (st !== s) continue;
         const dur = len * stepDur;
-        if (arr.melody === 'horn') ins.horn(out, t, midi(name), dur * 0.95, this.mood === 'guerra' ? 0.2 : 0.16);
-        else ins.flute(out, t, midi(name), dur * 0.95, 0.14);
+        if (arr.melody === 'horn') ins.horn(buses.horn, t, midi(name), dur * 0.95, war ? 0.2 : 0.16);
+        else ins.flute(buses.flute, t, midi(name), dur * 0.95, 0.14);
       }
     }
   }

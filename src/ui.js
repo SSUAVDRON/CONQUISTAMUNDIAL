@@ -2828,6 +2828,20 @@ export class UI {
     const score = new Map();
     for (const p of everyone) if (!p.weak) score.set(p.id, byValue ? game.economicValue(p) : p.tiles);
     const alive = everyone.filter((p) => !p.weak).sort((a, b) => score.get(b.id) - score.get(a.id) || b.tiles - a.tiles);
+    // Casi empatados (al principio todos van igual): se queda el orden de
+    // antes, o las filas se cruzaban cada segundo. Tú no (tu puesto es el oficial)
+    for (let i = 1; i < Math.min(alive.length, 11); i++) {
+      const a = alive[i - 1];
+      const b = alive[i];
+      if (a === human || b === human) continue;
+      const pa = this._lbIndex.get(a.id);
+      const pb = this._lbIndex.get(b.id);
+      const sa = score.get(a.id);
+      if (pa !== undefined && pb !== undefined && pb < pa && sa - score.get(b.id) <= Math.max(2, Math.abs(sa) * 0.01)) {
+        alive[i - 1] = b;
+        alive[i] = a;
+      }
+    }
     const colonies = everyone.length - alive.length;
     const rows = alive.slice(0, 10);
     const rank = alive.indexOf(human);

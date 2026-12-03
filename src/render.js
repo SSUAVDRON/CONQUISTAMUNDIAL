@@ -2132,12 +2132,19 @@ export class Renderer {
         continue;
       }
       if (!chips) continue;
-      let y = sy + size * 0.56;
+      // Su nombre y lo que da, debajo; si pisarían el nombre de un país o la
+      // píldora de un punto, solo el icono (como las píldoras de _drawPoints)
+      const chip = this._chipSprite(def.short, def.color || '#ffd25a', l.owner ? '🛡 ×5' : lugarSpan(def));
+      const cw = Math.max(chip.width / this.dpr, named ? def.name.length * 6.5 : 0);
+      const top = sy + size * 0.56;
+      const ch = chip.height / this.dpr + (named ? 13 : 0);
+      if (this._pillClash(sx - cw / 2, top, cw, ch, this._pillBoxes || [])) continue;
+      let y = top;
       if (named) {
         this._markerName(def.name, sx, y);
         y += 13;
       }
-      this._blitChip(this._chipSprite(def.short, def.color || '#ffd25a', l.owner ? '🛡 ×5' : lugarSpan(def)), sx, y);
+      this._blitChip(chip, sx, y);
     }
   }
 
@@ -2258,6 +2265,8 @@ export class Renderer {
     // Capitales: más pequeñas y, de lejos, solo las que importan (la tuya, las
     // de tus aliados, las conquistadas) salvo en la victoria por capitales
     const allCaps = game.rules.victory === 'capitales' || zr >= 1.2;
+    const pills = (this._pillBoxes ??= []);
+    pills.length = 0;
     for (const pt of game.points) {
       const o = game.owner[pt.tile];
       const p = o ? game.players[o] : null;
@@ -2285,14 +2294,25 @@ export class Renderer {
       if (pill) {
         const T = POI_TYPES[pt.kind];
         const state = mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5';
-        const ps = this._poiPill(named || zr >= 1.8 ? T.name : '', T.short, state, mine, Math.round(size * 0.55));
+        const pillName = named || zr >= 1.8 ? T.name : '';
+        const ps = this._poiPill(pillName, T.short, state, mine, Math.round(size * 0.55));
         const pw = ps.width / this.dpr;
         const ph = ps.height / this.dpr;
-        const px = Math.round(sx - size * 0.55 - 2);
         const py = Math.round(sy - ph / 2);
-        // (C1) Si taparía tu nombre, solo el icono (la píldora, al apartar la vista)
-        const B = this._myLabelBox;
-        if (!(B && game.human?.alive && px < B[2] && px + pw > B[0] && py < B[3] && py + ph > B[1])) ctx.drawImage(ps, px, py, pw, ph);
+        // Sin tapar los nombres de los países (los del fotograma anterior, en
+        // _labelBoxes: también tu rótulo y los emblemas de las capitales) ni
+        // otras píldoras: a la derecha del icono; si no cabe, a la izquierda;
+        // y si tampoco, solo el icono (la píldora, al mover la vista)
+        let px = Math.round(sx - size * 0.55 - 2);
+        let img = ps;
+        if (this._pillClash(px, py, pw, ph, pills)) {
+          px = Math.round(sx + size * 0.55 + 2 - pw);
+          img = this._pillClash(px, py, pw, ph, pills) ? null : this._poiPill(pillName, T.short, state, mine, Math.round(size * 0.55), true);
+        }
+        if (img) {
+          ctx.drawImage(img, px, py, pw, ph);
+          pills.push(px, py, px + pw, py + ph);
+        }
       }
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
       if (capital || pill) continue;
@@ -2313,14 +2333,26 @@ export class Renderer {
     }
   }
 
+  /** ¿La píldora (x, y, w, h) pisa un nombre del fotograma anterior o una píldora ya puesta? */
+  _pillClash(x, y, w, h, pills) {
+    const x1 = x + w;
+    const y1 = y + h;
+    for (const B of [this._labelBoxes, pills]) {
+      if (!B) continue;
+      for (let i = 0; i < B.length; i += 4) if (x < B[i + 2] && x1 > B[i] && y < B[i + 3] && y1 > B[i + 1]) return true;
+    }
+    return false;
+  }
+
   /**
    * Píldora de un lugar de interés (doc-2.6): fondo oscuro, filete dorado (o
    * verde si es tuyo), hueco a la izquierda para su icono y, a la derecha, su
-   * nombre en dorado y lo que da en blanco (con su estado al lado).
+   * nombre en dorado y lo que da en blanco (con su estado al lado). Con `flip`,
+   * el hueco a la derecha (la píldora sale hacia la izquierda del icono).
    */
-  _poiPill(name, effect, state, mine, pad) {
+  _poiPill(name, effect, state, mine, pad, flip = false) {
     const d = this.dpr;
-    const key = `poipill|${name}|${effect}|${state}|${mine ? 1 : 0}|${pad}|${d}`;
+    const key = `poipill|${name}|${effect}|${state}|${mine ? 1 : 0}|${pad}|${d}|${flip ? 1 : 0}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (c) return c;
@@ -2352,19 +2384,20 @@ export class Renderer {
     g.strokeStyle = mine ? 'rgba(120, 230, 150, 0.9)' : 'rgba(214, 170, 80, 0.85)';
     g.stroke();
     g.textBaseline = 'middle';
+    const tx = flip ? 10 * d : left;
     if (name) {
       g.font = fName;
       g.fillStyle = '#f6d27a';
-      g.fillText(name, left, h * 0.32);
+      g.fillText(name, tx, h * 0.32);
     }
     const ey = name ? h * 0.7 : h / 2 + 0.5 * d;
     g.font = fEff;
     g.fillStyle = '#ffffff';
-    g.fillText(effect, left, ey);
+    g.fillText(effect, tx, ey);
     if (state) {
       g.font = fState;
       g.fillStyle = 'rgba(255, 255, 255, 0.6)';
-      g.fillText(state, left + ew + 6 * d, ey);
+      g.fillText(state, tx + ew + 6 * d, ey);
     }
     this._sprites.set(key, c);
     return c;

@@ -55,6 +55,7 @@ import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
 import { pintarYa } from './estandartes.js';
+import { tirasDeslizables } from './tiras.js';
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
@@ -3117,6 +3118,7 @@ function whenBooted(fn) {
 async function boot() {
   const loader = bootLoader();
   ondasAlPulsar(); // la onda dorada al pulsar los botones
+  tirasDeslizables(); // fundido en el borde de las tiras que se deslizan (móvil)
   // Sonido: la música espera al menú; si el navegador ya deja sonar (o hay un
   // toque durante la carga), suena el tono de carga
   sound.hold(true);
