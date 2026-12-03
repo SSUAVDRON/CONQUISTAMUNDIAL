@@ -1770,7 +1770,8 @@ function finishGame({ interrupted = false } = {}) {
   const out = registrarPartida(profile, result);
   scheduleCloudSync(0);
   for (const a of out.achievements) ui.pushEvent({ text: `${a.icon} Logro: ${a.name}`, kind: 'good' });
-  return { ...out, level: levelInfo(profile.xp).level };
+  const nivel = levelInfo(profile.xp);
+  return { ...out, level: nivel.level, nivel };
 }
 
 /** Cómo ha ganado `who` (tú si `mine`), según el motivo con el que acabó la partida. */
@@ -1962,6 +1963,7 @@ function endExtra(outcome) {
     place: { place: r.place, of: r.of },
     stats: { seconds: outcome === 'derrota' ? r.survivedSeconds : r.seconds, maxShare: r.maxShare, kills: r.kills, built: r.built },
     share: { map: mapLabel(state.mapSize), online: !!state.online, url: challengeUrl(r) },
+    modo: state.ranked ? (state.online ? 'Clasificatoria en línea' : 'Clasificatoria') : state.pubPlaying ? 'Partida pública' : state.online ? 'En línea' : state.guided ? 'Primera partida' : state.challenge ? `Reto de ${state.challenge.n}` : 'Contra la IA',
     challenge: state.challenge ? { de: state.challenge.n, meta: state.challenge.p, superado: r.challengeBeaten } : null,
     renderRank: state.rankOut ? (box) => renderRankChange(box, state.rankOut, { play: (n, v) => sound.play(n, v, 50) }) : null,
   };
@@ -1970,7 +1972,6 @@ function endExtra(outcome) {
 function checkEnd() {
   const { game, human } = state;
   if (state.demo || !human) return;
-  const seconds = (Math.max(0, game.ticks - CONFIG.spawnTicks) * TICK_MS) / 1000;
   const land = game.map.landCount;
   if (game.phase === 'ended' && !state.endShown) {
     state.endShown = true;
@@ -1982,16 +1983,16 @@ function checkEnd() {
     if (game.winningAlliance && game.winningAlliance.includes(human)) {
       const others = game.winningAlliance.filter((p) => p !== human).map((p) => p.name).join(', ');
       title = '¡Victoria en alianza!';
-      text = `Solo quedáis tú y tus aliados (${others}) en ${formatTime(seconds)}.\nTu territorio: ${formatPercent(human.tiles / land)}.`;
+      text = `Solo quedáis tú y tus aliados (${others}).`;
     } else if (game.winner === human) {
       title = '¡Victoria!';
-      text = `${winText(game, true, human, land)} en ${formatTime(seconds)}.`;
+      text = `${winText(game, true, human, land)}.`;
     } else if (game.winningAlliance) {
       title = 'Fin de la partida';
-      text = `La alianza de ${game.winningAlliance.map((p) => p.name).join(', ')} domina el mundo.\nTu máximo: ${formatPercent(human.maxTilesReached / land)} del territorio.`;
+      text = `La alianza de ${game.winningAlliance.map((p) => p.name).join(', ')} domina el mundo.`;
     } else {
       title = 'Fin de la partida';
-      text = `${winText(game, false, game.winner, land)}.\nTu máximo: ${formatPercent(human.maxTilesReached / land)} del territorio.`;
+      text = `${winText(game, false, game.winner, land)}.`;
     }
     // Un momento para ver el final: la cámara se aleja hasta ver todo el
     // mapa y después aparece el resultado
@@ -2014,7 +2015,11 @@ function checkEnd() {
     const extra = endExtra('derrota');
     extra.actions = onlineEndActions(false);
     setTimeout(() => {
-      if (state.game === game) ui.showEnd(human.surrendered ? 'Te has rendido' : 'Has sido derrotado', `Aguantaste ${formatTime(extra.stats.seconds)}.\nTu máximo: ${formatPercent(human.maxTilesReached / land)} del territorio.`, progress, extra);
+      if (state.game !== game) return;
+      // (la duración y tu máximo van en las cifras del informe)
+      const left = game.players.filter((p) => p && p.alive && !p.weak).length;
+      const when = left === 1 ? 'cuando solo quedaba una nación en pie' : `cuando quedaban ${left} naciones en pie`;
+      ui.showEnd(human.surrendered ? 'Te has rendido' : 'Has sido derrotado', `${human.surrendered ? 'Entregas tu nación' : 'Tu nación ha caído'} ${when}.`, progress, extra);
     }, 1200);
     endFanfare(progress, 4200);
   }

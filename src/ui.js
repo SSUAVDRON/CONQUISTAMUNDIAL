@@ -1095,7 +1095,8 @@ export class UI {
   setEndActions(a = {}) {
     const set = (id, o = {}, label) => {
       const b = $(id);
-      b.textContent = o.label || label;
+      // (los que llevan icono guardan el texto en su .fb-txt)
+      (b.querySelector('.fb-txt') || b).textContent = o.label || label;
       b.hidden = !!o.hidden;
       b.disabled = !!o.disabled;
       b.title = o.title || '';

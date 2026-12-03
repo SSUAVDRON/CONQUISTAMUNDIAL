@@ -11,6 +11,43 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Pantalla final nueva (3-dic-2026).**
+
+- **Cabecera del resultado**: una medalla con corona de laurel y **tu
+  puesto** (oro, plata, bronce o acero), el título con el color del
+  resultado (dorado si ganas, rojo si caes, azul si gana otro) y tres datos:
+  duración, naciones y tu territorio. Al ganar, rayos que giran tras la
+  medalla y papelillos que caen unos segundos.
+- **Clasificación final contigo marcada**: junto al resumen (debajo de tus
+  cifras en el móvil), las primeras naciones y las de tu alrededor, con tu
+  fila en dorado y la etiqueta «Tú»; «Ver las 91» la despliega entera y deja
+  tu fila a la vista. Las que siguen en pie llevan su territorio y una
+  barra; las eliminadas, el minuto en que cayeron. Mismo orden y mismos
+  puestos que el informe (`finalStandings`, `src/resumen.js`).
+- **Más información, más simple**: cuatro cifras grandes (territorio máximo
+  con su curva de fondo, eliminaciones, **oro ganado** y **tropas
+  máximas**), cada una con una línea de detalle, y debajo fichas pequeñas
+  solo con lo que hiciste (edificios, botín, capitales y lugares tomados,
+  desembarcos, misiles, alianzas, mejor puesto…). Las recompensas, en un
+  bloque: la barra de tu nivel que se llena, las monedas y las gestas y
+  misiones como fichas.
+- **Gráficas con mejor aspecto**: una cada vez (Territorio, Tropas, Oro y
+  **Puesto**, nueva), con curvas suaves, tu línea con brillo y relleno, ejes
+  en cifras redondas, tu máximo marcado y las cifras clave arriba. Se
+  dibujan de izquierda a derecha al aparecer y, **al pasar el ratón o el
+  dedo**, enseñan la cifra de cada nación en ese instante. El mismo dibujo
+  mejora las gráficas del historial y de los rangos (`drawChart`).
+- **Momentos y repetición**: los momentos clave son una línea de tiempo y,
+  al pulsar uno, la repetición salta a ese instante; la barra de la
+  repetición lleva marcados los momentos y arriba se ve tu territorio y tu
+  puesto en cada foto.
+- La tarjeta tiene alto fijo (cambiar de pestaña ya no la hace saltar), en
+  el móvil ocupa toda la pantalla con los botones al pie, y todo respeta
+  «Animaciones» de Ajustes.
+- Pruebas: `tests/resumen.test.js` (la clasificación final da los mismos
+  puestos que el informe, la ventana de filas, tus cifras y tu puesto en
+  cada muestra).
+
 **Partida fluida hacia el minuto 5 (3-dic-2026).**
 
 - **Por qué bajaba**: hacia el minuto 5 hay decenas de barcos, buques,

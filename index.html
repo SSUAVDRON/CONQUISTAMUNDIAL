@@ -53,7 +53,7 @@
       "./src/estrategia.js": "./src/estrategia.js?v=0802cc40e6",
       "./src/ficha-ui.js": "./src/ficha-ui.js?v=d78099ee09",
       "./src/fichas.js": "./src/fichas.js?v=8a276447cf",
-      "./src/fin.js": "./src/fin.js?v=e753216e43",
+      "./src/fin.js": "./src/fin.js?v=a220a4b58a",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=1a9dc2f33f",
       "./src/game.js": "./src/game.js?v=df1dcf1d66",
@@ -67,7 +67,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=12afdc625d",
+      "./src/main.js": "./src/main.js?v=52c3876ef6",
       "./src/map.js": "./src/map.js?v=c4eb46988d",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -99,7 +99,7 @@
       "./src/render.js": "./src/render.js?v=d18cf652b0",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
-      "./src/resumen.js": "./src/resumen.js?v=c7754537fd",
+      "./src/resumen.js": "./src/resumen.js?v=817e0a7041",
       "./src/reto.js": "./src/reto.js?v=c7d7c47571",
       "./src/rios.js": "./src/rios.js?v=b86a44b097",
       "./src/rivales.js": "./src/rivales.js?v=694cd12125",
@@ -117,12 +117,12 @@
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/tiras.js": "./src/tiras.js?v=22de1369a1",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=6ffc54ed89"
+      "./src/ui.js": "./src/ui.js?v=ec5539ef56"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=d232797ec0">
+  <link rel="stylesheet" href="css/estilo.css?v=24e4c7161b">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -1320,50 +1320,67 @@
 
   <!-- Fin de partida -->
   <div id="fin" class="pantalla" role="dialog" aria-labelledby="fin-titulo" hidden>
-    <div class="tarjeta fin-tarjeta">
+    <div class="tarjeta fin-tarjeta" id="fin-tarjeta" data-res="fin">
+      <canvas class="fin-fx" id="fin-fx" aria-hidden="true"></canvas>
       <header class="fin-cab">
-        <span class="fin-sello" id="fin-sello" aria-hidden="true">🏆</span>
+        <div class="fin-medalla" id="fin-medalla" aria-hidden="true"></div>
         <div class="fin-cab-textos">
+          <span class="fin-ante" id="fin-ante"></span>
           <h2 id="fin-titulo"></h2>
           <p id="fin-texto"></p>
+          <ul class="fin-datos" id="fin-datos"></ul>
         </div>
       </header>
       <div class="sub-pestanas fin-pestanas" id="fin-pestanas" role="tablist" aria-label="Resumen de la partida">
         <button type="button" role="tab" id="fin-tab-resumen" data-fin="resumen" aria-selected="true" aria-controls="fin-resumen">Resumen</button>
         <button type="button" role="tab" id="fin-tab-graficas" data-fin="graficas" aria-selected="false" aria-controls="fin-graficas">Gráficas</button>
-        <button type="button" role="tab" id="fin-tab-momentos" data-fin="momentos" aria-selected="false" aria-controls="fin-momentos">Momentos clave</button>
+        <button type="button" role="tab" id="fin-tab-momentos" data-fin="momentos" aria-selected="false" aria-controls="fin-momentos">Momentos</button>
         <button type="button" role="tab" id="fin-tab-repeticion" data-fin="repeticion" aria-selected="false" aria-controls="fin-repeticion">Repetición</button>
       </div>
-      <div class="fin-cuerpo">
+      <div class="fin-cuerpo" id="fin-cuerpo">
         <section id="fin-resumen" class="fin-panel" role="tabpanel" aria-labelledby="fin-tab-resumen">
-          <div class="fin-cifras" id="fin-cifras"></div>
-          <div class="fin-rango" id="fin-rango" hidden></div>
-          <div id="fin-progreso" class="fin-progreso"></div>
+          <div class="fin-dos">
+            <div class="fin-col">
+              <div class="fin-cifras" id="fin-cifras"></div>
+              <ul class="fin-extras" id="fin-extras"></ul>
+              <div class="fin-rango" id="fin-rango" hidden></div>
+              <div id="fin-progreso" class="fin-progreso"></div>
+            </div>
+            <aside class="fin-clasif" id="fin-clasif" aria-labelledby="fin-clasif-t">
+              <header class="fin-clasif-cab">
+                <h3 id="fin-clasif-t">Clasificación final</h3>
+                <button type="button" class="fin-enlace" id="fin-clasif-ver" aria-expanded="false">Ver todas</button>
+              </header>
+              <ol class="fin-tabla" id="fin-tabla"></ol>
+            </aside>
+          </div>
         </section>
         <section id="fin-graficas" class="fin-panel" role="tabpanel" aria-labelledby="fin-tab-graficas" hidden>
-          <h3>Territorio</h3>
-          <canvas class="fin-grafica" id="fin-graf-terr" aria-label="Territorio a lo largo de la partida"></canvas>
-          <ul class="fin-leyenda" id="fin-leyenda"></ul>
-          <div class="fin-graf-doble">
-            <div><h3>Tus tropas</h3><canvas class="fin-grafica baja" id="fin-graf-tropas" aria-label="Tus tropas a lo largo de la partida"></canvas></div>
-            <div><h3>Tu oro</h3><canvas class="fin-grafica baja" id="fin-graf-oro" aria-label="Tu oro a lo largo de la partida"></canvas></div>
+          <div class="fin-graf-cab">
+            <span class="segmentos fin-metricas" id="fin-metricas" role="radiogroup" aria-label="Qué enseña la gráfica"></span>
+            <ul class="fin-graf-cifras" id="fin-graf-cifras"></ul>
           </div>
+          <div class="fin-graf-marco" id="fin-graf-marco">
+            <canvas class="fin-grafica" id="fin-grafica" role="img" aria-label="Gráfica de la partida"></canvas>
+            <div class="fin-graf-pista" id="fin-graf-pista" hidden></div>
+          </div>
+          <ul class="fin-leyenda" id="fin-leyenda"></ul>
         </section>
         <section id="fin-momentos" class="fin-panel" role="tabpanel" aria-labelledby="fin-tab-momentos" hidden>
           <ol class="momentos" id="fin-lista-momentos"></ol>
         </section>
         <section id="fin-repeticion" class="fin-panel" role="tabpanel" aria-labelledby="fin-tab-repeticion" hidden>
-          <div class="repe-marco"><canvas id="fin-repe" aria-label="Repetición del mapa"></canvas><span class="repe-tiempo" id="repe-tiempo">0:00</span></div>
+          <div class="repe-marco"><canvas id="fin-repe" aria-label="Repetición del mapa"></canvas><span class="repe-tiempo" id="repe-tiempo">0:00</span><span class="repe-dato" id="repe-dato"></span></div>
           <div class="repe-controles">
             <button type="button" id="repe-play" class="btn-sec" aria-label="Reproducir">▶</button>
-            <input type="range" id="repe-barra" min="0" max="0" value="0" aria-label="Momento de la partida">
+            <div class="repe-pista"><input type="range" id="repe-barra" min="0" max="0" value="0" aria-label="Momento de la partida"><div class="repe-marcas" id="repe-marcas" aria-hidden="true"></div></div>
             <span class="segmentos repe-vel" id="repe-vel" role="radiogroup" aria-label="Velocidad"></span>
           </div>
         </section>
       </div>
       <div class="botones fin-botones">
-        <button type="button" id="fin-compartir" class="btn-fantasma">Compartir</button>
-        <button type="button" id="fin-seguir">Seguir mirando</button>
+        <button type="button" id="fin-compartir" class="btn-fantasma fin-btn-ico" title="Compartir el resultado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.2M5 4.8 8 2l3 2.8M3 8.5v4.3h10V8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="fb-txt">Compartir</span></button>
+        <button type="button" id="fin-seguir" class="btn-fantasma fin-btn-ico" title="Cerrar el informe y seguir viendo el mapa"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="fb-txt">Seguir mirando</span></button>
         <button type="button" id="fin-menu">Menú</button>
         <button type="button" id="fin-nueva" class="principal">Revancha</button>
       </div>
@@ -1583,6 +1600,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=12afdc625d"></script>
+  <script type="module" src="./src/main.js?v=52c3876ef6"></script>
 </body>
 </html>

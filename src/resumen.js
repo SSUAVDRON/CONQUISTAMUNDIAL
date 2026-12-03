@@ -2,7 +2,7 @@
 // que no afecta al multijugador) y lo dibuja al acabar.
 //
 // - Cada 2 s: porcentaje de tierra de las 8 primeras naciones y el tuyo, y tus
-//   tropas, tu oro y tus casillas.
+//   tropas, tu oro, tus casillas y tu puesto.
 // - Momentos clave: lo importante de los avisos de la partida (eliminaciones,
 //   alianzas y traiciones, capitales, bombas, derrota y victoria).
 // - Repetición: una foto reducida del mapa de dueños cada 6 s (como mucho
@@ -71,6 +71,124 @@ export function hudRank(game, p) {
 }
 
 /**
+ * Clasificación final de las naciones (sin colonias), con el mismo orden y
+ * los mismos puestos que `placement`: quien gana (o la alianza que gana),
+ * primero; después, las que siguen en pie, por territorio; y las eliminadas,
+ * de la que más aguantó a la que menos. Las empatadas comparten puesto.
+ * [{ id, name, color, flag, human, level, place, alive, winner, share,
+ *    maxShare, out (segundo en que cayó, o null), kills }]
+ */
+export function finalStandings(game) {
+  const land = Math.max(1, game.map.landCount);
+  const winners = game.winningAlliance ? game.winningAlliance : game.winner ? [game.winner] : [];
+  const key = (x) => [winners.includes(x) ? 1 : 0, x.alive ? 1 : 0, x.alive ? x.tiles : x.eliminatedTick ?? 0];
+  const cmp = (a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    for (let i = 0; i < 3; i++) if (ka[i] !== kb[i]) return kb[i] - ka[i];
+    return 0;
+  };
+  const nations = game.players.filter((x) => x && !x.weak).sort((a, b) => cmp(a, b) || a.id - b.id);
+  let place = 0;
+  return nations.map((x, i) => {
+    if (!i || cmp(nations[i - 1], x) !== 0) place = i + 1;
+    return {
+      id: x.id,
+      name: x.name,
+      color: x.color,
+      flag: x.flag || '',
+      human: !!x.isHuman,
+      level: x.level || 0,
+      place,
+      alive: !!x.alive,
+      winner: winners.includes(x),
+      share: x.tiles / land,
+      maxShare: (x.maxTilesReached || 0) / land,
+      out: x.alive ? null : gameSeconds(x.eliminatedTick ?? 0),
+      kills: x.stats ? x.stats.kills : 0,
+    };
+  });
+}
+
+/**
+ * Las filas de la clasificación que se enseñan sin desplegarla: las `top`
+ * primeras y las `around` de cada lado de la tuya (con `null` donde se salta
+ * un tramo), y al menos `min` filas. Si caben todas, todas.
+ */
+export function standingsWindow(rows, meId, top = 5, around = 2, min = 0) {
+  const mine = rows.findIndex((r) => r.id === meId);
+  const keep = new Set();
+  for (let i = 0; i < Math.min(top, rows.length); i++) keep.add(i);
+  if (mine >= 0) for (let i = Math.max(0, mine - around); i <= Math.min(rows.length - 1, mine + around); i++) keep.add(i);
+  // Si quedan pocas (vas entre las primeras), se sigue por arriba hasta `min`
+  for (let i = top; i < rows.length && keep.size < min; i++) keep.add(i);
+  // Un hueco de una sola fila no se salta (ocuparía lo mismo que el salto)
+  for (let i = 1; i < rows.length - 1; i++) if (!keep.has(i) && keep.has(i - 1) && keep.has(i + 1)) keep.add(i);
+  const out = [];
+  let last = -1;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    if (i > last + 1) out.push(null);
+    out.push(rows[i]);
+    last = i;
+  }
+  if (last < rows.length - 1 && last >= 0) out.push(null);
+  return out;
+}
+
+/**
+ * Tus cifras de la partida para la pantalla final: territorio (final y
+ * máximo), oro ganado (por origen) y gastado, tropas máximas, mejor puesto y
+ * lo que hiciste (eliminaciones, edificios, desembarcos, alianzas…).
+ */
+export function playerSummary(game, human, rec = null) {
+  const land = Math.max(1, game.map.landCount);
+  const inc = human.income || {};
+  let earned = 0;
+  let mainSource = '';
+  let mainGold = 0;
+  for (const [k, v] of Object.entries(inc)) {
+    if (!(v > 0)) continue;
+    earned += v;
+    if (v > mainGold) {
+      mainGold = v;
+      mainSource = k;
+    }
+  }
+  const st = human.stats || {};
+  let peakTroops = Math.max(0, human.troops || 0);
+  let bestRank = null;
+  if (rec) {
+    for (const s of rec.samples) {
+      if (s.me[1] > peakTroops) peakTroops = s.me[1];
+      if (s.me[4] && (bestRank == null || s.me[4] < bestRank)) bestRank = s.me[4];
+    }
+  }
+  return {
+    share: human.tiles / land,
+    maxShare: (human.maxTilesReached || 0) / land,
+    earned,
+    mainSource,
+    spent: ((human.spent && human.spent.buildings) || 0) + ((human.spent && human.spent.research) || 0),
+    loot: inc.loot || 0,
+    peakTroops,
+    bestRank,
+    kills: st.kills || 0,
+    nations: st.nations || 0,
+    colonies: st.colonies || 0,
+    built: st.built || 0,
+    landings: st.landings || 0,
+    alliances: st.alliances || 0,
+    betrayals: human.betrayals || 0,
+    missiles: st.missiles || 0,
+    sunk: st.sunk || 0,
+    points: st.points || 0,
+    capitals: st.capitals || 0,
+    maxCities: st.maxCities || 0,
+    maxFactories: st.maxFactories || 0,
+  };
+}
+
+/**
  * ¿Te importa un aviso sobre los países `ids`? (C4) Sí si eres tú o un
  * aliado, si es tu vecino o si está entre los tres primeros; si no, el aviso
  * va solo al historial de la campana.
@@ -112,7 +230,7 @@ export class Grabador {
     this.game = game;
     this.human = human;
     this.land = Math.max(1, game.map.landCount);
-    /** [{ t, me: [pct, tropas, oro, casillas], top: { id: pct } }] */
+    /** [{ t, me: [pct, tropas, oro, casillas, puesto (0 si ya no estás)], top: { id: pct } }] */
     this.samples = [];
     /** id → { name, color } de las naciones que han salido entre las 8 primeras */
     this.names = new Map();
@@ -181,7 +299,20 @@ export class Grabador {
       if (!this.names.has(p.id)) this.names.set(p.id, { name: p.name, color: p.color });
     }
     if (!this.names.has(h.id)) this.names.set(h.id, { name: h.name, color: h.color });
-    this.samples.push({ t: gameSeconds(g.ticks), me: [h.tiles / this.land, Math.max(0, h.troops), Math.max(0, h.gold), h.tiles], top });
+    // Tu puesto entre las naciones que siguen en pie. Con empates, el del
+    // medio (al empezar todas tienen lo mismo: no eres 1.ª ni última)
+    let rank = 0;
+    if (h.alive && h.tiles > 0) {
+      let ties = 0;
+      rank = 1;
+      for (const p of alive) {
+        if (p === h) continue;
+        if (p.tiles > h.tiles) rank++;
+        else if (p.tiles === h.tiles) ties++;
+      }
+      rank += ties >> 1;
+    }
+    this.samples.push({ t: gameSeconds(g.ticks), me: [h.tiles / this.land, Math.max(0, h.troops), Math.max(0, h.gold), h.tiles, rank], top });
   }
 
   _snap() {
@@ -255,109 +386,354 @@ function fit(canvas) {
   return { ctx, w, h };
 }
 
+/** Un paso «redondo» (1, 2, 2,5 o 5 por una potencia de 10) que no baje de `raw`. */
+function niceStep(raw) {
+  if (!(raw > 0)) return 1;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  const k = raw / pow;
+  return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * pow;
+}
+
+/** Cada cuántos segundos va una marca del eje del tiempo para que salgan como mucho `n`. */
+function timeStep(span, n) {
+  for (const s of [5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1800, 3600]) if (span / s <= n) return s;
+  return 7200;
+}
+
 /**
- * Gráfica de líneas con el estilo del juego. `series`: [{ color, points:
- * [[t, v]], me, label }]; `opts.format(v)` para el eje vertical y
- * `opts.max` (si no, el mayor valor).
+ * Menos puntos para dibujar: como mucho `max`, cada uno la media de su tramo
+ * (los huecos, `null`, se conservan si el tramo entero lo es).
+ */
+function thin(points, max) {
+  if (points.length <= max) return points;
+  const out = [];
+  const step = points.length / max;
+  for (let i = 0; i < max; i++) {
+    const a = Math.floor(i * step);
+    const b = Math.max(a + 1, Math.floor((i + 1) * step));
+    let t = 0;
+    let v = 0;
+    let n = 0;
+    for (let j = a; j < b && j < points.length; j++) {
+      if (points[j][1] == null) continue;
+      t += points[j][0];
+      v += points[j][1];
+      n++;
+    }
+    out.push(n ? [t / n, v / n] : [points[a][0], null]);
+  }
+  // El último punto, tal cual (donde acaba la partida)
+  const last = points[points.length - 1];
+  if (last[1] != null) out[out.length - 1] = last;
+  return out;
+}
+
+/**
+ * Traza `pts` ([[x, y]], en píxeles) como una curva suave que no se pasa de
+ * los puntos (interpolación cúbica monótona). `move`: empezar con moveTo.
+ */
+function smoothPath(ctx, pts, move = true) {
+  const n = pts.length;
+  if (!n) return;
+  if (move) ctx.moveTo(pts[0][0], pts[0][1]);
+  else ctx.lineTo(pts[0][0], pts[0][1]);
+  if (n < 3) {
+    for (let i = 1; i < n; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    return;
+  }
+  const d = new Array(n - 1);
+  const m = new Array(n);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = pts[i + 1][0] - pts[i][0];
+    d[i] = dx > 0 ? (pts[i + 1][1] - pts[i][1]) / dx : 0;
+  }
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const k = a * a + b * b;
+    if (k > 9) {
+      const q = 3 / Math.sqrt(k);
+      m[i] = q * a * d[i];
+      m[i + 1] = q * b * d[i];
+    }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (pts[i + 1][0] - pts[i][0]) / 3;
+    ctx.bezierCurveTo(pts[i][0] + dx, pts[i][1] + m[i] * dx, pts[i + 1][0] - dx, pts[i + 1][1] - m[i + 1] * dx, pts[i + 1][0], pts[i + 1][1]);
+  }
+}
+
+/**
+ * Gráfica de líneas con el estilo del juego: curvas suaves, tu línea con
+ * brillo y relleno, y un punto donde acaba cada una. `series`: [{ color,
+ * points: [[t, v]], me, stroke }]. Opciones:
+ * - `format(v, max)` / `xFormat(t)`: textos de los ejes; `max`: tope vertical.
+ * - `fitX` / `fitY`: ejes ajustados a los valores (no desde 0).
+ * - `fill` (false: sin relleno) y `fillColor`.
+ * - `invert`: el 1 arriba (para los puestos; valores enteros).
+ * - `progress` (0 a 1): cuánto de la gráfica se ve, de izquierda a derecha
+ *   (para animarla al aparecer).
+ * - `hoverT`: instante que se señala (línea vertical y un punto en cada serie).
+ * - `peak`: marca el máximo de tu línea con su valor.
+ * Devuelve la geometría: { tMin, tMax, left, right, tAt(xPx) }.
  */
 export function drawChart(canvas, series, opts = {}) {
   const { ctx, w, h } = fit(canvas);
-  const pad = { l: 46, r: 12, t: 12, b: 24 };
+  const pad = { l: 46, r: 14, t: 14, b: 24 };
   const pw = w - pad.l - pad.r;
   const ph = h - pad.t - pad.b;
+  const inv = !!opts.invert;
   let tMax = 1;
   let tMin = opts.fitX ? Infinity : 0;
   let vMax = opts.max || 0;
-  let vMin = opts.fitY ? Infinity : 0;
+  let vMin = opts.fitY || inv ? Infinity : 0;
   for (const s of series) {
     for (const [t, v] of s.points) {
       if (t > tMax) tMax = t;
       if (opts.fitX && t < tMin) tMin = t;
       if (!opts.max && v != null && v > vMax) vMax = v;
-      if (opts.fitY && v != null && v < vMin) vMin = v;
+      if ((opts.fitY || inv) && v != null && v < vMin) vMin = v;
     }
   }
   if (!Number.isFinite(tMin) || tMin >= tMax) tMin = 0;
-  if (opts.fitY) {
+  let ticks;
+  if (inv) {
+    // Puestos: del mejor posible (1) al peor que hubo, en marcas enteras
+    vMin = 1;
+    vMax = Math.max(2, Math.ceil(vMax));
+    const set = new Set();
+    for (let i = 0; i <= 4; i++) set.add(Math.round(vMin + ((vMax - vMin) * i) / 4));
+    ticks = [...set];
+  } else if (opts.fitY) {
     // Eje ajustado a los valores (con margen), para que se vean las subidas y bajadas
     if (!Number.isFinite(vMin)) vMin = 0;
     const span = Math.max(20, vMax - vMin);
     vMin = Math.max(0, vMin - span * 0.15);
     vMax = vMin + span * 1.3;
-  } else vMax = vMax > 0 ? vMax * 1.08 : 1;
+    ticks = [0, 1, 2, 3, 4].map((i) => vMin + (vMax - vMin) * (i / 4));
+  } else if (opts.max) {
+    vMax *= 1.08;
+    ticks = [0, 1, 2, 3, 4].map((i) => (vMax / 1.08) * (i / 4));
+  } else {
+    // Marcas en cifras redondas (0, 0,5 %, 1 %…; 0, 5k, 10k…)
+    if (!(vMax > 0)) vMax = 1;
+    const step = niceStep(vMax / 4);
+    const n = Math.max(1, Math.ceil(vMax / step - 1e-9));
+    ticks = [];
+    for (let i = 0; i <= n; i++) ticks.push(step * i);
+    vMax = Math.max(step * n, vMax * 1.04);
+  }
   const X = (t) => pad.l + ((t - tMin) / (tMax - tMin)) * pw;
-  const Y = (v) => pad.t + ph - ((v - vMin) / (vMax - vMin)) * ph;
+  const Y = inv ? (v) => pad.t + ((v - vMin) / (vMax - vMin)) * ph : (v) => pad.t + ph - ((v - vMin) / (vMax - vMin)) * ph;
+  const base = pad.t + ph;
   ctx.clearRect(0, 0, w, h);
+
   // Rejilla y ejes
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(169, 181, 202, 0.85)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(150, 164, 190, 0.9)';
   ctx.lineWidth = 1;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  for (let i = 0; i <= 4; i++) {
-    const v = opts.fitY ? vMin + (vMax - vMin) * (i / 4) : (vMax / 1.08) * (i / 4);
+  for (const v of ticks) {
     const y = Math.round(Y(v)) + 0.5;
+    const onBase = Math.abs(y - base) < 1.5;
+    ctx.strokeStyle = onBase ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.06)';
+    ctx.setLineDash(onBase ? [] : [3, 5]);
     ctx.beginPath();
     ctx.moveTo(pad.l, y);
     ctx.lineTo(w - pad.r, y);
     ctx.stroke();
-    ctx.fillText(opts.format ? opts.format(v, vMax) : String(Math.round(v)), pad.l - 6, y);
+    ctx.fillText(opts.format ? opts.format(v, vMax) : String(Math.round(v)), pad.l - 8, y);
   }
+  ctx.setLineDash([]);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const steps = Math.min(6, Math.max(2, Math.floor(pw / 90)));
-  const xf = opts.xFormat || mmss;
-  for (let i = 0; i <= steps; i++) {
-    const t = tMin + ((tMax - tMin) * i) / steps;
-    ctx.fillText(xf(t), X(t), h - pad.b + 6);
+  if (opts.xFormat || opts.fitX) {
+    for (let i = 0; i <= steps; i++) {
+      const t = tMin + ((tMax - tMin) * i) / steps;
+      ctx.textAlign = i === 0 ? 'left' : i === steps ? 'right' : 'center';
+      ctx.fillText(opts.xFormat ? opts.xFormat(t) : mmss(t), X(t), h - pad.b + 7);
+    }
+  } else {
+    // El tiempo, en marcas redondas (cada 30 s, cada minuto…) y el final
+    const every = timeStep(tMax - tMin, steps);
+    const endX = X(tMax);
+    for (let t = tMin; t < tMax - every * 0.45; t += every) {
+      ctx.textAlign = t === tMin ? 'left' : 'center';
+      ctx.fillText(mmss(t), X(t), h - pad.b + 7);
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(233, 238, 247, 0.92)';
+    ctx.fillText(mmss(tMax), endX, h - pad.b + 7);
+    ctx.fillStyle = 'rgba(150, 164, 190, 0.9)';
   }
-  // Líneas: primero las demás, la tuya encima y más gruesa
-  const ordered = [...series.filter((s) => !s.me), ...series.filter((s) => s.me)];
-  for (const s of ordered) {
-    ctx.beginPath();
-    let pen = false;
-    for (const [t, v] of s.points) {
+
+  // Cada serie, en tramos sin huecos y con menos puntos que píxeles
+  const maxPts = Math.max(24, Math.floor(pw / 3));
+  const runsOf = (s) => {
+    const runs = [];
+    let run = [];
+    for (const [t, v] of thin(s.points, maxPts)) {
       if (v == null) {
-        pen = false;
-        continue;
-      }
-      const x = X(t);
-      const y = Y(v);
-      if (!pen) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-      pen = true;
+        if (run.length) runs.push(run);
+        run = [];
+      } else run.push([X(t), Y(v)]);
     }
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    if (s.me) {
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.lineWidth = 5;
-      ctx.stroke();
-      ctx.strokeStyle = s.stroke || '#ffffff';
-      ctx.lineWidth = 2.6;
-    } else {
-      ctx.strokeStyle = css(s.color, 0.95);
-      ctx.lineWidth = 1.6;
-    }
-    ctx.stroke();
+    if (run.length) runs.push(run);
+    return runs;
+  };
+  const progress = opts.progress == null ? 1 : Math.max(0, Math.min(1, opts.progress));
+  ctx.save();
+  if (progress < 1) {
+    ctx.beginPath();
+    ctx.rect(0, 0, pad.l + pw * progress + 1, h);
+    ctx.clip();
   }
-  // Relleno suave bajo tu línea
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   const me = series.find((s) => s.me);
+  const meRuns = me ? runsOf(me) : [];
+  const accent = (me && me.stroke) || '#ffe9b8';
+
+  // Relleno suave bajo tu línea
   if (me && opts.fill !== false) {
-    const pts = me.points.filter(([, v]) => v != null);
-    if (pts.length > 1) {
+    const grad = ctx.createLinearGradient(0, pad.t, 0, base);
+    const fc = opts.fillColor || 'rgba(255, 214, 120, 0.3)';
+    grad.addColorStop(0, fc);
+    grad.addColorStop(1, fc.replace(/,\s*[\d.]+\)$/, ', 0)'));
+    ctx.fillStyle = grad;
+    for (const run of meRuns) {
+      if (run.length < 2) continue;
       ctx.beginPath();
-      ctx.moveTo(X(pts[0][0]), Y(vMin));
-      for (const [t, v] of pts) ctx.lineTo(X(t), Y(v));
-      ctx.lineTo(X(pts[pts.length - 1][0]), Y(vMin));
-      const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + ph);
-      grad.addColorStop(0, opts.fillColor || 'rgba(255, 227, 161, 0.22)');
-      grad.addColorStop(1, 'rgba(255, 227, 161, 0)');
-      ctx.fillStyle = grad;
+      ctx.moveTo(run[0][0], base);
+      smoothPath(ctx, run, false);
+      ctx.lineTo(run[run.length - 1][0], base);
+      ctx.closePath();
       ctx.fill();
     }
   }
+  // Las demás líneas, debajo de la tuya
+  const ends = [];
+  for (const s of series) {
+    if (s.me) continue;
+    const runs = runsOf(s);
+    ctx.beginPath();
+    for (const run of runs) smoothPath(ctx, run);
+    ctx.strokeStyle = 'rgba(6, 10, 20, 0.5)';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.strokeStyle = css(s.color, 0.95);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    const lastRun = runs[runs.length - 1];
+    if (lastRun) ends.push({ p: lastRun[lastRun.length - 1], color: css(s.color, 1), me: false });
+  }
+  // La tuya: borde oscuro, brillo y color
+  if (me) {
+    ctx.beginPath();
+    for (const run of meRuns) smoothPath(ctx, run);
+    ctx.strokeStyle = 'rgba(4, 8, 16, 0.6)';
+    ctx.lineWidth = 5.5;
+    ctx.stroke();
+    ctx.save();
+    ctx.shadowColor = opts.glow || me.stroke || 'rgba(255, 214, 120, 0.7)';
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.restore();
+    const lastRun = meRuns[meRuns.length - 1];
+    if (lastRun) ends.push({ p: lastRun[lastRun.length - 1], color: accent, me: true });
+  }
+  ctx.restore();
+
+  // Donde acaba cada línea (con la gráfica ya entera)
+  if (progress >= 1) {
+    for (const e of ends) {
+      ctx.beginPath();
+      ctx.arc(e.p[0], e.p[1], e.me ? 4.2 : 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = e.me ? '#ffffff' : e.color;
+      ctx.fill();
+      ctx.lineWidth = e.me ? 2 : 1.2;
+      ctx.strokeStyle = e.me ? e.color : 'rgba(6, 10, 20, 0.7)';
+      ctx.stroke();
+      if (e.me) {
+        ctx.beginPath();
+        ctx.arc(e.p[0], e.p[1], 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 233, 184, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+    // Tu máximo, con su valor
+    if (me && opts.peak) {
+      let best = null;
+      for (const [t, v] of me.points) if (v != null && (!best || (inv ? v < best[1] : v > best[1]))) best = [t, v];
+      if (best && (inv || best[1] > 0)) {
+        const x = X(best[0]);
+        const y = Y(best[1]);
+        const label = `${opts.peakLabel || 'máx.'} ${opts.format ? opts.format(best[1], vMax) : Math.round(best[1])}`;
+        ctx.font = '700 11px system-ui, sans-serif';
+        const tw = ctx.measureText(label).width + 12;
+        const bx = Math.max(pad.l + 2, Math.min(w - pad.r - tw - 2, x - tw / 2));
+        const above = y - 26 > 2;
+        const by = above ? y - 26 : y + 10;
+        ctx.fillStyle = 'rgba(8, 13, 24, 0.86)';
+        ctx.strokeStyle = 'rgba(255, 227, 161, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(bx, by, tw, 18, 9);
+        else ctx.rect(bx, by, tw, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe3a1';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, bx + tw / 2, by + 9.5);
+        ctx.beginPath();
+        ctx.moveTo(x, above ? y - 7 : y + 9);
+        ctx.lineTo(x, above ? y - 3 : y + 4);
+        ctx.strokeStyle = 'rgba(255, 227, 161, 0.7)';
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Instante señalado: línea vertical y un punto en cada serie
+  if (opts.hoverT != null && progress >= 1) {
+    const ht = Math.max(tMin, Math.min(tMax, opts.hoverT));
+    const x = Math.round(X(ht)) + 0.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, pad.t);
+    ctx.lineTo(x, base);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const s of series) {
+      let near = null;
+      for (const p of s.points) if (p[1] != null && (!near || Math.abs(p[0] - ht) < Math.abs(near[0] - ht))) near = p;
+      if (!near || Math.abs(near[0] - ht) > (tMax - tMin) / 20 + 2.1) continue;
+      ctx.beginPath();
+      ctx.arc(X(near[0]), Y(near[1]), s.me ? 4.5 : 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = s.me ? '#ffffff' : css(s.color, 1);
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(6, 10, 20, 0.85)';
+      ctx.stroke();
+    }
+  }
+  return { tMin, tMax, left: pad.l, right: w - pad.r, tAt: (px) => tMin + (Math.max(pad.l, Math.min(w - pad.r, px)) - pad.l) / pw * (tMax - tMin) };
 }
 
 /** Mini gráfica (para el historial): `curve` de 0 a 1000. */
