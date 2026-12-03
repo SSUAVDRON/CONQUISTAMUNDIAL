@@ -12,8 +12,12 @@
 //   perfil_leer    { token }                        → { perfil|null, version }
 //   perfil_guardar { token, perfil, version }       → { ok, version }
 //                  409 { perfil, version } si otro dispositivo guardó antes
-//   proveedores    {}                               → { proveedores: [] }
-//   borrar_cuenta  { token, password }              → { ok }  (todo lo de la cuenta, también amigos, clan y cartera)
+//   proveedores    {}                               → { proveedores: [{ id, cliente }] }  (Google y Apple activos)
+//   nonce          {}                               → { nonce }  (de un uso, 15 min: va dentro del token del proveedor)
+//   proveedor      { proveedor, credencial, nombre } → { token, cuenta, acceso, nueva, vinculada }
+//                  (entrar con Google o Apple: credencial = su token de identidad)
+//   borrar_cuenta  { token, password }              → { ok }  (todo lo de la cuenta, también amigos, clan y cartera;
+//                  las cuentas sin contraseña, de Google o Apple, confirman con { confirmar: "BORRAR" })
 //   recuperar      { email }                        → { ok, mensaje }  (siempre la misma respuesta: no
 //                  dice si la cuenta existe; si existe, manda por correo un enlace #/recuperar/<token>)
 //   restablecer    { token, password }              → { token, cuenta, mensaje }  (contraseña nueva;
@@ -33,8 +37,13 @@
 // el navegador) y el correo sale con mail() del servidor. En pruebas,
 // TRINCHERA_CORREO_ARCHIVO=/ruta guarda los correos en ese archivo.
 //
-// Google y Apple: la tabla cuenta_proveedores (proveedor, sujeto → cuenta)
-// ya existe; «proveedores» dirá cuáles están activos cuando se configuren.
+// Google y Apple (identidad.php): el navegador recibe del proveedor un token
+// de identidad firmado y lo manda aquí, que comprueba la firma, el destinatario
+// y el nonce. La tabla cuenta_proveedores une (proveedor, sujeto) → cuenta. La
+// primera vez: si el proveedor da un correo verificado que ya tiene cuenta, se
+// vincula a ella (la contraseña sigue valiendo); si no, cuenta nueva sin
+// contraseña (hash «!»; puede ponerse una con «¿Olvidaste la contraseña?») y,
+// si no hay correo, con uno de relleno que no existe (…@sin-correo.invalid).
 //
 // En pruebas: TRINCHERA_DSN=sqlite:/ruta/base.db (ver comun.php).
 
@@ -44,6 +53,7 @@ require __DIR__ . '/comun.php';
 require __DIR__ . '/sesion.php';
 require __DIR__ . '/social-comun.php';
 require __DIR__ . '/progreso-comun.php';
+require __DIR__ . '/identidad.php';
 
 const PERFIL_MAX = 65536;              // bytes del perfil en JSON
 define('REGISTROS_IP_HORA', max(1, (int) (getenv('TRINCHERA_REGISTROS_HORA') ?: 10)));
@@ -56,6 +66,7 @@ const RECUPERAR_MIN = 30;              // minutos que vale un enlace para cambia
 const RECUPERAR_IP_HORA = 10;
 const RECUPERAR_CORREO_HORA = 3;
 const RESTABLECER_IP_HORA = 20;
+const NONCES_IP_HORA = 120;
 const RECUPERAR_MENSAJE = 'Si hay una cuenta con ese correo, te hemos enviado un enlace para elegir otra contraseña. Caduca en 30 minutos; mira también en «correo no deseado».';
 
 /** Tabla de los enlaces para cambiar la contraseña (solo el hash del token). */
@@ -133,18 +144,90 @@ $accion = is_string($cuerpo['accion'] ?? null) ? $cuerpo['accion'] : '';
 $ip = ip_hash($c);
 
 switch ($accion) {
-    case 'proveedores':
-        // Google y Apple, cuando estén configurados en el servidor
-        responder(200, ['proveedores' => []]);
+    case 'proveedores': {
+        // Google y Apple, los que tengan su identificador configurado
+        $lista = [];
+        foreach (proveedores_activos($c) as $id => $cliente) $lista[] = ['id' => $id, 'cliente' => $cliente];
+        responder(200, ['proveedores' => $lista]);
+    }
+
+    case 'nonce': {
+        if (!proveedores_activos($c)) responder(400, ['error' => 'Este servidor no tiene Google ni Apple.']);
+        if (!dentro_del_limite($pdo, 'non:' . $ip, 3600, NONCES_IP_HORA)) responder(429, ['error' => 'Demasiados intentos desde esta conexión. Prueba más tarde.']);
+        preparar_identidad($pdo);
+        responder(200, ['nonce' => nuevo_nonce($pdo, $c)]);
+    }
+
+    case 'proveedor': {
+        // Entrar (o crear la cuenta) con Google o Apple
+        $activos = proveedores_activos($c);
+        $prov = is_string($cuerpo['proveedor'] ?? null) ? $cuerpo['proveedor'] : '';
+        if (!isset($activos[$prov])) responder(400, ['error' => 'Esa forma de entrar no está disponible.']);
+        if (!dentro_del_limite($pdo, 'ent:' . $ip, 3600, ENTRADAS_IP_HORA)) responder(429, ['error' => 'Demasiados intentos desde esta conexión. Prueba más tarde.']);
+        preparar_identidad($pdo);
+        $datos = verificar_identidad($pdo, $c, $prov, $activos[$prov], $cuerpo['credencial'] ?? null);
+        $sub = $datos['sub'];
+        $email = correo_verificado($datos);
+        $nueva = false;
+        $vinculada = false;
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT cuenta_id FROM cuenta_proveedores WHERE proveedor = ? AND sujeto = ?');
+            $st->execute([$prov, $sub]);
+            $f = una($st);
+            $id = $f ? (int) $f['cuenta_id'] : 0;
+            $unida = $id > 0;
+            if (!$id && $email !== '') {
+                // Ya tenía cuenta con ese correo (verificado por el proveedor): se vincula
+                $st = $pdo->prepare('SELECT id FROM cuentas WHERE email = ?');
+                $st->execute([$email]);
+                $f = una($st);
+                if ($f) {
+                    $id = (int) $f['id'];
+                    $vinculada = true;
+                }
+            }
+            if (!$id) {
+                if (!dentro_del_limite($pdo, 'reg:' . $ip, 3600, REGISTROS_IP_HORA)) {
+                    $pdo->rollBack();
+                    responder(429, ['error' => 'Demasiadas cuentas nuevas desde esta conexión. Prueba más tarde.']);
+                }
+                $nombre = texto($cuerpo['nombre'] ?? '', 18) ?: 'Comandante';
+                // Sin correo verificado (o con uno que ya usa otra cuenta): uno de relleno
+                $libre = $email !== '';
+                if ($libre) {
+                    $st = $pdo->prepare('SELECT id FROM cuentas WHERE email = ?');
+                    $st->execute([$email]);
+                    $libre = !una($st);
+                }
+                $pdo->prepare('INSERT INTO cuentas (email, nombre, hash, creado) VALUES (?, ?, ?, ?)')
+                    ->execute([$libre ? $email : correo_relleno($c, $prov, $sub), $nombre, '!', time()]);
+                $id = (int) $pdo->lastInsertId();
+                $nueva = true;
+            }
+            if (!$unida) {
+                $pdo->prepare('INSERT INTO cuenta_proveedores (proveedor, sujeto, cuenta_id, creado) VALUES (?, ?, ?, ?)')->execute([$prov, $sub, $id, time()]);
+            }
+            $token = nueva_sesion($pdo, $c, $id);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        $st = $pdo->prepare('SELECT email, nombre FROM cuentas WHERE id = ?');
+        $st->execute([$id]);
+        responder(200, ['token' => $token, 'cuenta' => publica(una($st)), 'acceso' => acceso($pdo, $id), 'nueva' => $nueva, 'vinculada' => $vinculada]);
+    }
 
     case 'registro': {
         $email = correo_valido($cuerpo['email'] ?? null);
         $password = contrasena($cuerpo['password'] ?? null, true);
         $nombre = texto($cuerpo['nombre'] ?? '', 18) ?: texto(explode('@', $email)[0], 18) ?: 'Jugador';
         if (!dentro_del_limite($pdo, 'reg:' . $ip, 3600, REGISTROS_IP_HORA)) responder(429, ['error' => 'Demasiadas cuentas nuevas desde esta conexión. Prueba más tarde.']);
-        $st = $pdo->prepare('SELECT id FROM cuentas WHERE email = ?');
+        $st = $pdo->prepare('SELECT id, hash FROM cuentas WHERE email = ?');
         $st->execute([$email]);
-        if (una($st)) responder(409, ['error' => 'Ya hay una cuenta con ese correo. ¿Quieres entrar?', 'campo' => 'email']);
+        $ya = una($st);
+        if ($ya) responder(409, ['error' => tiene_clave($ya['hash']) ? 'Ya hay una cuenta con ese correo. ¿Quieres entrar?' : 'Ya hay una cuenta con ese correo: entra con Google o Apple.', 'campo' => 'email']);
         $pdo->beginTransaction();
         try {
             $pdo->prepare('INSERT INTO cuentas (email, nombre, hash, creado) VALUES (?, ?, ?, ?)')
@@ -169,13 +252,14 @@ switch ($accion) {
         $st->execute([$email]);
         $f = una($st);
         // Mismo trabajo si el correo no existe (no se distingue por el tiempo)
-        $ok = password_verify($password, $f ? $f['hash'] : DUMMY_HASH);
+        $ok = password_verify($password, $f && tiene_clave($f['hash']) ? $f['hash'] : DUMMY_HASH);
+        if ($f && !tiene_clave($f['hash'])) responder(401, ['error' => 'Esta cuenta entra con Google o Apple: usa su botón. Si quieres también una contraseña, pídela con «¿Olvidaste la contraseña?».', 'codigo' => 'sin_clave']);
         if (!$f || !$ok) responder(401, ['error' => 'Correo o contraseña incorrectos.']);
         if (password_needs_rehash($f['hash'], PASSWORD_DEFAULT)) {
             $pdo->prepare('UPDATE cuentas SET hash = ? WHERE id = ?')->execute([password_hash($password, PASSWORD_DEFAULT), $f['id']]);
         }
         $token = nueva_sesion($pdo, $c, (int) $f['id']);
-        responder(200, ['token' => $token, 'cuenta' => publica($f)]);
+        responder(200, ['token' => $token, 'cuenta' => publica($f), 'acceso' => acceso($pdo, (int) $f['id'])]);
     }
 
     case 'salir': {
@@ -186,15 +270,17 @@ switch ($accion) {
         responder(200, ['ok' => true]);
     }
 
-    case 'yo':
-        responder(200, ['cuenta' => publica(cuenta_de($pdo, $c, $cuerpo['token'] ?? null))]);
+    case 'yo': {
+        $cuenta = cuenta_de($pdo, $c, $cuerpo['token'] ?? null);
+        responder(200, ['cuenta' => publica($cuenta), 'acceso' => acceso($pdo, $cuenta['id'])]);
+    }
 
     case 'perfil_leer': {
         $cuenta = cuenta_de($pdo, $c, $cuerpo['token'] ?? null);
         $st = $pdo->prepare('SELECT perfil, version FROM perfiles WHERE cuenta_id = ?');
         $st->execute([$cuenta['id']]);
         $f = una($st);
-        responder(200, ['perfil' => $f ? json_decode($f['perfil'], true) : null, 'version' => $f ? (int) $f['version'] : 0, 'cuenta' => publica($cuenta)]);
+        responder(200, ['perfil' => $f ? json_decode($f['perfil'], true) : null, 'version' => $f ? (int) $f['version'] : 0, 'cuenta' => publica($cuenta), 'acceso' => acceso($pdo, $cuenta['id'])]);
     }
 
     case 'perfil_guardar': {
@@ -227,14 +313,20 @@ switch ($accion) {
     }
 
     case 'borrar_cuenta': {
-        // Borra la cuenta y todo lo suyo; pide otra vez la contraseña
+        // Borra la cuenta y todo lo suyo; pide otra vez la contraseña (o, si
+        // entra solo con Google o Apple, que escriba BORRAR)
         $cuenta = cuenta_de($pdo, $c, $cuerpo['token'] ?? null);
-        $password = contrasena($cuerpo['password'] ?? null, false);
         if (!dentro_del_limite($pdo, 'ent:' . $ip, 3600, ENTRADAS_IP_HORA)) responder(429, ['error' => 'Demasiados intentos desde esta conexión. Prueba más tarde.']);
         $st = $pdo->prepare('SELECT hash FROM cuentas WHERE id = ?');
         $st->execute([$cuenta['id']]);
         $f = una($st);
-        if (!$f || !password_verify($password, $f['hash'])) responder(401, ['error' => 'La contraseña no es correcta.', 'campo' => 'password']);
+        if (!$f) responder(401, ['error' => 'Inicia sesión de nuevo.']);
+        if (tiene_clave($f['hash'])) {
+            $password = contrasena($cuerpo['password'] ?? null, false);
+            if (!password_verify($password, $f['hash'])) responder(401, ['error' => 'La contraseña no es correcta.', 'campo' => 'password']);
+        } elseif (mb_strtoupper(trim((string) ($cuerpo['confirmar'] ?? ''))) !== 'BORRAR') {
+            responder(400, ['error' => 'Escribe BORRAR para confirmar.', 'campo' => 'confirmar']);
+        }
         // Las tablas sociales y las de la cartera se crean fuera de la
         // transacción: en MySQL un CREATE TABLE la confirma por su cuenta y el
         // commit fallaría
