@@ -11,6 +11,41 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Tienda por secciones que cambia cada día (3-dic-2026).**
+
+- **Secciones**, cada una en su recuadro y con una barra fija para saltar de
+  una a otra: **Ofertas del día** (la grande, destacada, y dos más), **En
+  venta hoy** (seis objetos a su precio), **Cofres** e **Impulsos** (estas dos,
+  lado a lado en el ordenador). Arriba, «⏳ Nueva tienda en 5 h 12 min»; cada
+  sección lleva su propia cuenta atrás y, al llegar a cero, la tienda se
+  renueva sola sin recargar.
+- **No está todo a la venta a la vez**: cada día salen 3 ofertas (una épica o
+  legendaria con un 30–40 % de descuento, una rara con un 20–30 % y un cofre
+  de campaña o de comandante con un 25–35 %) y 6 objetos a su precio (dos
+  especiales, uno especial o raro, dos raros y uno épico o legendario), sin repetir.
+  Cambia **a las 00:00 de España** (23:00 UTC; a la 1:00 en verano) y es la
+  misma para todos: sale de una semilla del día (`tiendaDelDia`,
+  `src/tienda.js`; los huecos en `TIENDA_DIA`, `src/catalogo.js`). En un mes
+  sale más del 80 % del catálogo. Los cofres y los impulsos se venden siempre.
+- **Cada oferta se compra una vez** («✓ Comprada hoy») y solo su día. Con
+  cuenta, **el servidor elige las mismas ofertas con el mismo precio**
+  (`api/progreso.php`, `ofertas_del_dia`, con las reglas de
+  `api/economia.json` → `tienda`): cobra el precio rebajado una sola vez por
+  cuenta (la referencia es la propia oferta), rechaza la de ayer o la de
+  mañana (con 2 min de margen al cambiar el día) y da el objeto o el cofre que
+  toca. Lo que hoy no está en la tienda no se puede comprar (tampoco desde
+  Perfil › Aspecto, que lo marca «📅 Otro día» y tiene el filtro «En tienda
+  hoy»).
+- Las fichas de oferta llevan la cinta «Oferta del día», el «−35 %», el precio
+  de antes tachado y rayos que giran; la vista previa dice cuánto ahorras y
+  enseña las probabilidades de los cofres. La tienda rápida de Progreso
+  enseña lo de hoy con su cuenta atrás.
+- Pruebas: `tests/tienda-dia.test.js` (cambio de día, 120 días sin repetir y
+  con la rareza de cada hueco, compras, ofertas una vez y solo su día, y el
+  servidor elige lo mismo que el navegador durante 400 días) y la de ofertas
+  en `tests/api-progreso.test.js` (precio del servidor, una vez por cuenta,
+  410 fuera de su día).
+
 **Apertura de cofres nueva y sin «null» (3-dic-2026).**
 
 - **El cofre cae** desde arriba con su sombra en el suelo, golpea con polvo y
@@ -941,10 +976,13 @@ militar (solo aspecto y experiencia).
   monedas según su rareza (Común, Especial, Raro, Épico y Legendario).
 - **Temporadas** de 30 días, gratis: solo se reinicia su camino y sus
   misiones; el nivel, las monedas y los objetos se quedan.
-- **Tienda** (página propia): cofres, impulsos de experiencia (×2 una hora o
-  +50 % un día) y el aspecto (emojis 150, avatares 250, marcos 500, patrones
-  750, edificios 1.000… según rareza), con filtros, rareza y vista previa; lo
-  comprado se equipa en Perfil › Aspecto.
+- **Tienda** (página propia, por secciones): **Ofertas del día** (3, con
+  descuento, una vez cada una), **En venta hoy** (6 objetos de aspecto a su
+  precio: emojis 150, avatares 250, marcos 500, patrones 750, edificios
+  1.000… según rareza), **Cofres** e **Impulsos** de experiencia (×2 una hora
+  o +50 % un día). Las ofertas y lo que está en venta **cambian cada día** a
+  las 00:00 de España, iguales para todos; con vista previa, y lo comprado se
+  equipa en Perfil › Aspecto.
 - **Perfiles de antes**: conservan nivel, monedas, gestas y objetos; los
   premios de nivel y de gestas que ya se cobraron con el sistema anterior
   cuentan como recogidos.
@@ -1885,7 +1923,7 @@ CONQUISTAMUNDIAL/
 ├── api/social-comun.php Tablas sociales, ficha pública y borrado (no se sirve)
 ├── api/progreso.php    Monedero de la cuenta: saldo, reclamaciones sin duplicados, compras atómicas y hora del servidor
 ├── api/progreso-comun.php Tablas del monedero (no se sirve)
-├── api/economia.json   GENERADO: límites, precios y objetos del catálogo (herramientas/economia.js; no se sirve)
+├── api/economia.json   GENERADO: límites, precios, objetos del catálogo y reglas de las ofertas del día (herramientas/economia.js; no se sirve)
 ├── herramientas/
 │   ├── empaquetar.js   Genera dist/dominia.html (todo en un fichero) y dist/web (npm run empaquetar)
 │   ├── compactar.js    Quita comentarios y sangría del JavaScript del paquete
@@ -1944,7 +1982,7 @@ CONQUISTAMUNDIAL/
 │   ├── cartera.js      Monedero: movimientos con referencia única y unión de dispositivos sin perder monedas
 │   ├── economia.js     Recompensas (bloqueada/disponible/recogida), misiones, cofres, temporada, impulsos y compras
 │   ├── cartera-remota.js Cliente del monedero del servidor (api/progreso.php) con cola sin conexión
-│   ├── tienda.js       Lo que se vende y su precio (por categoría y rareza)
+│   ├── tienda.js       Lo que se vende, su precio (por categoría y rareza) y la tienda de cada día (ofertas y en venta)
 │   ├── progreso-ui.js  Pantalla de Progreso y página de la Tienda
 │   ├── arte-progreso.js Dibujos de recompensas, cofres, insignias de rango y fondo de trincheras (canvas)
 │   ├── cofre-fx.js     Efectos de la apertura de cofres: el cofre, chispas, monedas, confeti y ondas en un lienzo a pantalla completa

@@ -157,8 +157,10 @@ export class CarteraRemota {
       throw err;
     }
     this._anotarSaldo(body.saldo);
+    // Lo que se recibe (en una oferta, el objeto que la tiene; lo dice el servidor)
+    const recibe = String(body.objeto || objeto);
     const inv = this.ultimo && this.ultimo.inventario;
-    if (Array.isArray(inv) && !String(objeto).startsWith('impulso:') && !inv.includes(objeto)) inv.push(objeto);
+    if (Array.isArray(inv) && !/^(impulso|cofre|oferta):/.test(recibe) && !inv.includes(recibe)) inv.push(recibe);
     return body;
   }
 

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COFRES, LIMITES_RECLAMO } from '../src/catalogo.js';
-import { objetosConocidos, preciosTienda } from '../src/tienda.js';
+import { diaTienda, inicioDiaTienda, objetosConocidos, preciosTienda, tiendaDelDia } from '../src/tienda.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hasPhp = spawnSync('php', ['-r', 'echo extension_loaded("pdo_sqlite") ? 1 : 0;']).stdout?.toString() === '1';
@@ -216,6 +216,42 @@ test('los impulsos se pueden comprar más de una vez y no van al inventario', { 
   assert.deepEqual(c.inventario, []);
   assert.equal(c.movimientos.filter((m) => m.objeto === impulso).length, 2);
   cuadra(c);
+});
+
+test('ofertas del día: precio del servidor, una vez por cuenta, solo hoy y con su ref', { skip }, async () => {
+  // Si justo cambia el día durante la prueba, la de «hoy» sería la de ayer
+  const ahora = Date.now();
+  if (inicioDiaTienda(diaTienda(ahora) + 1) - ahora < 30000) return;
+  const hoy = tiendaDelDia(diaTienda(ahora));
+  const [obj, , cofre] = hoy.ofertas;
+  const j = await conSaldo(obj.precio + cofre.precio + 3);
+  const r = await j.p('comprar', { ref: obj.key, objeto: obj.key });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual([r.body.saldo, r.body.objeto], [cofre.precio + 3, obj.objeto], 'cobra el precio rebajado y dice qué se recibe');
+  // Otra vez la misma: no cobra (repetida); con otra ref: no vale
+  const rep = await j.p('comprar', { ref: obj.key, objeto: obj.key });
+  assert.deepEqual([rep.status, rep.body.repetida, rep.body.saldo], [200, true, cofre.precio + 3]);
+  assert.equal((await j.p('comprar', { ref: 'compra:otra', objeto: obj.key })).status, 400);
+  // La de cofre (consumible): no va al inventario
+  const rc = await j.p('comprar', { ref: cofre.key, objeto: cofre.key });
+  assert.equal(rc.status, 200, rc.text);
+  assert.deepEqual([rc.body.saldo, rc.body.objeto], [3, cofre.objeto]);
+  // Ofertas de otro día o que no existen
+  const ayer = tiendaDelDia(hoy.dia - 1).ofertas[1].key;
+  assert.equal((await j.p('comprar', { ref: ayer, objeto: ayer })).status, 410);
+  const manana = tiendaDelDia(hoy.dia + 1).ofertas[1].key;
+  assert.equal((await j.p('comprar', { ref: manana, objeto: manana })).status, 410);
+  assert.equal((await j.p('comprar', { ref: `oferta:${hoy.dia}:9`, objeto: `oferta:${hoy.dia}:9` })).status, 400);
+  assert.equal((await j.p('comprar', { ref: 'oferta:x:1', objeto: 'oferta:x:1' })).status, 400);
+  const c = (await j.p('cartera')).body;
+  assert.equal(c.saldo, 3);
+  assert.deepEqual(c.inventario, [obj.objeto]);
+  const m = c.movimientos.find((x) => x.ref === obj.key);
+  assert.deepEqual([m.importe, m.objeto, m.motivo], [-obj.precio, obj.objeto, 'Oferta del día']);
+  cuadra(c);
+  // Otra cuenta también la puede comprar
+  const k = await conSaldo(obj.precio);
+  assert.equal((await k.p('comprar', { ref: obj.key, objeto: obj.key })).body.saldo, 0);
 });
 
 test('compras a la vez: nunca se cobra dos veces el mismo objeto ni se baja de 0', { skip }, async () => {

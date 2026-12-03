@@ -1,7 +1,7 @@
 // Escribe api/economia.json desde el catálogo del cliente (src/catalogo.js y
 // src/tienda.js): lo máximo que da cada reclamación, el precio de cada cosa
-// de la tienda, los objetos que existen y cada cuánto se recarga el cofre de
-// suministros. Así api/progreso.php comprueba con los mismos números que el
+// de la tienda, los objetos que existen, cada cuánto se recarga el cofre de
+// suministros y de dónde salen las ofertas del día. Así api/progreso.php comprueba con los mismos números que el
 // juego. Lo comprueba tests/economia-json.test.js y lo rehace también
 // herramientas/versionar.js.
 //
@@ -12,7 +12,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COFRES, LIMITES_RECLAMO } from '../src/catalogo.js';
-import { objetosConocidos, preciosTienda } from '../src/tienda.js';
+import { objetosConocidos, preciosTienda, reglasTienda } from '../src/tienda.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const RUTA_ECONOMIA = join(ROOT, 'api', 'economia.json');
@@ -26,6 +26,8 @@ export function economia() {
     precios: preciosTienda(),
     objetos: [...new Set(objetosConocidos())],
     cofres: { suministros: { cadaMs: COFRES.suministros.cadaMs } },
+    // Las ofertas del día (el servidor elige lo mismo que src/tienda.js)
+    tienda: { desfaseMs: reglasTienda().desfaseMs, ofertas: reglasTienda().ofertas },
   };
   return { version: hash(JSON.stringify(datos)), ...datos };
 }

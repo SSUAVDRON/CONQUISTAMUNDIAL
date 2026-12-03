@@ -205,6 +205,27 @@ export const COFRES = {
 /** Cofres que se compran con monedas en la tienda (el de suministros es gratis cada 4 horas). */
 export const COFRES_VENTA = { campana: 300, comandante: 700 };
 
+/**
+ * La tienda del día (tienda.js, tiendaDelDia): no todo está a la venta a la
+ * vez. Cada día (cambia a medianoche de la España peninsular en invierno: las
+ * 23:00 UTC) salen unas ofertas con descuento, que se compran una vez, y unos
+ * pocos objetos a su precio; los cofres y los impulsos se venden siempre. La
+ * elección sale de la fecha (igual para todos) y el servidor la repite para
+ * cobrar las ofertas (api/progreso.php, con economia.json).
+ */
+export const TIENDA_DIA = {
+  desfaseMs: 3600000,
+  ofertas: [
+    // La oferta del día: grande, de lo mejor
+    { rarezas: ['epico', 'legendario'], descuentos: [30, 35, 40] },
+    { rarezas: ['raro'], descuentos: [20, 25, 30] },
+    // Un cofre rebajado
+    { cofres: ['campana', 'comandante'], descuentos: [25, 30, 35] },
+  ],
+  // A su precio: un hueco por objeto, con las rarezas que pueden salir en él
+  enVenta: [['poco'], ['poco'], ['poco', 'raro'], ['raro'], ['raro'], ['epico', 'legendario']],
+};
+
 /** Monedas que da un objeto repetido según su rareza. */
 export const COMPENSACION_REPETIDO = { comun: 40, poco: 80, raro: 150, epico: 300, legendario: 600 };
 

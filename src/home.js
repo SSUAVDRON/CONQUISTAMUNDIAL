@@ -29,8 +29,11 @@ import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
 } from './profile.js';
-import { comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
-import { cofresTexto, precioDe, soloCofre } from './tienda.js';
+import { ahora as ahoraEco, comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
+import { cofresTexto, precioDe, soloCofre, ventaHoy } from './tienda.js';
+
+/** ¿Se puede comprar hoy? (la tienda cambia cada día) → { key, precio, oferta? } o null */
+const ventaDe = (item) => ventaHoy(itemKey(item), ahoraEco());
 import { ProgresoUI, plazo } from './progreso-ui.js';
 import { coopSlots, seatsSummary, settingsDiff } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, RARITIES, SHIP_SKINS, rarityOf } from './skins.js';
@@ -1999,10 +2002,15 @@ export class Home {
     else if (this._equippedId(item.cat) === item.id) lines.push({ text: '✔ Equipado', tone: 'bien' });
     else if (ok) lines.push({ text: 'Es tuyo · clic para equipar', tone: 'bien' });
     else if (item.unlock && item.unlock.price) {
-      const have = monedasDe(p);
-      const price = precioDe(item);
-      lines.push({ text: `Precio: 🪙 ${formatNumber(price)}`, tone: 'oro' });
-      lines.push(have >= price ? { text: 'Clic para comprarlo', tone: 'bien' } : { text: `Te faltan 🪙 ${formatNumber(price - have)}`, tone: 'mal' });
+      const v = ventaDe(item);
+      if (v) {
+        const have = monedasDe(p);
+        lines.push({ text: v.oferta ? `Oferta de hoy: 🪙 ${formatNumber(v.precio)} (−${v.oferta.descuento} %)` : `En la tienda hoy: 🪙 ${formatNumber(v.precio)}`, tone: 'oro' });
+        lines.push(have >= v.precio ? { text: 'Clic para comprarlo', tone: 'bien' } : { text: `Te faltan 🪙 ${formatNumber(v.precio - have)}`, tone: 'mal' });
+      } else {
+        lines.push({ text: '📅 Hoy no está en la tienda: la tienda cambia cada día', tone: 'aviso' });
+        lines.push({ text: `Cuando sale cuesta 🪙 ${formatNumber(precioDe(item))}`, tone: '' });
+      }
     } else if (soloCofre(item)) {
       lines.push({ text: '🎁 No se vende: solo sale en cofres', tone: 'aviso' });
       lines.push({ text: `Sale en ${cofresTexto(rarityOf(item).id)}`, tone: '' });
@@ -2060,7 +2068,7 @@ export class Home {
     );
     underline($('col-pestanas'), true);
     rodar($('col-pestanas'));
-    segmented($('col-filtro'), [['todos', 'Todo'], ['tengo', 'Lo tengo'], ['faltan', 'Me falta'], ['venta', 'En venta']], this.colFilter, (v) => {
+    segmented($('col-filtro'), [['todos', 'Todo'], ['tengo', 'Lo tengo'], ['faltan', 'Me falta'], ['venta', 'En tienda hoy']], this.colFilter, (v) => {
       this.colFilter = v;
       this._applyColFilter();
     });
@@ -2080,7 +2088,7 @@ export class Home {
       const item = this._byKey(btn.dataset.k);
       if (!item) continue;
       const ok = isUnlocked(p, item);
-      const sale = !ok && !!(item.unlock && item.unlock.price);
+      const sale = !ok && !!(item.unlock && item.unlock.price) && !!ventaDe(item);
       btn.hidden = f === 'tengo' ? !ok : f === 'faltan' ? ok : f === 'venta' ? !sale : false;
     }
     for (const h of document.querySelectorAll('#perfil-aspecto .col-grupo')) {
@@ -3228,10 +3236,12 @@ export class Home {
   _shop(item) {
     const p = this.profile;
     const ok = isUnlocked(p, item);
-    const price = !ok && precioDe(item);
     if (ok) return { ok, cls: '', disabled: false, label: item.name, title: item.name };
     if (soloCofre(item)) return { ok, cls: ' bloqueada cofre', disabled: false, label: '🎁 Solo en cofres', title: `${item.name}: solo sale en cofres` };
-    if (!price) return { ok, cls: ' bloqueada', disabled: true, label: `🔒 ${unlockText(item)}`, title: `${item.name}: ${unlockText(item)}` };
+    if (!precioDe(item)) return { ok, cls: ' bloqueada', disabled: true, label: `🔒 ${unlockText(item)}`, title: `${item.name}: ${unlockText(item)}` };
+    const v = ventaDe(item);
+    if (!v) return { ok, cls: ' bloqueada otro-dia', disabled: false, label: '📅 Otro día', title: `${item.name}: hoy no está en la tienda (cambia cada día)` };
+    const price = v.precio;
     const afford = monedasDe(p) >= price;
     return {
       ok,
@@ -3250,6 +3260,11 @@ export class Home {
         // Bloqueado: dice cómo se consigue (nivel, gesta o cofres)
         this.h.sound?.('bloqueado');
         this._flash(soloCofre(item) ? `🎁 «${item.name}» no se vende: sale en ${cofresTexto(rarityOf(item).id)}.` : `🔒 «${item.name}»: ${unlockText(item)}.`);
+        return;
+      }
+      if (!ventaDe(item)) {
+        this.h.sound?.('bloqueado');
+        this._flash(`📅 «${item.name}» hoy no está en la tienda: la tienda cambia cada día. Mira lo de hoy en la Tienda.`);
         return;
       }
       this._buying = { item, equip };
@@ -3271,13 +3286,14 @@ export class Home {
   /** Ficha de compra: muestra del objeto, precio y «Comprar» (o cuánto falta). */
   _openBuy(item) {
     const p = this.profile;
-    const price = precioDe(item);
+    const v = ventaDe(item);
+    const price = v ? v.precio : precioDe(item);
     const have = monedasDe(p);
     const afford = have >= price;
     $('dc-titulo').textContent = item.name;
     $('dc-muestra').replaceChildren(this._itemPreview(item));
     $('dc-texto').replaceChildren(
-      el('span', { class: 'compra-precio', text: `🪙 ${formatNumber(price)}` }),
+      el('span', { class: 'compra-precio', text: `🪙 ${formatNumber(price)}${v && v.oferta ? ` · oferta de hoy (−${v.oferta.descuento} %)` : ''}` }),
       el('small', { text: afford ? `Tienes 🪙 ${formatNumber(have)}; te quedarán ${formatNumber(have - price)}.` : `Tienes 🪙 ${formatNumber(have)}: te faltan ${formatNumber(price - have)}. Gánalas con partidas, misiones, gestas y cofres en Progreso.` }),
     );
     const buy = $('dc-comprar');
@@ -3403,12 +3419,12 @@ export class Home {
         const parts = [SHAPES.find((i) => i.id === pr.shape), SYMBOLS.find((i) => i.id === pr.symbol)].filter(Boolean);
         const missing = parts.filter((i) => !isUnlocked(p, i));
         const on = !e.flag && e.shape === pr.shape && e.symbol === pr.symbol && lc(e.bg) === lc(pr.bg) && lc(e.fg) === lc(pr.fg);
-        const price = missing.reduce((t, i) => t + (precioDe(i) || 0), 0);
-        const locked = missing.find((i) => !precioDe(i));
+        const price = missing.reduce((t, i) => t + ((ventaDe(i) || {}).precio || 0), 0);
+        const locked = missing.find((i) => !ventaDe(i));
         const chip = on
           ? el('small', { class: 'asp-chip puesto', text: '✔ Equipado' })
           : locked
-            ? el('small', { class: 'asp-chip gesta', text: `🔒 ${unlockText(locked).replace('Logro: ', '')}` })
+            ? el('small', { class: 'asp-chip gesta', text: precioDe(locked) ? '📅 Otro día' : `🔒 ${unlockText(locked).replace('Logro: ', '')}` })
             : missing.length
               ? el('small', { class: 'asp-chip precio', text: `🪙 ${formatNumber(price)}` })
               : null;
@@ -3417,7 +3433,7 @@ export class Home {
           class: `asp-preset${missing.length ? ' bloqueada' : ''}`,
           'aria-pressed': String(on),
           'aria-label': `${pr.name}${missing.length ? `: ${chip.textContent}` : ''}`,
-          title: locked ? `${pr.name}: ${unlockText(locked)}` : pr.name,
+          title: locked ? `${pr.name}: ${precioDe(locked) ? `${locked.name.toLowerCase()} hoy no está en la tienda` : unlockText(locked)}` : pr.name,
           onclick: () => this._applyPreset(pr),
         }, emblemCanvas({ shape: pr.shape, symbol: pr.symbol, bg: pr.bg, fg: pr.fg, flag: '' }, 64), el('span', { class: 'asp-nombre', text: pr.name }), chip);
       }),
@@ -3429,10 +3445,10 @@ export class Home {
     const p = this.profile;
     const parts = [SHAPES.find((i) => i.id === pr.shape), SYMBOLS.find((i) => i.id === pr.symbol)].filter(Boolean);
     const missing = parts.filter((i) => !isUnlocked(p, i));
-    const locked = missing.find((i) => !precioDe(i));
+    const locked = missing.find((i) => !ventaDe(i));
     if (locked) {
       this.h.sound?.('bloqueado');
-      this._flash(`Para «${pr.name}» necesitas ${locked.name.toLowerCase()}: ${unlockText(locked)}.`);
+      this._flash(`Para «${pr.name}» necesitas ${locked.name.toLowerCase()}: ${precioDe(locked) ? 'hoy no está en la tienda (cambia cada día)' : unlockText(locked)}.`);
       return;
     }
     if (missing.length) {

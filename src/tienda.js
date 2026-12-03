@@ -5,7 +5,8 @@
 import { BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, itemKey } from './profile.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf } from './skins.js';
 import { EMOJI_ITEMS } from './emojis.js';
-import { COFRES, COFRES_VENTA, IMPULSOS, PRECIOS, PRECIOS_OBJETO } from './catalogo.js';
+import { COFRES, COFRES_VENTA, IMPULSOS, PRECIOS, PRECIOS_OBJETO, TIENDA_DIA } from './catalogo.js';
+import { hashString } from './rng.js';
 
 /** Categorías de la tienda, en el orden en que se muestran. */
 export const CATEGORIAS_TIENDA = [
@@ -105,4 +106,118 @@ export function objetosConocidos() {
   const out = [];
   for (const c of CATEGORIAS_TIENDA) for (const item of c.lista) out.push(itemKey(item));
   return out;
+}
+
+// ------------------------------------------------------- la tienda del día
+
+const DIA = 86400000;
+
+/** Día de la tienda en la hora `t` (cambia a la misma hora para todos). */
+export const diaTienda = (t) => Math.floor((t + TIENDA_DIA.desfaseMs) / DIA);
+/** Cuándo empieza (en ms) la tienda del día `dia`. */
+export const inicioDiaTienda = (dia) => dia * DIA - TIENDA_DIA.desfaseMs;
+
+/**
+ * Número de 32 bits de un texto: FNV-1a y la mezcla final de MurmurHash3.
+ * api/progreso.php (semilla_tienda) hace exactamente lo mismo.
+ */
+export function semillaTienda(texto) {
+  let h = hashString(texto);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/** Precio con un `pct` % de descuento, redondeado a la decena (en enteros, como el servidor). */
+export const rebaja = (precio, pct) => Math.floor((precio * (100 - pct) + 500) / 1000) * 10;
+
+let _reglas = null;
+let _precios = null;
+
+/**
+ * De dónde sale cada oferta y cada hueco de la tienda del día: listas de
+ * claves en un orden fijo (el del catálogo). Las de las ofertas van también
+ * en api/economia.json, para que el servidor elija lo mismo.
+ */
+export function reglasTienda() {
+  if (_reglas) return _reglas;
+  const cat = catalogoTienda();
+  const de = (rarezas) => cat.filter((e) => rarezas.includes(e.rareza)).map((e) => e.key);
+  _reglas = {
+    desfaseMs: TIENDA_DIA.desfaseMs,
+    ofertas: TIENDA_DIA.ofertas.map((o) => ({ lista: o.cofres ? o.cofres.map((c) => `cofre:${c}`) : de(o.rarezas), descuentos: [...o.descuentos] })),
+    enVenta: TIENDA_DIA.enVenta.map((r) => de(r)),
+  };
+  return _reglas;
+}
+
+/** Una clave de `lista` (la de la semilla o, si ya ha salido, la siguiente libre). */
+function elegir(lista, semilla, usados) {
+  if (!lista.length) return null;
+  const i = semillaTienda(semilla) % lista.length;
+  for (let k = 0; k < lista.length; k++) {
+    const key = lista[(i + k) % lista.length];
+    if (!usados.has(key)) return key;
+  }
+  return null;
+}
+
+const _dias = new Map();
+
+/**
+ * La tienda del día `dia`: { dia, inicio, fin, ofertas, enVenta }.
+ * - ofertas: [{ slot, key: 'oferta:<dia>:<slot>', objeto, base, descuento, precio }]
+ *   (se compran con su `key`, una vez cada una).
+ * - enVenta: claves de los objetos que se pueden comprar hoy a su precio.
+ * Primero las ofertas y luego lo demás, sin repetir nada.
+ */
+export function tiendaDelDia(dia) {
+  if (_dias.has(dia)) return _dias.get(dia);
+  const R = reglasTienda();
+  if (!_precios) _precios = preciosTienda();
+  const usados = new Set();
+  const ofertas = [];
+  R.ofertas.forEach((o, slot) => {
+    const objeto = elegir(o.lista, `tienda:${dia}:o${slot}`, usados);
+    if (!objeto) return;
+    usados.add(objeto);
+    const descuento = o.descuentos[semillaTienda(`tienda:${dia}:o${slot}:d`) % o.descuentos.length];
+    const base = _precios[objeto] || 0;
+    ofertas.push({ slot, key: `oferta:${dia}:${slot}`, objeto, base, descuento, precio: rebaja(base, descuento) });
+  });
+  const enVenta = [];
+  R.enVenta.forEach((lista, slot) => {
+    const key = elegir(lista, `tienda:${dia}:v${slot}`, usados);
+    if (!key) return;
+    usados.add(key);
+    enVenta.push(key);
+  });
+  const out = { dia, inicio: inicioDiaTienda(dia), fin: inicioDiaTienda(dia + 1), ofertas, enVenta };
+  if (_dias.size > 8) _dias.clear();
+  _dias.set(dia, out);
+  return out;
+}
+
+/** La oferta de su clave («oferta:<dia>:<slot>»), o null. */
+export function ofertaDe(key) {
+  const m = /^oferta:(\d{1,7}):(\d{1,2})$/.exec(String(key || ''));
+  if (!m) return null;
+  return tiendaDelDia(Number(m[1])).ofertas.find((o) => o.slot === Number(m[2])) || null;
+}
+
+/**
+ * ¿Se puede comprar hoy (en la hora `t`) el objeto `key`? En una oferta, con
+ * su descuento; si no, a su precio si está en lo de hoy. → { key (la clave
+ * con la que se compra), precio, oferta? } o null.
+ */
+export function ventaHoy(key, t) {
+  const hoy = tiendaDelDia(diaTienda(t));
+  const o = hoy.ofertas.find((x) => x.objeto === key);
+  if (o) return { key: o.key, precio: o.precio, oferta: o };
+  if (!hoy.enVenta.includes(key)) return null;
+  const item = objetoPorClave(key);
+  return item ? { key, precio: precioDe(item) } : null;
 }

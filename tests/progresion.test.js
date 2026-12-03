@@ -12,7 +12,7 @@ import {
 import {
   BONUS_DIARIO, BONUS_SEMANAL, COFRES, ECONOMIA, LIMITES_RECLAMO, MISIONES_DIARIAS, MISIONES_SEMANALES, TEMPORADA, monedasGesta, partidaValida, premioNivel, rangoDe, temporadaEn, xpParaNivel,
 } from '../src/catalogo.js';
-import { catalogoTienda } from '../src/tienda.js';
+import { catalogoTienda, diaTienda, tiendaDelDia } from '../src/tienda.js';
 
 globalThis.localStorage = undefined;
 const H = 3600000;
@@ -287,8 +287,11 @@ test('temporada: la experiencia avanza el camino; al cambiar, lo pendiente se re
   assert.equal(recompensasTemporada(p, t1.fin + 5 * 24 * H).some((x) => x.ref.startsWith(`temporada:${t1.id}:`)), false);
 });
 
+/** Lo que hoy (en `t`) se vende a su precio, como en catalogoTienda(). */
+const enVentaHoy = (t) => tiendaDelDia(diaTienda(t)).enVenta.map((key) => catalogoTienda().find((e) => e.key === key));
+
 test('tienda: compra con el precio del catálogo, nunca en negativo; los impulsos suben la experiencia', async () => {
-  const [e] = catalogoTienda().filter((x) => x.precio > 0);
+  const [e] = enVentaHoy(T0).filter((x) => x.precio > 0);
   const p = conMonedas(e.precio - 1);
   assert.equal((await comprar(p, e.key, T0)).ok, false);
   p.stats.monedasGanadas = e.precio + 7;
@@ -329,7 +332,7 @@ test('con cuenta: el servidor cobra primero y se le avisa de cada reclamación',
     reclamar(p, 'gesta:primera_victoria', T0);
     assert.ok(llamadas.some(([k, x]) => k === 'reclamar' && x.ref === 'gesta:primera_victoria'));
     // La compra la decide el servidor (aunque la copia local tenga menos)
-    const [e] = catalogoTienda().filter((x) => x.precio > 0 && x.precio <= 500);
+    const [e] = enVentaHoy(T0).filter((x) => x.precio > 0 && x.precio <= 500);
     const r = await comprar(p, e.key, T0);
     assert.equal(r.ok, true);
     assert.ok(p.comprados[e.key]);

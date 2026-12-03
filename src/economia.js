@@ -13,7 +13,7 @@ import {
   BONUS_DIARIO, BONUS_SEMANAL, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
   categoriaGesta, monedasGesta, monedasPartida, partidaValida, premioNivel, premioTemporada, rangoDe, temporadaEn,
 } from './catalogo.js';
-import { objetoPorClave, poolCofres, precioDe } from './tienda.js';
+import { diaTienda, objetoPorClave, ofertaDe, poolCofres, precioDe, ventaHoy } from './tienda.js';
 import { anotado, dispositivo, gastar, ingresar, podarCartera, saldo } from './cartera.js';
 import { Rng, hashString } from './rng.js';
 
@@ -423,8 +423,12 @@ export function impulsoActivo(profile, t = ahora()) {
 /** ¿Se puede comprar más de una vez? (impulsos y cofres) */
 export const consumible = (key) => key.startsWith('impulso:') || key.startsWith('cofre:');
 
-function aplicarCompra(profile, key, precio, t, forzar) {
-  const ref = consumible(key) ? `compra:${key}:${t.toString(36)}` : `compra:${key}`;
+/**
+ * Anota la compra de `key` (lo que se recibe) por `precio`. `refOferta`: la
+ * de la oferta del día («oferta:<dia>:<slot>»), que es también su ref.
+ */
+function aplicarCompra(profile, key, precio, t, forzar, refOferta = null) {
+  const ref = refOferta || (consumible(key) ? `compra:${key}:${t.toString(36)}` : `compra:${key}`);
   if (!gastar(profile, ref, precio, t)) {
     if (!forzar) return false;
     // El servidor ya lo ha cobrado: se anota aunque la copia local diga otra cosa
@@ -445,38 +449,66 @@ function aplicarCompra(profile, key, precio, t, forzar) {
   return true;
 }
 
-/** Precio de lo que se compra con su clave (objeto de la tienda o impulso). */
-export function precioClave(key) {
-  if (String(key).startsWith('impulso:')) {
+/**
+ * Precio de lo que se compra con su clave ahora (`t`): impulsos y cofres,
+ * siempre; una oferta («oferta:<dia>:<slot>»), solo su día; un objeto, solo
+ * si está en la tienda de hoy (con su descuento si es una oferta). 0 si hoy
+ * no se vende.
+ */
+export function precioClave(key, t = ahora()) {
+  key = String(key);
+  if (key.startsWith('impulso:')) {
     const def = IMPULSOS.find((d) => `impulso:${d.id}` === key);
     return def ? def.precio : 0;
   }
-  if (String(key).startsWith('cofre:')) return COFRES_VENTA[key.slice(6)] || 0;
-  const item = objetoPorClave(key);
-  return item ? precioDe(item) : 0;
+  if (key.startsWith('cofre:')) return COFRES_VENTA[key.slice(6)] || 0;
+  if (key.startsWith('oferta:')) {
+    const o = ofertaDe(key);
+    return o && diaTienda(t) === Number(key.split(':')[1]) ? o.precio : 0;
+  }
+  const v = ventaHoy(key, t);
+  return v ? v.precio : 0;
 }
+
+/** ¿Ya se ha comprado esta oferta del día? */
+export const ofertaComprada = (profile, key) => anotado(profile, key);
 
 /**
  * Compra con monedas. Con cuenta, primero lo cobra el servidor (que comprueba
- * el saldo); sin cuenta, el perfil. Devuelve { ok, precio, motivo }.
+ * el saldo); sin cuenta, el perfil. Un objeto que hoy está de oferta se
+ * compra con la oferta. Devuelve { ok, precio, motivo }.
  */
 export async function comprar(profile, key, t = ahora()) {
-  const precio = precioClave(key);
+  key = String(key);
+  if (!key.startsWith('oferta:') && !consumible(key)) {
+    const v = ventaHoy(key, t);
+    if (!v) return { ok: false, motivo: objetoPorClave(key) ? 'Hoy no está en la tienda: la tienda cambia cada día.' : 'No está a la venta.' };
+    key = v.key;
+  }
+  const oferta = key.startsWith('oferta:') ? ofertaDe(key) : null;
+  if (key.startsWith('oferta:')) {
+    if (!oferta) return { ok: false, motivo: 'No está a la venta.' };
+    if (diaTienda(t) !== Number(key.split(':')[1])) return { ok: false, motivo: 'Esa oferta ya ha terminado: la tienda ha cambiado.' };
+    if (anotado(profile, key)) return { ok: false, motivo: 'Ya has comprado esta oferta hoy.' };
+  }
+  const recibe = oferta ? oferta.objeto : key;
+  const precio = precioClave(key, t);
   if (!precio) return { ok: false, motivo: 'No está a la venta.' };
-  const item = consumible(key) ? null : objetoPorClave(key);
+  const item = consumible(recibe) ? null : objetoPorClave(recibe);
   if (item && isUnlocked(profile, item)) return { ok: false, motivo: 'Ya lo tienes.' };
   if (remota && remota.disponible) {
     if (monedas(profile) < precio) return { ok: false, motivo: 'No tienes monedas suficientes.', falta: precio - monedas(profile) };
     try {
-      await remota.comprar({ ref: `compra:${key}:${t.toString(36)}:${dispositivo()}`, objeto: key });
+      // La oferta tiene su propia ref: el servidor solo la cobra una vez
+      await remota.comprar({ ref: oferta ? key : `compra:${key}:${t.toString(36)}:${dispositivo()}`, objeto: key });
     } catch (e) {
       return { ok: false, motivo: (e && e.message) || 'No se ha podido comprar. Inténtalo otra vez.' };
     }
-    aplicarCompra(profile, key, precio, t, true);
-    return { ok: true, precio };
+    aplicarCompra(profile, recibe, precio, t, true, oferta ? key : null);
+    return { ok: true, precio, recibe };
   }
   if (saldo(profile) < precio) return { ok: false, motivo: 'No tienes monedas suficientes.', falta: precio - saldo(profile) };
-  return aplicarCompra(profile, key, precio, t, false) ? { ok: true, precio } : { ok: false, motivo: 'No se ha podido comprar.' };
+  return aplicarCompra(profile, recibe, precio, t, false, oferta ? key : null) ? { ok: true, precio, recibe } : { ok: false, motivo: 'No se ha podido comprar.' };
 }
 
 // ------------------------------------------------------------- partidas
