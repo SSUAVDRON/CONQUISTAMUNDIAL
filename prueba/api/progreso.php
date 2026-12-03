@@ -19,7 +19,10 @@
 //   comprar  { ref, objeto, motivo? }           → { ok, saldo, ahora }  ({ ok, repetida, saldo } si esa ref ya estaba)
 //              ref «tipo:…» con un tipo que no sea de reclamación (p. ej. «compra:…»)
 //              400 si no se vende; 409 si ya lo tienes (los «impulso:…» y los «cofre:…» se repiten);
-//              402 { error, saldo } si no te llega
+//              402 { error, saldo } si no te llega. → { ok, saldo, objeto, ahora }
+//              La oferta del día: objeto y ref «oferta:<dia>:<slot>» (la elige
+//              y le pone precio el servidor, como src/tienda.js; 410 si ya ha
+//              terminado; una vez por cuenta: repetirla da { repetida })
 //
 // Las cifras (límites, precios, objetos y el cofre) salen de economia.json,
 // que herramientas/economia.js genera desde el catálogo del juego.
@@ -60,7 +63,89 @@ function economia(): array {
         'precios' => array_map('intval', $d['precios']),
         'objetos' => array_fill_keys(array_map('strval', $d['objetos']), true),
         'cofre_ms' => max(0, (int) ($d['cofres']['suministros']['cadaMs'] ?? 0)),
+        'tienda' => tienda_de($d['tienda'] ?? null),
     ];
+}
+
+/** Las reglas de las ofertas del día de economia.json (vacías si faltan). */
+function tienda_de($t): array {
+    $ofertas = [];
+    if (is_array($t) && is_array($t['ofertas'] ?? null)) {
+        foreach ($t['ofertas'] as $o) {
+            $lista = is_array($o['lista'] ?? null) ? array_values(array_map('strval', $o['lista'])) : [];
+            $desc = is_array($o['descuentos'] ?? null) ? array_values(array_map('intval', $o['descuentos'])) : [];
+            $ofertas[] = ['lista' => $lista, 'descuentos' => $desc ?: [0]];
+        }
+    }
+    return ['desfase' => (int) (is_array($t) ? ($t['desfaseMs'] ?? 0) : 0), 'ofertas' => $ofertas];
+}
+
+const DIA_MS = 86400000;
+
+/** a·b en 32 bits sin signo (sin pasar de 64 bits). */
+function mul32(int $a, int $b): int {
+    return ((($a & 0xFFFF) * $b) + (((($a >> 16) * $b) & 0xFFFF) << 16)) & 0xFFFFFFFF;
+}
+
+/** Lo mismo que semillaTienda() de src/tienda.js: FNV-1a y la mezcla final de MurmurHash3. */
+function semilla_tienda(string $texto): int {
+    $h = 0x811c9dc5;
+    $n = strlen($texto);
+    for ($i = 0; $i < $n; $i++) {
+        $h ^= ord($texto[$i]);
+        $h = ($h * 16777619) & 0xFFFFFFFF;
+    }
+    $h ^= $h >> 16;
+    $h = mul32($h, 0x85ebca6b);
+    $h ^= $h >> 13;
+    $h = mul32($h, 0xc2b2ae35);
+    $h ^= $h >> 16;
+    return $h;
+}
+
+/** Las ofertas del día `dia` como en tiendaDelDia() de src/tienda.js: [slot => [objeto, precio]]. */
+function ofertas_del_dia(array $eco, int $dia): array {
+    $usados = [];
+    $out = [];
+    foreach ($eco['tienda']['ofertas'] as $slot => $o) {
+        $lista = $o['lista'];
+        $n = count($lista);
+        if ($n === 0) continue;
+        $i = semilla_tienda("tienda:$dia:o$slot") % $n;
+        $elegido = null;
+        for ($k = 0; $k < $n; $k++) {
+            $key = $lista[($i + $k) % $n];
+            if (!isset($usados[$key])) {
+                $elegido = $key;
+                break;
+            }
+        }
+        if ($elegido === null) continue;
+        $usados[$elegido] = true;
+        $desc = $o['descuentos'][semilla_tienda("tienda:$dia:o$slot:d") % count($o['descuentos'])];
+        $base = max(0, $eco['precios'][$elegido] ?? 0);
+        $out[$slot] = [$elegido, intdiv($base * (100 - $desc) + 500, 1000) * 10];
+    }
+    return $out;
+}
+
+/**
+ * Una oferta del día («oferta:<dia>:<slot>»): [lo que se recibe, precio].
+ * Solo la del día de hoy en el servidor (y la de ayer durante 2 minutos tras
+ * el cambio, por si el reloj del cliente va un poco atrasado); 410 si ya ha
+ * terminado, 400 si no existe.
+ */
+function oferta(string $objeto, array $eco, int $ahora): array {
+    if (!preg_match('/^oferta:(\d{1,7}):(\d{1,2})$/', $objeto, $m)) responder(400, ['error' => 'Eso no está a la venta.']);
+    $dia = (int) $m[1];
+    $local = $ahora + $eco['tienda']['desfase'];
+    $hoy = intdiv($local, DIA_MS);
+    if ($dia !== $hoy && !($dia === $hoy - 1 && $local % DIA_MS < 120000)) {
+        responder(410, ['error' => 'Esa oferta ya ha terminado: la tienda ha cambiado.']);
+    }
+    $o = ofertas_del_dia($eco, $dia)[(int) $m[2]] ?? null;
+    if ($o === null) responder(400, ['error' => 'Eso no está a la venta.']);
+    return $o;
 }
 
 /** Límite de uso por cuenta (o 429). */
@@ -251,11 +336,20 @@ switch ($accion) {
         // Las refs de compra no pueden chocar con las de las reclamaciones
         if (array_key_exists($tipo, $eco['limites'])) responder(400, ['error' => 'Referencia no válida para una compra.']);
         $objeto = is_string($cuerpo['objeto'] ?? null) ? $cuerpo['objeto'] : '';
-        if ($objeto === '' || !array_key_exists($objeto, $eco['precios'])) responder(400, ['error' => 'Eso no está a la venta.']);
-        $precio = max(0, $eco['precios'][$objeto]);
+        if (str_starts_with($objeto, 'oferta:')) {
+            // La oferta del día: su precio lo calcula el servidor y su ref es
+            // ella misma, así que cada cuenta la compra una sola vez
+            if ($ref !== $objeto) responder(400, ['error' => 'Referencia no válida para una oferta.']);
+            [$objeto, $precio] = oferta($objeto, $eco, ahora_ms());
+            $motivoBase = 'Oferta del día';
+        } else {
+            if ($objeto === '' || !array_key_exists($objeto, $eco['precios'])) responder(400, ['error' => 'Eso no está a la venta.']);
+            $precio = max(0, $eco['precios'][$objeto]);
+            $motivoBase = 'Compra';
+        }
         // Los impulsos se gastan: se pueden comprar otra vez y no van al inventario
         $consumible = str_starts_with($objeto, 'impulso:') || str_starts_with($objeto, 'cofre:');
-        $motivo = texto($cuerpo['motivo'] ?? '', 80) ?: 'Compra';
+        $motivo = texto($cuerpo['motivo'] ?? '', 80) ?: $motivoBase;
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
         asegurar_cartera($pdo, $yo);
         $ahora = ahora_ms();
@@ -286,6 +380,6 @@ switch ($accion) {
         }
         $saldo = fila_cartera($pdo, $yo)['saldo'];
         $pdo->commit();
-        responder(200, ['ok' => true, 'saldo' => $saldo, 'ahora' => $ahora]);
+        responder(200, ['ok' => true, 'saldo' => $saldo, 'objeto' => $objeto, 'ahora' => $ahora]);
     }
 }

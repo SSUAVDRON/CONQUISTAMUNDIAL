@@ -1,5 +1,5 @@
 {
-  "version": "c8fd5bbf70",
+  "version": "d7ba6c2b98",
   "limites": {
     "partida": 70,
     "nivel": 1050,
@@ -264,5 +264,76 @@
     "suministros": {
       "cadaMs": 14400000
     }
+  },
+  "tienda": {
+    "desfaseMs": 3600000,
+    "ofertas": [
+      {
+        "lista": [
+          "marco:diamante",
+          "estandarte:aurora",
+          "estandarte:neon",
+          "estandarte:galaxia",
+          "estandarte:orden",
+          "estandarte:corona_hierro",
+          "titulo:grande",
+          "titulo:inmortal",
+          "edificios:arcano",
+          "barcos:espectral",
+          "bombas:plasma"
+        ],
+        "descuentos": [
+          30,
+          35,
+          40
+        ]
+      },
+      {
+        "lista": [
+          "emoji:cerebro",
+          "emoji:dragon",
+          "emoji:pirata",
+          "forma:sello",
+          "simbolo:aguila",
+          "simbolo:castillo",
+          "simbolo:ojo",
+          "simbolo:lis",
+          "marco:esmeralda",
+          "marco:rubi",
+          "marco:zafiro",
+          "marco:hielo",
+          "marco:llamas",
+          "estandarte:tormenta",
+          "estandarte:abismo",
+          "estandarte:topografico",
+          "estandarte:brasas",
+          "estandarte:cerezo",
+          "estandarte:legion",
+          "titulo:temible",
+          "patron:estrellas",
+          "patron:escamas",
+          "patron:camuflaje",
+          "patron:ladrillos",
+          "edificios:obsidiana",
+          "barcos:corsario"
+        ],
+        "descuentos": [
+          20,
+          25,
+          30
+        ]
+      },
+      {
+        "lista": [
+          "cofre:campana",
+          "cofre:comandante"
+        ],
+        "descuentos": [
+          25,
+          30,
+          35
+        ]
+      }
+    ]
   }
 }
