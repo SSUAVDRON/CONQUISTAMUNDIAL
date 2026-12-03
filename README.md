@@ -11,6 +11,32 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Estandartes pintados, cofres y colección por rareza (3-dic-2026).**
+
+- **28 estandartes pintados** (`src/arte-estandartes.js`): escenas medievales y
+  bélicas hechas con lienzo, sin imágenes (castillos, armadas, ejércitos con
+  estandartes, asedios con torres, muro de escudos, carga de caballería,
+  dragón, fénix, manada de lobos, corona de hierro, orden de caballeros…).
+  `src/estandartes.js` pinta cada escena una sola vez en un rato libre (2–6 ms),
+  la guarda como imagen y la pone en la clase `.est-<id>` de siempre: vale para
+  tu tarjeta, la chapa de la cabecera, el competitivo, la presentación en
+  línea, los amigos, la colección y la tienda. Mientras se pinta se ve el
+  degradado de antes.
+- **Tienda y cofres**: de común a legendario (300 a 1200 monedas). Cinco
+  estandartes **solo salen en cofres** (Torres de asedio, Manada del norte,
+  Carga de caballería, Dragón de guerra y Fénix):
+  la tienda los enseña con «🎁 Solo en cofres» y dice en qué cofres salen,
+  pero no se pueden comprar. El servidor ya los acepta al reclamar un cofre
+  (`api/economia.json`, `objetos`) y no les da precio.
+- **Colección por rareza** (Perfil › Aspecto): cartas grandes agrupadas de
+  común a legendario, con una cabecera por rareza («tienes 2/3», ✔ si está
+  completa), la cinta de la rareza, su brillo (épico y legendario con un
+  destello que cruza la carta) y el estado: ✔ equipado, Tuyo, 🪙 precio,
+  🔒 cómo se gana o 🎁 sale en cofres. Estandartes y patrones van a lo ancho;
+  en el móvil, dos por fila.
+- Pruebas: `tests/estandartes.test.js` (escena para cada estandarte, pintado
+  sin números rotos, solo-cofre fuera de la tienda y dentro de los cofres).
+
 **Escudos, marcos, skins y personalización renovados (2-dic-2026).**
 
 - **Escudos nuevos** (`src/arte-emblemas.js`): las 9 formas y los 27 símbolos

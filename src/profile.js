@@ -61,28 +61,41 @@ export const SYMBOLS = [
   { id: 'engranaje', name: 'Engranaje', unlock: { ach: 'cientifico' } },
 ];
 
-/** Estandartes: el fondo de tu tarjeta de perfil. */
+/**
+ * Estandartes: el fondo de tu tarjeta de perfil, de tu chapa de la cabecera,
+ * de tu hueco en el competitivo y de tu carta en las partidas en línea. Cada
+ * uno es una escena pintada (arte-estandartes.js). Se ganan (nivel, gesta),
+ * se compran en la tienda o solo salen en cofres (`chest`).
+ */
 export const BANNERS = [
-  { id: 'noche', name: 'Noche', unlock: null },
-  { id: 'oceano', name: 'Océano', unlock: null },
-  { id: 'selva', name: 'Selva', unlock: { level: 2 } },
-  { id: 'desierto', name: 'Desierto', unlock: { level: 3 } },
-  { id: 'atardecer', name: 'Atardecer', unlock: { level: 4 } },
-  { id: 'artico', name: 'Ártico', unlock: { level: 5 } },
-  { id: 'volcan', name: 'Volcán', unlock: { ach: 'lluvia_fuego' } },
-  { id: 'real', name: 'Real', unlock: { ach: 'primera_victoria' } },
-  { id: 'aurora', name: 'Aurora boreal', unlock: { price: 400 } },
-  { id: 'tormenta', name: 'Tormenta', unlock: { price: 350 } },
-  { id: 'imperial', name: 'Imperial', unlock: { ach: 'emperador' } },
-  { id: 'abismo', name: 'Abismo', unlock: { price: 300 } },
-  { id: 'brasas', name: 'Brasas', unlock: { price: 450 } },
-  { id: 'galaxia', name: 'Galaxia', unlock: { price: 600 } },
-  { id: 'topografico', name: 'Topográfico', unlock: { price: 350 } },
-  { id: 'neon', name: 'Neón', unlock: { price: 500 } },
-  { id: 'camuflaje', name: 'Camuflaje', unlock: { price: 300 } },
-  { id: 'cerezo', name: 'Cerezo', unlock: { price: 450 } },
-  { id: 'oro_negro', name: 'Oro negro', unlock: { ach: 'millonario' } },
-  { id: 'trinchera', name: 'Trinchera', unlock: { ach: 'diario' } },
+  { id: 'noche', name: 'Campamento nocturno', rarity: 'comun', unlock: null },
+  { id: 'oceano', name: 'Armada', rarity: 'comun', unlock: null },
+  { id: 'selva', name: 'Emboscada', rarity: 'comun', unlock: { level: 2 } },
+  { id: 'desierto', name: 'Fortaleza del desierto', rarity: 'comun', unlock: { level: 3 } },
+  { id: 'atardecer', name: 'Ocaso de batalla', rarity: 'poco', unlock: { level: 4 } },
+  { id: 'artico', name: 'Bastión helado', rarity: 'poco', unlock: { level: 5 } },
+  { id: 'camuflaje', name: 'Camuflaje', rarity: 'poco', unlock: { price: 300 } },
+  { id: 'real', name: 'Tapiz real', rarity: 'raro', unlock: { ach: 'primera_victoria' } },
+  { id: 'trinchera', name: 'Trinchera', rarity: 'raro', unlock: { ach: 'diario' } },
+  { id: 'tormenta', name: 'Castillo en la tormenta', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'abismo', name: 'Kraken del abismo', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'topografico', name: 'Mapa de guerra', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'brasas', name: 'Ciudad en llamas', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'cerezo', name: 'Castillo del cerezo', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'legion', name: 'Muro de escudos', rarity: 'raro', unlock: { price: 450 } },
+  { id: 'asedio', name: 'Torres de asedio', rarity: 'raro', unlock: { chest: true } },
+  { id: 'volcan', name: 'Forja del volcán', rarity: 'epico', unlock: { ach: 'lluvia_fuego' } },
+  { id: 'imperial', name: 'Legión imperial', rarity: 'epico', unlock: { ach: 'emperador' } },
+  { id: 'oro_negro', name: 'Tesoro del rey', rarity: 'epico', unlock: { ach: 'millonario' } },
+  { id: 'aurora', name: 'Aurora del norte', rarity: 'epico', unlock: { price: 700 } },
+  { id: 'neon', name: 'Círculo de runas', rarity: 'epico', unlock: { price: 700 } },
+  { id: 'galaxia', name: 'Augurio estelar', rarity: 'epico', unlock: { price: 700 } },
+  { id: 'orden', name: 'Orden de caballeros', rarity: 'epico', unlock: { price: 700 } },
+  { id: 'lobo', name: 'Manada del norte', rarity: 'epico', unlock: { chest: true } },
+  { id: 'caballeria', name: 'Carga de caballería', rarity: 'epico', unlock: { chest: true } },
+  { id: 'corona_hierro', name: 'Corona de hierro', rarity: 'legendario', unlock: { price: 1200 } },
+  { id: 'dragon', name: 'Dragón de guerra', rarity: 'legendario', unlock: { chest: true } },
+  { id: 'fenix', name: 'Fénix', rarity: 'legendario', unlock: { chest: true } },
 ];
 
 /** Marcos alrededor del emblema. */
@@ -683,7 +696,8 @@ export function isUnlocked(profile, item) {
   if (!item || !item.unlock) return true;
   if (item.unlock.level) return levelInfo(profile.xp).level >= item.unlock.level;
   if (item.unlock.ach) return hasAchievement(profile, item.unlock.ach);
-  if (item.unlock.price) return Object.hasOwn(profile.comprados || {}, itemKey(item));
+  // Comprado en la tienda o salido de un cofre
+  if (item.unlock.price || item.unlock.chest) return Object.hasOwn(profile.comprados || {}, itemKey(item));
   return false;
 }
 
@@ -691,6 +705,7 @@ export function unlockText(item) {
   if (!item.unlock) return '';
   if (item.unlock.level) return `Nivel ${item.unlock.level}`;
   if (item.unlock.price) return `🪙 ${item.unlock.price}`;
+  if (item.unlock.chest) return '🎁 Solo en cofres';
   const ach = ACHIEVEMENTS.find((a) => a.id === item.unlock.ach);
   return `Logro: ${ach ? ach.name : item.unlock.ach}`;
 }

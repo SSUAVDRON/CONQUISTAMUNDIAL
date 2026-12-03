@@ -19,6 +19,7 @@ import { drawChart } from './resumen.js';
 import { ACH_CATEGORIES, achCategory, attachTip, esc } from './rpg.js';
 import { MODE_NAMES, cleanPublic, durationText, filterHistory, gameMode, historyMaps, isWin, performanceStats, personalRecords, placeScore, playStyle, rankedDelta, resultText } from './perfil-datos.js';
 import { fetchPublicProfile, profileLink, publicOn } from './social.js';
+import { estClass } from './estandartes.js';
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
@@ -705,7 +706,7 @@ export class ProfileView {
     const p = this.profile;
     const card = $('pf-carta');
     if (!card) return;
-    card.className = `pf-carta est-${p.estandarte}`;
+    card.className = `pf-carta ${estClass(p.estandarte)}`;
     const c = $('tarjeta-emblema');
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
@@ -1001,7 +1002,7 @@ export class ProfileView {
   /** Carta de jugador de solo lectura (perfil público). */
   _publicCard(d, clan) {
     const chips = el('div', { class: 'pf-carta-chapas' }, rankChip(d.nivel), clan ? el('span', { class: 'pf-chapa chapa-clan', title: clan.nombre }, el('b', { text: `[${clan.tag}]` }), ` ${clan.nombre}`) : null);
-    return el('article', { class: `pf-carta solo-ver est-${d.estandarte}`, 'aria-label': `Carta de ${d.nombre}` },
+    return el('article', { class: `pf-carta solo-ver ${estClass(d.estandarte)}`, 'aria-label': `Carta de ${d.nombre}` },
       el('div', { class: 'pf-carta-emblema' }, emblemCanvas(d.emblema, d.marco, 132)),
       el('div', { class: 'pf-carta-info' },
         d.titulo ? el('span', { class: 'pf-carta-titulo', text: d.titulo }) : null,

@@ -9,8 +9,9 @@ import { CATEGORIAS_GESTAS, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMI
 import {
   abrirCofre, abrirSuministros, ahora, alCambiarSaldo, cofresPendientes, comprar as comprarEco, cuantasDisponibles, disponibles, estadoSuministros, gestasCercanas, impulsoActivo, monedas as monedasDe, pasosTemporada, reclamar, reclamarTodo, recompensasDiarias, recompensasGestas, recompensasNivel, recompensasSemanales, recompensasTemporada, temporadaDe,
 } from './economia.js';
-import { CATEGORIAS_TIENDA, catalogoTienda, objetoPorClave } from './tienda.js';
+import { CATEGORIAS_TIENDA, catalogoCofres, catalogoTienda, cofresTexto, objetoPorClave } from './tienda.js';
 import { RARITIES } from './skins.js';
+import { estClass } from './estandartes.js';
 import { drawRankBadge, drawReward, drawTrincheraBackdrop, rewardImage } from './arte-progreso.js';
 import { contar, mostrar, sinMovimiento } from './movimiento.js';
 
@@ -537,7 +538,9 @@ export class ProgresoUI {
   }
 
   _fichaObjeto(e) {
-    return { key: e.key, nombre: e.item.name, precio: e.precio, item: e.item, rareza: e.rareza, cat: e.cat };
+    // Lo que solo sale en cofres se enseña (para que se sepa que existe), pero no se vende
+    const cofre = !!(e.item.unlock && e.item.unlock.chest);
+    return { key: e.key, nombre: e.item.name, precio: e.precio, item: e.item, rareza: e.rareza, cat: e.cat, cofre, desc: cofre ? `No se vende: sale en ${cofresTexto(e.rareza)}.` : undefined };
   }
 
   /** Ficha de la tienda (grande en la tienda, pequeña en el carrusel). */
@@ -546,7 +549,8 @@ export class ProgresoUI {
     const tuyo = x.item ? isUnlocked(p, x.item) : false;
     const rar = RARITIES[x.rareza] || RARITIES.comun;
     const arte = el('div', { class: 'pz-ft-arte' });
-    if (x.item) {
+    if (x.item && x.item.cat === 'estandarte') arte.append(el('span', { class: `pz-ft-est ${estClass(x.item.id)}` }));
+    else if (x.item) {
       try {
         arte.append(this.home._itemIcon(x.item, mini ? 64 : 96));
       } catch {
@@ -558,10 +562,12 @@ export class ProgresoUI {
       el('span', { class: 'pz-rareza', text: rar.name }),
       el('button', { type: 'button', class: 'pz-ft-vista', 'aria-label': `Ver ${x.nombre}`, onclick: () => this.vistaPrevia(x) }, arte),
       el('strong', { class: 'pz-ft-nombre', text: x.nombre }),
-      x.desc && !mini ? el('small', { class: 'pz-ft-desc', text: x.desc }) : null,
+      x.desc && !mini && !x.cofre ? el('small', { class: 'pz-ft-desc', text: x.desc }) : null,
       tuyo
         ? el('span', { class: 'pz-hecho', text: 'Tuyo' })
-        : el('button', { type: 'button', class: `pz-precio${caro ? ' caro' : ''}`, onclick: () => this.vistaPrevia(x) }, img('moneda', 16, {}, 'pz-moneda-ico'), el('b', { text: num(x.precio) })));
+        : x.cofre
+          ? el('button', { type: 'button', class: 'pz-precio pz-solo-cofre', title: 'No se vende: sale en los cofres', onclick: () => this.vistaPrevia(x) }, el('span', { 'aria-hidden': 'true', text: '🎁' }), el('b', { text: 'Solo en cofres' }))
+          : el('button', { type: 'button', class: `pz-precio${caro ? ' caro' : ''}`, onclick: () => this.vistaPrevia(x) }, img('moneda', 16, {}, 'pz-moneda-ico'), el('b', { text: num(x.precio) })));
   }
 
   // -------------------------------------------------------------- misiones
@@ -1013,7 +1019,7 @@ export class ProgresoUI {
     let out = [];
     if (g.id === 'todo' || g.id === 'cofres' || g.id === 'impulsos') out = this._consumibles().filter((x) => g.id === 'todo' || x.grupo === g.id);
     if (g.id !== 'cofres' && g.id !== 'impulsos') {
-      for (const e of catalogoTienda()) {
+      for (const e of [...catalogoTienda(), ...catalogoCofres()]) {
         if (g.cats && !g.cats.includes(e.cat)) continue;
         out.push(this._fichaObjeto(e));
       }
@@ -1021,7 +1027,7 @@ export class ProgresoUI {
     if (this.tiendaRareza !== 'todas') out = out.filter((x) => x.rareza === this.tiendaRareza);
     if (this.ocultarTuyos) out = out.filter((x) => !(x.item && isUnlocked(p, x.item)));
     const ord = (x) => (RARITIES[x.rareza] || RARITIES.comun).order;
-    return out.sort((a, b) => (a.item ? 1 : 0) - (b.item ? 1 : 0) || ord(a) - ord(b) || a.precio - b.precio);
+    return out.sort((a, b) => (a.item ? 1 : 0) - (b.item ? 1 : 0) || ord(a) - ord(b) || (a.cofre ? 1 : 0) - (b.cofre ? 1 : 0) || a.precio - b.precio);
   }
 
   /** Vista previa grande con su precio y «Comprar». */
@@ -1040,14 +1046,14 @@ export class ProgresoUI {
     const saldo = monedasDe(p);
     const llega = saldo >= x.precio;
     const msg = el('p', { class: 'pz-vista-msg', 'aria-live': 'polite' });
-    const comprar = el('button', { type: 'button', class: 'pz-boton-oro', disabled: tuyo || !llega }, tuyo ? 'Ya es tuyo' : llega ? `Comprar por ${num(x.precio)}` : `Te faltan ${num(x.precio - saldo)}`);
+    const comprar = el('button', { type: 'button', class: 'pz-boton-oro', disabled: tuyo || !llega || x.cofre }, tuyo ? 'Ya es tuyo' : x.cofre ? '🎁 Solo en cofres' : llega ? `Comprar por ${num(x.precio)}` : `Te faltan ${num(x.precio - saldo)}`);
     const capa = el('div', { class: 'pz-abrir pz-vista', role: 'dialog', 'aria-modal': 'true', 'aria-label': x.nombre },
       el('div', { class: 'pz-vista-caja', style: `--rar:${rar.color}` },
         el('span', { class: 'pz-rareza', text: rar.name }),
         muestra,
         el('h2', { text: x.nombre }),
         el('p', { class: 'pz-nota', text: x.desc || (x.item ? `${(CATEGORIAS_TIENDA.find((c) => c.id === x.cat) || {}).nombre || ''}. Solo aspecto: también lo ven los demás en línea.` : '') }),
-        el('div', { class: 'pz-vista-saldo' }, 'Tienes ', moneda(saldo), llega && !tuyo ? el('span', { text: ` · te quedarán ${num(saldo - x.precio)}` }) : null),
+        x.cofre ? null : el('div', { class: 'pz-vista-saldo' }, 'Tienes ', moneda(saldo), llega && !tuyo ? el('span', { text: ` · te quedarán ${num(saldo - x.precio)}` }) : null),
         msg,
         el('div', { class: 'pz-abrir-botones' }, comprar, el('button', { type: 'button', class: 'pz-boton-sec', onclick: () => cerrar() }, 'Cerrar'))));
     const cerrar = () => {

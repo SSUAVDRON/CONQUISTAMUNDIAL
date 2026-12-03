@@ -6,6 +6,7 @@ import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, inPlacement, nextGoa
 import { drawEmblemFramed } from './icons.js';
 import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
+import { estClass } from './estandartes.js';
 
 /** Plazas de una escuadra: tú y hasta 4 amigos. */
 export const SQUAD = 5;
@@ -88,7 +89,7 @@ export function memberCard(p, { points = null, leader = false, fresh = false, on
     { class: `cp-hueco miembro marco-liga liga-${k ? k.league.id : 'sin'}${fresh ? ' entra' : ''}${p.stale ? ' desconectado' : ''}`, style: `--liga: ${(k ? k.league.color : [196, 170, 120]).join(', ')}; --liga-osc: ${(k ? k.league.dark : [80, 66, 40]).join(', ')}`, tabindex: '0' },
     el(
       'div',
-      { class: `cp-hueco-est est-${banner}` },
+      { class: `cp-hueco-est ${estClass(banner)}` },
       leader ? el('span', { class: 'cp-hueco-corona', title: 'Líder de la escuadra', text: 'Líder' }) : null,
       emblemCanvas(p.emblem, p.frame, 74),
       el('strong', { class: 'cp-hueco-nombre', text: p.name, style: `color: ${nameColorOf({ colorNombre: p.nameColor, color: p.color })}` }),

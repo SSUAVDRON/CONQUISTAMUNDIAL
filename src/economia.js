@@ -13,7 +13,7 @@ import {
   BONUS_DIARIO, BONUS_SEMANAL, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
   categoriaGesta, monedasGesta, monedasPartida, partidaValida, premioNivel, premioTemporada, rangoDe, temporadaEn,
 } from './catalogo.js';
-import { catalogoTienda, objetoPorClave, precioDe } from './tienda.js';
+import { objetoPorClave, poolCofres, precioDe } from './tienda.js';
 import { anotado, dispositivo, gastar, ingresar, podarCartera, saldo } from './cartera.js';
 import { Rng, hashString } from './rng.js';
 
@@ -347,7 +347,7 @@ export function contenidoCofre(profile, tipo, semilla) {
   const out = { tipo, monedas: a + rng.int(0, Math.floor((b - a) / 10)) * 10, objeto: null, rareza: null, repetido: false, compensacion: 0 };
   if (rng.chance(def.probObjeto)) {
     out.rareza = elegirRareza(def.probabilidades, rng);
-    const pool = catalogoTienda().filter((e) => e.rareza === out.rareza);
+    const pool = poolCofres().filter((e) => e.rareza === out.rareza);
     if (pool.length) {
       const e = pool[rng.int(0, pool.length - 1)];
       out.objeto = e.key;

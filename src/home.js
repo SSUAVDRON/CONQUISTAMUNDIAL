@@ -30,10 +30,10 @@ import {
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
 } from './profile.js';
 import { comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
-import { precioDe } from './tienda.js';
+import { cofresTexto, precioDe, soloCofre } from './tienda.js';
 import { ProgresoUI, plazo } from './progreso-ui.js';
 import { coopSlots, seatsSummary, settingsDiff } from './configurador.js';
-import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf } from './skins.js';
+import { BOMB_SKINS, BUILDING_SKINS, RARITIES, SHIP_SKINS, rarityOf } from './skins.js';
 import { ACH_CATEGORIES, achCategory, achPoints, attachTip, esc, hideTip, itemTipHtml } from './rpg.js';
 import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
@@ -41,6 +41,7 @@ import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
+import { estClass } from './estandartes.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
 const COLLECTION = [
@@ -1875,7 +1876,7 @@ export class Home {
         return c;
       }
       case 'estandarte':
-        return el('span', { class: `est-icono est-${item.id}`, style: `width:${px}px;height:${px}px` });
+        return el('span', { class: `est-icono ${estClass(item.id)}`, style: `width:${px}px;height:${px}px` });
       case 'patron': {
         const c = patternCanvas(item.id, p.color, px * 2, px * 2);
         c.style.width = c.style.height = `${px}px`;
@@ -1922,6 +1923,9 @@ export class Home {
       const price = precioDe(item);
       lines.push({ text: `Precio: 🪙 ${formatNumber(price)}`, tone: 'oro' });
       lines.push(have >= price ? { text: 'Clic para comprarlo', tone: 'bien' } : { text: `Te faltan 🪙 ${formatNumber(price - have)}`, tone: 'mal' });
+    } else if (soloCofre(item)) {
+      lines.push({ text: '🎁 No se vende: solo sale en cofres', tone: 'aviso' });
+      lines.push({ text: `Sale en ${cofresTexto(rarityOf(item).id)}`, tone: '' });
     } else if (item.unlock && item.unlock.level) {
       lines.push({ text: `Requiere nivel ${item.unlock.level} (tienes el ${levelInfo(p.xp).level})`, tone: 'mal' });
     } else if (item.unlock && item.unlock.ach) {
@@ -1999,6 +2003,12 @@ export class Home {
       const sale = !ok && !!(item.unlock && item.unlock.price);
       btn.hidden = f === 'tengo' ? !ok : f === 'faltan' ? ok : f === 'venta' ? !sale : false;
     }
+    for (const h of document.querySelectorAll('#perfil-aspecto .col-grupo')) {
+      let n = h.nextElementSibling;
+      let visible = false;
+      for (; n && !n.classList.contains('col-grupo'); n = n.nextElementSibling) if (!n.hidden) visible = true;
+      h.hidden = !visible;
+    }
   }
 
   /** Objeto por su clave («marco:rubi»). */
@@ -2035,111 +2045,24 @@ export class Home {
     const p = this.profile;
     for (const [box, list, field] of [['sel-edificios', BUILDING_SKINS, 'skinEdificios'], ['sel-barcos', SHIP_SKINS, 'skinBarcos'], ['sel-bombas', BOMB_SKINS, 'skinBombas']]) {
       if (!$(box)) continue;
-      $(box).replaceChildren(
-        ...list.map((item) => {
-          const s = this._shop(item);
-          return el('button', { type: 'button', role: 'radio', 'aria-checked': String(item.id === p[field]), class: `opcion opcion-skin asp-carta${s.cls}`, 'data-k': itemKey(item), onclick: () => this._pick(item, () => (p[field] = item.id)) },
-            this._itemIcon(item, 84),
-            el('span', { class: 'skin-nombre asp-nombre', text: item.name }),
-            this._chip(s, item.id === p[field]));
-        }),
-      );
+      this._cartas($(box), list, { kind: 'skin', current: p[field], apply: (item) => (p[field] = item.id), art: (item) => this._itemIcon(item, 92) });
     }
   }
 
   renderAppearance() {
     const p = this.profile;
-    // Estandartes
-    $('sel-estandartes').replaceChildren(
-      ...BANNERS.map((b) => {
-        const s = this._shop(b);
-        return el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(b.id === p.estandarte),
-            class: `estandarte est-${b.id}${s.cls}`,
-            'data-k': itemKey(b),
-            disabled: s.disabled,
-            title: s.title,
-            onclick: () => this._pick(b, () => (p.estandarte = b.id)),
-          },
-          el('span', { class: 'est-nombre', text: b.name }),
-          s.ok ? null : el('span', { class: 'est-req', text: s.label }),
-        );
-      }),
-    );
-    // Marcos
-    $('sel-marcos').replaceChildren(
-      ...FRAMES.map((f) => {
-        const s = this._shop(f);
-        const cv = el('canvas', { width: 192, height: 192, class: 'emblema', 'aria-hidden': 'true' });
-        cv.style.width = cv.style.height = '96px';
-        const cx = cv.getContext('2d');
-        drawEmblemFramed(cx, p.emblema, f.id, 96, 96, 188);
-        return el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(f.id === p.marco),
-            class: `opcion asp-carta${s.cls}`,
-            'data-k': itemKey(f),
-            disabled: s.disabled,
-            title: s.title,
-            onclick: () => this._pick(f, () => (p.marco = f.id)),
-          },
-          cv,
-          el('span', { class: 'asp-nombre', text: f.name }),
-          this._chip(s, f.id === p.marco),
-        );
-      }),
-    );
-    // Color del nombre
-    $('sel-color-nombre').replaceChildren(
-      ...NAME_COLORS.map((n) => {
-        const s = this._shop(n);
-        const color = n.color || nameColorOf({ ...p, colorNombre: 'propio' });
-        return el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(n.id === p.colorNombre),
-            class: `color-nombre${s.cls}`,
-            'data-k': itemKey(n),
-            disabled: s.disabled,
-            style: `--c:${color}`,
-            title: s.title,
-            onclick: () => this._pick(n, () => (p.colorNombre = n.id)),
-          },
-          el('span', { class: 'cn-muestra', text: p.nombre || 'Mi nación' }),
-          el('span', { class: 'cn-nombre', text: s.ok ? n.name : s.label }),
-        );
-      }),
-    );
-    // Títulos: fichas en vez de un desplegable
-    $('sel-titulos').replaceChildren(
-      ...TITLES.map((t) => {
-        const s = this._shop(t);
-        return el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(t.id === p.titulo),
-            class: `ficha-titulo${s.cls}`,
-            'data-k': itemKey(t),
-            disabled: s.disabled,
-            title: s.title,
-            onclick: () => this._pick(t, () => (p.titulo = t.id)),
-          },
-          el('span', { class: 'ft-nombre', text: t.name }),
-          s.ok ? null : el('small', { class: 'ft-req', text: s.label }),
-        );
-      }),
-    );
+    // Estandartes: la escena a lo ancho
+    this._cartas($('sel-estandartes'), BANNERS, { kind: 'estandarte', current: p.estandarte, apply: (b) => (p.estandarte = b.id), art: (b) => el('span', { class: `col-est ${estClass(b.id)}` }) });
+    // Marcos: tu escudo dentro de cada uno
+    this._cartas($('sel-marcos'), FRAMES, { kind: 'marco', current: p.marco, apply: (f) => (p.marco = f.id), art: (f) => {
+      const cv = el('canvas', { width: 208, height: 208, 'aria-hidden': 'true' });
+      drawEmblemFramed(cv.getContext('2d'), p.emblema, f.id, 104, 104, 204);
+      return cv;
+    } });
+    // Color del nombre: tu nombre escrito en ese color
+    this._cartas($('sel-color-nombre'), NAME_COLORS, { kind: 'color', current: p.colorNombre, apply: (n) => (p.colorNombre = n.id), art: (n) => el('span', { class: 'col-color-muestra', style: `color:${n.color || nameColorOf({ ...p, colorNombre: 'propio' })}`, text: p.nombre || 'Mi nación' }) });
+    // Títulos: tu nombre con el título debajo, en una cinta
+    this._cartas($('sel-titulos'), TITLES, { kind: 'titulo', current: p.titulo, apply: (t) => (p.titulo = t.id), art: (t) => el('span', { class: 'col-titulo-cinta' }, el('small', { text: p.nombre || 'Mi nación' }), el('b', { text: t.id ? t.name : '—' })) });
     this._renderSkins();
     for (const id of ['sel-estandartes', 'sel-marcos', 'sel-color-nombre', 'sel-titulos', 'sel-patrones', 'sel-formas', 'sel-simbolos', 'sel-edificios', 'sel-barcos', 'sel-bombas']) {
       teclasGrupo($(id));
@@ -2364,7 +2287,7 @@ export class Home {
     $('cp-temporada').textContent = seasonName(r.temporada);
     $('cp-fin').textContent = `Acaba en ${days} día${days === 1 ? '' : 's'}`;
     // Tu comandante: estandarte, emblema y marco, nombre, título y nivel
-    $('cp-comandante').className = `cp-comandante est-${p.estandarte}`;
+    $('cp-comandante').className = `cp-comandante ${estClass(p.estandarte)}`;
     const ec = $('cp-emblema');
     const ectx = ec.getContext('2d');
     ectx.clearRect(0, 0, ec.width, ec.height);
@@ -3172,7 +3095,7 @@ export class Home {
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
     drawEmblemFramed(ctx, p.emblema, p.marco, c.width / 2, c.height / 2, c.width);
-    $('chip-perfil').className = `chip-perfil est-${p.estandarte}${this.view === 'perfil' ? ' activo' : ''}`;
+    $('chip-perfil').className = `chip-perfil ${estClass(p.estandarte)}${this.view === 'perfil' ? ' activo' : ''}`;
     $('chip-nombre').style.color = nameColorOf(p);
     const info = levelInfo(p.xp);
     $('chip-nombre').textContent = p.nombre || 'Sin nombre';
@@ -3215,6 +3138,7 @@ export class Home {
     const ok = isUnlocked(p, item);
     const price = !ok && precioDe(item);
     if (ok) return { ok, cls: '', disabled: false, label: item.name, title: item.name };
+    if (soloCofre(item)) return { ok, cls: ' bloqueada cofre', disabled: false, label: '🎁 Solo en cofres', title: `${item.name}: solo sale en cofres` };
     if (!price) return { ok, cls: ' bloqueada', disabled: true, label: `🔒 ${unlockText(item)}`, title: `${item.name}: ${unlockText(item)}` };
     const afford = monedasDe(p) >= price;
     return {
@@ -3230,7 +3154,12 @@ export class Home {
   _pick(item, equip) {
     const p = this.profile;
     if (!isUnlocked(p, item)) {
-      if (!precioDe(item)) return;
+      if (!precioDe(item)) {
+        // Bloqueado: dice cómo se consigue (nivel, gesta o cofres)
+        this.h.sound?.('bloqueado');
+        this._flash(soloCofre(item) ? `🎁 «${item.name}» no se vende: sale en ${cofresTexto(rarityOf(item).id)}.` : `🔒 «${item.name}»: ${unlockText(item)}.`);
+        return;
+      }
       this._buying = { item, equip };
       this._openBuy(item);
       return;
@@ -3300,7 +3229,8 @@ export class Home {
   _itemPreview(item) {
     const p = this.profile;
     if (item.cat === 'edificios' || item.cat === 'barcos' || item.cat === 'bombas') return el('span', { class: 'compra-skin', style: `--rar:${rarityOf(item).color}` }, this._itemIcon(item, 96));
-    if (item.cat === 'estandarte') return el('div', { class: `estandarte est-${item.id} compra-estandarte` }, el('span', { class: 'est-nombre', text: p.nombre || 'Mi nación' }));
+    // El estandarte, como tu tarjeta: tu escudo y tu nombre encima de la escena
+    if (item.cat === 'estandarte') return el('div', { class: `${estClass(item.id)} compra-estandarte` }, emblemCanvas(p.emblema, 72), el('span', { class: 'est-nombre', style: `color:${nameColorOf(p)}`, text: p.nombre || 'Mi nación' }));
     if (item.cat === 'patron') return patternCanvas(item.id, p.color, 192, 96);
     if (item.cat === 'color') return el('span', { class: 'compra-nombre', style: `color:${item.color || nameColorOf(p)}`, text: p.nombre || 'Mi nación' });
     if (item.cat === 'titulo') return el('span', { class: 'compra-titulo-txt' }, el('strong', { text: p.nombre || 'Mi nación' }), el('span', { text: item.name }));
@@ -3366,7 +3296,7 @@ export class Home {
   _chip(s, on) {
     if (on) return el('small', { class: 'asp-chip puesto', text: '✔ Equipado' });
     if (s.ok) return null;
-    return el('small', { class: `asp-chip ${s.cls.includes('en-venta') ? 'precio' : 'gesta'}`, text: s.label.replace('Logro: ', '') });
+    return el('small', { class: `asp-chip ${s.cls.includes('en-venta') ? 'precio' : s.cls.includes('cofre') ? 'cofre' : 'gesta'}`, text: s.label.replace('Logro: ', '') });
   }
 
   /** Paso 1: escudos listos (forma, símbolo y colores de una vez). */
@@ -3527,44 +3457,58 @@ export class Home {
   _renderEmojiShop() {
     const box = $('sel-emojis');
     if (!box) return;
-    box.replaceChildren(
-      ...EMOJI_ITEMS.map((item) => {
-        const s = this._shop(item);
-        return el(
-          'button',
-          { type: 'button', class: `opcion opcion-emoji${s.ok ? ' tuyo' : ''}${s.cls}`, 'data-k': itemKey(item), title: s.ok ? `${item.name}: tuyo` : s.title, 'aria-label': `${item.e} ${item.name}: ${s.ok ? 'tuyo' : s.label}`, onclick: () => this._pick(item, () => {}) },
-          el('span', { class: 'oe-glifo', 'aria-hidden': 'true', text: item.e }),
-          el('span', { class: 'oe-nombre', text: item.name }),
-          el('span', { class: 'oe-estado', text: s.ok ? '✓ Tuyo' : s.label }),
-        );
-      }),
-    );
+    this._cartas(box, EMOJI_ITEMS, { kind: 'emoji', art: (item) => el('span', { class: 'col-emoji', 'aria-hidden': 'true', text: item.e }) });
     this._decorateCollection(box);
   }
 
   _renderSelector(box, items, current, preview, apply) {
-    box.replaceChildren(
-      ...items.map((item) => {
-        const s = this._shop(item);
-        const btn = el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(item.id === current),
-            class: `opcion asp-carta${s.cls}`,
-            'data-k': itemKey(item),
-            disabled: s.disabled,
-            title: s.title,
-            onclick: () => this._pick(item, () => apply(item.id)),
-          },
-          emblemCanvas({ ...preview(item), flag: '' }, 56),
-          el('span', { class: 'asp-nombre', text: item.name }),
-          this._chip(s, item.id === current),
-        );
-        return btn;
-      }),
-    );
+    this._cartas(box, items, { kind: 'emblema', current, apply: (item) => apply(item.id), art: (item) => emblemCanvas({ ...preview(item), flag: '' }, 76) });
+  }
+
+  /**
+   * Cartas de la colección (dic-2026): una por objeto, grande, con su arte,
+   * la cinta y el brillo de su rareza, el nombre y su estado (equipado,
+   * precio, cómo se gana o «solo en cofres»). Van agrupadas por rareza, de
+   * común a legendario, con lo que tienes de cada grupo.
+   */
+  _cartas(box, items, { kind, art, current = null, apply = null }) {
+    if (!box) return;
+    const p = this.profile;
+    const out = [];
+    for (const rar of Object.values(RARITIES).sort((a, b) => a.order - b.order)) {
+      const grupo = items.filter((i) => rarityOf(i).id === rar.id);
+      if (!grupo.length) continue;
+      const have = grupo.filter((i) => isUnlocked(p, i)).length;
+      out.push(el('div', { class: 'col-grupo', 'data-rareza': rar.id, style: `--rar:${rar.color}`, 'aria-hidden': 'true' },
+        el('span', { class: 'col-grupo-gema' }),
+        el('b', { text: rar.name }),
+        el('small', { class: have === grupo.length ? 'completo' : '', text: `${have}/${grupo.length}` })));
+      for (const item of grupo) out.push(this._carta(item, { kind, art: art(item), on: current != null && item.id === current, apply }));
+    }
+    box.replaceChildren(...out);
+  }
+
+  /** Una carta de la colección (ver _cartas). */
+  _carta(item, { kind, art, on, apply }) {
+    const s = this._shop(item);
+    const rar = rarityOf(item);
+    const emoji = kind === 'emoji';
+    const chip = this._chip(s, on && !emoji) || el('small', { class: 'asp-chip tuyo', text: emoji ? '✓ Tuyo' : 'Tuyo' });
+    return el('button', {
+      type: 'button',
+      role: emoji ? null : 'radio',
+      'aria-checked': emoji ? null : String(on),
+      'aria-label': emoji ? `${item.e} ${item.name}: ${s.ok ? 'tuyo' : s.label}` : null,
+      class: `col-carta col-${kind}${s.cls}`,
+      'data-k': itemKey(item),
+      'data-rareza': rar.id,
+      style: `--rar:${rar.color}`,
+      onclick: () => this._pick(item, () => apply?.(item)),
+    },
+    el('span', { class: 'col-cinta', text: rar.name }),
+    el('span', { class: 'col-arte' }, art),
+    el('span', { class: 'col-nombre', text: item.name }),
+    chip);
   }
 
   /**
@@ -3670,7 +3614,7 @@ export class Home {
   /** Vista previa fija de tu nación en «Aspecto»: estandarte, emblema con marco, nombre, título y tu territorio (animado). */
   renderPreview() {
     const p = this.profile;
-    $('vp-estandarte').className = `vp-estandarte est-${p.estandarte}`;
+    $('vp-estandarte').className = `vp-estandarte ${estClass(p.estandarte)}`;
     const c = $('vp-emblema');
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
@@ -3700,7 +3644,7 @@ export class Home {
     box.replaceChildren(
       ...slots.map(([sec, label, item]) =>
         el('button', { type: 'button', class: 'asp-hueco', 'data-sec': sec, style: `--rar:${rarityOf(item).color}`, 'aria-label': `${label}: ${item.name}. Cambiar`, onclick: () => this.openCollection(sec) },
-          el('span', { class: 'asp-hueco-icono' }, this._itemIcon(item, 30)),
+          el('span', { class: 'asp-hueco-icono' }, this._itemIcon(item, 40)),
           el('span', { class: 'asp-hueco-txt' }, el('small', { text: label }), el('b', { text: item.name })))),
     );
   }
@@ -3733,27 +3677,7 @@ export class Home {
 
   renderPatterns() {
     const p = this.profile;
-    $('sel-patrones').replaceChildren(
-      ...PATTERNS.map((item) => {
-        const s = this._shop(item);
-        return el(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            'aria-checked': String(item.id === p.patron),
-            class: `patron${s.cls}`,
-            'data-k': itemKey(item),
-            disabled: s.disabled,
-            title: s.title,
-            onclick: () => this._pick(item, () => (p.patron = item.id)),
-          },
-          patternCanvas(item.id, p.color),
-          el('span', { class: 'patron-nombre', text: item.name }),
-          s.ok ? null : el('span', { class: 'patron-req', text: s.label }),
-        );
-      }),
-    );
+    this._cartas($('sel-patrones'), PATTERNS, { kind: 'patron', current: p.patron, apply: (item) => (p.patron = item.id), art: (item) => patternCanvas(item.id, p.color, 240, 120) });
     this._decorateCollection($('sel-patrones'));
     this._applyColFilter();
   }

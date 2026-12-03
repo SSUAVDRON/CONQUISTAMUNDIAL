@@ -8,6 +8,7 @@
 import { drawEmblemFramed, flagCss, hasFlag } from './icons.js';
 import { paintBadgeIn, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
+import { estClass } from './estandartes.js';
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -61,7 +62,7 @@ function card(p, i, size) {
   const rk = rank ? rankOf(rank.points || 0) : null;
   return el(
     'article',
-    { class: `pr-carta est-${p.banner || 'noche'}${p.me ? ' yo' : ''}${p.ai ? ' ia' : ''}`, style: `--i: ${i}; --color: ${p.color || '#888'}` },
+    { class: `pr-carta ${estClass(p.banner)}${p.me ? ' yo' : ''}${p.ai ? ' ia' : ''}`, style: `--i: ${i}; --color: ${p.color || '#888'}` },
     p.me ? el('span', { class: 'pr-tu', text: 'TÚ' }) : null,
     el('span', { class: 'pr-emblema' }, emblemCanvas(p.emblem, p.frame, EMBLEM_PX[size])),
     el('span', { class: 'pr-datos' },

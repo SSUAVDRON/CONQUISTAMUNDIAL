@@ -7,6 +7,7 @@
 import { drawEmblemFramed } from './icons.js';
 import { NAME_COLORS, SHAPES, SYMBOLS } from './profile.js';
 import { timeAgo } from './cuenta-ui.js';
+import { estClass } from './estandartes.js';
 
 const $ = (id) => document.getElementById(id);
 const CLAN_MAX = 30;
@@ -260,7 +261,7 @@ export class SocialUI {
     const title = [f.titulo, `Nivel ${f.nivel || 1}`, f.liga ? f.liga.nombre : null].filter(Boolean).join(' · ');
     return el(
       'div',
-      { class: `soc-tarjeta est-${f.estandarte || 'noche'}` },
+      { class: `soc-tarjeta ${estClass(f.estandarte)}` },
       el('span', { class: 'soc-emb' }, emblemImg(f.emblema, f.marco), el('span', { class: `soc-punto ${pres.cls}`, title: pres.text })),
       el(
         'div',

@@ -54,11 +54,14 @@ import { cleanSkins } from './skins.js';
 import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
+import { pintarYa } from './estandartes.js';
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
 const ui = new UI();
 const profile = loadProfile();
+// Tu estandarte, pintado ya (los demás, en ratos libres al verlos)
+pintarYa(profile.estandarte);
 // Un solo nombre en todas partes (cabecera, partida y en línea): quien aún no
 // tiene, recibe uno propuesto al azar («Comandante Robles»), que se le
 // ofrece cambiar una vez antes de su primera partida (askName)

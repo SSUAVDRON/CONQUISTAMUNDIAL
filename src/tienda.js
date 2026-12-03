@@ -5,7 +5,7 @@
 import { BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, itemKey } from './profile.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS, rarityOf } from './skins.js';
 import { EMOJI_ITEMS } from './emojis.js';
-import { COFRES_VENTA, IMPULSOS, PRECIOS, PRECIOS_OBJETO } from './catalogo.js';
+import { COFRES, COFRES_VENTA, IMPULSOS, PRECIOS, PRECIOS_OBJETO } from './catalogo.js';
 
 /** Categorías de la tienda, en el orden en que se muestran. */
 export const CATEGORIAS_TIENDA = [
@@ -47,6 +47,38 @@ export function catalogoTienda() {
     }
   }
   return out;
+}
+
+/** ¿Solo sale en cofres? (no se vende: hay que tener suerte) */
+export function soloCofre(item) {
+  return !!(item && item.unlock && item.unlock.chest);
+}
+
+/** Lo que solo sale en cofres: { key, cat, item, precio: 0, rareza }. */
+export function catalogoCofres() {
+  const out = [];
+  for (const c of CATEGORIAS_TIENDA) {
+    for (const item of c.lista) if (soloCofre(item)) out.push({ key: itemKey(item), cat: c.id, item, precio: 0, rareza: rarityOf(item).id });
+  }
+  return out;
+}
+
+/** Lo que puede salir en un cofre: lo que se vende y lo que solo sale en cofres. */
+export function poolCofres() {
+  return [...catalogoTienda(), ...catalogoCofres()];
+}
+
+/** Nombres de los cofres en los que puede salir algo de esa rareza. */
+export function cofresCon(rareza) {
+  return Object.values(COFRES).filter((c) => (c.probabilidades[rareza] || 0) > 0).map((c) => c.nombre);
+}
+
+/** «cualquier cofre» o «el Cofre de comandante y el Cofre de temporada». */
+export function cofresTexto(rareza) {
+  const n = cofresCon(rareza);
+  if (n.length === Object.keys(COFRES).length) return 'cualquier cofre';
+  const l = n.map((x) => `el ${x}`);
+  return l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] || 'cofres';
 }
 
 /** Objeto por su clave («marco:laurel»), o null. */
