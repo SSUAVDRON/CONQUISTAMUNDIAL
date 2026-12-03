@@ -3,7 +3,8 @@
 // botones). Se ve una cada vez, con un minuto para entrar: su modalidad, el
 // nombre del mapa, naciones y dificultad, reglas al azar, cuántos hay dentro y
 // la cuenta atrás. El mapa de detrás va a su región (lo mueve home.js con
-// onLobby). «Unirse» te mete en su sala y la zona pasa a «Estás dentro» con
+// onLobby). Pulsar en cualquier parte de la zona (o «Unirse») te mete en su
+// sala y la zona pasa a «Estás dentro» con
 // los jugadores que hay; puedes moverte por el menú mientras (el aviso
 // flotante lo recuerda) y la partida empieza sola a su hora.
 import { PUBLIC_CUTOFF_MS, PUBLIC_PERIOD_MS, countdownText, publicLobby, publicNow } from './publicas.js';
@@ -76,6 +77,17 @@ export class PublicasUI {
     this.refs = null;
     this._upcoming = null;
     this._timer = 0;
+    // Toda la zona (el mapa y la ficha) se pulsa para entrar; el botón sigue
+    // ahí para el teclado y como aviso de que se puede
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select')) return;
+      if (this._canJoin()) this.onJoin?.(this.lobby.id);
+    });
+  }
+
+  /** ¿Se puede entrar ya en la que se ve? (no estás en ninguna, hay red y aún hay tiempo) */
+  _canJoin(now = Date.now()) {
+    return !!this.lobby && !this.joined && this.net !== null && this.lobby.startsAt - now > PUBLIC_CUTOFF_MS;
   }
 
   /** Cuántos hay en cada partida (Map id → { jugadores }) y en línea ahora. */
@@ -231,6 +243,7 @@ export class PublicasUI {
     r.estado.hidden = !estado;
     this.box.classList.toggle('entrando', !!joined && joined.estado === 'entrando');
     this.box.classList.toggle('empieza', !!joined && joined.estado === 'cuenta');
+    this.box.classList.toggle('se-puede', this._canJoin(now));
     // Sin tiempo para entrar (los últimos segundos) o sin red: el botón espera a la siguiente
     if (!joined) {
       const closed = left <= PUBLIC_CUTOFF_MS;

@@ -1510,8 +1510,8 @@ export class Home {
       return {
         W: 560,
         H: 640,
-        spot: { x0: 0.18, x1: 0.94, y0: 0.06, y1: 0.52 },
-        labels: { labelFrom: 0.2, labelTo: 0.96, labelMaxY: 0.5, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
+        spot: { x0: 0.18, x1: 0.95, y0: 0.09, y1: 0.58 },
+        labels: { labelFrom: 0.18, labelTo: 0.97, labelMaxY: 0.6, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
       };
     }
     // Proporción del hueco en pasos de 0,05 (para no repintar por cada píxel)
@@ -1533,7 +1533,7 @@ export class Home {
     return {
       W,
       H,
-      spot: { x0: 0.05, x1: 0.95, y0: 0.12, y1: 0.4 },
+      spot: { x0: 0.05, x1: 0.95, y0: 0.13, y1: 0.41 },
       labels: { labelFrom: 0.03, labelTo: 0.97, labelMaxY: 0.42, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
     };
   }

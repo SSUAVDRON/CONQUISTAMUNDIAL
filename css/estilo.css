@@ -8586,13 +8586,25 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(90% 46% at 30% 100%, rgba(var(--acc-rgb), 0.16), transparent 70%),
-    linear-gradient(0deg, rgba(6, 9, 18, 0.97) 0%, rgba(6, 9, 18, 0.9) 34%, rgba(6, 9, 18, 0.55) 52%, rgba(6, 9, 18, 0) 68%);
-  transition: background 0.6s;
+    radial-gradient(90% 40% at 30% 100%, rgba(var(--acc-rgb), 0.16), transparent 70%),
+    linear-gradient(0deg, rgba(6, 9, 18, 0.94) 0%, rgba(6, 9, 18, 0.84) 25%, rgba(6, 9, 18, 0.45) 38%, rgba(6, 9, 18, 0) 48%);
+  transition: background 0.6s, opacity 0.3s;
 }
 .pub-linea { display: none; }
 /* La derecha del mapa (la izquierda la corta la diagonal) */
-.heroe-mapa canvas.portada-arte { object-position: 85% 50%; }
+.heroe-mapa canvas.portada-arte { object-position: 85% 50%; transition: transform 0.7s var(--ease-out), filter 0.4s; }
+/* Toda la zona se pulsa para entrar: al pasar por encima, el mapa se acerca y
+   se aviva y el botón se enciende; al pulsar, se hunde un poco */
+.publicas { -webkit-tap-highlight-color: transparent; }
+.publicas.se-puede { cursor: pointer; }
+@media (hover: hover) {
+  .heroe-mapa:has(.publicas.se-puede:hover) canvas.portada-arte { transform: scale(1.035); filter: brightness(1.12) saturate(1.12); }
+  .publicas.se-puede:hover::before { opacity: 0.85; }
+  .publicas.se-puede:hover .pub-unirse.principal { filter: brightness(1.1); transform: translateY(-1px); box-shadow: 0 0 0 3px rgba(255, 215, 122, 0.3), 0 8px 22px rgba(233, 169, 47, 0.45); }
+  .publicas.se-puede:hover .pub-mapa { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 12px rgba(255, 214, 120, 0.35)); }
+}
+.publicas.se-puede:active .pub-unirse.principal { transform: scale(0.97); }
+.heroe-mapa:has(.publicas.se-puede:active) canvas.portada-arte { filter: brightness(1.18); }
 
 /* Arriba a la derecha: en directo y cuántos hay en línea */
 .pub-cab {
@@ -8692,8 +8704,8 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 /* Dentro: la sombra se dora, el estado sale debajo y la barra pasa al oro */
 .publicas.dentro::before {
   background:
-    radial-gradient(90% 46% at 30% 100%, rgba(242, 179, 61, 0.26), transparent 70%),
-    linear-gradient(0deg, rgba(6, 9, 18, 0.97) 0%, rgba(6, 9, 18, 0.9) 36%, rgba(6, 9, 18, 0.55) 54%, rgba(6, 9, 18, 0) 70%);
+    radial-gradient(90% 40% at 30% 100%, rgba(242, 179, 61, 0.26), transparent 70%),
+    linear-gradient(0deg, rgba(6, 9, 18, 0.94) 0%, rgba(6, 9, 18, 0.86) 28%, rgba(6, 9, 18, 0.45) 40%, rgba(6, 9, 18, 0) 50%);
 }
 .publicas.dentro .pub-reloj { box-shadow: 0 0 0 2px rgba(242, 179, 61, 0.55), 0 6px 20px rgba(242, 179, 61, 0.25); animation: pubDentro 2.2s ease-in-out infinite; }
 .publicas.dentro .pub-pie { display: none; }
@@ -8749,6 +8761,12 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
     background: linear-gradient(90deg, var(--oro-osc), var(--oro-claro) 50%, var(--oro));
   }
   .publicas { padding: 0 18px 20px; }
+  /* La ficha ocupa más alto: la sombra sube con ella */
+  .heroe-mapa:not(.mapa-ancho) .publicas::before {
+    background:
+      radial-gradient(90% 40% at 30% 100%, rgba(var(--acc-rgb), 0.16), transparent 70%),
+      linear-gradient(0deg, rgba(6, 9, 18, 0.95) 0%, rgba(6, 9, 18, 0.86) 40%, rgba(6, 9, 18, 0.45) 54%, rgba(6, 9, 18, 0) 64%);
+  }
   .pub-cab { top: 46px; right: 12px; }
   .pub-mapa { font-size: 30px; }
 }
@@ -8774,6 +8792,8 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   .heroe-mapa { height: 366px; }
   .publicas { padding: 0 12px 16px; }
   .pub-cab-txt { display: none; }
+  /* Arriba del todo, para no pisar el marco de la zona de juego */
+  .heroe-mapa:not(.mapa-ancho) .pub-cab { top: 12px; }
   .pub-mapa { font-size: 25px; }
   .pub-datos { font-size: 12.5px; }
   .pub-reloj { width: 56px; height: 56px; }
@@ -8785,5 +8805,6 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   .pub-pie { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .heroe-mapa canvas.portada-arte { transition: none; transform: none !important; }
   .pub-vivo i, .pub-reloj.pronto, .publicas.dentro .pub-reloj, .publicas.empieza .pub-reloj, .pub-avatares i, .pub-cuerpo.cambia > * { animation: none; }
 }

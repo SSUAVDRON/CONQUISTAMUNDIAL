@@ -35,16 +35,54 @@ export function regionCrop(data, bounds, W, H, spot = { x0: 0.18, x1: 0.94, y0: 
   const rx1 = fx(bounds.lon[1]);
   const ry0 = fy(bounds.lat[1]);
   const ry1 = fy(bounds.lat[0]);
-  // Píxeles del lienzo por casilla: que la región quepa en la parte que se ve, sin salir del mapa
-  let k = Math.min(((spot.x1 - spot.x0) * W) / (rx1 - rx0), ((spot.y1 - spot.y0) * H) / (ry1 - ry0));
-  k = Math.max(k, H / data.h, W / data.w);
+  // Píxeles del lienzo por casilla: el mapa de la partida entero en la parte que se ve
+  const k = Math.min(((spot.x1 - spot.x0) * W) / (rx1 - rx0), ((spot.y1 - spot.y0) * H) / (ry1 - ry0));
   const cw = W / k;
   const ch = H / k;
   let x0 = (rx0 + rx1) / 2 - ((spot.x0 + spot.x1) / 2) * cw;
   let y0 = (ry0 + ry1) / 2 - ((spot.y0 + spot.y1) / 2) * ch;
-  x0 = Math.max(0, Math.min(data.w - cw, x0));
-  y0 = Math.max(0, Math.min(data.h - ch, y0));
-  return { x0: x0 / data.w, x1: (x0 + cw) / data.w, y0: y0 / data.h };
+  // Sin salir del mundo si cabe (si no, como el mundo entero en un hueco alto, lo que sobra es mar)
+  if (cw <= data.w) x0 = Math.max(0, Math.min(data.w - cw, x0));
+  if (ch <= data.h) y0 = Math.max(0, Math.min(data.h - ch, y0));
+  return {
+    x0: x0 / data.w,
+    x1: (x0 + cw) / data.w,
+    y0: y0 / data.h,
+    // La zona de juego: el mapa de la partida (lo de alrededor sale más oscuro)
+    area: { x0: rx0 / data.w, x1: rx1 / data.w, y0: ry0 / data.h, y1: ry1 / data.h },
+  };
+}
+
+/**
+ * La zona de juego sobre el mapa: fuera, un velo oscuro; el borde, una línea
+ * dorada fina con esquinas más marcadas (como un mapa de operaciones).
+ */
+function paintArea(ctx, W, H, [ax0, ay0, ax1, ay1]) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(4, 8, 19, 0.58)';
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.rect(ax0, ay0, ax1 - ax0, ay1 - ay0);
+  ctx.fill('evenodd');
+  ctx.shadowColor = 'rgba(255, 200, 100, 0.75)';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = 'rgba(255, 221, 140, 0.85)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(ax0 + 0.75, ay0 + 0.75, ax1 - ax0 - 1.5, ay1 - ay0 - 1.5);
+  // Esquinas
+  const c = Math.min(18, (ax1 - ax0) / 5, (ay1 - ay0) / 5);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = 'rgba(255, 226, 150, 1)';
+  ctx.beginPath();
+  for (const [x, y, dx, dy] of [[ax0, ay0, 1, 1], [ax1, ay0, -1, 1], [ax0, ay1, 1, -1], [ax1, ay1, -1, -1]]) {
+    const px = x + dx * 1.5;
+    const py = y + dy * 1.5;
+    ctx.moveTo(px, py + dy * c);
+    ctx.lineTo(px, py);
+    ctx.lineTo(px + dx * c, py);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Radio de los buques de la portada (px del lienzo). */
@@ -97,7 +135,8 @@ export class CoverArt {
   }
 
   _key(crop) {
-    return `${crop.x0.toFixed(4)}|${crop.x1.toFixed(4)}|${crop.y0.toFixed(4)}`;
+    const a = crop.area;
+    return `${crop.x0.toFixed(4)}|${crop.x1.toFixed(4)}|${crop.y0.toFixed(4)}${a ? `|${a.x0.toFixed(3)},${a.y0.toFixed(3)},${a.x1.toFixed(3)},${a.y1.toFixed(3)}` : ''}`;
   }
 
   /** La vista de un recorte (de las guardadas o pintándola ahora). */
@@ -150,9 +189,22 @@ export class CoverArt {
     const base = document.createElement('canvas');
     base.width = W;
     base.height = H;
-    paintMapPreview(base, data, [x0, y0, x1, y0 + cropH]);
     const ctx = base.getContext('2d');
     const k = W / cropW;
+    // Lo que cae fuera del mapa del mundo (el mundo entero en un hueco alto) es mar abierto
+    const ix0 = Math.max(0, x0);
+    const iy0 = Math.max(0, y0);
+    const ix1 = Math.min(data.w, x1);
+    const iy1 = Math.min(data.h, y0 + cropH);
+    if (ix0 > x0 || iy0 > y0 || ix1 < x1 || iy1 < y0 + cropH) {
+      ctx.fillStyle = 'rgb(14, 37, 78)';
+      ctx.fillRect(0, 0, W, H);
+      const part = document.createElement('canvas');
+      part.width = Math.max(1, Math.round((ix1 - ix0) * k));
+      part.height = Math.max(1, Math.round((iy1 - iy0) * k));
+      paintMapPreview(part, data, [ix0, iy0, ix1, iy1]);
+      ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
+    } else paintMapPreview(base, data, [x0, y0, x1, y0 + cropH]);
     const toScreen = (tile) => [((tile % data.w) - x0 + 0.5) * k, (Math.floor(tile / data.w) - y0 + 0.5) * k];
     // Países a la vista (o cerca): territorio de cada uno por cercanía a su centro (pesando su tamaño)
     const nations = [];
@@ -168,9 +220,11 @@ export class CoverArt {
     const maxD2 = (110 * k) ** 2;
     const land = new Uint8Array(W * H);
     for (let py = 0; py < H; py++) {
-      const ty = Math.min(data.h - 1, Math.floor(y0 + (py + 0.5) / k));
+      const ty = Math.floor(y0 + (py + 0.5) / k);
+      if (ty < 0 || ty >= data.h) continue;
       for (let px = 0; px < W; px++) {
-        const tx = Math.min(data.w - 1, Math.floor(x0 + (px + 0.5) / k));
+        const tx = Math.floor(x0 + (px + 0.5) / k);
+        if (tx < 0 || tx >= data.w) continue;
         const tr = data.terrain[ty * data.w + tx];
         if (tr === 0) continue;
         land[py * W + px] = tr;
@@ -205,9 +259,14 @@ export class CoverArt {
     }
     ctx.putImageData(img, 0, 0);
 
-    // Lo que se anima, en la parte que no tapa el texto
+    // La zona de juego (el mapa de la partida): lo de fuera, más oscuro, y ella con un marco
+    const A = crop.area ? [(crop.area.x0 * data.w - x0) * k, (crop.area.y0 * data.h - y0) * k, (crop.area.x1 * data.w - x0) * k, (crop.area.y1 * data.h - y0) * k] : null;
+    if (A) paintArea(ctx, W, H, A);
+    const inA = (x, y, m = 0) => !A || (x > A[0] + m && x < A[2] - m && y > A[1] + m && y < A[3] - m);
+
+    // Lo que se anima, en la parte que no tapa el texto (y dentro de la zona de juego)
     const yMax = Math.min(H - 16, H * this.labelMaxY);
-    const visible = nations.filter((n) => n.x > W * this.labelFrom && n.x < Math.min(W - 20, W * this.labelTo) && n.y > 20 && n.y < yMax).sort((a, b) => b.area - a.area);
+    const visible = nations.filter((n) => n.x > W * this.labelFrom && n.x < Math.min(W - 20, W * this.labelTo) && n.y > 20 && n.y < yMax && inA(n.x, n.y, 8)).sort((a, b) => b.area - a.area);
     // Rótulos sin pisarse: de mayor a menor, se salta el que choca con uno ya puesto
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = '600 15px system-ui, sans-serif';
@@ -218,6 +277,7 @@ export class CoverArt {
       const w = meas.measureText(n.name).width + (n.iso ? 26 : 0) + 8;
       const box = [n.x - w / 2, n.y - 12, n.x + w / 2, n.y + 30];
       if (box[0] < 4 || box[2] > W - 4) continue;
+      if (A && (box[0] < A[0] + 2 || box[2] > A[2] - 2)) continue;
       const av = this.labelAvoid;
       if (av && box[0] < av.x1 * W && box[2] > av.x0 * W && box[1] < av.y1 * H && box[3] > av.y0 * H) continue;
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
@@ -246,24 +306,26 @@ export class CoverArt {
       }
     }
     // Puntos estratégicos: un paso en las montañas, un puerto clave en la costa y un núcleo industrial
+    // (sin zona de juego, en la mitad derecha; con ella, repartidos por la zona)
+    const ax = (f) => (A ? A[0] + (A[2] - A[0]) * f : W * (0.5 + f / 2));
     const pick = (test) => {
-      for (let y = 30; y < yMax - 14; y += 7) {
-        for (let x = Math.round(W * 0.5); x < W - 30; x += 9) if (test(x, y)) return [x, y];
+      for (let y = Math.max(30, A ? Math.round(A[1]) + 16 : 0); y < Math.min(yMax, A ? A[3] : H) - 14; y += 7) {
+        for (let x = Math.round(ax(0.08)); x < Math.min(W, A ? A[2] : W) - 30; x += 9) if (test(x, y)) return [x, y];
       }
       return null;
     };
     const coast = (x, y) => land[y * W + x] && (!land[y * W + x - 4] || !land[y * W + x + 4] || !land[(y - 4) * W + x] || !land[(y + 4) * W + x]);
     const points = [
-      ['paso', pick((x, y) => land[y * W + x] === 3 && x > W * 0.62)],
-      ['puerto', pick((x, y) => x > W * 0.72 && coast(x, y))],
+      ['paso', pick((x, y) => land[y * W + x] === 3 && x > ax(0.24))],
+      ['puerto', pick((x, y) => x > ax(0.44) && coast(x, y))],
       ['industria', labels[2] ? [labels[2].x + 26, labels[2].y + 18] : null],
     ].filter((p) => p[1]);
     // Buques: en el mar, en zonas despejadas
-    const sea = (x, y) => x > 0 && y > 0 && x < W && y < H && !land[(y | 0) * W + (x | 0)];
+    const sea = (x, y) => x > 0 && y > 0 && x < W && y < H && inA(x, y, 16) && !land[(y | 0) * W + (x | 0)];
     const ships = [];
     for (const [fx, fy] of this.shipSpots) {
-      let sx = W * fx;
-      let sy = H * fy;
+      let sx = A ? A[0] + (A[2] - A[0]) * fx : W * fx;
+      let sy = A ? A[1] + (Math.min(A[3], yMax) - A[1]) * fy : H * fy;
       for (let r = 0; r < 60 && !(sea(sx, sy) && sea(sx + 14, sy) && sea(sx - 14, sy)); r += 3) {
         sx += 3;
         sy -= 1;

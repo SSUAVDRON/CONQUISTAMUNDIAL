@@ -15,9 +15,14 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
 - En el inicio, en el mapa de la derecha de «Conquista el mundo», la
   **partida pública** que admite gente ahora, integrada en el propio mapa:
-  el mapa viaja (con un fundido) a la región de la partida y la ficha se lee
-  sobre su parte baja, que se oscurece. Arriba a la derecha, «● Partida
-  pública» y cuántos hay en línea.
+  el fondo es el **mapa donde se va a jugar**. Su zona de juego sale entera,
+  enmarcada en oro y con luz, y lo de alrededor queda en penumbra (el Mundo,
+  entero sobre el mar); al cambiar de partida viaja a la siguiente con un
+  fundido. La ficha se lee sobre la parte baja, que se oscurece. Arriba a la
+  derecha, «● Partida pública» y cuántos hay en línea.
+- **Todo el recuadro es el botón**: un clic o un toque en cualquier sitio
+  (el mapa, el nombre, los datos) te une. Con el ratón encima el mapa se
+  acerca y se aclara. «Unirse» sigue para quien usa el teclado.
 - **Una cada minuto, de una en una.** Tienes ese minuto para entrar: el
   anillo de la cuenta atrás se vacía y la barra del borde de abajo también.
   A su hora empieza con los que hayan entrado (si no hay nadie más, contra la
@@ -1040,8 +1045,16 @@ Sin servidor propio: todo sale del reloj.
   siguiente se pinta antes, en reposo, para que el cambio no dé tirones. El
   lienzo toma la forma de su hueco: alto en el ordenador (la región arriba,
   la ficha abajo), franja ancha en la tableta (región a la derecha) y franja
-  casi cuadrada en el móvil (región arriba), con los rótulos fuera de donde va
-  la ficha y la píldora de arriba.
+  casi cuadrada en el móvil (región arriba). `regionCrop` encaja la zona de
+  juego entera en ese hueco (`spot`) y devuelve también su rectángulo
+  (`area`); si el encuadre se sale del mundo (el Mundo en un hueco ancho),
+  el resto se pinta de mar. `paintArea` oscurece lo de fuera y dibuja el
+  marco dorado con esquinas; naciones, rótulos, batallas y barcos se dibujan
+  solo dentro de la zona.
+- **Unirse con un clic**: `PublicasUI` escucha el clic en todo el recuadro
+  (salvo en sus botones) y entra si se puede (`_canJoin`: hay partida, red,
+  no estás dentro y faltan más de 5 s). Entonces el recuadro lleva la clase
+  `se-puede` (cursor de mano, mapa que se acerca y se aclara con el ratón).
 - **En la ficha**: modalidad, mapa, naciones, IA y plazas, sus reglas, el
   anillo de la cuenta atrás, «Unirse», cuántos hay dentro (por los anuncios
   del vestíbulo, con el id de la partida), sus iniciales con su color, «Sé el
