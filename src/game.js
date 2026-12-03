@@ -4682,26 +4682,45 @@ export class Game {
     // Si había un turno a medias (tickPart), se termina ese
     if (!this._midTick && !this._tickStart()) return;
     this._midTick = false;
-    this._tickAttacks(Infinity);
-    this._tickFinish();
+    this._advance(Infinity);
   }
 
   /**
-   * Un turno por partes, para repartirlo entre fotogramas (en solitario): hace
-   * lo que quepa hasta `deadline` (performance.now()) y devuelve si ha
-   * terminado el turno. Cada llamada procesa al menos un ataque, en el mismo
-   * orden que tick(): el resultado es idéntico. Entre partes la interfaz solo
-   * lee (con sus propias cachés, como en línea) y las órdenes se encolan para
-   * el turno siguiente, igual que entre dos turnos.
+   * Un turno por partes, para repartirlo entre fotogramas (en solitario y en
+   * línea): hace lo que quepa hasta `deadline` (performance.now()) y devuelve
+   * si ha terminado el turno. Cada llamada avanza al menos un paso (un ataque
+   * o un bot que piensa), en el mismo orden que tick(): el resultado es
+   * idéntico. Entre partes la interfaz solo lee (con sus propias cachés, como
+   * en línea) y las órdenes se encolan para el turno siguiente, igual que
+   * entre dos turnos.
    */
   tickPart(deadline) {
     if (!this._midTick) {
       if (!this._tickStart()) return true;
       this._midTick = true;
     }
-    if (!this._tickAttacks(deadline)) return false;
+    if (!this._advance(deadline)) return false;
     this._midTick = false;
-    this._tickFinish();
+    return true;
+  }
+
+  /**
+   * Lo que queda del turno, por etapas: los ataques; obras, barcos, comercio,
+   * misiles y trenes; los bots que piensan (uno a uno: hacia el minuto 5 son
+   * 40 por turno y alguno busca una ruta por mar, así que de una vez daban
+   * tirones de 10-30 ms); y el final. Devuelve si ha terminado.
+   */
+  _advance(deadline) {
+    if (!this._botStage) {
+      if (!this._tickAttacks(deadline)) return false;
+      this._tickWorld();
+      this._botStage = true;
+      this._botK = 0;
+      if (deadline !== Infinity && performance.now() >= deadline) return false;
+    }
+    if (!this._tickBots(deadline)) return false;
+    this._botStage = false;
+    this._tickEnd();
     return true;
   }
 
@@ -4773,8 +4792,8 @@ export class Game {
     return true;
   }
 
-  /** El resto del turno: obras, barcos, comercio, misiles, trenes, bots y final. */
-  _tickFinish() {
+  /** Después de los ataques: obras, barcos, comercio, misiles, trenes, efectos y peticiones. */
+  _tickWorld() {
     this.attacks = this.attacks.filter((a) => !a.done);
 
     this._updateSites();
@@ -4790,13 +4809,23 @@ export class Game {
     if (this.emojis.length && this.emojis[0].tick < this.ticks - CONFIG.emojiTicks) {
       this.emojis = this.emojis.filter((e) => e.tick >= this.ticks - CONFIG.emojiTicks);
     }
+  }
 
-    for (const bot of this.bots) {
+  /** Los bots a los que les toca pensar, en orden, hasta `deadline`. Devuelve si han acabado todos. */
+  _tickBots(deadline) {
+    const bots = this.bots;
+    while (this._botK < bots.length) {
+      const bot = bots[this._botK++];
       if (!bot.player.alive || this.ticks < bot.nextThink) continue;
       bot.think();
       bot.nextThink = this.ticks + Math.round(this.rng.int(CONFIG.botThinkMin, CONFIG.botThinkMax) * bot.thinkScale);
+      if (deadline !== Infinity && this._botK < bots.length && performance.now() >= deadline) return false;
     }
+    return true;
+  }
 
+  /** El final del turno: eliminaciones, capitales movidas, bonos, lugares y victoria. */
+  _tickEnd() {
     this._checkEliminations();
     if (this._capitalMoves.length) this._relocateCapitals();
     if (this._buffed.size) this._expireBuffs();

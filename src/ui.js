@@ -2545,8 +2545,15 @@ export class UI {
 
     const shown = cards.slice(0, MAX_FRONTS);
     const live = new Set();
-    // Posición de cada tarjeta antes de reordenar (para que se deslicen)
-    const flip = !document.body.classList.contains('sin-animaciones') && !$('combates').hidden;
+    // Posición de cada tarjeta antes de reordenar (para que se deslicen). Solo
+    // si el orden cambia: leer posiciones obliga al navegador a recalcular la
+    // página entera, y con varios combates abiertos esto pasa a cada momento
+    let reorder = false;
+    for (let i = 0; i < shown.length && !reorder; i++) {
+      const f = this._fronts.get(shown[i].key);
+      reorder = !f || list.children[i] !== f.li;
+    }
+    const flip = reorder && !document.body.classList.contains('sin-animaciones') && !$('combates').hidden;
     const before = new Map();
     if (flip) for (const f of this._fronts.values()) if (f.li.isConnected) before.set(f.li, f.li.getBoundingClientRect().top);
     let moved = false;
@@ -2931,9 +2938,12 @@ export class UI {
       // Destello al subir o bajar de puesto
       const prev = this._lbIndex.get(p.id);
       if (prev !== undefined && prev !== rank && animate) {
+        // Para repetir el destello se alterna el nombre de la animación (clase
+        // «alt»): sin forzar al navegador a maquetar la página fila a fila
+        li._lbAlt = !li._lbAlt;
         li.classList.remove('sube', 'baja');
-        void li.offsetWidth;
         li.classList.add(rank < prev ? 'sube' : 'baja');
+        li.classList.toggle('alt', li._lbAlt);
       }
       this._lbIndex.set(p.id, rank);
       const fresh = !li.isConnected;

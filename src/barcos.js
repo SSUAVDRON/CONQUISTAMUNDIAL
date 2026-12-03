@@ -333,6 +333,8 @@ export function drawWarship(ctx, x, y, ang, r, color, mine, aim = null, moving =
 }
 
 const CONTAINERS = ['#d9a441', '#4f8fd6', '#c95a4a', '#5fae6b'];
+/** Cuántos mercantes distintos salen por el orden de sus contenedores (`seed`). */
+export const CONTAINER_VARIANTS = CONTAINERS.length;
 
 /** Mercante: casco oscuro con contenedores y puente blanco a popa. */
 export function drawCargo(ctx, x, y, ang, len, color, mine, moving = 1, seed = 0) {

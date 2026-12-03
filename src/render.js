@@ -12,7 +12,7 @@ import { drawWall, wallOutline } from './muralla.js';
 import { forgetTerrain, paintTerrain } from './terreno.js';
 import { MECH, startOffsets } from './mecanicas.js';
 import { Fx, drawMissileSprite, resetFxSprites } from './fx.js';
-import { drawCargo, drawFishing, drawTransport, drawWarship } from './barcos.js';
+import { CONTAINER_VARIANTS, drawCargo, drawFishing, drawTransport, drawWarship } from './barcos.js';
 import { skinLook } from './skins.js';
 import { LUGARES, lugarSpan } from './lugares.js';
 import { POI, POI_TYPES } from './estrategia.js';
@@ -219,6 +219,8 @@ function drawTrain(ctx, x, y, ang, L, color, dpr = 1) {
   ctx.restore();
 }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** Tamaño en escalones: menos imágenes distintas de un barco al cambiar de zoom. */
+const sizeStep = (v) => (v < 12 ? Math.round(v) : v < 20 ? Math.round(v / 2) * 2 : Math.round(v / 3) * 3);
 const smooth = (a, b, v) => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -1488,6 +1490,13 @@ export class Renderer {
     this._drawFlashes(now);
 
     ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
+    this._ox = ox * dpr;
+    this._oy = oy * dpr;
+    // Barcos nuevos que se pueden pintar como imagen en este fotograma (al
+    // cambiar de zoom salen tamaños nuevos: el resto, en vector, sin tirón)
+    this._shipBudget = 24;
+    this._wakeK = Math.min(1, 24 / Math.max(1, this._wakeN || 0));
+    this._wakeN = 0;
     ctx.imageSmoothingEnabled = true;
     this.fx.drawDecals(ctx, camera);
     this._drawRails();
@@ -1699,27 +1708,50 @@ export class Renderer {
   }
 
   /**
-   * Barco ya pintado (rendimiento, doc-2.4): de lejos los barcos se dibujan
-   * desde una imagen por dueño, tamaño y rumbo (32 rumbos) en vez de pintar
-   * casco, cubierta y estela (con sus degradados) en cada fotograma.
-   * `ext`: medio lado de la imagen en px; `draw(g, cx, cy, ang)` pinta.
+   * Barco ya pintado (rendimiento, doc-2.4 y minuto 5): cada barco se pinta
+   * una vez, con la proa hacia la derecha, en una imagen por dueño, tipo y
+   * tamaño, y en cada fotograma solo se pega girada a su rumbo. Antes, de
+   * cerca, cada mercante pintaba casco, contenedores y estela (con sus
+   * degradados) en cada fotograma: hacia el minuto 5 hay 80 o más y eran casi
+   * mil órdenes por fotograma. `box`: lo que asoma de la imagen alrededor
+   * del centro (popa con la estela, proa y costado, en px); `draw(g, x, y)`
+   * pinta el barco con rumbo 0. Devuelve null si este fotograma ya ha pintado
+   * bastantes imágenes nuevas (entonces se dibuja en vector).
    */
-  _shipSprite(key, ext, ang, draw) {
-    const a = ((Math.round((ang / (Math.PI * 2)) * 32) % 32) + 32) % 32;
-    const k = `${key}|${a}|${this.dpr}`;
+  _shipSprite(key, box, draw) {
+    const k = `${key}|${this.dpr}`;
     const cache = (this._shipSprites ??= new Map());
     let c = cache.get(k);
     if (!c) {
-      if (cache.size > 2400) cache.clear();
+      if (this._shipBudget <= 0) return null;
+      this._shipBudget--;
+      if (cache.size > 1500) cache.clear();
       const d = this.dpr;
-      const S = Math.ceil(ext * 2 * d);
-      c = makeCanvas(S, S);
+      const back = Math.ceil(box.back + 2);
+      const front = Math.ceil(box.front + 2);
+      const side = Math.ceil(box.side + 2);
+      c = makeCanvas(Math.ceil((back + front) * d), Math.ceil(side * 2 * d));
       const g = c.getContext('2d');
       g.scale(d, d);
-      draw(g, ext, ext, (a / 32) * Math.PI * 2);
+      draw(g, back, side);
+      c.ax = back;
+      c.ay = side;
+      c.w = back + front;
+      c.h = side * 2;
       cache.set(k, c);
     }
     return c;
+  }
+
+  /** Pega un barco ya pintado en (sx, sy) con rumbo `ang` y escala `k`. */
+  _blitShip(spr, sx, sy, ang, k = 1) {
+    const { ctx } = this;
+    const d = this.dpr;
+    const c = Math.cos(ang) * d * k;
+    const s = Math.sin(ang) * d * k;
+    ctx.setTransform(c, s, -s, c, sx * d + (this._ox || 0), sy * d + (this._oy || 0));
+    ctx.drawImage(spr, -spr.ax, -spr.ay, spr.w, spr.h);
+    ctx.setTransform(d, 0, 0, d, this._ox || 0, this._oy || 0);
   }
 
   _buildingSize() {
@@ -1964,46 +1996,63 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Pastilla con las tropas del banco de una capital y cuánto le falta para llenarse. */
+  /**
+   * Pastilla con las tropas del banco de una capital y cuánto le falta para
+   * llenarse. Ya pintada (una por capital, se repinta cuando cambia la cifra
+   * o el relleno): antes se medía el texto y se pintaban diez órdenes por
+   * capital en cada fotograma, y hacia el minuto 5 hay decenas a la vista.
+   */
   _drawBankTag(sx, sy, b, p, mine) {
-    const { ctx, game } = this;
+    const { game } = this;
     const cap = game.bankCap(p);
     const fill = Math.min(1, (b.bank || 0) / Math.max(1, cap));
     const text = fmtTroops(b.bank || 0);
-    ctx.font = '700 10px system-ui, sans-serif';
-    const tw = ctx.measureText(text).width;
-    const w = Math.max(34, tw + 22);
-    const h = 15;
-    const x = sx - w / 2;
-    ctx.fillStyle = 'rgba(14, 18, 28, 0.86)';
-    ctx.beginPath();
-    ctx.roundRect(x, sy, w, h, 7.5);
-    ctx.fill();
-    // Relleno: lo que lleva el banco
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, sy, w, h, 7.5);
-    ctx.clip();
-    ctx.fillStyle = mine ? 'rgba(242, 179, 61, 0.38)' : 'rgba(200, 200, 210, 0.25)';
-    ctx.fillRect(x, sy, w * fill, h);
-    ctx.restore();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = mine ? 'rgba(242, 179, 61, 0.8)' : 'rgba(255, 255, 255, 0.25)';
-    ctx.beginPath();
-    ctx.roundRect(x + 0.5, sy + 0.5, w - 1, h - 1, 7);
-    ctx.stroke();
-    // Castillito y la cifra
-    ctx.fillStyle = mine ? '#ffd27a' : '#e6e9ef';
-    const ix = x + 6;
-    const iy = sy + 4;
-    ctx.fillRect(ix, iy + 3, 7, 4);
-    ctx.fillRect(ix, iy + 1, 1.6, 2);
-    ctx.fillRect(ix + 2.7, iy, 1.6, 3);
-    ctx.fillRect(ix + 5.4, iy + 1, 1.6, 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(text, x + 16, sy + h / 2 + 0.5);
+    const fq = Math.round(fill * 40);
+    const key = `${text}|${fq}|${mine ? 1 : 0}|${this.dpr}`;
+    const tags = (this._bankTags ??= new Map());
+    let e = tags.get(b.id);
+    if (!e || e.key !== key) {
+      if (!e && tags.size > 300) tags.clear();
+      const d = this.dpr;
+      const m = makeCanvas(1, 1).getContext('2d');
+      m.font = '700 10px system-ui, sans-serif';
+      const w = Math.max(34, Math.ceil(m.measureText(text).width) + 22);
+      const h = 15;
+      const c = e && e.c.width === Math.ceil((w + 2) * d) ? e.c : makeCanvas(Math.ceil((w + 2) * d), Math.ceil((h + 2) * d));
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(d, 0, 0, d, d, d);
+      g.fillStyle = 'rgba(14, 18, 28, 0.86)';
+      g.beginPath();
+      g.roundRect(0, 0, w, h, 7.5);
+      g.fill();
+      // Relleno: lo que lleva el banco
+      g.save();
+      g.clip();
+      g.fillStyle = mine ? 'rgba(242, 179, 61, 0.38)' : 'rgba(200, 200, 210, 0.25)';
+      g.fillRect(0, 0, (w * fq) / 40, h);
+      g.restore();
+      g.lineWidth = 1;
+      g.strokeStyle = mine ? 'rgba(242, 179, 61, 0.8)' : 'rgba(255, 255, 255, 0.25)';
+      g.beginPath();
+      g.roundRect(0.5, 0.5, w - 1, h - 1, 7);
+      g.stroke();
+      // Castillito y la cifra
+      g.fillStyle = mine ? '#ffd27a' : '#e6e9ef';
+      g.fillRect(6, 7, 7, 4);
+      g.fillRect(6, 5, 1.6, 2);
+      g.fillRect(8.7, 4, 1.6, 3);
+      g.fillRect(11.4, 5, 1.6, 2);
+      g.font = '700 10px system-ui, sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#ffffff';
+      g.fillText(text, 16, h / 2 + 0.5);
+      e = { key, c, w: w + 2, h: h + 2 };
+      tags.set(b.id, e);
+    }
+    this.ctx.drawImage(e.c, sx - e.w / 2, sy - 1, e.w, e.h);
   }
 
   /**
@@ -2567,14 +2616,8 @@ export class Renderer {
       ctx.stroke();
       if (size >= 14) {
         const secs = Math.ceil((left * TICK_MS) / 1000);
-        ctx.font = '800 10px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-        ctx.strokeText(`${secs}s`, sx, sy + size * 0.78);
-        ctx.fillStyle = b.kind === 'sam' ? '#bfe6ff' : '#ffd2a8';
-        ctx.fillText(`${secs}s`, sx, sy + size * 0.78);
+        const g = this._textSprite(`${secs}s`, '800 10px system-ui, sans-serif', b.kind === 'sam' ? '#bfe6ff' : '#ffd2a8', 3);
+        ctx.drawImage(g, sx - g.w / 2, sy + size * 0.78 - g.h / 2, g.w, g.h);
       }
     } else {
       // Lista: punto verde
@@ -2623,6 +2666,43 @@ export class Renderer {
     }
     const w = c.width / this.dpr;
     this.ctx.drawImage(c, sx - w / 2, sy - size * 0.62 - r * 0.35 - w / 2, w, w);
+  }
+
+  /**
+   * Texto ya pintado (centrado; con contorno negro de `stroke` px si hay):
+   * escribir en el lienzo de la página con su letra obliga al navegador a
+   * resolver estilos en cada fotograma.
+   */
+  _textSprite(text, font, color, stroke = 0) {
+    const key = `txt|${text}|${font}|${color}|${stroke}|${this.dpr}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      if (this._sprites.size > 600) this._sprites.clear();
+      const d = this.dpr;
+      const m = makeCanvas(1, 1).getContext('2d');
+      m.font = font;
+      const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] || '12');
+      const w = Math.ceil(m.measureText(text).width + stroke + 4);
+      const h = Math.ceil(size * 1.3 + stroke + 2);
+      c = makeCanvas(Math.ceil(w * d), Math.ceil(h * d));
+      const g = c.getContext('2d');
+      g.scale(d, d);
+      g.font = font;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      if (stroke) {
+        g.lineWidth = stroke;
+        g.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+        g.strokeText(text, w / 2, h / 2);
+      }
+      g.fillStyle = color;
+      g.fillText(text, w / 2, h / 2);
+      c.w = w;
+      c.h = h;
+      this._sprites.set(key, c);
+    }
+    return c;
   }
 
   _hpBar(cx, cy, width, frac) {
@@ -2717,7 +2797,11 @@ export class Renderer {
   /** Estela de espuma: unas pocas partículas por segundo mientras navega. */
   _maybeWake(s, len, rate) {
     if (!this.anim || this.camera.zoom * RES < 2.5 || s.speed < 0.05 * RES) return;
-    if (Math.random() < this._dt * rate) this.fx.wake(s.x, s.y, s.ang, len / this.camera.zoom / RES);
+    // Con muchos barcos a la vista, menos espuma por barco (hacia el minuto 5
+    // hay cien: eran 500 partículas en pantalla; la estela en «V» ya va en
+    // cada barco). `_wakeK` sale de los barcos que navegaban el fotograma anterior
+    this._wakeN++;
+    if (Math.random() < this._dt * rate * this._wakeK) this.fx.wake(s.x, s.y, s.ang, len / this.camera.zoom / RES);
   }
 
   /** Pesqueros y mercantes, con el color de su dueño. Destello al ser capturados. */
@@ -2746,19 +2830,20 @@ export class Renderer {
       const moving = clamp((s.speed / RES) * 3, 0, 1);
       const fish = m.kind === 'fish';
       const len = clamp(z * RES * (fish ? 1.9 : 2.6), 6, fish ? 22 : 30);
-      if (z * RES < 4) {
-        // De lejos, desde su imagen guardada (rumbo en 32 pasos)
-        const ext = len * 2.1;
-        const mv = moving > 0.05 ? 1 : 0;
-        const fishing = fish && m.phase === 'fishing';
-        const seed = fish ? 0 : m.id % 2;
-        const spr = this._shipSprite(`${fish ? 'fi' : 'ca'}|${color}|${mine ? 1 : 0}|${Math.round(len)}|${mv}|${fishing ? 1 : 0}|${seed}`, ext, s.ang, (g, cx, cy, ang) => {
-          if (fish) drawFishing(g, cx, cy, ang, len, color, mine, mv, fishing, 0);
-          else drawCargo(g, cx, cy, ang, len, color, mine, mv, seed);
-        });
-        ctx.drawImage(spr, sx - ext, sy - ext, ext * 2, ext * 2);
-      } else if (fish) drawFishing(ctx, sx, sy, s.ang, len, color, mine, moving, m.phase === 'fishing', this._lastNow || 0);
-      else drawCargo(ctx, sx, sy, s.ang, len, color, mine, moving, m.id);
+      const mv = moving > 0.05 ? 1 : 0;
+      const fishing = fish && m.phase === 'fishing';
+      const seed = fish ? 0 : m.id % CONTAINER_VARIANTS;
+      // Ya pintado y girado a su rumbo (la estela, entera mientras navega)
+      const L = sizeStep(len);
+      const wake = mv && !fishing;
+      const box = fishing ? { back: L * 1.05, front: L * 1.05, side: L * 1.05 } : { back: wake ? L * 2 : L * 0.62, front: L * 0.62, side: wake ? L * 0.85 : L * 0.45 };
+      const spr = this._shipSprite(`${fish ? 'fi' : 'ca'}|${color}|${mine ? 1 : 0}|${L}|${mv}|${fishing ? 1 : 0}|${seed}`, box, (g, x, y) => {
+        if (fish) drawFishing(g, x, y, 0, L, color, mine, mv, fishing, 0);
+        else drawCargo(g, x, y, 0, L, color, mine, mv, seed);
+      });
+      if (spr) this._blitShip(spr, sx, sy, s.ang, len / L);
+      else if (fish) drawFishing(ctx, sx, sy, s.ang, len, color, mine, moving, fishing, 0);
+      else drawCargo(ctx, sx, sy, s.ang, len, color, mine, moving, seed);
       // Su bandera, en cuanto el barco se ve lo bastante grande
       if (len >= 11) this._shipEnsign(p, sx, sy - len * 0.12, Math.round(clamp(len * 0.42, 7, 12)));
       this._maybeWake(s, len, 5);
@@ -2785,25 +2870,21 @@ export class Renderer {
       this._drawBoatTrail(b, s, p, mine);
       if (!this._onScreen(sx, sy, 60)) continue;
       const len = clamp(z * RES * 2.4, 8, 30);
-      drawTransport(ctx, sx, sy, s.ang, len, pcss(p), p === human, 1, skinLook('barco', p.skins && p.skins.barco));
+      const L = sizeStep(len);
+      const skin = (p.skins && p.skins.barco) || '';
+      const look = skinLook('barco', skin);
+      const own = p === human;
+      const col = pcss(p);
+      const spr = this._shipSprite(`tr|${col}|${own ? 1 : 0}|${L}|${skin}`, { back: L * 2, front: look && look.glow ? L * 1.1 : L * 0.62, side: L * 0.92 }, (g, x, y) => drawTransport(g, x, y, 0, L, col, own, 1, look));
+      if (spr) this._blitShip(spr, sx, sy, s.ang, len / L);
+      else drawTransport(ctx, sx, sy, s.ang, len, col, own, 1, look);
       this._maybeWake(s, len, 8);
       if (z * RES >= 4 || mine) {
-        // Etiqueta con la bandera del dueño y sus tropas
-        const text = fmtTroops(b.troops);
-        ctx.font = '700 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const flag = this._ensign(p, 10, false);
-        const fw = flag.w + 3;
-        const tw = ctx.measureText(text).width + 10 + fw;
+        // Etiqueta con la bandera del dueño y sus tropas (ya pintada)
+        const tone = human && b.targetId === human.id ? 2 : b.owner === human?.id ? 1 : 0;
+        const tag = this._boatTag(p, fmtTroops(b.troops), tone);
         const ty = sy - len * 0.55 - 10;
-        ctx.beginPath();
-        ctx.roundRect(sx - tw / 2, ty - 8, tw, 16, 8);
-        ctx.fillStyle = human && b.targetId === human.id ? 'rgba(190, 40, 40, 0.92)' : b.owner === human?.id ? 'rgba(24, 140, 78, 0.92)' : 'rgba(10, 16, 28, 0.85)';
-        ctx.fill();
-        ctx.drawImage(flag, Math.round(sx - tw / 2 + 5), Math.round(ty - flag.h / 2), flag.w, flag.h);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(text, sx + fw / 2, ty + 0.5);
+        ctx.drawImage(tag, Math.round(sx - tag.w / 2), Math.round(ty - tag.h / 2), tag.w, tag.h);
       } else if (len >= 10) {
         this._shipEnsign(p, sx, sy - len * 0.1, Math.round(clamp(len * 0.4, 6, 11)));
       }
@@ -2816,6 +2897,44 @@ export class Renderer {
       if (st.pos >= st.len - 2) fx.landing((st.end % W) + 0.5, Math.floor(st.end / W) + 0.5);
       else fx.sink(st.x, st.y, false);
     }
+  }
+
+  /**
+   * Cartel de una lancha (bandera y tropas sobre una píldora del tono que
+   * toca: 0 ajena, 1 tuya, 2 viene a por ti), pintado una vez por texto.
+   * Antes se medía y pintaba el texto en cada fotograma por lancha.
+   */
+  _boatTag(p, text, tone) {
+    const key = `btag|${p.id}|${pcss(p)}|${flagReady() && hasFlag(p.flag) ? 1 : 0}|${text}|${tone}|${this.dpr}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      if (this._sprites.size > 600) this._sprites.clear();
+      const d = this.dpr;
+      const flag = this._ensign(p, 10, false);
+      const fw = flag.w + 3;
+      const m = makeCanvas(1, 1).getContext('2d');
+      m.font = '700 11px system-ui, sans-serif';
+      const tw = Math.ceil(m.measureText(text).width + 10 + fw);
+      const h = 16;
+      c = makeCanvas(Math.ceil(tw * d), h * d);
+      const g = c.getContext('2d');
+      g.scale(d, d);
+      g.beginPath();
+      g.roundRect(0, 0, tw, h, 8);
+      g.fillStyle = tone === 2 ? 'rgba(190, 40, 40, 0.92)' : tone === 1 ? 'rgba(24, 140, 78, 0.92)' : 'rgba(10, 16, 28, 0.85)';
+      g.fill();
+      g.drawImage(flag, 5, Math.round(h / 2 - flag.h / 2), flag.w, flag.h);
+      g.font = '700 11px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#ffffff';
+      g.fillText(text, tw / 2 + fw / 2, h / 2 + 0.5);
+      c.w = tw;
+      c.h = h;
+      this._sprites.set(key, c);
+    }
+    return c;
   }
 
   /**
@@ -2900,7 +3019,7 @@ export class Renderer {
     this._drawLanding(x, y, hostile ? '255, 80, 70' : color, mine);
   }
 
-  /** Diana del punto de desembarco de una lancha. */
+  /** Diana del punto de desembarco de una lancha (el aro que late, en vector; la diana, ya pintada). */
   _drawLanding(x, y, rgb, strong) {
     const { ctx } = this;
     const k = this.anim ? 0.5 + 0.5 * Math.sin((this._lastNow || 0) / 260) : 0.5;
@@ -2910,20 +3029,34 @@ export class Renderer {
     ctx.strokeStyle = `rgba(${rgb}, ${0.25 + 0.35 * (1 - k)})`;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(10, 14, 24, 0.55)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = `rgba(${rgb}, 0.95)`;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x - r * 0.55, y);
-    ctx.lineTo(x + r * 0.55, y);
-    ctx.moveTo(x, y - r * 0.55);
-    ctx.lineTo(x, y + r * 0.55);
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
+    const key = `diana|${rgb}|${strong ? 1 : 0}|${this.dpr}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      if (this._sprites.size > 600) this._sprites.clear();
+      const d = this.dpr;
+      const m = r + 2;
+      c = makeCanvas(Math.ceil(m * 2 * d), Math.ceil(m * 2 * d));
+      const g = c.getContext('2d');
+      g.scale(d, d);
+      g.beginPath();
+      g.arc(m, m, r, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(10, 14, 24, 0.55)';
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = `rgba(${rgb}, 0.95)`;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(m - r * 0.55, m);
+      g.lineTo(m + r * 0.55, m);
+      g.moveTo(m, m - r * 0.55);
+      g.lineTo(m, m + r * 0.55);
+      g.lineWidth = 1.6;
+      g.stroke();
+      c.m = m;
+      this._sprites.set(key, c);
+    }
+    ctx.drawImage(c, x - c.m, y - c.m, c.m * 2, c.m * 2);
   }
 
   /** Buques de guerra: torretas que apuntan, fogonazos, proyectiles y hundimiento. */
@@ -2970,14 +3103,24 @@ export class Renderer {
       const moving = clamp((s.speed / RES) * 3, 0, 1);
       const look = skinLook('barco', p.skins && p.skins.barco);
       const mineShip = p === game.human;
-      // (el casco no crece hasta z · RES ≈ 6,9: hasta ahí, la misma imagen)
-      if (z * RES * 1.6 <= 11.5 && aim == null) {
-        // De lejos (y sin disparar), desde su imagen guardada
-        const ext = r * 2.6;
-        const spr = this._shipSprite(`ws|${p.id}|${pcss(p)}|${mineShip ? 1 : 0}|${Math.round(r)}|${moving > 0.05 ? 1 : 0}|${(p.skins && p.skins.barco) || ''}`, ext, s.ang, (g, cx, cy, ang) =>
-          drawWarship(g, cx, cy, ang, r, pcss(p), mineShip, null, moving > 0.05 ? 1 : 0, { look }));
-        ctx.drawImage(spr, sx - ext, sy - ext, ext * 2, ext * 2);
-      } else drawWarship(ctx, sx, sy, s.ang, r, pcss(p), mineShip, aim, moving, { look });
+      // Ya pintado: la sombra (desplazada en pantalla, no con el rumbo) y el
+      // buque con su estela, girados a su rumbo. En vector solo mientras
+      // dispara (las torretas apuntan al blanco)
+      const R = sizeStep(r);
+      const mv = moving > 0.05 ? 1 : 0;
+      const skin = (p.skins && p.skins.barco) || '';
+      const col = pcss(p);
+      const glow = !!(look && look.glow);
+      const sh = aim == null ? this._shipSprite(`wsh|${R}`, { back: R, front: R, side: R * 0.32 }, (g, x, y) => drawWarship(g, x, y, 0, R, col, mineShip, null, 0, { only: 'shadow' })) : null;
+      const body = sh
+        ? this._shipSprite(`ws|${col}|${mineShip ? 1 : 0}|${R}|${mv}|${skin}`, { back: mv ? R * 2.5 : glow ? R * 1.9 : R, front: glow ? R * 1.9 : R, side: glow || mv ? R * 1.2 : R * 0.35 }, (g, x, y) =>
+            drawWarship(g, x, y, 0, R, col, mineShip, null, mv, { look, shadow: false }))
+        : null;
+      if (body) {
+        const k = r / R;
+        this._blitShip(sh, sx + r * 0.08, sy + r * 0.14, s.ang, k);
+        this._blitShip(body, sx, sy, s.ang, k);
+      } else drawWarship(ctx, sx, sy, s.ang, r, col, mineShip, aim, moving, { look });
       // Su bandera en el mástil (de quién es, de un vistazo)
       this._shipEnsign(p, sx, sy - r * 0.2, Math.round(clamp(r * 0.78, 10, 15)));
       this._maybeWake(s, len, 10);
@@ -4240,9 +4383,8 @@ export class Renderer {
     const zr = camera.zoom * RES;
     const fs = Math.max(8, Math.min(COARSE ? 10 : 11, Math.round(9 + Math.log2(Math.max(0.25, zr)))));
     const h = fs + 5;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 ${fs}px system-ui, sans-serif`;
+    // (sin ctx.font: todo sale de imágenes ya pintadas; poner la letra en el
+    // lienzo de la página obliga al navegador a resolver estilos)
     for (const atk of this._humanAttacks()) {
       if (atk.done || atk.troops < 1) continue;
       const incoming = atk.targetId === human.id;
@@ -4397,11 +4539,8 @@ export class Renderer {
       ctx.lineWidth = 2;
       ctx.strokeStyle = pcss(sender);
       ctx.stroke();
-      ctx.font = '20px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#000';
-      ctx.fillText(e.emoji, sx, sy + 1);
+      const g = this._textSprite(e.emoji, '20px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif', '#000', 0);
+      ctx.drawImage(g, sx - g.w / 2, sy + 1 - g.h / 2, g.w, g.h);
       ctx.restore();
       ctx.globalAlpha = 1;
     }

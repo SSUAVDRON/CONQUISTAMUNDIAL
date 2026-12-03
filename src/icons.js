@@ -841,6 +841,21 @@ export function drawCapitalEmblem(ctx, cx, cy, size, level, { ring = null, outli
   ctx.restore();
 }
 
+let GLOW = null;
+/** Resplandor dorado del emblema (degradado radial, opaco hasta el 27 %), pintado una vez. */
+function glowSprite() {
+  if (GLOW) return GLOW;
+  const n = 96;
+  GLOW = makeCanvas(n, n);
+  const g = GLOW.getContext('2d');
+  const grad = g.createRadialGradient(n / 2, n / 2, n * 0.135, n / 2, n / 2, n / 2);
+  grad.addColorStop(0, 'rgba(255, 210, 90, 1)');
+  grad.addColorStop(1, 'rgba(255, 210, 90, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  return GLOW;
+}
+
 /**
  * Animación del emblema de la capital (cada fotograma): resplandor que late,
  * un brillo que lo recorre (desde plata), chispas (desde oro) y rayos que
@@ -848,6 +863,8 @@ export function drawCapitalEmblem(ctx, cx, cy, size, level, { ring = null, outli
  */
 export function drawCapitalFx(ctx, cx, cy, size, level, t, { back = true } = {}) {
   const T = CAPITAL_TIERS[capitalTier(level)];
+  // (nada que animar en este nivel: ni save ni restore)
+  if (back ? !T.rays && !(T.glow > 0) : !T.shine && !T.sparks) return;
   const r = size / 2;
   ctx.save();
   if (back) {
@@ -868,15 +885,13 @@ export function drawCapitalFx(ctx, cx, cy, size, level, t, { back = true } = {})
       ctx.restore();
     }
     if (T.glow > 0) {
+      // Resplandor ya pintado: se pega más grande y más fuerte al latir (antes,
+      // un degradado nuevo por capital en cada fotograma)
       const k = 0.5 + 0.5 * Math.sin(t / (T.rays ? 380 : 620));
       const R = r * (1.35 + 0.25 * k);
-      const g = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, R);
-      g.addColorStop(0, `rgba(255, 210, 90, ${T.glow * (0.55 + 0.45 * k)})`);
-      g.addColorStop(1, 'rgba(255, 210, 90, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, TAU);
-      ctx.fill();
+      ctx.globalAlpha = T.glow * (0.55 + 0.45 * k);
+      ctx.drawImage(glowSprite(), cx - R, cy - R, R * 2, R * 2);
+      ctx.globalAlpha = 1;
     }
   } else {
     if (T.shine) {

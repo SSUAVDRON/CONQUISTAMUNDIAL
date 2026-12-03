@@ -11,6 +11,39 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Partida fluida hacia el minuto 5 (3-dic-2026).**
+
+- **Por qué bajaba**: hacia el minuto 5 hay decenas de barcos, buques,
+  desembarcos y capitales con banco, y cada uno se redibujaba entero en
+  cada fotograma (casco, contenedores, bandera, estela, texto). Además, el
+  turno de los bots se hacía de golpe y, cuando varios buscaban ruta por mar
+  a la vez, un fotograma se iba a 40–60 ms. Y la interfaz forzaba al
+  navegador a recolocar la página: animaciones CSS de sombra y de fondo,
+  medidas de las tarjetas de combate en cada turno y el destello de la
+  clasificación.
+- **Simulación**: los bots piensan **de uno en uno entre fotogramas**
+  (`_tickBots`, igual que ya hacían los ataques), así que un turno nunca
+  bloquea un fotograma entero. El resultado es idéntico al turno de una vez
+  (`tests/turno-partes.test.js`), y en línea sigue siendo determinista.
+- **Dibujo**: barcos mercantes, pesqueros, transportes y buques se pintan
+  **una vez como imagen** por color, tamaño y aspecto y luego solo se giran y
+  se colocan (`_shipSprite` / `_blitShip`, `src/render.js`). Lo mismo con las
+  dianas de desembarco, el rótulo de tropas de los barcos, el cartel del
+  banco de cada capital, los segundos de recarga, los emojis y el brillo de
+  las capitales. El texto ya no cambia la fuente del lienzo en cada
+  fotograma, y con muchos barcos se pinta menos espuma.
+- **Interfaz**: las animaciones infinitas (pulso del «VS», avance del
+  frente, destello de la clasificación) solo cambian opacidad o posición,
+  que no obligan a repintar; las tarjetas de combate solo miden su posición
+  cuando cambia el orden.
+- **Medido** en el minuto 5, con la versión anterior al lado: a zoom medio,
+  de 17 a 31 fps y de 74 a 7 fotogramas de más de 50 ms; operaciones de
+  dibujo por fotograma, de 2.948 a 1.698 (solo los barcos mercantes, de
+  ~1.100 a ~60); en 4 s, el navegador recoloca estilos 159 veces en vez de
+  266 y repinta la interfaz 382 veces en vez de 868. De cerca, de 26 a 31
+  fps; de lejos, de 25 a 30 (la prueba usa un Chromium sin tarjeta
+  gráfica; en un PC normal la diferencia es mayor).
+
 **Tienda por secciones que cambia cada día (3-dic-2026).**
 
 - **Secciones**, cada una en su recuadro y con una barra fija para saltar de

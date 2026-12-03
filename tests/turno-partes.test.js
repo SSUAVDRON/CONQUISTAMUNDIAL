@@ -1,6 +1,7 @@
 // Turno por partes (tickPart): repartir un turno entre fotogramas no cambia
-// nada. La misma partida con turnos enteros y con turnos de un ataque cada
-// vez (con lecturas de la interfaz entre medias) acaba exactamente igual.
+// nada. La misma partida con turnos enteros y con turnos de un paso cada vez
+// (un ataque o un bot que piensa, con lecturas de la interfaz entre medias)
+// acaba exactamente igual.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RES } from '../src/config.js';
@@ -34,12 +35,14 @@ test('turno por partes: mismo resultado que el turno entero', () => {
   const b = make(77);
   let parts = 0;
   let split = 0;
+  let botParts = 0;
   for (let i = 0; i < TURNS; i++) {
     let n = 0;
-    // deadline 0: un solo ataque por parte (lo más troceado posible)
+    // deadline 0: un solo paso por parte (lo más troceado posible)
     while (!b.game.tickPart(0)) {
       n++;
       assert.ok(b.game.midTick);
+      if (b.game._botStage) botParts++;
       // Lo que lee la interfaz entre partes no cambia la simulación
       b.game.neighborSummaryView(b.h);
       b.game.economicValue(b.h);
@@ -49,6 +52,8 @@ test('turno por partes: mismo resultado que el turno entero', () => {
     assert.ok(!b.game.midTick);
   }
   assert.ok(split > 50, `hubo turnos troceados (${split}, ${parts} partes)`);
+  // Los bots también se reparten (de uno en uno), no solo los ataques
+  assert.ok(botParts > 50, `partes entre bots: ${botParts}`);
   assert.equal(fingerprint(b.game), fingerprint(a.game));
 });
 

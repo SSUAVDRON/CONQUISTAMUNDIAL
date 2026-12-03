@@ -881,10 +881,14 @@ body.sin-animaciones .fin-logro { animation: none; }
 .lb-barra { position: absolute; left: 4px; right: 4px; bottom: 1px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.05); pointer-events: none; }
 .lb-barra span { display: block; height: 100%; border-radius: 1px; background: rgba(242, 179, 61, 0.55); transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 #lista-clasificacion li.yo .lb-barra span { background: var(--acento); }
-#lista-clasificacion li.sube { animation: sube 0.9s ease-out; }
-#lista-clasificacion li.baja { animation: baja 0.9s ease-out; }
-@keyframes sube { from { background: rgba(95, 211, 141, 0.35); } }
-@keyframes baja { from { background: rgba(255, 107, 107, 0.3); } }
+/* Destello al subir o bajar: una capa que se apaga (opacidad, la mueve la
+   tarjeta gráfica); animar el fondo de la fila la repintaba entera */
+#lista-clasificacion li.sube::after, #lista-clasificacion li.baja::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: destelloFila 0.9s ease-out; }
+#lista-clasificacion li.sube::after { background: rgba(95, 211, 141, 0.35); }
+#lista-clasificacion li.baja::after { background: rgba(255, 107, 107, 0.3); }
+#lista-clasificacion li.alt.sube::after, #lista-clasificacion li.alt.baja::after { animation-name: destelloFila2; }
+@keyframes destelloFila { from { opacity: 1; } }
+@keyframes destelloFila2 { from { opacity: 1; } }
 
 /* ---------- Tarjetas de combate ---------- */
 .frente { animation: none; transition: transform 0.15s, background 0.2s, opacity 0.35s, filter 0.35s; }
@@ -960,7 +964,7 @@ body.sin-animaciones .fin-logro { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   #hud:not([hidden]) #barra-superior, #hud:not([hidden]) #clasificacion, #hud:not([hidden]) #panel-jugador,
   .frente.nueva, .evento, .evento.rebote, #aviso:not([hidden]), #tooltip:not([hidden]), #pj-barra::after,
-  #lista-clasificacion li.sube, #lista-clasificacion li.baja { animation: none !important; }
+  #lista-clasificacion li.sube::after, #lista-clasificacion li.baja::after { animation: none !important; }
   .ev-tiempo { animation-duration: 0s !important; transform: scaleX(0); }
 }
 
@@ -1287,23 +1291,40 @@ body.sin-animaciones .fin-logro { animation: none; }
   background-size: 250% 100%;
   animation: barrido 0.9s ease-out forwards;
 }
-#combates .frente:not(.saliendo) .f-vs { animation: vsPulso 1.8s ease-in-out infinite; }
-#combates .frente.entrante:not(.saliendo) .f-vs { animation-duration: 1.4s; }
+/* El brillo que late y las rayas que avanzan, con opacidad y desplazamiento
+   (los mueve la tarjeta gráfica): animar la sombra o la posición del fondo
+   repintaba cada tarjeta en cada fotograma mientras durase el combate */
+#combates .f-vs { position: relative; }
+#combates .frente:not(.saliendo) .f-vs::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 0 10px rgba(255, 255, 255, 0.18);
+  opacity: 0;
+  animation: vsPulso 1.8s ease-in-out infinite;
+}
+#combates .frente.entrante:not(.saliendo) .f-vs::after { animation-duration: 1.4s; }
 #combates .f-barra-a { position: relative; overflow: hidden; }
 #combates .frente:not(.saliendo) .f-barra-a::after {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: -11.3px;
+  right: 0;
   background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.28) 0 4px, transparent 4px 8px);
   background-size: 11.3px 100%;
+  will-change: transform;
   animation: avanceFrente 0.6s linear infinite;
 }
 #combates .frente.saliendo { opacity: 0.4; transform: translateX(-6px) scale(0.97); }
 .golpe { animation: golpe 0.45s ease-out; }
 @keyframes entrarIzq { from { opacity: 0; transform: translateX(-26px) scale(0.95); } }
 @keyframes barrido { from { background-position: 120% 0; } to { background-position: -60% 0; opacity: 0; } }
-@keyframes vsPulso { 50% { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 0 10px rgba(255, 255, 255, 0.18); } }
-@keyframes avanceFrente { to { background-position: 11.3px 0; } }
+@keyframes vsPulso { 50% { opacity: 1; } }
+@keyframes avanceFrente { to { transform: translateX(11.3px); } }
 @keyframes golpe { 35% { color: #fff; text-shadow: 0 0 8px rgba(255, 90, 90, 0.8); } }
 
 /* Avisos: el recuadro es #avisos (con cabecera plegable); #eventos es solo la lista */
@@ -1382,7 +1403,7 @@ body.sin-animaciones .fin-logro { animation: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #combates .frente.nueva, #combates .frente.nueva::before, #combates .f-vs, #combates .f-barra-a::after, .golpe, #combates.plegado.amenaza { animation: none !important; }
+  #combates .frente.nueva, #combates .frente.nueva::before, #combates .f-vs, #combates .f-vs::after, #combates .f-barra-a::after, .golpe, #combates.plegado.amenaza { animation: none !important; }
 }
 /* (después de la definición de #avisos para que prevalezca) */
 @media (min-width: 721px) and (max-width: 1499px) {
