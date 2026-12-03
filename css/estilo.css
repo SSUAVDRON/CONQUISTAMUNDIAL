@@ -8535,3 +8535,22 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 [data-desliza="der"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--fd)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--fd)), transparent); }
 [data-desliza="izq"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fd)); mask-image: linear-gradient(90deg, transparent, #000 var(--fd)); }
 [data-desliza="ambos"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fd), #000 calc(100% - var(--fd)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fd), #000 calc(100% - var(--fd)), transparent); }
+
+/* Entrar con Google y Apple (src/acceso-externo.js): los dos botones blancos en
+   píldora, como piden sus normas sobre fondo oscuro, y «o con tu correo» */
+.cu-proveedores { display: flex; flex-direction: column; align-items: stretch; gap: 10px; animation: campoEntra 0.3s ease-out both; }
+.cu-proveedores[hidden], .cu-google[hidden], .cu-apple[hidden] { display: none; }
+.cu-google { min-height: 44px; display: flex; align-items: center; justify-content: center; color-scheme: light; }
+.cu-google[aria-busy="true"] { border-radius: 999px; background: rgba(255, 255, 255, 0.08); animation: cuLatido 1.1s ease-in-out infinite; }
+.cu-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 400px; min-height: 40px; height: 40px; margin: 0 auto; padding: 0 16px; border: 1px solid #dadce0; border-radius: 999px; background: #fff; color: #000; font: 500 14px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; letter-spacing: 0.01em; cursor: pointer; transition: background 0.15s, box-shadow 0.15s, opacity 0.2s; }
+.cu-apple:hover:not(:disabled) { background: #f2f2f2; }
+.cu-apple:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(242, 179, 61, 0.55); }
+.cu-apple:disabled { opacity: 0.6; cursor: progress; }
+.cu-apple svg { width: 15px; height: 18px; flex: none; margin-top: -2px; }
+.cu-o { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; color: var(--texto-3); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.cu-o::before, .cu-o::after { content: ""; flex: 1; height: 1px; background: var(--borde-1); }
+.dialogo-cuenta.cu-ocupado .cu-proveedores { pointer-events: none; opacity: 0.55; transition: opacity 0.2s; }
+.pc-acceso[hidden] { display: none; }
+.pc-textos .pc-acceso { color: var(--texto-3); font-size: 12px; }
+@keyframes cuLatido { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .cu-proveedores, .cu-google[aria-busy="true"] { animation: none; } }

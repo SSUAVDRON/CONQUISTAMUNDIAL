@@ -11,6 +11,31 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Entrar con Google y Apple (3-dic-2026).**
+
+- En el diálogo de la cuenta, arriba de todo, **Continuar con Google** y
+  **Continuar con Apple** (dos botones blancos en píldora, como piden sus
+  normas), y debajo «o con tu correo». Salen solo en la web y solo los que
+  tengan su identificador configurado (ver abajo): mientras no lo tengan, el
+  diálogo queda como antes.
+- Primera vez: si Google o Apple dan un **correo verificado** que ya tiene
+  cuenta, se entra en esa cuenta y queda vinculada (la contraseña sigue
+  valiendo). Si no, cuenta nueva sin contraseña, con el nombre del perfil de
+  este dispositivo (nunca el nombre real de Google o Apple, que saldría en las
+  tablas). Si Apple no da el correo, la cuenta se ve como «Nombre · Apple».
+- Ajustes › Cuenta dice con qué entras («Entras con Google y correo y
+  contraseña»). Una cuenta solo de Google o Apple se borra escribiendo BORRAR;
+  si quiere también contraseña, la pide con «¿Olvidaste la contraseña?».
+- Seguridad: el navegador recibe de Google o Apple un token firmado y lo
+  manda a la API, que comprueba la firma con sus claves públicas, el emisor,
+  que va dirigido a Trinchera, la caducidad y un **nonce de un solo uso** que
+  antes ha dado el servidor. No hace falta ninguna clave secreta.
+- Archivos: `api/identidad.php`, `api/proveedores.json`, `api/cuentas.php`
+  (acciones `nonce` y `proveedor`), `src/acceso-externo.js`. Pruebas:
+  `tests/api-identidad.test.js` (tokens firmados con claves propias: buenos,
+  caducados, de otra web, con otra firma, `alg: none`, nonce repetido,
+  vincular, sin correo, borrar) y `tests/acceso-externo.test.js`.
+
 **Sonido sin cortes ni saturación, mejores efectos y barrido de fallos (3-dic-2026).**
 
 - **Por qué se trababa el sonido**: cada efecto montaba decenas de osciladores
@@ -686,9 +711,9 @@ dispositivo al entrar, al arrancar, al cambiar algo y al acabar una partida;
 la fila de la tabla de rangos es la misma en todos tus dispositivos. Con
 sesión, una nube verde en tu ficha y el bloque «Cuenta» del perfil
 (sincronizar ahora, cerrar sesión). A los jugadores sin cuenta, una tarjeta en
-Jugar les invita a guardar su progreso (se puede descartar). Google y Apple:
-la API ya tiene la tabla de proveedores y dirá cuáles están activos. En el
-enlace de Claude no hay cuentas: sigue la nube de Claude.
+Jugar les invita a guardar su progreso (se puede descartar). También se
+entra con **Google y Apple** (ver «Entrar con Google y Apple», más abajo). En
+el enlace de Claude no hay cuentas: sigue la nube de Claude.
 
 **Perfil renovado, amigos y clanes.** El perfil tiene cinco pestañas:
 **Resumen**, **Estadísticas**, **Historial**, **Aspecto** y **Amigos** (el clan
@@ -1113,6 +1138,44 @@ Abre <http://localhost:8080> **en el mismo ordenador** donde ejecutas el
 comando (`localhost` siempre es tu propia máquina). `index.html` sin servidor no
 funciona: los módulos ES necesitan HTTP; para eso está `dist/dominia.html`.
 
+## Entrar con Google y Apple
+
+Los botones salen cuando `api/proveedores.json` tiene el identificador de
+cada uno. Son **identificadores públicos** (van en la página), no claves
+secretas: se pueden subir al repositorio. También valen `google_cliente` y
+`apple_cliente` en `trinchera-config.php`, o `TRINCHERA_GOOGLE_CLIENTE` y
+`TRINCHERA_APPLE_CLIENTE`.
+
+```json
+{ "google": "1234567890-abc123.apps.googleusercontent.com", "apple": "com.tudominio.trinchera" }
+```
+
+**Google** (gratis), en Google Cloud Console:
+
+1. Crea un proyecto y, en «Pantalla de consentimiento de OAuth», pon el nombre
+   (Trinchera), el correo de soporte y el logo; tipo «Externo», y publícala.
+2. En «Credenciales» › «Crear credenciales» › «ID de cliente de OAuth», tipo
+   «Aplicación web». En **Orígenes de JavaScript autorizados**:
+   `https://blue-snake-656209.hostingersite.com` (y tu dominio, si lo cambias).
+   No hacen falta URI de redireccionamiento.
+3. Copia el «ID de cliente» (acaba en `.apps.googleusercontent.com`).
+
+**Apple** (necesita el Apple Developer Program, 99 $ al año), en
+Certificates, Identifiers & Profiles:
+
+1. «Identifiers» › un **App ID** con «Sign In with Apple» activado.
+2. «Identifiers» › un **Services ID** (por ejemplo `com.tudominio.trinchera`)
+   con «Sign In with Apple» activado; en «Configure» elige el App ID anterior y
+   añade el dominio `blue-snake-656209.hostingersite.com` y las **Return
+   URLs** `https://blue-snake-656209.hostingersite.com/` y
+   `https://blue-snake-656209.hostingersite.com/prueba/` (exactas, con la barra final).
+3. El identificador que va en `apple` es el del **Services ID** (no el del App
+   ID). Si Apple pide verificar el dominio con un archivo, ese archivo va en
+   `.well-known/` de la raíz.
+
+Con la ventana emergente de Apple solo se usa el token de identidad: no hace
+falta la clave `.p8` ni el «client secret».
+
 ## Publicarlo en la web (Hostinger u otro hosting)
 
 El juego son ficheros estáticos. La **tabla global de rangos** y las
@@ -1189,7 +1252,7 @@ las partidas jugadas. Para probarla en local:
 solos si hay PHP).
 
 **Cuentas** (`api/cuentas.php`, misma base de datos y misma configuración):
-tablas `cuentas`, `cuenta_proveedores` (Google y Apple, cuando se activen),
+tablas `cuentas`, `cuenta_proveedores` (Google y Apple: proveedor y sujeto → cuenta),
 `sesiones` y `perfiles` (con versión). Contraseñas con `password_hash`; el
 token de sesión es aleatorio y el servidor guarda solo su sha-256 con la sal;
 las sesiones caducan a los 180 días sin uso; límites de 10 cuentas nuevas por

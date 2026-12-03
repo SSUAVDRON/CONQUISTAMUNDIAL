@@ -1,7 +1,8 @@
 // Cuenta de Trinchera en la web: crear cuenta y entrar con correo y
 // contraseña (api/cuentas.php), y el perfil entero guardado en el servidor
-// para jugar desde cualquier dispositivo. Preparada para Google y Apple: la
-// API dirá qué proveedores hay (de momento, ninguno).
+// para jugar desde cualquier dispositivo. También con Google y Apple (los que
+// tenga configurados el servidor; los botones, en acceso-externo.js): el token de
+// identidad que dan se manda a la API, que lo comprueba y abre la sesión.
 //
 // En el enlace de Claude no hay API: ahí sigue la nube de Claude.
 import { mergeProfiles, saveProfile } from './profile.js';
@@ -9,6 +10,30 @@ import { Ladder, apiIdentity, setApiIdentity } from './ladder.js';
 
 const API = 'api/cuentas.php';
 const KEY = 'trinchera.cuenta';
+/** Correo de relleno de las cuentas sin correo (Apple puede no darlo). */
+const SIN_CORREO = '@sin-correo.invalid';
+const NOMBRES = { google: 'Google', apple: 'Apple' };
+
+/** ¿Es un correo de verdad? (no el de relleno de una cuenta sin correo) */
+export function realEmail(email) {
+  return typeof email === 'string' && !!email && !email.endsWith(SIN_CORREO);
+}
+
+/** Cómo se muestra la cuenta: su correo o, si no tiene, «nombre · Apple». */
+export function accountLabel({ email = '', name = '', access = null } = {}) {
+  if (realEmail(email)) return email;
+  const via = (access?.proveedores || []).map((p) => NOMBRES[p] || p).join(' y ');
+  return [name || 'Tu cuenta', via].filter(Boolean).join(' · ');
+}
+
+/** «Google, Apple y contraseña»: con qué se puede entrar en la cuenta. */
+export function accessText(access) {
+  if (!access) return '';
+  const parts = (access.proveedores || []).map((p) => NOMBRES[p] || p);
+  if (access.clave) parts.push('correo y contraseña');
+  if (!parts.length) return '';
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+}
 
 /** Error de la API con su código HTTP y el campo que falla (si lo dice). */
 export class AccountError extends Error {
@@ -48,7 +73,19 @@ export class Account {
   /** Lo que la interfaz necesita saber. */
   get state() {
     const s = this.session || {};
-    return { signedIn: this.signedIn, email: s.email || '', name: s.nombre || '', syncedAt: s.sincronizado || 0, syncing: !!this.syncing, error: this.error };
+    const access = s.acceso || null;
+    return {
+      signedIn: this.signedIn,
+      email: s.email || '',
+      name: s.nombre || '',
+      access,
+      label: this.signedIn ? accountLabel({ email: s.email, name: s.nombre, access }) : '',
+      // ¿Pide contraseña para borrar la cuenta? (las de solo Google o Apple, no)
+      hasPassword: !access || access.clave !== false,
+      syncedAt: s.sincronizado || 0,
+      syncing: !!this.syncing,
+      error: this.error,
+    };
   }
 
   _load() {
@@ -100,13 +137,34 @@ export class Account {
 
   async _start(accion, data, profile) {
     const body = await this._post(accion, data);
-    this.session = { token: body.token, email: body.cuenta.email, nombre: body.cuenta.nombre, version: 0, sincronizado: 0 };
+    this.session = { token: body.token, email: body.cuenta.email, nombre: body.cuenta.nombre, acceso: body.acceso || null, version: 0, sincronizado: 0 };
     this.error = '';
     this._save();
     this._emit();
     // Lo que había en este dispositivo se une a lo de la cuenta
     if (profile) await this.sync(profile).catch(() => {});
-    return this.state;
+    return { ...this.state, created: !!body.nueva, linked: !!body.vinculada };
+  }
+
+  /** Proveedores que tiene este servidor: [{ id: 'google'|'apple', cliente }]. */
+  get providers() {
+    return (this.providerList || []).filter((p) => p && NOMBRES[p.id] && typeof p.cliente === 'string' && p.cliente);
+  }
+
+  /** Nonce de un solo uso para Google o Apple (vuelve dentro de su token). */
+  async nonce() {
+    const body = await this._post('nonce');
+    if (!/^[0-9a-f]{48}$/.test(body.nonce || '')) throw new AccountError('Algo ha fallado. Inténtalo de nuevo.');
+    return body.nonce;
+  }
+
+  /**
+   * Entra (o crea la cuenta) con el token de identidad de Google o Apple. Una
+   * cuenta nueva se llama como el perfil de este dispositivo (nunca con el
+   * nombre real de Google o Apple). Devuelve el estado con `created`/`linked`.
+   */
+  signInWithProvider(proveedor, credencial, profile) {
+    return this._start('proveedor', { proveedor, credencial, nombre: (profile && profile.nombre) || '' }, profile);
   }
 
   /** Crea la cuenta (y entra). */
@@ -150,7 +208,9 @@ export class Account {
    */
   async deleteAccount(password) {
     if (!this.signedIn) throw new AccountError('No has entrado en ninguna cuenta.');
-    await this._post('borrar_cuenta', { token: this.session.token, password: String(password || '') });
+    // Las cuentas sin contraseña (solo Google o Apple) confirman escribiendo BORRAR
+    const extra = this.state.hasPassword ? { password: String(password || '') } : { confirmar: String(password || '') };
+    await this._post('borrar_cuenta', { token: this.session.token, ...extra });
     this.session = null;
     this.error = '';
     this._save();
@@ -199,6 +259,7 @@ export class Account {
       let remote = read.perfil;
       let version = read.version || 0;
       if (read.cuenta) Object.assign(this.session, { email: read.cuenta.email, nombre: read.cuenta.nombre });
+      if (read.acceso) this.session.acceso = read.acceso;
       for (let attempt = 0; attempt < 3; attempt++) {
         if (remote) {
           Object.assign(profile, mergeProfiles(profile, remote));

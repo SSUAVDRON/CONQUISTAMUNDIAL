@@ -1039,7 +1039,7 @@ export class Home {
     $('aj-borrar-local').addEventListener('click', () => {
       const st = this.h.accountState?.() || null;
       $('dbl-texto').textContent = st && st.signedIn
-        ? `Tienes sesión con ${st.email}: tu cuenta y lo guardado en ella no se borran. Al volver a entrar, tu progreso vuelve. Se borran de este navegador tu perfil local, tus ajustes y la sesión.`
+        ? `Tienes sesión con ${st.label || st.email}: tu cuenta y lo guardado en ella no se borran. Al volver a entrar, tu progreso vuelve. Se borran de este navegador tu perfil local, tus ajustes y la sesión.`
         : 'No tienes cuenta en este dispositivo: tu nivel, tus monedas, tu aspecto, tu rango y tu historial se perderán para siempre. Si quieres conservarlos, crea antes una cuenta.';
       abrirDialogo($('dialogo-borrar-local'), { foco: '[data-cerrar]' });
     });

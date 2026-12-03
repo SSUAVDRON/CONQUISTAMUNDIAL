@@ -2,8 +2,11 @@
 // pestañas Entrar y Crear cuenta, la sección Ajustes → Cuenta (sesión,
 // sincronizar, perfil público y borrar la cuenta), el aviso discreto del
 // perfil para los invitados y la tarjeta que invita a los nuevos a guardar su
-// progreso. La lógica está en cuenta.js.
+// progreso. La lógica está en cuenta.js; los botones de Google y Apple, en
+// acceso-externo.js.
 import { abrirDialogo, cerrarDialogo, sinMovimiento } from './movimiento.js';
+import { AccesoExterno } from './acceso-externo.js';
+import { accessText } from './cuenta.js';
 
 const $ = (id) => document.getElementById(id);
 const DISMISS_KEY = 'trinchera.cuenta.aviso';
@@ -47,6 +50,14 @@ export class AccountUI {
     this.mode = 'entrar';
     this.busy = false;
     if (!$('dialogo-cuenta')) return;
+    // Google y Apple: dan un token de identidad que se manda a la API
+    this.externo = account
+      ? new AccesoExterno(account, {
+          onCredential: (prov, token) => this._external(prov, token),
+          onError: (text) => this._error(text),
+        })
+      : null;
+    $('cu-apple')?.addEventListener('click', () => this._appleClick());
     $('btn-cuenta').addEventListener('click', () => this.open('entrar'));
     $('tcu-crear').addEventListener('click', () => this.open('crear'));
     $('tcu-entrar').addEventListener('click', () => this.open('entrar'));
@@ -122,6 +133,61 @@ export class AccountUI {
     this.setMode(mode, { animate: false });
     if (mode === 'crear' && this.profile && this.profile.nombre) $('cu-nombre').value = this.profile.nombre.slice(0, 18);
     abrirDialogo($('dialogo-cuenta'), { foco: mode === 'nueva' ? '#cu-password' : mode === 'crear' && !$('cu-nombre').value ? '#cu-nombre' : '#cu-email' });
+    // Los botones de Google y Apple se preparan ya con el diálogo a la vista (miden su ancho)
+    requestAnimationFrame(() => this._providers(true));
+  }
+
+  _els() {
+    return { google: $('cu-google'), apple: $('cu-apple') };
+  }
+
+  /** Enseña los botones de Google y Apple (en Entrar y Crear cuenta) y, si `prepare`, los prepara. */
+  _providers(prepare = false) {
+    const box = $('cu-proveedores');
+    if (!box) return;
+    const list = this.externo ? this.externo.proveedores : [];
+    const show = this.available && list.length > 0 && (this.mode === 'entrar' || this.mode === 'crear');
+    box.hidden = !show;
+    if (!show) return;
+    const ids = new Set(list.map((p) => p.id));
+    $('cu-google').hidden = !ids.has('google');
+    $('cu-apple').hidden = !ids.has('apple');
+    if (prepare) this.externo.preparar(this._els()).catch(() => {});
+  }
+
+  /** Botón de Apple: su ventana tiene que abrirse en este mismo toque. */
+  async _appleClick() {
+    if (this.busy || !this.externo) return;
+    this._error('');
+    try {
+      const token = await this.externo.apple();
+      if (token) await this._external('apple', token);
+      else this.externo.renovar(this._els(), 'apple').catch(() => {});
+    } catch (err) {
+      this._error(err.message || 'Apple no ha dejado entrar. Vuelve a intentarlo.');
+      this.externo.renovar(this._els(), 'apple').catch(() => {});
+    }
+  }
+
+  /** Google o Apple han dado su token: la API lo comprueba y abre la sesión. */
+  async _external(prov, token) {
+    if (this.busy) return;
+    const via = prov === 'apple' ? 'Apple' : 'Google';
+    this._busy(true);
+    this._error('');
+    try {
+      const st = await this.account.signInWithProvider(prov, token, this.profile);
+      this.onSynced();
+      if (st.created) this._done('¡Cuenta creada, comandante!', `Tu cuenta entra con ${via}. Lo que llevas en este dispositivo ya está guardado en ella.`);
+      else if (st.linked) this._done('¡Bienvenido de vuelta!', `Tu cuenta ya entra también con ${via}. Tu progreso se ha unido al de tu cuenta.`);
+      else this._done('¡Bienvenido de vuelta!', 'Tu progreso se ha unido al de tu cuenta.');
+    } catch (err) {
+      this._error(err.message || `No se ha podido entrar con ${via}. Inténtalo de nuevo.`);
+      // Ese nonce ya se gastó: otro para el siguiente intento
+      this.externo?.renovar(this._els(), prov).catch(() => {});
+    } finally {
+      this._busy(false);
+    }
   }
 
   setMode(mode, { animate = true } = {}) {
@@ -142,6 +208,7 @@ export class AccountUI {
     box.querySelector('.cu-enviar-txt').textContent = { crear: 'Crear cuenta', recuperar: 'Enviarme el enlace', nueva: 'Guardar y entrar' }[this.mode] || 'Entrar';
     this._error('');
     this._strength();
+    this._providers(false);
     // La caja cambia de alto con suavidad (Crear cuenta tiene un campo más)
     if (animate && !sinMovimiento() && body.animate) {
       const after = body.offsetHeight;
@@ -168,7 +235,7 @@ export class AccountUI {
         const state = await this.account.resetPassword(this._resetToken, password, this.profile);
         this._resetToken = null;
         this.onSynced();
-        this._done('Contraseña cambiada', `Ya has entrado como ${state.email}. Se ha cerrado la sesión en tus otros dispositivos.`);
+        this._done('Contraseña cambiada', `Ya has entrado como ${state.label || state.email}. Se ha cerrado la sesión en tus otros dispositivos.`);
         return;
       }
       if (this.mode === 'crear') await this.account.register({ email, password, name }, this.profile);
@@ -190,7 +257,7 @@ export class AccountUI {
     const signedIn = on && state.signedIn;
     $('btn-cuenta').hidden = !on || signedIn;
     $('chip-nube').hidden = !signedIn;
-    if (signedIn) $('chip-nube').title = `Progreso guardado en tu cuenta (${state.email})`;
+    if (signedIn) $('chip-nube').title = `Progreso guardado en tu cuenta (${state.label || state.email})`;
     const card = $('tarjeta-cuenta');
     // La invitación sale después de la primera partida (DEV10): antes, las entradas a jugar van primero
     const played = (this.profile?.stats?.partidas || 0) > 0;
@@ -219,7 +286,13 @@ export class AccountUI {
     if (!on) return;
     block.classList.toggle('con-sesion', signedIn);
     block.classList.toggle('sincronizando', !!state.syncing);
-    $('pc-titulo').textContent = signedIn ? state.email : 'Sin cuenta';
+    $('pc-titulo').textContent = signedIn ? state.label || state.email : 'Sin cuenta';
+    // Con qué se entra: «Google y correo y contraseña»
+    const via = signedIn ? accessText(state.access) : '';
+    if ($('pc-acceso')) {
+      $('pc-acceso').hidden = !via;
+      $('pc-acceso').textContent = via ? `Entras con ${via}` : '';
+    }
     $('pc-estado').textContent = signedIn
       ? state.syncing
         ? 'Sincronizando…'
@@ -260,13 +333,20 @@ export class AccountUI {
     $('aj-borrar').hidden = open;
     $('aj-borrar-error').textContent = '';
     $('aj-borrar-clave').value = '';
+    // Las cuentas solo de Google o Apple no tienen contraseña: confirman escribiendo BORRAR
+    const pw = !this.account || this.account.state.hasPassword;
+    $('aj-borrar-clave').type = pw ? 'password' : 'text';
+    $('aj-borrar-clave').setAttribute('autocomplete', pw ? 'current-password' : 'off');
+    $('aj-borrar-clave').placeholder = pw ? '' : 'BORRAR';
+    if ($('aj-borrar-etq')) $('aj-borrar-etq').textContent = pw ? 'Escribe tu contraseña para confirmar' : 'Escribe BORRAR para confirmar';
     if (open) $('aj-borrar-clave').focus({ preventScroll: true });
   }
 
   async _deleteAccount() {
     const pw = $('aj-borrar-clave').value;
-    if (!pw) {
-      $('aj-borrar-error').textContent = 'Escribe tu contraseña.';
+    const conClave = this.account.state.hasPassword;
+    if (!pw || (!conClave && pw.trim().toUpperCase() !== 'BORRAR')) {
+      $('aj-borrar-error').textContent = conClave ? 'Escribe tu contraseña.' : 'Escribe BORRAR para confirmar.';
       return;
     }
     $('aj-borrar-si').disabled = true;
@@ -315,6 +395,7 @@ export class AccountUI {
 
   _busy(on) {
     this.busy = on;
+    document.querySelector('.dialogo-cuenta')?.classList.toggle('cu-ocupado', on);
     $('cu-enviar').classList.toggle('cargando', on);
     $('cu-enviar').disabled = on;
     $('dialogo-cuenta').setAttribute('aria-busy', on ? 'true' : 'false');

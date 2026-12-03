@@ -18,7 +18,7 @@ let dir;
 before(async () => {
   if (!hasPhp) return;
   dir = mkdtempSync(join(tmpdir(), 'cuentas-'));
-  server = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', ROOT], { env: { ...process.env, TRINCHERA_DSN: `sqlite:${join(dir, 'c.db')}`, TRINCHERA_SAL: 'x', TRINCHERA_CORREO_ARCHIVO: join(dir, 'correos.jsonl'), TRINCHERA_URL: `http://127.0.0.1:${PORT}/` }, stdio: 'ignore' });
+  server = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', ROOT], { env: { ...process.env, TRINCHERA_DSN: `sqlite:${join(dir, 'c.db')}`, TRINCHERA_SAL: 'x', TRINCHERA_CORREO_ARCHIVO: join(dir, 'correos.jsonl'), TRINCHERA_URL: `http://127.0.0.1:${PORT}/`, TRINCHERA_PROVEEDORES: join(dir, 'sin-proveedores.json') }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try {
       await fetch(URL, { method: 'POST', body: '{"accion":"proveedores"}' });
@@ -78,6 +78,9 @@ test('errores: correo repetido, contraseña corta o incorrecta, correo raro, tok
   assert.equal((await call('yo', { token: 'x' })).status, 401);
   assert.equal((await call('desconocida')).status, 400);
   assert.deepEqual((await call('proveedores')).body, { proveedores: [] });
+  // Sin Google ni Apple configurados, tampoco hay nonces ni entrada con ellos
+  assert.equal((await call('nonce')).status, 400);
+  assert.equal((await call('proveedor', { proveedor: 'google', credencial: 'a.b.c' })).status, 400);
 });
 
 test('perfil con versiones: leer, guardar y conflicto si otro dispositivo guardó antes', { skip }, async () => {

@@ -14,6 +14,7 @@
   <script type="importmap">
   {
     "imports": {
+      "./src/acceso-externo.js": "./src/acceso-externo.js?v=17347ce555",
       "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=125ba0761f",
       "./src/ajustes.js": "./src/ajustes.js?v=d7ca42a229",
       "./src/arte-emblemas.js": "./src/arte-emblemas.js?v=f53fdf336a",
@@ -40,8 +41,8 @@
       "./src/config.js": "./src/config.js?v=9659bebf2c",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
       "./src/consejos.js": "./src/consejos.js?v=e0b17978f9",
-      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=97055a5fb8",
-      "./src/cuenta.js": "./src/cuenta.js?v=10c3332a55",
+      "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=a86836dae0",
+      "./src/cuenta.js": "./src/cuenta.js?v=c406d72ad1",
       "./src/diagnostico.js": "./src/diagnostico.js?v=e5a8fdb869",
       "./src/economia.js": "./src/economia.js?v=43a8d2d1ca",
       "./src/emojis.js": "./src/emojis.js?v=ef56f6a09b",
@@ -57,7 +58,7 @@
       "./src/game.js": "./src/game.js?v=29701ba0e1",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=76b3d504c0",
+      "./src/home.js": "./src/home.js?v=3f9b0467db",
       "./src/icons.js": "./src/icons.js?v=0563f674ae",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -118,7 +119,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=245828f79a">
+  <link rel="stylesheet" href="css/estilo.css?v=e419648e05">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -719,6 +720,7 @@
                 <div class="pc-textos">
                   <strong id="pc-titulo">Cuenta</strong>
                   <small id="pc-estado"></small>
+                  <small id="pc-acceso" class="pc-acceso" hidden></small>
                 </div>
                 <div class="pc-botones" id="pc-botones"></div>
               </div>
@@ -732,7 +734,7 @@
                   <div class="aj-texto"><span class="aj-titulo">Borrar la cuenta</span><span class="aj-desc">Se borran tu cuenta, tu progreso guardado en ella, tus amigos y tu sitio en el clan. Tu progreso de este dispositivo se queda aquí.</span></div>
                   <div class="aj-control"><button type="button" id="aj-borrar" class="btn-peligro">Borrar cuenta…</button></div>
                   <form class="aj-borrar-form" id="aj-borrar-form" hidden>
-                    <label class="campo"><span>Escribe tu contraseña para confirmar</span><input type="password" id="aj-borrar-clave" autocomplete="current-password" maxlength="200"></label>
+                    <label class="campo"><span id="aj-borrar-etq">Escribe tu contraseña para confirmar</span><input type="password" id="aj-borrar-clave" autocomplete="current-password" maxlength="200"></label>
                     <p class="aj-borrar-error" id="aj-borrar-error" role="alert"></p>
                     <div class="aj-borrar-botones"><button type="button" class="btn-sec" id="aj-borrar-no">Cancelar</button><button type="submit" class="btn-peligro" id="aj-borrar-si">Borrar para siempre</button></div>
                   </form>
@@ -1374,6 +1376,12 @@
       </div>
       <div class="cu-cuerpo" id="cu-cuerpo">
         <form id="cu-form" class="cu-form" novalidate>
+          <!-- Google y Apple (solo los que tenga el servidor): ver src/acceso-externo.js -->
+          <div class="cu-proveedores" id="cu-proveedores" hidden>
+            <div class="cu-google" id="cu-google" hidden></div>
+            <button type="button" class="cu-apple" id="cu-apple" hidden><svg viewBox="0 0 17 20" aria-hidden="true"><path fill="currentColor" d="M14.1 10.63c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.54 2.66-.39 6.6 1.1 8.76.73 1.06 1.6 2.24 2.73 2.2 1.1-.04 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.08 2.65-2.14.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.32-3.5zM11.92 4.17c.6-.73 1.01-1.75.9-2.77-.87.04-1.92.58-2.55 1.31-.56.65-1.05 1.69-.92 2.68.97.08 1.96-.49 2.57-1.22z"/></svg><span>Continuar con Apple</span></button>
+            <p class="cu-o"><span>o con tu correo</span></p>
+          </div>
           <label class="cu-campo" data-solo="crear">
             <span>Nombre de comandante</span>
             <input id="cu-nombre" type="text" autocomplete="nickname" maxlength="18" placeholder="Como te verán en la tabla">
@@ -1399,7 +1407,6 @@
             <span class="cu-enviar-txt">Entrar</span>
             <span class="cu-spinner" aria-hidden="true"></span>
           </button>
-          <div class="cu-proveedores" id="cu-proveedores" hidden></div>
           <p class="cu-nota" data-solo="entrar"><button type="button" class="cu-enlace" id="cu-olvide">¿Olvidaste la contraseña?</button></p>
           <p class="cu-nota" data-solo="recuperar"><button type="button" class="cu-enlace" id="cu-volver">Volver a «Entrar»</button></p>
           <p class="cu-nota" data-solo="crear">Lo que llevas en este dispositivo (nivel, monedas, aspecto y rango) se une a tu cuenta.</p>
