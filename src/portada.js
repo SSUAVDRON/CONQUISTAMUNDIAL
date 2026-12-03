@@ -5,7 +5,7 @@
 // guarda; encima, una animación suave (30 fps como mucho y solo mientras se
 // ve el inicio). Con setCrop pasa a otra región con un fundido (la de la
 // partida pública que se ve en la portada).
-import { paintMapPreview } from './terreno.js';
+import { paintMapPreview, SEA } from './terreno.js';
 import { drawFlag, drawPointIcon, flagReady } from './icons.js';
 import { drawWarship } from './barcos.js';
 
@@ -18,13 +18,21 @@ function hslRgb(h, s, l) {
 }
 
 /**
- * Recorte del mapa del mundo (`data`, con sus latitudes) que enseña una
- * región (`bounds`: { lon, lat } en grados) en un lienzo de W×H, colocada en
- * la parte que se ve (`spot`: fracciones del lienzo; lo de abajo lo tapa el
- * texto y lo de arriba a la izquierda, la diagonal). Nunca sale del mapa: si
- * la región es más alta que el mundo (el mundo entero), se acerca.
+ * Lo mínimo de la región que se ve a lo largo (fracción): el mapa de la
+ * partida llena el hueco y, si su forma no es la del hueco, se recorta un
+ * poco por los lados antes que dejar mucho de alrededor.
  */
-export function regionCrop(data, bounds, W, H, spot = { x0: 0.18, x1: 0.94, y0: 0.06, y1: 0.52 }) {
+const FILL_MIN = 0.9;
+
+/**
+ * Recorte del mapa del mundo (`data`, con sus latitudes) que enseña una
+ * región (`bounds`: { lon, lat } en grados) en un lienzo de W×H, llenando la
+ * parte que se ve (`spot`: fracciones del lienzo; lo de abajo lo tapa el
+ * texto). La región llena el hueco de lado a lado: si es más ancha o más alta
+ * que él, se recorta como mucho un 10 % de lo largo y lo que aún falte es lo
+ * que la rodea de verdad (el mar, si se sale del mundo).
+ */
+export function regionCrop(data, bounds, W, H, spot = { x0: 0, x1: 1, y0: 0.04, y1: 0.6 }) {
   if (!data?.lat || !bounds) return null;
   const miller = (deg) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((deg * Math.PI) / 180)));
   const top = miller(data.lat[1]);
@@ -35,54 +43,33 @@ export function regionCrop(data, bounds, W, H, spot = { x0: 0.18, x1: 0.94, y0: 
   const rx1 = fx(bounds.lon[1]);
   const ry0 = fy(bounds.lat[1]);
   const ry1 = fy(bounds.lat[0]);
-  // Píxeles del lienzo por casilla: el mapa de la partida entero en la parte que se ve
-  const k = Math.min(((spot.x1 - spot.x0) * W) / (rx1 - rx0), ((spot.y1 - spot.y0) * H) / (ry1 - ry0));
+  // Píxeles del lienzo por casilla: entre «cabe entera» y «llena el hueco»
+  const sw = (spot.x1 - spot.x0) * W;
+  const sh = (spot.y1 - spot.y0) * H;
+  const fit = Math.min(sw / (rx1 - rx0), sh / (ry1 - ry0));
+  const fill = Math.max(sw / (rx1 - rx0), sh / (ry1 - ry0));
+  const k = Math.min(fill, fit / FILL_MIN);
   const cw = W / k;
   const ch = H / k;
-  let x0 = (rx0 + rx1) / 2 - ((spot.x0 + spot.x1) / 2) * cw;
-  let y0 = (ry0 + ry1) / 2 - ((spot.y0 + spot.y1) / 2) * ch;
-  // Sin salir del mundo si cabe (si no, como el mundo entero en un hueco alto, lo que sobra es mar)
-  if (cw <= data.w) x0 = Math.max(0, Math.min(data.w - cw, x0));
-  if (ch <= data.h) y0 = Math.max(0, Math.min(data.h - ch, y0));
+  // Inicio del recorte en un eje: la región centrada en el hueco, sin salir del
+  // mundo si se puede, pero sin que la región deje de llenar el hueco (o de
+  // caber en él) por eso; lo que sobre fuera del mundo se pinta de mar
+  const place = (r0, r1, s0, s1, c, len) => {
+    const a = r0 - s0 / k;
+    const b = r1 - s1 / k;
+    const want = (r0 + r1) / 2 - (s0 + s1) / 2 / k;
+    const inWorld = c <= len ? Math.max(0, Math.min(len - c, want)) : want;
+    return Math.max(Math.min(a, b), Math.min(Math.max(a, b), inWorld));
+  };
+  const x0 = place(rx0, rx1, spot.x0 * W, spot.x1 * W, cw, data.w);
+  const y0 = place(ry0, ry1, spot.y0 * H, spot.y1 * H, ch, data.h);
   return {
     x0: x0 / data.w,
     x1: (x0 + cw) / data.w,
     y0: y0 / data.h,
-    // La zona de juego: el mapa de la partida (lo de alrededor sale más oscuro)
+    // El mapa de la partida: sus países son los que se rotulan y donde hay batallas y barcos
     area: { x0: rx0 / data.w, x1: rx1 / data.w, y0: ry0 / data.h, y1: ry1 / data.h },
   };
-}
-
-/**
- * La zona de juego sobre el mapa: fuera, un velo oscuro; el borde, una línea
- * dorada fina con esquinas más marcadas (como un mapa de operaciones).
- */
-function paintArea(ctx, W, H, [ax0, ay0, ax1, ay1]) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(4, 8, 19, 0.58)';
-  ctx.beginPath();
-  ctx.rect(0, 0, W, H);
-  ctx.rect(ax0, ay0, ax1 - ax0, ay1 - ay0);
-  ctx.fill('evenodd');
-  ctx.shadowColor = 'rgba(255, 200, 100, 0.75)';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = 'rgba(255, 221, 140, 0.85)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(ax0 + 0.75, ay0 + 0.75, ax1 - ax0 - 1.5, ay1 - ay0 - 1.5);
-  // Esquinas
-  const c = Math.min(18, (ax1 - ax0) / 5, (ay1 - ay0) / 5);
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = 'rgba(255, 226, 150, 1)';
-  ctx.beginPath();
-  for (const [x, y, dx, dy] of [[ax0, ay0, 1, 1], [ax1, ay0, -1, 1], [ax0, ay1, 1, -1], [ax1, ay1, -1, -1]]) {
-    const px = x + dx * 1.5;
-    const py = y + dy * 1.5;
-    ctx.moveTo(px, py + dy * c);
-    ctx.lineTo(px, py);
-    ctx.lineTo(px + dx * c, py);
-  }
-  ctx.stroke();
-  ctx.restore();
 }
 
 /** Radio de los buques de la portada (px del lienzo). */
@@ -191,13 +178,13 @@ export class CoverArt {
     base.height = H;
     const ctx = base.getContext('2d');
     const k = W / cropW;
-    // Lo que cae fuera del mapa del mundo (el mundo entero en un hueco alto) es mar abierto
+    // Lo que cae fuera del mapa del mundo (el mundo entero en un hueco alto) es el mismo mar, sin costura
     const ix0 = Math.max(0, x0);
     const iy0 = Math.max(0, y0);
     const ix1 = Math.min(data.w, x1);
     const iy1 = Math.min(data.h, y0 + cropH);
     if (ix0 > x0 || iy0 > y0 || ix1 < x1 || iy1 < y0 + cropH) {
-      ctx.fillStyle = 'rgb(14, 37, 78)';
+      ctx.fillStyle = `rgb(${SEA[0]}, ${SEA[1]}, ${SEA[2]})`;
       ctx.fillRect(0, 0, W, H);
       const part = document.createElement('canvas');
       part.width = Math.max(1, Math.round((ix1 - ix0) * k));
@@ -259,9 +246,8 @@ export class CoverArt {
     }
     ctx.putImageData(img, 0, 0);
 
-    // La zona de juego (el mapa de la partida): lo de fuera, más oscuro, y ella con un marco
+    // El mapa de la partida (sin marco: llena el fondo); lo que se anima va dentro
     const A = crop.area ? [(crop.area.x0 * data.w - x0) * k, (crop.area.y0 * data.h - y0) * k, (crop.area.x1 * data.w - x0) * k, (crop.area.y1 * data.h - y0) * k] : null;
-    if (A) paintArea(ctx, W, H, A);
     const inA = (x, y, m = 0) => !A || (x > A[0] + m && x < A[2] - m && y > A[1] + m && y < A[3] - m);
 
     // Lo que se anima, en la parte que no tapa el texto (y dentro de la zona de juego)

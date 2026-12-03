@@ -8765,7 +8765,7 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   .heroe-mapa:not(.mapa-ancho) .publicas::before {
     background:
       radial-gradient(90% 40% at 30% 100%, rgba(var(--acc-rgb), 0.16), transparent 70%),
-      linear-gradient(0deg, rgba(6, 9, 18, 0.95) 0%, rgba(6, 9, 18, 0.86) 40%, rgba(6, 9, 18, 0.45) 54%, rgba(6, 9, 18, 0) 64%);
+      linear-gradient(0deg, rgba(6, 9, 18, 0.95) 0%, rgba(6, 9, 18, 0.86) 36%, rgba(6, 9, 18, 0.42) 47%, rgba(6, 9, 18, 0) 57%);
   }
   .pub-cab { top: 46px; right: 12px; }
   .pub-mapa { font-size: 30px; }
@@ -8782,14 +8782,14 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 }
 @media (max-width: 720px) {
   .heroe-texto { max-width: none; }
-  .heroe-mapa { height: 372px; }
+  .heroe-mapa { height: 436px; }
   .publicas { padding: 0 14px 18px; }
   .pub-mapa { font-size: 27px; }
   .pub-accion-der { flex-direction: row; align-items: center; flex-wrap: wrap; column-gap: 12px; }
   .pub-unirse.principal, .pub-salir { flex: 1 1 auto; padding: 12px 18px; }
 }
 @media (max-width: 420px) {
-  .heroe-mapa { height: 366px; }
+  .heroe-mapa { height: 430px; }
   .publicas { padding: 0 12px 16px; }
   .pub-cab-txt { display: none; }
   /* Arriba del todo, para no pisar el marco de la zona de juego */

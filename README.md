@@ -15,11 +15,14 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
 - En el inicio, en el mapa de la derecha de «Conquista el mundo», la
   **partida pública** que admite gente ahora, integrada en el propio mapa:
-  el fondo es el **mapa donde se va a jugar**. Su zona de juego sale entera,
-  enmarcada en oro y con luz, y lo de alrededor queda en penumbra (el Mundo,
-  entero sobre el mar); al cambiar de partida viaja a la siguiente con un
-  fundido. La ficha se lee sobre la parte baja, que se oscurece. Arriba a la
-  derecha, «● Partida pública» y cuántos hay en línea.
+  el fondo es el **mapa donde se va a jugar**, que llena todo el hueco de
+  lado a lado, sin recuadro: Sudamérica, el Mediterráneo, Asia o el Mundo
+  entero, con sus países rotulados (los de fuera del mapa de la partida, sin
+  rótulo). Si su forma no es la del hueco, se recorta como mucho un 10 % por
+  los lados y el resto es lo que lo rodea de verdad. Al cambiar de partida
+  viaja a la siguiente con un fundido. La ficha se lee sobre la parte baja,
+  que se oscurece. Arriba a la derecha, «● Partida pública» y cuántos hay en
+  línea.
 - **Todo el recuadro es el botón**: un clic o un toque en cualquier sitio
   (el mapa, el nombre, los datos) te une. Con el ratón encima el mapa se
   acerca y se aclara. «Unirse» sigue para quien usa el teclado.
@@ -1045,12 +1048,15 @@ Sin servidor propio: todo sale del reloj.
   siguiente se pinta antes, en reposo, para que el cambio no dé tirones. El
   lienzo toma la forma de su hueco: alto en el ordenador (la región arriba,
   la ficha abajo), franja ancha en la tableta (región a la derecha) y franja
-  casi cuadrada en el móvil (región arriba). `regionCrop` encaja la zona de
-  juego entera en ese hueco (`spot`) y devuelve también su rectángulo
-  (`area`); si el encuadre se sale del mundo (el Mundo en un hueco ancho),
-  el resto se pinta de mar. `paintArea` oscurece lo de fuera y dibuja el
-  marco dorado con esquinas; naciones, rótulos, batallas y barcos se dibujan
-  solo dentro de la zona.
+  casi cuadrada en el móvil (región arriba). `regionCrop` hace que el mapa de
+  la partida llene ese hueco (`spot`: lo que no tapan la ficha ni la
+  diagonal): entre «cabe entero» y «llena el hueco», con un 90 % de la región
+  a la vista como mínimo (`FILL_MIN`). Lo centra en el hueco y no sale del
+  mundo si puede, pero nunca a costa de sacar la región del hueco (una región
+  en el borde, como Sudamérica, ya no baja bajo la ficha); lo que caiga fuera
+  del mundo se pinta del mismo mar, sin costura. Devuelve también el
+  rectángulo de la región (`area`): rótulos, batallas y barcos van dentro.
+  Pruebas: `tests/portada.test.js`.
 - **Unirse con un clic**: `PublicasUI` escucha el clic en todo el recuadro
   (salvo en sus botones) y entra si se puede (`_canJoin`: hay partida, red,
   no estás dentro y faltan más de 5 s). Entonces el recuadro lleva la clase

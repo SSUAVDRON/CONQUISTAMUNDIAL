@@ -1510,8 +1510,9 @@ export class Home {
       return {
         W: 560,
         H: 640,
-        spot: { x0: 0.18, x1: 0.95, y0: 0.09, y1: 0.58 },
-        labels: { labelFrom: 0.18, labelTo: 0.97, labelMaxY: 0.6, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
+        // El mapa de la partida llena todo lo que queda sobre la ficha (a la izquierda, arriba, lo corta la diagonal)
+        spot: { x0: 0.12, x1: 1, y0: 0.02, y1: 0.62 },
+        labels: { labelFrom: 0.17, labelTo: 0.97, labelMaxY: 0.6, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
       };
     }
     // Proporción del hueco en pasos de 0,05 (para no repintar por cada píxel)
@@ -1520,21 +1521,21 @@ export class Home {
     const W = box.offsetWidth < 520 ? 480 : 640;
     const H = Math.round(W * ratio);
     if (ratio < 0.75) {
-      // Tableta: franja ancha; la ficha ocupa la izquierda y la región, la mitad derecha
+      // Tableta: franja ancha; la ficha ocupa la izquierda y el mapa de la partida llena la derecha
       return {
         W,
         H,
         wide: true,
-        spot: { x0: 0.45, x1: 0.97, y0: 0.22, y1: 0.92 },
-        labels: { labelFrom: 0.42, labelTo: 0.98, labelMaxY: 0.95, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
+        spot: { x0: 0.42, x1: 1, y0: 0.08, y1: 1 },
+        labels: { labelFrom: 0.44, labelTo: 0.98, labelMaxY: 0.95, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
       };
     }
-    // Móvil: la región arriba, sobre la ficha
+    // Móvil: el mapa de la partida llena la parte de arriba, sobre la ficha
     return {
       W,
       H,
-      spot: { x0: 0.05, x1: 0.95, y0: 0.13, y1: 0.41 },
-      labels: { labelFrom: 0.03, labelTo: 0.97, labelMaxY: 0.42, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
+      spot: { x0: 0, x1: 1, y0: 0.06, y1: 0.5 },
+      labels: { labelFrom: 0.03, labelTo: 0.97, labelMaxY: 0.48, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.13 } },
     };
   }
 

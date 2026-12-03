@@ -73,7 +73,7 @@ const TUNDRA = [150, 152, 128];
 const SEA_SHELF = [38, 80, 134]; // plataforma y orillas
 const SEA_MID = [22, 54, 104];
 const SEA_DEEP = [11, 30, 68]; // fosas
-const SEA = [22, 54, 104]; // mar de las vistas previas (un tono medio)
+export const SEA = [22, 54, 104]; // mar de las vistas previas (un tono medio)
 // Ríos: azul de agua dulce (algo más claro que el mar) y el de los grandes, más hondo
 const RIVER = [52, 92, 146];
 const RIVER_BIG = [40, 74, 126];
