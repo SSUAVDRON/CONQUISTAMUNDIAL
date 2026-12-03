@@ -1,6 +1,6 @@
 // Pantallas de inicio: jugar (IA y multijugador), perfil, apariencia, logros,
 // clasificación, y la sala de espera del multijugador.
-import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, RES, TIME_LIMITS, TRUCE_MINS, WIN_SHARES, colonyCount, mapLabel, migrateRules, unlockLevel } from './config.js';
+import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, REAL_MAP_BOUNDS, RES, TIME_LIMITS, TRUCE_MINS, WIN_SHARES, colonyCount, mapLabel, migrateRules, unlockLevel } from './config.js';
 import { PROFILES } from './mecanicas.js';
 import { DEFAULT_SEATS, MAX_ONLINE_BOTS, MIN_HUMANS, RULES_FINGERPRINT, SEAT_SHORTCUTS, VALIDATED_SEATS } from './multiplayer.js';
 import { REAL_MAP_DATA } from './mapas-reales.js';
@@ -9,7 +9,7 @@ import { configSummary, replayPlan } from './repeticion.js';
 import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
 import { paintMapPreview } from './terreno.js';
-import { CoverArt } from './portada.js';
+import { CoverArt, regionCrop } from './portada.js';
 import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
@@ -43,7 +43,7 @@ import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { estClass } from './estandartes.js';
 import { PublicasUI } from './publicas-ui.js';
-import { publicCounts } from './publicas.js';
+import { publicCounts, publicNow } from './publicas.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
 const COLLECTION = [
@@ -431,6 +431,12 @@ function thumbRatio(id) {
  */
 const thumbQueue = [];
 let thumbPumping = false;
+/** Algo pesado y sin prisa, cuando el navegador no tenga nada que hacer. */
+function idleRun(fn) {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 4000 });
+  else setTimeout(fn, 200);
+}
+
 function lazyThumb(id, width, first = false) {
   if (thumbCache.has(`${id}:${width}`)) return thumbCopy(id, width);
   const c = el('canvas', { width, height: Math.round(width * thumbRatio(id)), 'aria-hidden': 'true', class: 'por-pintar' });
@@ -969,11 +975,37 @@ export class Home {
     if (cover) {
       whenMaps(() =>
         setTimeout(() => {
-          // Europa, el Mediterráneo y Oriente Próximo (a la derecha de la portada, tras la línea dorada)
-          this.cover = new CoverArt(cover, realPreviewData('mundo'), { crop: { x0: 0.415, x1: 0.655, y0: 0.085 }, labelFrom: 0.2 });
+          // A la derecha de la línea dorada: la región de la partida pública que se ve
+          // (lo de abajo lo tapa su texto: rótulos, frentes y buques, arriba)
+          const world = realPreviewData('mundo');
+          this._coverWorld = world;
+          const lay = this._coverLayout();
+          cover.width = lay.W;
+          cover.height = lay.H;
+          this._useCoverLayout(lay);
+          const first = this._pubCrop(this._coverMapa());
+          this.cover = new CoverArt(cover, world, {
+            crop: first || { x0: 0.415, x1: 0.655, y0: 0.085 },
+            ...lay.labels,
+            ships: [[0.62, 0.1], [0.9, 0.4], [0.4, 0.3]],
+          });
           if (!$('inicio').hidden) this.cover.start();
         }, 60),
       );
+      // El lienzo toma la forma de su hueco (alto en el ordenador, franja en el móvil)
+      let coverTimer = 0;
+      const refit = () => {
+        clearTimeout(coverTimer);
+        coverTimer = setTimeout(() => {
+          if (!this.cover || !cover.offsetWidth) return;
+          const lay = this._coverLayout();
+          this._useCoverLayout(lay);
+          const crop = this._pubCrop(this._coverMapa(), lay.W, lay.H);
+          if (!this.cover.resize(lay.W, lay.H, crop, lay.labels)) this.cover.setCrop(crop);
+        }, 200);
+      };
+      if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover.parentElement);
+      else window.addEventListener('resize', refit);
     }
     // Ilustraciones de la portada y de las tarjetas de modo (después del primer pintado)
     whenMaps(() => setTimeout(() => this._paintArt(), 30));
@@ -1118,12 +1150,13 @@ export class Home {
     // Tu insignia grande: un destello la cruza de vez en cuando
     this._shine = new BadgeShine($('cp-insignia'), () => this.view === 'competitivo' && this.menuVisible());
     this.search = null;
-    // Partidas públicas de la portada (en el tercio derecho del héroe)
+    // Partida pública de la portada (en la parte del mapa del héroe): el mapa va a su región
     this.pubUI = new PublicasUI($('publicas'), {
       onJoin: (id) => this.h.onPublicJoin?.(id),
       onLeave: () => this.h.onPublicLeave?.(),
-      // Lo primero que se ve en la portada: sus miniaturas pasan delante de las de las galerías
-      thumb: (id, w) => lazyThumb(id, w, true),
+      onLobby: (lobby) => this.cover?.setCrop(this._pubCrop(lobby.mapa)),
+      // La siguiente se pinta antes, cuando no hay nada que hacer (el cambio luego es un fundido)
+      onUpcoming: (lobby) => idleRun(() => this.cover?.prepare(this._pubCrop(lobby.mapa))),
       visible: () => this.menuVisible() && this.view === 'jugar' && !document.hidden,
       onTick: () => this.pubUI.joined && this._renderPill(),
     });
@@ -1460,6 +1493,68 @@ export class Home {
     c.toBlob?.((blob) => {
       if (blob) document.documentElement.style.setProperty('--fondo-mundo', `url(${URL.createObjectURL(blob)})`);
     });
+  }
+
+  /**
+   * Forma del mapa de la portada según dónde está: en el ordenador, la franja
+   * alta a la derecha de la línea dorada (la izquierda la corta la diagonal y
+   * la ficha de la partida tapa la mitad de abajo); en la tableta y el móvil,
+   * una franja a todo el ancho bajo los botones, con el lienzo a su proporción.
+   * `spot`: dónde cae la región de la partida; `labels`: dónde se rotula (sin
+   * pisar la píldora de «Partida pública» de arriba a la derecha).
+   */
+  _coverLayout() {
+    const box = $('portada-mapa')?.parentElement;
+    const stacked = typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
+    if (!stacked || !box?.offsetWidth) {
+      return {
+        W: 560,
+        H: 640,
+        spot: { x0: 0.18, x1: 0.94, y0: 0.06, y1: 0.52 },
+        labels: { labelFrom: 0.2, labelTo: 0.96, labelMaxY: 0.5, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
+      };
+    }
+    // Proporción del hueco en pasos de 0,05 (para no repintar por cada píxel)
+    const ratio = Math.max(0.4, Math.min(1.3, Math.round((box.offsetHeight / box.offsetWidth) * 20) / 20));
+    // En el teléfono, menos píxeles de lienzo: los rótulos salen a un tamaño legible
+    const W = box.offsetWidth < 520 ? 480 : 640;
+    const H = Math.round(W * ratio);
+    if (ratio < 0.75) {
+      // Tableta: franja ancha; la ficha ocupa la izquierda y la región, la mitad derecha
+      return {
+        W,
+        H,
+        wide: true,
+        spot: { x0: 0.45, x1: 0.97, y0: 0.22, y1: 0.92 },
+        labels: { labelFrom: 0.42, labelTo: 0.98, labelMaxY: 0.95, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
+      };
+    }
+    // Móvil: la región arriba, sobre la ficha
+    return {
+      W,
+      H,
+      spot: { x0: 0.05, x1: 0.95, y0: 0.12, y1: 0.4 },
+      labels: { labelFrom: 0.03, labelTo: 0.97, labelMaxY: 0.42, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
+    };
+  }
+
+  /** Toma la forma: el encuadre de las regiones y, en la franja ancha, la ficha a la izquierda. */
+  _useCoverLayout(lay) {
+    this._coverSpot = lay.spot;
+    $('portada-mapa')?.parentElement.classList.toggle('mapa-ancho', !!lay.wide);
+  }
+
+  /** El mapa que enseña la portada: el de la partida pública que se ve. */
+  _coverMapa() {
+    return this.pubUI?.lobby?.mapa || publicNow(Date.now()).mapa;
+  }
+
+  /** Recorte del mapa del mundo de la portada que enseña la región de un mapa (null si aún no está). */
+  _pubCrop(mapa, W, H) {
+    const c = $('portada-mapa');
+    if (!this._coverWorld || !c) return null;
+    // El encuadre va con la forma que tiene ya el lienzo (aunque ahora no se vea)
+    return regionCrop(this._coverWorld, REAL_MAP_BOUNDS[mapa], W || c.width, H || c.height, this._coverSpot);
   }
 
   /** La escena al atardecer, al tamaño real de la portada (nítida en pantallas densas). */

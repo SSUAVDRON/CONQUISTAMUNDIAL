@@ -393,6 +393,26 @@ export const REAL_MAPS = {
   asiasur: 'Asia del Sur',
 };
 
+/**
+ * Dónde cae cada mapa real (longitudes y latitudes, en grados): las mismas
+ * que usa herramientas/mapas.js para recortarlos. La portada las usa para
+ * enseñar la región de la partida pública en el mapa del mundo.
+ */
+export const REAL_MAP_BOUNDS = {
+  mundo: { lon: [-180, 180], lat: [-60, 82.72] },
+  europa: { lon: [-25, 45], lat: [34, 71] },
+  norteamerica: { lon: [-170, -50], lat: [7, 72] },
+  sudamerica: { lon: [-92, -30], lat: [-56, 14] },
+  africa: { lon: [-20, 55], lat: [-36, 38] },
+  asia: { lon: [25, 150], lat: [-11, 62] },
+  mediterraneo: { lon: [-10, 37], lat: [29, 47] },
+  orientemedio: { lon: [24, 64], lat: [11, 43] },
+  caribe: { lon: [-118, -58], lat: [5, 33] },
+  sudesteasiatico: { lon: [90, 142], lat: [-11, 28] },
+  extremooriente: { lon: [100, 150], lat: [18, 54] },
+  asiasur: { lon: [58, 100], lat: [5, 40] },
+};
+
 export const MAP_IDS = [...Object.keys(REAL_MAPS), ...Object.keys(MAP_SIZES)];
 
 export function mapLabel(id) {

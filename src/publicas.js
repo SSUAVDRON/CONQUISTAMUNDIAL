@@ -1,9 +1,9 @@
 // Partidas públicas de la portada: libres (sin rango), en línea y con quien
-// esté. Siempre hay tres a la vista, una por carril (Guerra mundial, Frente
-// continental y Relámpago), cada una con su mapa, sus reglas al azar y la
-// hora a la que empieza.
+// esté. Se ven de una en una, en la parte del mapa del cartel de inicio: cada
+// minuto abre una nueva, por turnos Frente continental, Relámpago y Guerra
+// mundial, con su mapa, sus reglas al azar y un minuto para entrar.
 //
-// Todo sale del reloj: cualquier navegador calcula las mismas partidas en el
+// Todo sale del reloj: cualquier navegador calcula la misma partida en el
 // mismo momento (función pura de la hora y la versión), y cada una tiene un
 // código de sala fijo. El primero que entra la abre y hace de anfitrión; los
 // demás entran en ella; si dos la abren a la vez, se queda el que llegó antes
@@ -16,17 +16,18 @@
 import { DEFAULT_RULES, mapLabel } from './config.js';
 import { Rng, hashString } from './rng.js';
 
-/** Cada carril abre una partida nueva cada 2 minutos (desfasados: una cada 40 s). */
-export const PUBLIC_PERIOD_MS = 120000;
+/** Una partida nueva cada minuto: ese minuto es el tiempo para entrar. */
+export const PUBLIC_PERIOD_MS = 60000;
 /** Los últimos segundos ya no se entra (la cuenta atrás de 3 s fija a los participantes). */
-export const PUBLIC_CUTOFF_MS = 6000;
+export const PUBLIC_CUTOFF_MS = 5000;
 /** Si al entrar no aparece el anfitrión en este tiempo, la abres tú. */
 export const PUBLIC_CLAIM_MS = 2500;
 
 const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 /**
- * Los tres carriles. `mapas`: [id, naciones mín., naciones máx.]; `extras`:
+ * Las tres modalidades. `mapas`: [id, naciones mín., naciones máx.] (todos
+ * mapas reales: la portada enseña su región en el mapa del mundo); `extras`:
  * cuántos añadidos de reglas lleva cada partida (mín., máx.).
  */
 export const LANES = [
@@ -34,7 +35,6 @@ export const LANES = [
     id: 'mundial',
     nombre: 'Guerra mundial',
     lema: 'El mapa entero, hasta 32 jugadores',
-    offset: 0,
     plazas: 32,
     mapas: [['mundo', 36, 44]],
     extras: [0, 1],
@@ -44,7 +44,6 @@ export const LANES = [
     id: 'continental',
     nombre: 'Frente continental',
     lema: 'Un continente, hasta 16 jugadores',
-    offset: 40000,
     plazas: 16,
     mapas: [
       ['europa', 18, 26],
@@ -60,8 +59,7 @@ export const LANES = [
   {
     id: 'relampago',
     nombre: 'Relámpago',
-    lema: 'Mapa pequeño y reglas locas, hasta 8',
-    offset: 80000,
+    lema: 'Una región y reglas locas, hasta 8',
     plazas: 8,
     mapas: [
       ['mediterraneo', 10, 14],
@@ -69,8 +67,6 @@ export const LANES = [
       ['sudesteasiatico', 8, 11],
       ['extremooriente', 7, 10],
       ['asiasur', 8, 11],
-      ['pequeno', 8, 10],
-      ['mediano', 10, 14],
     ],
     extras: [2, 2],
     dificultad: ['normal', 'dificil'],
@@ -116,23 +112,33 @@ function shuffled(list, rng) {
   return out;
 }
 
-/** Número de partida del carril en un momento (la que admite gente ahora). */
-export function laneIndex(lane, now) {
-  return Math.floor((now - lane.offset) / PUBLIC_PERIOD_MS);
+/** Orden de las modalidades: una cada minuto, por turnos (la Guerra mundial, cada 3 minutos). */
+const ROTATION = ['continental', 'relampago', 'mundial'];
+
+/** Número de la partida que admite gente en un momento. */
+export function publicIndex(now) {
+  return Math.floor(now / PUBLIC_PERIOD_MS);
+}
+
+/** Modalidad de la partida `k`. */
+export function laneFor(k) {
+  const id = ROTATION[((k % ROTATION.length) + ROTATION.length) % ROTATION.length];
+  return LANES.find((l) => l.id === id);
 }
 
 /**
- * Partida `k` del carril: mapa, naciones, dificultad, plazas, reglas y
- * horas. La misma para todos (solo depende del carril, `k` y la versión).
+ * Partida `k`: modalidad, mapa, naciones, dificultad, plazas, reglas y horas.
+ * La misma para todos (solo depende de `k` y la versión).
  */
-export function publicLobby(laneId, k, version = '') {
-  const lane = LANES.find((l) => l.id === laneId);
-  if (!lane || !Number.isInteger(k)) return null;
-  // El mapa va en orden barajado por vueltas: no se repite hasta pasar por todos
+export function publicLobby(k, version = '') {
+  if (!Number.isInteger(k)) return null;
+  const lane = laneFor(k);
+  // El mapa va en orden barajado por vueltas de su modalidad: no se repite hasta pasar por todos
   const n = lane.mapas.length;
-  const turn = Math.floor(k / n);
+  const lk = Math.floor(k / ROTATION.length);
+  const turn = Math.floor(lk / n);
   const order = shuffled(lane.mapas, new Rng(hashString(`mapas|${lane.id}|${turn}`)));
-  const [mapa, lo, hi] = order[((k % n) + n) % n];
+  const [mapa, lo, hi] = order[((lk % n) + n) % n];
   const rng = new Rng(hashString(`publica|${lane.id}|${k}`));
   const bots = rng.int(lo, hi);
   const dificultad = rng.pick(lane.dificultad);
@@ -147,7 +153,7 @@ export function publicLobby(laneId, k, version = '') {
   }
   // Siempre en el mismo orden en la ficha
   variants.sort((a, b) => VARIANTS.indexOf(a) - VARIANTS.indexOf(b));
-  const startsAt = lane.offset + (k + 1) * PUBLIC_PERIOD_MS;
+  const startsAt = (k + 1) * PUBLIC_PERIOD_MS;
   return {
     id: `${lane.id}-${k}`,
     lane: lane.id,
@@ -167,22 +173,17 @@ export function publicLobby(laneId, k, version = '') {
   };
 }
 
-/**
- * Las partidas que se ven ahora (una por carril, en el orden de los
- * carriles). En los últimos segundos de una ya se enseña la siguiente.
- */
-export function publicSchedule(now, version = '') {
-  return LANES.map((lane) => {
-    let k = laneIndex(lane, now);
-    if (lane.offset + (k + 1) * PUBLIC_PERIOD_MS - now <= PUBLIC_CUTOFF_MS) k++;
-    return publicLobby(lane.id, k, version);
-  });
+/** La partida que se ve ahora (la que admite gente; en sus últimos segundos, empezando). */
+export function publicNow(now, version = '') {
+  return publicLobby(publicIndex(now), version);
 }
 
-/** Partida a partir de su id («mundial-123»), o null si no es válido. */
+/** Partida a partir de su id («relampago-123»), o null si no es válido. */
 export function lobbyFromId(id, version = '') {
   const m = /^([a-z]{3,16})-(\d{1,10})$/.exec(String(id || ''));
-  return m ? publicLobby(m[1], Number(m[2]), version) : null;
+  if (!m) return null;
+  const lobby = publicLobby(Number(m[2]), version);
+  return lobby && lobby.lane === m[1] ? lobby : null;
 }
 
 /** Configuración de la sala de una partida pública (perfil Clásico y sus añadidos). */

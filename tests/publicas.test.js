@@ -1,98 +1,118 @@
-// Partidas públicas de la portada (src/publicas.js): el calendario es el mismo
-// en todos los navegadores, las reglas al azar no alargan ni hacen las bombas
-// más decisivas, y la sala de código fijo se arregla sola si dos la abren a la
-// vez; a su hora empieza con los que estén listos.
+// Partidas públicas de la portada (src/publicas.js): una cada minuto, la misma
+// en todos los navegadores; las reglas al azar no alargan ni hacen las bombas
+// más decisivas; la sala de código fijo se arregla sola si dos la abren a la
+// vez, y a su hora empieza con los que estén listos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { connectTransport } from '../src/net.js';
 import { Sala, openRooms, roomStatus } from '../src/multiplayer.js';
-import { DEFAULT_RULES, MAP_IDS } from '../src/config.js';
+import { DEFAULT_RULES, MAP_IDS, REAL_MAPS, REAL_MAP_BOUNDS } from '../src/config.js';
 import {
   LANES,
   PUBLIC_CUTOFF_MS,
   PUBLIC_PERIOD_MS,
   VARIANTS,
   countdownText,
-  laneIndex,
+  laneFor,
   lobbyFromId,
   publicCode,
   publicCounts,
+  publicIndex,
   publicInfo,
   publicLobby,
-  publicSchedule,
+  publicNow,
   publicSettings,
 } from '../src/publicas.js';
 
 const T = Date.UTC(2026, 11, 3, 18, 0, 7);
 
-test('publicas: el calendario es el mismo para todos y una partida por carril', () => {
-  const a = publicSchedule(T, 'v1');
-  const b = publicSchedule(T, 'v1');
-  assert.deepEqual(a, b);
-  assert.equal(a.length, LANES.length);
-  assert.deepEqual(a.map((l) => l.lane), LANES.map((l) => l.id));
-  for (const l of a) {
-    assert.ok(l.startsAt - T > PUBLIC_CUTOFF_MS, 'la que se enseña aún admite gente');
-    assert.ok(l.startsAt - T <= PUBLIC_PERIOD_MS + PUBLIC_CUTOFF_MS);
-    assert.match(l.code, /^[a-z0-9]{5}$/);
-    assert.ok(MAP_IDS.includes(l.mapa), `mapa conocido (${l.mapa})`);
-    assert.deepEqual(lobbyFromId(l.id, 'v1'), l, 'se reconstruye desde su id');
-  }
-  // Desfasados: empiezan a horas distintas
-  assert.equal(new Set(a.map((l) => l.startsAt % PUBLIC_PERIOD_MS)).size, LANES.length);
-  // Otra versión del juego, otra sala (no se mezclan versiones)
-  const c = publicSchedule(T, 'v2');
-  assert.notEqual(a[0].code, c[0].code);
-  assert.equal(a[0].mapa, c[0].mapa, 'las reglas no dependen de la versión');
+test('publicas: una partida a la vista, la misma para todos, y un minuto para entrar', () => {
+  const a = publicNow(T, 'v1');
+  assert.deepEqual(a, publicNow(T, 'v1'));
+  assert.equal(PUBLIC_PERIOD_MS, 60000);
+  assert.equal(a.startsAt - a.opensAt, 60000);
+  assert.ok(a.opensAt <= T && T < a.startsAt, 'la que se ve admite gente ahora');
+  assert.match(a.code, /^[a-z0-9]{5}$/);
+  assert.ok(MAP_IDS.includes(a.mapa), `mapa conocido (${a.mapa})`);
+  assert.deepEqual(lobbyFromId(a.id, 'v1'), a, 'se reconstruye desde su id');
+  // Hasta su hora se ve la misma; justo a su hora, la siguiente
+  assert.equal(publicNow(a.startsAt - 1, 'v1').id, a.id);
+  assert.equal(publicNow(a.startsAt, 'v1').k, a.k + 1);
+  assert.ok(PUBLIC_CUTOFF_MS < 10000);
+  // Otra versión del juego, otra sala (no se mezclan versiones), con las mismas reglas
+  const c = publicNow(T, 'v2');
+  assert.notEqual(a.code, c.code);
+  assert.equal(a.mapa, c.mapa);
 });
 
-test('publicas: en los últimos segundos ya se enseña la siguiente', () => {
-  const lane = LANES[0];
-  const k = laneIndex(lane, T);
-  const start = lane.offset + (k + 1) * PUBLIC_PERIOD_MS;
-  assert.equal(publicSchedule(start - PUBLIC_CUTOFF_MS - 1000, 'v')[0].k, k);
-  assert.equal(publicSchedule(start - PUBLIC_CUTOFF_MS + 1000, 'v')[0].k, k + 1);
-  assert.equal(publicSchedule(start + 1, 'v')[0].k, k + 1);
+test('publicas: las modalidades van por turnos y cada una pasa por todos sus mapas', () => {
+  const k0 = publicIndex(T);
+  const lanes = [0, 1, 2, 3, 4, 5].map((d) => publicLobby(k0 + d, 'v').lane);
+  assert.equal(new Set(lanes.slice(0, 3)).size, 3, 'tres seguidas, tres modalidades');
+  assert.deepEqual(lanes.slice(3), lanes.slice(0, 3));
+  for (const lane of LANES) {
+    // Todos son mapas reales con su región (la portada la enseña en el mapa del mundo)
+    for (const [id] of lane.mapas) {
+      assert.ok(REAL_MAPS[id], `${id} es un mapa real`);
+      assert.ok(REAL_MAP_BOUNDS[id], `${id} tiene su región`);
+    }
+  }
+  // Un id con la modalidad cambiada no vale
+  const l = publicLobby(k0, 'v');
+  const other = LANES.find((x) => x.id !== l.lane).id;
+  assert.equal(lobbyFromId(`${other}-${k0}`, 'v'), null);
+  assert.equal(laneFor(k0).id, l.lane);
+});
+
+test('publicas: las regiones son las de herramientas/mapas.js', () => {
+  const src = readFileSync(new URL('../herramientas/mapas.js', import.meta.url), 'utf8');
+  for (const [id, b] of Object.entries(REAL_MAP_BOUNDS)) {
+    const m = new RegExp(`id: '${id}',[^\\n]*lon: \\[([^\\]]+)\\], lat: \\[([^\\]]+)\\]`).exec(src);
+    assert.ok(m, `${id} en herramientas/mapas.js`);
+    assert.deepEqual(m[1].split(',').map(Number), b.lon, `${id}: longitudes`);
+    assert.deepEqual(m[2].split(',').map(Number), b.lat, `${id}: latitudes`);
+  }
 });
 
 test('publicas: reglas al azar sin alargar ni hacer las bombas más decisivas', () => {
   const seen = new Set();
-  for (const lane of LANES) {
-    const maps = new Set();
-    for (let k = 1000; k < 1400; k++) {
-      const l = publicLobby(lane.id, k, 'v');
-      maps.add(l.mapa);
-      const s = publicSettings(l);
-      const r = s.rules;
-      for (const v of l.variants) seen.add(v.id);
-      // Perfil Clásico y la victoria de siempre (50 %)
-      assert.equal(r.profile, 'clasico');
-      assert.equal(r.victory, DEFAULT_RULES.victory);
-      assert.equal(r.winShare, DEFAULT_RULES.winShare);
-      // Nada que alargue: ni victoria más alta, ni límite de tiempo largo, ni tregua larga
-      assert.ok(r.timeLimitMin === 0 || r.timeLimitMin <= 10);
-      assert.ok(r.truceMin <= 1);
-      assert.ok(r.troopMult >= 1);
-      // Bombas: precios iguales y más oro solo sin misiles
-      assert.equal(r.priceMult, 1);
-      if (r.goldMult > 1) assert.equal(r.missiles, false, 'el oro ×2 va sin bombas');
-      // Un añadido por grupo como mucho
-      const groups = l.variants.map((v) => VARIANTS.find((x) => x.id === v.id).grupo);
-      assert.equal(new Set(groups).size, groups.length);
-      assert.ok(l.variants.length >= lane.extras[0] && l.variants.length <= lane.extras[1]);
-      assert.ok(s.bots >= 6 && s.bots <= 60);
-      assert.equal(publicInfo(l).plazas, lane.plazas);
-      assert.equal(publicInfo(l).visibilidad, 'publica');
-    }
-    assert.equal(maps.size, lane.mapas.length, `el carril ${lane.id} pasa por todos sus mapas`);
+  const maps = new Map(LANES.map((l) => [l.id, new Set()]));
+  for (let k = 3000; k < 4200; k++) {
+    const l = publicLobby(k, 'v');
+    const lane = LANES.find((x) => x.id === l.lane);
+    maps.get(lane.id).add(l.mapa);
+    const s = publicSettings(l);
+    const r = s.rules;
+    for (const v of l.variants) seen.add(v.id);
+    // Perfil Clásico y la victoria de siempre (50 %)
+    assert.equal(r.profile, 'clasico');
+    assert.equal(r.victory, DEFAULT_RULES.victory);
+    assert.equal(r.winShare, DEFAULT_RULES.winShare);
+    // Nada que alargue: ni victoria más alta, ni límite de tiempo largo, ni tregua larga
+    assert.ok(r.timeLimitMin === 0 || r.timeLimitMin <= 10);
+    assert.ok(r.truceMin <= 1);
+    assert.ok(r.troopMult >= 1);
+    // Bombas: precios iguales y más oro solo sin misiles
+    assert.equal(r.priceMult, 1);
+    if (r.goldMult > 1) assert.equal(r.missiles, false, 'el oro ×2 va sin bombas');
+    // Un añadido por grupo como mucho
+    const groups = l.variants.map((v) => VARIANTS.find((x) => x.id === v.id).grupo);
+    assert.equal(new Set(groups).size, groups.length);
+    assert.ok(l.variants.length >= lane.extras[0] && l.variants.length <= lane.extras[1]);
+    assert.ok(s.bots >= 6 && s.bots <= 60);
+    assert.equal(publicInfo(l).plazas, lane.plazas);
+    assert.equal(publicInfo(l).visibilidad, 'publica');
   }
+  for (const lane of LANES) assert.equal(maps.get(lane.id).size, lane.mapas.length, `${lane.id} pasa por todos sus mapas`);
   assert.equal(seen.size, VARIANTS.length, 'salen todos los añadidos');
 });
 
-test('publicas: códigos distintos entre partidas seguidas y carriles', () => {
+test('publicas: códigos distintos entre partidas seguidas', () => {
   const codes = new Set();
-  for (const lane of LANES) for (let k = 5000; k < 5300; k++) codes.add(publicCode(lane.id, k, 'v'));
-  assert.ok(codes.size >= LANES.length * 300 - 2, 'casi sin choques');
+  for (let k = 5000; k < 5900; k++) codes.add(publicLobby(k, 'v').code);
+  assert.ok(codes.size >= 898, 'casi sin choques');
+  assert.equal(publicCode('mundial', 1, 'v'), publicCode('mundial', 1, 'v'));
   assert.equal(lobbyFromId('nada-12', 'v'), null);
   assert.equal(lobbyFromId('mundial-x', 'v'), null);
   assert.equal(countdownText(61000), '1:01');
@@ -128,7 +148,7 @@ let n = 0;
 const browser = () => connectTransport({ prefer: 'local', peerId: `q${(++n).toString().padStart(3, '0')}${Math.random().toString(36).slice(2, 7)}` });
 
 test('publicas: dos abren la misma a la vez y se queda uno; los demás entran; se anuncia con su id', async () => {
-  const lobby = publicLobby('relampago', 777, 'test');
+  const lobby = publicLobby(778, 'test');
   const settings = publicSettings(lobby);
   const info = publicInfo(lobby);
   const [ta, tb, tc, watcher] = await Promise.all([browser(), browser(), browser(), browser()]);
@@ -155,7 +175,7 @@ test('publicas: dos abren la misma a la vez y se queda uno; los demás entran; s
 });
 
 test('publicas: nadie la ha abierto y el observador la abre; a su hora empieza con los listos', async () => {
-  const lobby = publicLobby('continental', 4242, 'test');
+  const lobby = publicLobby(4242, 'test');
   const settings = publicSettings(lobby);
   const info = publicInfo(lobby);
   const [ta, tb, tc] = await Promise.all([browser(), browser(), browser()]);

@@ -11,25 +11,32 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
-**Partidas públicas en la portada (3-dic-2026).**
+**Partida pública en la portada, una cada minuto (3-dic-2026).**
 
-- En el inicio, a la derecha de «Conquista el mundo» (el tercio derecho del
-  cartel, sobre el mapa), un panel **Partidas públicas** con tres partidas
-  siempre a la vista, una por modalidad: **Guerra mundial** (el mundo, hasta
-  32 jugadores), **Frente continental** (un continente, hasta 16) y
-  **Relámpago** (mapa pequeño, hasta 8). Cada ficha enseña la miniatura del
-  mapa, las naciones de la IA, las plazas, sus reglas, cuánto falta y quién
-  hay dentro. «Unirse» y a jugar: sin rango, sin crear sala ni esperar a nadie.
-- **Reglas al azar** en cada partida, sin alargarlas ni hacer las bombas más
+- En el inicio, en el mapa de la derecha de «Conquista el mundo», la
+  **partida pública** que admite gente ahora, integrada en el propio mapa:
+  el mapa viaja (con un fundido) a la región de la partida y la ficha se lee
+  sobre su parte baja, que se oscurece. Arriba a la derecha, «● Partida
+  pública» y cuántos hay en línea.
+- **Una cada minuto, de una en una.** Tienes ese minuto para entrar: el
+  anillo de la cuenta atrás se vacía y la barra del borde de abajo también.
+  A su hora empieza con los que hayan entrado (si no hay nadie más, contra la
+  IA con las mismas reglas) y sale la siguiente. Los últimos 5 s el botón
+  dice «Empezando…».
+- Las modalidades se turnan: **Frente continental** (un continente u Oriente
+  Medio, hasta 16; azul), **Relámpago** (una región: Mediterráneo, Caribe,
+  Sudeste Asiático, Extremo Oriente o Asia del Sur, hasta 8; fuego) y
+  **Guerra mundial** (el mundo, hasta 32; oro). Cada una recorre sus mapas
+  barajados sin repetir hasta pasar por todos.
+- **Reglas al azar** sin alargar la partida ni hacer las bombas más
   decisivas: perfil Clásico con 0–2 añadidos de entre tropas ×2, 10 minutos,
   oro inicial, oro ×2 sin bombas, sin bombas, sin alianzas, tregua de 1 minuto
-  y sin buques. Victoria al 50 % de siempre.
-- Cada modalidad abre una cada **2 minutos**, desfasadas (empieza una cada
-  40 s). A su hora empieza con los que hayan entrado; si no ha venido nadie
-  más, juegas contra la IA con las mismas reglas. Los últimos 6 s ya se
-  enseña la siguiente.
-- Fuera de «Jugar», una píldora dice en cuál estás y cuánto falta (pulsarla
-  vuelve; ✕ sale). En el móvil el panel va debajo de los botones de jugar.
+  y sin buques. Victoria al 50 % de siempre. Sin rango.
+- Dentro: el anillo se dora, salen las iniciales de quién hay, «Salir» y el
+  estado. Fuera de «Jugar», una píldora dice en cuál estás y cuánto falta.
+- En la tableta y el móvil el mapa baja bajo los botones como una franja
+  inclinada con la línea dorada, y la ficha encima (en la tableta, a la
+  izquierda y la región a la derecha).
 - Detalles en [Partidas públicas](#partidas-públicas).
 
 **Entrar con Google y Apple (3-dic-2026).**
@@ -999,40 +1006,53 @@ Créditos y licencias de terceros: `herramientas/LICENCIAS.md`.
 
 ## Partidas públicas
 
-Panel de la portada (`src/publicas.js` y `src/publicas-ui.js`). Sin servidor
-propio: todo sale del reloj.
+La partida pública de la portada (`src/publicas.js` y `src/publicas-ui.js`).
+Sin servidor propio: todo sale del reloj.
 
-- **Calendario**: cada carril tiene un desfase (0, 40 y 80 s) y abre una
-  partida cada 2 minutos. La partida `k` de un carril empieza en
-  `desfase + (k + 1) × 2 min`. Su mapa (en orden barajado por vueltas, sin
-  repetir hasta pasar por todos), naciones, dificultad y reglas salen de una
-  semilla del carril y `k`, y su **código de sala** de 5 caracteres, de la
-  misma semilla y la versión del juego. Así todos los navegadores calculan
-  las mismas partidas en el mismo momento, y versiones distintas no se
-  mezclan.
+- **Calendario**: una partida por minuto. La partida `k` admite gente de
+  `k × 60 s` a `(k + 1) × 60 s`, cuando empieza; en ese momento sale la `k + 1`.
+  Las modalidades se turnan por `k` (continental, relámpago, mundial) y cada
+  una recorre sus mapas barajados por vueltas, sin repetir hasta pasar por
+  todos. Naciones, dificultad y reglas salen de una semilla de la modalidad y
+  `k`, y su **código de sala** de 5 caracteres, de la misma semilla y la
+  versión del juego. Así todos los navegadores calculan la misma partida en el
+  mismo momento, y versiones distintas no se mezclan. El id de la partida es
+  `<modalidad>-<k>` (`lobbyFromId` lo deshace).
 - **Entrar**: el navegador mira en el vestíbulo si la sala ya se anuncia. Si
   la ve, entra como invitado y se marca listo solo. Si no, la abre él y hace
   de anfitrión. Si dos la abren a la vez, se queda el que llegó antes (y, si
   empatan, el de identificador menor): el otro cede y entra como invitado
   (`Sala._rivalHost` y `_demote`). Si entra como observador y en 2,5 s no
   aparece ningún anfitrión, la abre él (`Sala.claimHost`). Si se va el
-  anfitrión, otro toma el relevo como en cualquier sala.
+  anfitrión, otro toma el relevo como en cualquier sala. Los últimos 5 s ya
+  no se puede entrar.
 - **Empezar**: en cuanto se llena, o 3 s antes de su hora, el anfitrión lanza
   la cuenta atrás con los que están listos y conectados
   (`beginCountdown({ partial: true })`, mínimo 2). Si no hay nadie más, a su
   hora juega contra la IA con la misma configuración. Quien llega con la
   cuenta atrás ya en marcha vuelve a la portada con un aviso para entrar en
   la siguiente.
-- **En la ficha**: cuántos hay dentro (por los anuncios del vestíbulo, con el
-  id de la partida), sus iniciales con su color, la barra de tiempo, «Sé el
-  primero», «Sin conexión», o, si estás dentro, «Salir» y el estado de la
-  sala. La lista de salas de Multijugador no enseña estas salas.
+- **En la portada**: la ficha va dentro del mapa de la derecha (`.heroe-mapa`).
+  El mapa es el del mundo (`CoverArt`, `src/portada.js`) y `regionCrop` lo
+  encuadra en la región del mapa de la partida (`REAL_MAP_BOUNDS`, en
+  `src/config.js`, las mismas coordenadas que `herramientas/mapas.js`); al
+  cambiar de partida pasa a la nueva con un fundido y un leve zum, y la
+  siguiente se pinta antes, en reposo, para que el cambio no dé tirones. El
+  lienzo toma la forma de su hueco: alto en el ordenador (la región arriba,
+  la ficha abajo), franja ancha en la tableta (región a la derecha) y franja
+  casi cuadrada en el móvil (región arriba), con los rótulos fuera de donde va
+  la ficha y la píldora de arriba.
+- **En la ficha**: modalidad, mapa, naciones, IA y plazas, sus reglas, el
+  anillo de la cuenta atrás, «Unirse», cuántos hay dentro (por los anuncios
+  del vestíbulo, con el id de la partida), sus iniciales con su color, «Sé el
+  primero» o «Sin conexión»; si estás dentro, «Salir» y el estado de la sala.
+  La lista de salas de Multijugador no enseña estas salas.
 - Al acabar una partida pública, el fin ofrece «Volver al inicio» (sin
-  revancha: la siguiente ya está en el panel).
-- Pruebas: `tests/publicas.test.js` (calendario igual para todos, reglas
-  dentro de los límites en 1.200 partidas, códigos sin choques, recuento del
-  vestíbulo, dos anfitriones que se quedan en uno y arranque con solo los
-  listos).
+  revancha: la siguiente ya está en la portada).
+- Pruebas: `tests/publicas.test.js` (una partida a la vez e igual para todos,
+  turno de modalidades y mapas reales con su encuadre, reglas dentro de los
+  límites, códigos sin choques, recuento del vestíbulo, dos anfitriones que
+  se quedan en uno y arranque con solo los listos).
 
 ## Multijugador
 
@@ -1859,7 +1879,7 @@ CONQUISTAMUNDIAL/
 │   ├── perfil-datos.js Cuentas del perfil (sin DOM): filtros, récords, estilo de juego y ficha del perfil público
 │   ├── identidad.js    Identidad firmada (ECDSA P-256) para las salas clasificatorias
 │   ├── reto.js         Retos por enlace («Supera mi partida»)
-│   ├── portada.js      Portada animada del inicio
+│   ├── portada.js      Portada animada del inicio (el mapa del mundo encuadra la región de la partida pública)
 │   ├── minimapa.js     Minimapa de la partida (clic para ir)
 │   ├── musica.js       Música medieval y bélica (laúd, cuerno, flauta, coro, zanfona y tambores) e instrumentos sintetizados
 │   ├── sonido.js       Efectos del menú y de la batalla, ambiente de los frentes y cambio de música según la partida
@@ -1882,8 +1902,8 @@ CONQUISTAMUNDIAL/
 │   ├── arte-hud.js     Castillo del ayuntamiento para el HUD de la partida (canvas)
 │   ├── skins.js        Aspectos de edificios, barcos y bombas (cómo se pintan) y rarezas de todo lo coleccionable
 │   ├── rpg.js          Categorías y puntos de las gestas y ficha emergente de objetos (estilo RPG de fantasía)
-│   ├── publicas.js     Partidas públicas de la portada: calendario por carril, reglas al azar y código de sala fijos
-│   ├── publicas-ui.js  Panel de partidas públicas de la portada (fichas, cuenta atrás, quién hay dentro)
+│   ├── publicas.js     Partida pública de la portada: una por minuto, modalidades por turno, reglas al azar y código de sala fijos
+│   ├── publicas-ui.js  Ficha de la partida pública dentro del mapa de la portada (anillo de cuenta atrás, quién hay dentro)
 │   ├── multiplayer.js  Salas (hasta 32 plazas concedidas por el anfitrión), inicio en fragmentos y sincronización lockstep
 │   ├── configurador.js Configurador común: qué cambia entre dos configuraciones, resumen de plazas y configuraciones guardadas
 │   ├── repeticion.js   Configuración completa de cada partida para repetirla (misma o con el mismo escenario)

@@ -38,7 +38,7 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=cfaacd7e17",
-      "./src/config.js": "./src/config.js?v=9659bebf2c",
+      "./src/config.js": "./src/config.js?v=294127cf1d",
       "./src/configurador.js": "./src/configurador.js?v=7075597e43",
       "./src/consejos.js": "./src/consejos.js?v=e0b17978f9",
       "./src/cuenta-ui.js": "./src/cuenta-ui.js?v=a86836dae0",
@@ -58,7 +58,7 @@
       "./src/game.js": "./src/game.js?v=29701ba0e1",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=f0a55bcd0d",
+      "./src/home.js": "./src/home.js?v=cc6931b035",
       "./src/icons.js": "./src/icons.js?v=0563f674ae",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -84,13 +84,13 @@
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=8d7352dfc8",
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=7f10737453",
       "./src/player.js": "./src/player.js?v=5c12dbf79c",
-      "./src/portada.js": "./src/portada.js?v=92e46a1eb5",
+      "./src/portada.js": "./src/portada.js?v=42a7a48772",
       "./src/presentacion.js": "./src/presentacion.js?v=a2e37e14bc",
       "./src/presumir.js": "./src/presumir.js?v=0c82b52d18",
       "./src/profile.js": "./src/profile.js?v=31631675c7",
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=1fcad795e3",
-      "./src/publicas-ui.js": "./src/publicas-ui.js?v=16dc9d545c",
-      "./src/publicas.js": "./src/publicas.js?v=7ae57d19d8",
+      "./src/publicas-ui.js": "./src/publicas-ui.js?v=b2de111f83",
+      "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rango-fin.js": "./src/rango-fin.js?v=e1fa6c87a4",
       "./src/rangos.js": "./src/rangos.js?v=69208f3519",
@@ -121,7 +121,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=7ccff8571a">
+  <link rel="stylesheet" href="css/estilo.css?v=9573752933">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -250,7 +250,20 @@
         <!-- Portada: escena al atardecer, título, tus datos, botones y nuestro mapa -->
         <div class="heroe">
           <canvas class="heroe-escena" id="heroe-escena" aria-hidden="true"></canvas>
-          <div class="heroe-mapa"><canvas class="portada-arte" id="portada-mapa" width="600" height="440" aria-hidden="true"></canvas></div>
+          <div class="heroe-mapa">
+            <canvas class="portada-arte" id="portada-mapa" width="560" height="640" aria-hidden="true"></canvas>
+            <!-- Partida pública: una cada minuto, en línea, libre (sin rango) y con reglas al azar; el mapa de detrás va a su región (src/publicas.js, src/publicas-ui.js) -->
+            <section class="publicas" id="publicas" aria-labelledby="pub-mapa">
+              <span class="pub-linea" aria-hidden="true"></span>
+              <header class="pub-cab">
+                <span class="pub-vivo" aria-hidden="true"><i></i></span>
+                <span class="pub-cab-txt">Partida pública</span>
+                <span class="pub-red" id="pub-red" title="Jugadores conectados ahora"></span>
+              </header>
+              <div class="pub-cuerpo" id="pub-cuerpo"></div>
+              <span class="pub-barra" aria-hidden="true"><i id="pub-barra"></i></span>
+            </section>
+          </div>
           <div class="heroe-texto">
             <span class="portada-saludo"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="5" rx="5" ry="2.2" fill="currentColor"/><path d="M3 5 v5 c0 1.2 2.2 2.2 5 2.2 s5 -1 5 -2.2 V5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="portada-saludo">Las trincheras</span></span>
             <h1 class="portada-titulo">Conquista el mundo</h1>
@@ -281,19 +294,6 @@
               </div>
             </div>
           </div>
-          <!-- Partidas públicas: en línea, libres (sin rango) y con reglas al azar; siempre hay tres a la vista (src/publicas.js, src/publicas-ui.js) -->
-          <aside class="publicas" id="publicas" aria-labelledby="pub-titulo">
-            <header class="pub-cab">
-              <span class="pub-vivo" aria-hidden="true"><i></i></span>
-              <div class="pub-titulos">
-                <h2 id="pub-titulo">Partidas públicas</h2>
-                <small id="pub-sub">En línea · sin rango · entra y juega</small>
-              </div>
-              <span class="pub-red" id="pub-red" title="Jugadores conectados ahora"></span>
-            </header>
-            <ol class="pub-lista" id="pub-lista" aria-live="polite"></ol>
-            <p class="pub-pie" id="pub-pie">Reglas al azar en cada partida. Si a la hora no ha entrado nadie más, juegas contra la IA.</p>
-          </aside>
         </div>
         <!-- Clasificatoria: tu rango de la temporada y las partidas que cuentan -->
         <section class="tarjeta-cuenta" id="tarjeta-cuenta" aria-labelledby="tcu-titulo" hidden>

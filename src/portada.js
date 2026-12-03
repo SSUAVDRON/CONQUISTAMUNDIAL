@@ -1,8 +1,10 @@
 // Portada del inicio: nuestro mapa del mundo como si hubiera una partida en
 // marcha. Naciones con su color y su bandera, capitales, puntos
 // estratégicos, flechas de ataque que avanzan, explosiones en los frentes y
-// buques patrullando. El mapa se pinta una vez; encima, una animación suave
-// (30 fps como mucho y solo mientras se ve el inicio).
+// buques patrullando. Cada vista (un recorte del mundo) se pinta una vez y se
+// guarda; encima, una animación suave (30 fps como mucho y solo mientras se
+// ve el inicio). Con setCrop pasa a otra región con un fundido (la de la
+// partida pública que se ve en la portada).
 import { paintMapPreview } from './terreno.js';
 import { drawFlag, drawPointIcon, flagReady } from './icons.js';
 import { drawWarship } from './barcos.js';
@@ -15,35 +17,136 @@ function hslRgb(h, s, l) {
   return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
 }
 
+/**
+ * Recorte del mapa del mundo (`data`, con sus latitudes) que enseña una
+ * región (`bounds`: { lon, lat } en grados) en un lienzo de W×H, colocada en
+ * la parte que se ve (`spot`: fracciones del lienzo; lo de abajo lo tapa el
+ * texto y lo de arriba a la izquierda, la diagonal). Nunca sale del mapa: si
+ * la región es más alta que el mundo (el mundo entero), se acerca.
+ */
+export function regionCrop(data, bounds, W, H, spot = { x0: 0.18, x1: 0.94, y0: 0.06, y1: 0.52 }) {
+  if (!data?.lat || !bounds) return null;
+  const miller = (deg) => 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * ((deg * Math.PI) / 180)));
+  const top = miller(data.lat[1]);
+  const bottom = miller(data.lat[0]);
+  const fx = (lon) => ((lon + 180) / 360) * data.w;
+  const fy = (lat) => ((top - miller(Math.max(data.lat[0], Math.min(data.lat[1], lat)))) / (top - bottom)) * data.h;
+  const rx0 = fx(bounds.lon[0]);
+  const rx1 = fx(bounds.lon[1]);
+  const ry0 = fy(bounds.lat[1]);
+  const ry1 = fy(bounds.lat[0]);
+  // Píxeles del lienzo por casilla: que la región quepa en la parte que se ve, sin salir del mapa
+  let k = Math.min(((spot.x1 - spot.x0) * W) / (rx1 - rx0), ((spot.y1 - spot.y0) * H) / (ry1 - ry0));
+  k = Math.max(k, H / data.h, W / data.w);
+  const cw = W / k;
+  const ch = H / k;
+  let x0 = (rx0 + rx1) / 2 - ((spot.x0 + spot.x1) / 2) * cw;
+  let y0 = (ry0 + ry1) / 2 - ((spot.y0 + spot.y1) / 2) * ch;
+  x0 = Math.max(0, Math.min(data.w - cw, x0));
+  y0 = Math.max(0, Math.min(data.h - ch, y0));
+  return { x0: x0 / data.w, x1: (x0 + cw) / data.w, y0: y0 / data.h };
+}
+
 /** Radio de los buques de la portada (px del lienzo). */
 const SHIP_R = 13;
 
 export class CoverArt {
   /**
    * `data`: mapa real decodificado ({ w, h, terrain, relief, countries }).
-   * `crop`: recorte en fracciones del mapa ({ x0, x1, y0 }) y `labelFrom`: desde
-   * qué fracción del ancho se rotulan países (lo de la izquierda queda tapado).
+   * `crop`: recorte en fracciones del mapa ({ x0, x1, y0 }); `labelFrom` y
+   * `labelTo`: entre qué fracciones del ancho y `labelMaxY`: hasta qué
+   * fracción del alto se rotulan países y se animan frentes (lo demás queda
+   * tapado); `labelAvoid`: rectángulo ({ x0, x1, y0, y1 }, fracciones) sin
+   * rótulos (lo tapa otra cosa); `ships`: dónde buscar mar para los buques.
    */
-  constructor(canvas, data, { crop = null, labelFrom = 0.44 } = {}) {
+  constructor(canvas, data, { crop = null, ships = null, ...labels } = {}) {
     this.canvas = canvas;
     this.data = data;
-    this.crop = crop || { x0: 0.235, x1: 0.67, y0: 0.13 };
-    this.labelFrom = labelFrom;
+    this._labelOpts(labels);
+    this.shipSpots = ships || [[0.5, 0.75], [0.86, 0.85], [0.58, 0.3]];
     this.raf = 0;
     this.last = 0;
-    this._paintBase();
+    this.views = new Map(); // recorte → vista ya pintada (las últimas)
+    this.fade = null; // { from: lienzo, t0 } mientras se funde con la anterior
+    this.crop = crop || { x0: 0.235, x1: 0.67, y0: 0.13 };
+    this.view = this._viewFor(this.crop);
   }
 
-  _paintBase() {
+  _labelOpts({ labelFrom = 0.44, labelTo = 1, labelMaxY = 1, labelAvoid = null } = {}) {
+    this.labelFrom = labelFrom;
+    this.labelTo = labelTo;
+    this.labelMaxY = labelMaxY;
+    this.labelAvoid = labelAvoid;
+  }
+
+  /**
+   * Otro tamaño de lienzo (la portada cambia de forma entre el ordenador y el
+   * móvil): se olvidan las vistas pintadas y se pinta la del recorte dado.
+   */
+  resize(W, H, crop, labels) {
+    if (W === this.canvas.width && H === this.canvas.height) return false;
+    if (labels) this._labelOpts(labels);
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.views.clear();
+    this.fade = null;
+    if (crop) this.crop = crop;
+    this.view = this._viewFor(this.crop);
+    if (!this.raf) this.draw(1.2);
+    return true;
+  }
+
+  _key(crop) {
+    return `${crop.x0.toFixed(4)}|${crop.x1.toFixed(4)}|${crop.y0.toFixed(4)}`;
+  }
+
+  /** La vista de un recorte (de las guardadas o pintándola ahora). */
+  _viewFor(crop) {
+    const key = this._key(crop);
+    let v = this.views.get(key);
+    if (v) {
+      this.views.delete(key);
+      this.views.set(key, v);
+      return v;
+    }
+    v = this._build(crop);
+    this.views.set(key, v);
+    // Se guardan las 4 últimas (cada una, dos lienzos del tamaño de la portada)
+    while (this.views.size > 4) this.views.delete(this.views.keys().next().value);
+    return v;
+  }
+
+  /** Pinta ya la vista de un recorte, sin enseñarla (para que el cambio luego sea instantáneo). */
+  prepare(crop) {
+    if (crop) this._viewFor(crop);
+  }
+
+  /** Pasa a otro recorte con un fundido de la imagen anterior. */
+  setCrop(crop) {
+    if (!crop || this._key(crop) === this._key(this.crop)) return;
+    const view = this._viewFor(crop);
+    if (!this._still() && this.raf) {
+      const from = document.createElement('canvas');
+      from.width = this.canvas.width;
+      from.height = this.canvas.height;
+      from.getContext('2d').drawImage(this.canvas, 0, 0);
+      this.fade = { from, t0: performance.now() };
+    }
+    this.crop = crop;
+    this.view = view;
+    if (!this.raf) this.draw(1.2);
+  }
+
+  _build(crop) {
     const { canvas, data } = this;
     const W = canvas.width;
     const H = canvas.height;
     // De la costa de América a Oriente Próximo: Europa y el Mediterráneo, a la derecha
-    const x0 = Math.round(data.w * this.crop.x0);
-    const x1 = Math.round(data.w * this.crop.x1);
+    const x0 = Math.round(data.w * crop.x0);
+    const x1 = Math.round(data.w * crop.x1);
     const cropW = x1 - x0;
     const cropH = Math.round((cropW * H) / W);
-    const y0 = Math.round(data.h * this.crop.y0);
+    const y0 = Math.round(data.h * crop.y0);
     const base = document.createElement('canvas');
     base.width = W;
     base.height = H;
@@ -59,7 +162,6 @@ export class CoverArt {
       const hue = (i * 137.508 + 20) % 360;
       nations.push({ name, iso, x, y, area, w: (area / Math.PI) * k * k * 0.7, c: hslRgb(hue, 0.28, 0.68), e: hslRgb(hue, 0.28, 0.4) });
     });
-    this.nations = nations;
     const img = ctx.getImageData(0, 0, W, H);
     const d = img.data;
     const owner = new Int16Array(W * H).fill(-1);
@@ -102,23 +204,25 @@ export class CoverArt {
       d[p + 2] = d[p + 2] + (b - d[p + 2]) * a;
     }
     ctx.putImageData(img, 0, 0);
-    this.base = base;
 
-    // Lo que se anima, en la parte que no tapa el texto (derecha)
-    const visible = nations.filter((n) => n.x > W * this.labelFrom && n.x < W - 20 && n.y > 20 && n.y < H - 16).sort((a, b) => b.area - a.area);
+    // Lo que se anima, en la parte que no tapa el texto
+    const yMax = Math.min(H - 16, H * this.labelMaxY);
+    const visible = nations.filter((n) => n.x > W * this.labelFrom && n.x < Math.min(W - 20, W * this.labelTo) && n.y > 20 && n.y < yMax).sort((a, b) => b.area - a.area);
     // Rótulos sin pisarse: de mayor a menor, se salta el que choca con uno ya puesto
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = '600 15px system-ui, sans-serif';
     const boxes = [];
-    this.labels = [];
+    const labels = [];
     for (const n of visible) {
-      if (this.labels.length >= 8) break;
+      if (labels.length >= 8) break;
       const w = meas.measureText(n.name).width + (n.iso ? 26 : 0) + 8;
       const box = [n.x - w / 2, n.y - 12, n.x + w / 2, n.y + 30];
       if (box[0] < 4 || box[2] > W - 4) continue;
+      const av = this.labelAvoid;
+      if (av && box[0] < av.x1 * W && box[2] > av.x0 * W && box[1] < av.y1 * H && box[3] > av.y0 * H) continue;
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
       boxes.push(box);
-      this.labels.push(n);
+      labels.push(n);
     }
     // Frentes: parejas de vecinos cercanos entre los más grandes
     const fronts = [];
@@ -141,24 +245,23 @@ export class CoverArt {
         used.add(best);
       }
     }
-    this.fronts = fronts;
     // Puntos estratégicos: un paso en las montañas, un puerto clave en la costa y un núcleo industrial
     const pick = (test) => {
-      for (let y = 30; y < H - 30; y += 7) {
+      for (let y = 30; y < yMax - 14; y += 7) {
         for (let x = Math.round(W * 0.5); x < W - 30; x += 9) if (test(x, y)) return [x, y];
       }
       return null;
     };
     const coast = (x, y) => land[y * W + x] && (!land[y * W + x - 4] || !land[y * W + x + 4] || !land[(y - 4) * W + x] || !land[(y + 4) * W + x]);
-    this.points = [
+    const points = [
       ['paso', pick((x, y) => land[y * W + x] === 3 && x > W * 0.62)],
       ['puerto', pick((x, y) => x > W * 0.72 && coast(x, y))],
-      ['industria', this.labels[2] ? [this.labels[2].x + 26, this.labels[2].y + 18] : null],
+      ['industria', labels[2] ? [labels[2].x + 26, labels[2].y + 18] : null],
     ].filter((p) => p[1]);
     // Buques: en el mar, en zonas despejadas
     const sea = (x, y) => x > 0 && y > 0 && x < W && y < H && !land[(y | 0) * W + (x | 0)];
     const ships = [];
-    for (const [fx, fy] of [[0.5, 0.75], [0.86, 0.85], [0.58, 0.3]]) {
+    for (const [fx, fy] of this.shipSpots) {
       let sx = W * fx;
       let sy = H * fy;
       for (let r = 0; r < 60 && !(sea(sx, sy) && sea(sx + 14, sy) && sea(sx - 14, sy)); r += 3) {
@@ -167,7 +270,7 @@ export class CoverArt {
       }
       if (sea(sx, sy)) ships.push({ x: sx, y: sy, phase: ships.length * 2.1 });
     }
-    this.ships = ships;
+    return { base, labels, fronts, points, ships, over: null, overFlags: false };
   }
 
   /** ¿Animaciones apagadas? (Ajustes o el sistema; se mira en cada fotograma, la consulta del sistema se guarda) */
@@ -201,11 +304,25 @@ export class CoverArt {
 
   draw(t) {
     const ctx = this.canvas.getContext('2d');
-    ctx.drawImage(this.base, 0, 0);
+    const v = this.view;
+    // Al cambiar de región: la nueva se acerca un poco mientras se funde la anterior
+    let p = 1;
+    if (this.fade) {
+      p = Math.min(1, (performance.now() - this.fade.t0) / 900);
+      if (p < 1) {
+        const e = 1 - (1 - p) ** 3;
+        const z = 1.06 - 0.06 * e;
+        const cx = this.canvas.width / 2;
+        const cy = this.canvas.height * 0.35;
+        ctx.save();
+        ctx.setTransform(z, 0, 0, z, cx - cx * z, cy - cy * z);
+      }
+    }
+    ctx.drawImage(v.base, 0, 0);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // Flechas de ataque que avanzan (rojas y verdes) y su explosión en el frente
-    for (const f of this.fronts) {
+    for (const f of v.fronts) {
       const { from: a, to: b } = f;
       const mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.25;
       const my = (a.y + b.y) / 2 + (b.x - a.x) * 0.25;
@@ -251,7 +368,8 @@ export class CoverArt {
       }
     }
     // Buques de guerra patrullando (de su sprite ya dibujado, girado con su rumbo)
-    for (const s of this.ships) {
+    const base = ctx.getTransform();
+    for (const s of v.ships) {
       const a = t * 0.35 + s.phase;
       const x = s.x + Math.cos(a) * 10;
       const y = s.y + Math.sin(a) * 4;
@@ -261,15 +379,23 @@ export class CoverArt {
       ctx.translate(x + SHIP_R * 0.08, y + SHIP_R * 0.14);
       ctx.rotate(ang);
       ctx.drawImage(sp.shadow, -sp.half, -sp.half);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.setTransform(base);
       ctx.translate(x, y);
       ctx.rotate(ang);
       ctx.drawImage(sp.ship, -sp.half, -sp.half);
       ctx.restore();
     }
     // Lo fijo (puntos estratégicos, banderas, nombres y capitales), ya pintado encima
-    if (!this.over || (!this.overFlags && flagReady())) this._paintOver();
-    ctx.drawImage(this.over, 0, 0);
+    if (!v.over || (!v.overFlags && flagReady())) this._paintOver(v);
+    ctx.drawImage(v.over, 0, 0);
+    if (this.fade) {
+      if (p < 1) {
+        ctx.restore();
+        ctx.globalAlpha = 1 - p;
+        ctx.drawImage(this.fade.from, 0, 0);
+        ctx.globalAlpha = 1;
+      } else this.fade = null;
+    }
   }
 
   /**
@@ -278,18 +404,18 @@ export class CoverArt {
    * se dibujaba todo en cada fotograma (banderas incluidas) y era lo que más
    * pesaba de la portada.
    */
-  _paintOver() {
-    const over = this.over || document.createElement('canvas');
+  _paintOver(v) {
+    const over = v.over || document.createElement('canvas');
     over.width = this.canvas.width;
     over.height = this.canvas.height;
     const ctx = over.getContext('2d');
-    for (const [kind, [x, y]] of this.points) drawPointIcon(ctx, kind, x, y, 22);
+    for (const [kind, [x, y]] of v.points) drawPointIcon(ctx, kind, x, y, 22);
     ctx.font = '600 15px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    this.overFlags = flagReady();
-    for (const n of this.labels) {
-      const flag = this.overFlags && n.iso;
+    v.overFlags = flagReady();
+    for (const n of v.labels) {
+      const flag = v.overFlags && n.iso;
       const tw = ctx.measureText(n.name).width;
       const x = n.x - (tw + (flag ? 26 : 0)) / 2;
       if (flag) drawFlag(ctx, n.iso, x + 10, n.y, 13);
@@ -299,10 +425,10 @@ export class CoverArt {
       ctx.fillStyle = 'rgba(48, 48, 48, 0.95)';
       ctx.fillText(n.name, x + (flag ? 24 : 0), n.y);
     }
-    for (const n of this.labels.slice(0, 5)) {
+    for (const n of v.labels.slice(0, 5)) {
       drawPointIcon(ctx, 'capital', n.x, n.y + 20, 16, { ring: `rgb(${n.e.join(',')})` });
     }
-    this.over = over;
+    v.over = over;
   }
 
   /**
