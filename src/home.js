@@ -9,7 +9,7 @@ import { configSummary, replayPlan } from './repeticion.js';
 import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
 import { paintMapPreview } from './terreno.js';
-import { CoverArt, regionCrop } from './portada.js';
+import { CoverArt, coverSpot, regionCrop } from './portada.js';
 import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
@@ -975,8 +975,7 @@ export class Home {
     if (cover) {
       whenMaps(() =>
         setTimeout(() => {
-          // A la derecha de la línea dorada: la región de la partida pública que se ve
-          // (lo de abajo lo tapa su texto: rótulos, frentes y buques, arriba)
+          // De fondo de la tarjeta de la partida pública: la región de su mapa, con su relieve
           const world = realPreviewData('mundo');
           this._coverWorld = world;
           const lay = this._coverLayout();
@@ -984,15 +983,11 @@ export class Home {
           cover.height = lay.H;
           this._useCoverLayout(lay);
           const first = this._pubCrop(this._coverMapa());
-          this.cover = new CoverArt(cover, world, {
-            crop: first || { x0: 0.415, x1: 0.655, y0: 0.085 },
-            ...lay.labels,
-            ships: [[0.62, 0.1], [0.9, 0.4], [0.4, 0.3]],
-          });
+          this.cover = new CoverArt(cover, world, { crop: first || { x0: 0.415, x1: 0.655, y0: 0.085 } });
           if (!$('inicio').hidden) this.cover.start();
         }, 60),
       );
-      // El lienzo toma la forma de su hueco (alto en el ordenador, franja en el móvil)
+      // El lienzo toma la forma y los píxeles de su hueco (alto en el ordenador, franja en el móvil)
       let coverTimer = 0;
       const refit = () => {
         clearTimeout(coverTimer);
@@ -1001,7 +996,7 @@ export class Home {
           const lay = this._coverLayout();
           this._useCoverLayout(lay);
           const crop = this._pubCrop(this._coverMapa(), lay.W, lay.H);
-          if (!this.cover.resize(lay.W, lay.H, crop, lay.labels)) this.cover.setCrop(crop);
+          if (!this.cover.resize(lay.W, lay.H, crop)) this.cover.setCrop(crop);
         }, 200);
       };
       if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover.parentElement);
@@ -1496,53 +1491,30 @@ export class Home {
   }
 
   /**
-   * Forma del mapa de la portada según dónde está: en el ordenador, la franja
-   * alta a la derecha de la línea dorada (la izquierda la corta la diagonal y
-   * la ficha de la partida tapa la mitad de abajo); en la tableta y el móvil,
-   * una franja a todo el ancho bajo los botones, con el lienzo a su proporción.
-   * `spot`: dónde cae la región de la partida; `labels`: dónde se rotula (sin
-   * pisar la píldora de «Partida pública» de arriba a la derecha).
+   * Forma del lienzo de la portada: la del recuadro de la partida pública
+   * (alto a la derecha de la línea dorada en el ordenador; franja bajo los
+   * botones en la tableta y el móvil), con sus píxeles por la densidad de la
+   * pantalla (hasta 2 y sin pasar de ~1,4 Mpx) para que el relieve se vea
+   * nítido. `spot`: dónde cae la región de la partida, que llena casi toda la
+   * tarjeta (arriba, la diagonal; abajo, los datos, que dejan ver algo detrás).
    */
   _coverLayout() {
     const box = $('portada-mapa')?.parentElement;
+    const bw = box?.offsetWidth || 0;
+    const bh = box?.offsetHeight || 0;
+    if (bw < 40 || bh < 40) return { W: 560, H: 640, spot: coverSpot(false, 625) };
     const stacked = typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
-    if (!stacked || !box?.offsetWidth) {
-      return {
-        W: 560,
-        H: 640,
-        // El mapa de la partida llena todo lo que queda sobre la ficha (a la izquierda, arriba, lo corta la diagonal)
-        spot: { x0: 0.12, x1: 1, y0: 0.02, y1: 0.62 },
-        labels: { labelFrom: 0.17, labelTo: 0.97, labelMaxY: 0.6, labelAvoid: { x0: 0.5, x1: 1, y0: 0, y1: 0.1 } },
-      };
-    }
-    // Proporción del hueco en pasos de 0,05 (para no repintar por cada píxel)
-    const ratio = Math.max(0.4, Math.min(1.3, Math.round((box.offsetHeight / box.offsetWidth) * 20) / 20));
-    // En el teléfono, menos píxeles de lienzo: los rótulos salen a un tamaño legible
-    const W = box.offsetWidth < 520 ? 480 : 640;
-    const H = Math.round(W * ratio);
-    if (ratio < 0.75) {
-      // Tableta: franja ancha; la ficha ocupa la izquierda y el mapa de la partida llena la derecha
-      return {
-        W,
-        H,
-        wide: true,
-        spot: { x0: 0.42, x1: 1, y0: 0.08, y1: 1 },
-        labels: { labelFrom: 0.44, labelTo: 0.98, labelMaxY: 0.95, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.24 } },
-      };
-    }
-    // Móvil: el mapa de la partida llena la parte de arriba, sobre la ficha
+    const s = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(1.4e6 / (bw * bh)));
     return {
-      W,
-      H,
-      spot: { x0: 0, x1: 1, y0: 0.06, y1: 0.5 },
-      labels: { labelFrom: 0.03, labelTo: 0.97, labelMaxY: 0.48, labelAvoid: { x0: 0.6, x1: 1, y0: 0, y1: 0.13 } },
+      W: Math.max(8, Math.round((bw * s) / 8) * 8),
+      H: Math.max(8, Math.round((bh * s) / 8) * 8),
+      spot: coverSpot(stacked, bh),
     };
   }
 
-  /** Toma la forma: el encuadre de las regiones y, en la franja ancha, la ficha a la izquierda. */
+  /** Toma la forma: el encuadre de las regiones. */
   _useCoverLayout(lay) {
     this._coverSpot = lay.spot;
-    $('portada-mapa')?.parentElement.classList.toggle('mapa-ancho', !!lay.wide);
   }
 
   /** El mapa que enseña la portada: el de la partida pública que se ve. */

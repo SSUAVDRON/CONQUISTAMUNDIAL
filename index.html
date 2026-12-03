@@ -58,7 +58,7 @@
       "./src/game.js": "./src/game.js?v=29701ba0e1",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=7e4ffca8ae",
+      "./src/home.js": "./src/home.js?v=82a2883cc0",
       "./src/icons.js": "./src/icons.js?v=0563f674ae",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -84,12 +84,12 @@
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=8d7352dfc8",
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=7f10737453",
       "./src/player.js": "./src/player.js?v=5c12dbf79c",
-      "./src/portada.js": "./src/portada.js?v=b9b3e1c8f3",
+      "./src/portada.js": "./src/portada.js?v=268ed07b15",
       "./src/presentacion.js": "./src/presentacion.js?v=a2e37e14bc",
       "./src/presumir.js": "./src/presumir.js?v=0c82b52d18",
       "./src/profile.js": "./src/profile.js?v=31631675c7",
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=1fcad795e3",
-      "./src/publicas-ui.js": "./src/publicas-ui.js?v=01d22885b6",
+      "./src/publicas-ui.js": "./src/publicas-ui.js?v=405e75c1db",
       "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rango-fin.js": "./src/rango-fin.js?v=e1fa6c87a4",
@@ -121,7 +121,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=98211f49d8">
+  <link rel="stylesheet" href="css/estilo.css?v=deae018566">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -252,16 +252,14 @@
           <canvas class="heroe-escena" id="heroe-escena" aria-hidden="true"></canvas>
           <div class="heroe-mapa">
             <canvas class="portada-arte" id="portada-mapa" width="560" height="640" aria-hidden="true"></canvas>
-            <!-- Partida pública: una cada minuto, en línea, libre (sin rango) y con reglas al azar; el mapa de detrás va a su región (src/publicas.js, src/publicas-ui.js) -->
+            <!-- Partida pública: una cada minuto, en línea, libre (sin rango) y con reglas al azar; de fondo, el relieve de su mapa (src/publicas.js, src/publicas-ui.js, src/portada.js) -->
             <section class="publicas" id="publicas" aria-labelledby="pub-mapa">
               <span class="pub-linea" aria-hidden="true"></span>
-              <header class="pub-cab">
+              <header class="pub-cab" title="Partidas públicas: jugadores conectados ahora">
                 <span class="pub-vivo" aria-hidden="true"><i></i></span>
-                <span class="pub-cab-txt">Partida pública</span>
-                <span class="pub-red" id="pub-red" title="Jugadores conectados ahora"></span>
+                <span class="pub-red" id="pub-red">En directo</span>
               </header>
               <div class="pub-cuerpo" id="pub-cuerpo"></div>
-              <span class="pub-barra" aria-hidden="true"><i id="pub-barra"></i></span>
             </section>
           </div>
           <div class="heroe-texto">

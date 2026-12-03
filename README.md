@@ -13,24 +13,24 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
 **Partida pública en la portada, una cada minuto (3-dic-2026).**
 
-- En el inicio, en el mapa de la derecha de «Conquista el mundo», la
-  **partida pública** que admite gente ahora, integrada en el propio mapa:
-  el fondo es el **mapa donde se va a jugar**, que llena todo el hueco de
-  lado a lado, sin recuadro: Sudamérica, el Mediterráneo, Asia o el Mundo
-  entero, con sus países rotulados (los de fuera del mapa de la partida, sin
-  rótulo). Si su forma no es la del hueco, se recorta como mucho un 10 % por
-  los lados y el resto es lo que lo rodea de verdad. Al cambiar de partida
-  viaja a la siguiente con un fundido. La ficha se lee sobre la parte baja,
-  que se oscurece. Arriba a la derecha, «● Partida pública» y cuántos hay en
-  línea.
-- **Todo el recuadro es el botón**: un clic o un toque en cualquier sitio
-  (el mapa, el nombre, los datos) te une. Con el ratón encima el mapa se
-  acerca y se aclara. «Unirse» sigue para quien usa el teclado.
+- En el inicio, en el recuadro de la derecha de «Conquista el mundo», la
+  **partida pública** que admite gente ahora, como un cartel: de fondo, el
+  **relieve del mapa donde se va a jugar** a toda la tarjeta, limpio (sin
+  países, rótulos ni flechas): Sudamérica, el Mediterráneo, Asia o el Mundo
+  entero, nítido a la resolución de la pantalla. Abajo, sobre una sombra
+  suave, «Únete a la siguiente partida», el **nombre del mapa** en grande con
+  sus etiquetas (modalidad, reglas y naciones), los **jugadores dentro con su
+  barra** («3/16») y, a la derecha, un **anillo grande con los segundos** que
+  faltan («34s · Empieza en»). Arriba a la derecha, cuántos hay en línea.
+- **Toda la tarjeta es el botón**: un clic o un toque en cualquier sitio te
+  une (no hay botón a la vista). Con el ratón encima el mapa se acerca y se
+  aviva y la flecha del aviso avanza. Con el teclado, «Unirse» está ahí y al
+  llegar a él se marca la tarjeta.
 - **Una cada minuto, de una en una.** Tienes ese minuto para entrar: el
-  anillo de la cuenta atrás se vacía y la barra del borde de abajo también.
-  A su hora empieza con los que hayan entrado (si no hay nadie más, contra la
-  IA con las mismas reglas) y sale la siguiente. Los últimos 5 s el botón
-  dice «Empezando…».
+  anillo de la cuenta atrás se vacía. A su hora empieza con los que hayan
+  entrado (si no hay nadie más, contra la IA con las mismas reglas) y sale la
+  siguiente con un fundido del mapa. Los últimos 5 s ya no se entra
+  («Empezando… la siguiente, en nada»).
 - Las modalidades se turnan: **Frente continental** (un continente u Oriente
   Medio, hasta 16; azul), **Relámpago** (una región: Mediterráneo, Caribe,
   Sudeste Asiático, Extremo Oriente o Asia del Sur, hasta 8; fuego) y
@@ -40,11 +40,11 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
   decisivas: perfil Clásico con 0–2 añadidos de entre tropas ×2, 10 minutos,
   oro inicial, oro ×2 sin bombas, sin bombas, sin alianzas, tregua de 1 minuto
   y sin buques. Victoria al 50 % de siempre. Sin rango.
-- Dentro: el anillo se dora, salen las iniciales de quién hay, «Salir» y el
-  estado. Fuera de «Jugar», una píldora dice en cuál estás y cuánto falta.
-- En la tableta y el móvil el mapa baja bajo los botones como una franja
-  inclinada con la línea dorada, y la ficha encima (en la tableta, a la
-  izquierda y la región a la derecha).
+- Dentro: «Estás dentro», el anillo se dora, salen las iniciales de quién
+  hay, cómo va y «Salir». Fuera de «Jugar», una píldora dice en cuál estás y
+  cuánto falta.
+- En la tableta y el móvil la tarjeta baja bajo los botones como una franja
+  inclinada con la línea dorada, con la misma disposición.
 - Detalles en [Partidas públicas](#partidas-públicas).
 
 **Entrar con Google y Apple (3-dic-2026).**
@@ -1040,31 +1040,35 @@ Sin servidor propio: todo sale del reloj.
   hora juega contra la IA con la misma configuración. Quien llega con la
   cuenta atrás ya en marcha vuelve a la portada con un aviso para entrar en
   la siguiente.
-- **En la portada**: la ficha va dentro del mapa de la derecha (`.heroe-mapa`).
-  El mapa es el del mundo (`CoverArt`, `src/portada.js`) y `regionCrop` lo
-  encuadra en la región del mapa de la partida (`REAL_MAP_BOUNDS`, en
-  `src/config.js`, las mismas coordenadas que `herramientas/mapas.js`); al
-  cambiar de partida pasa a la nueva con un fundido y un leve zum, y la
-  siguiente se pinta antes, en reposo, para que el cambio no dé tirones. El
-  lienzo toma la forma de su hueco: alto en el ordenador (la región arriba,
-  la ficha abajo), franja ancha en la tableta (región a la derecha) y franja
-  casi cuadrada en el móvil (región arriba). `regionCrop` hace que el mapa de
-  la partida llene ese hueco (`spot`: lo que no tapan la ficha ni la
-  diagonal): entre «cabe entero» y «llena el hueco», con un 90 % de la región
-  a la vista como mínimo (`FILL_MIN`). Lo centra en el hueco y no sale del
-  mundo si puede, pero nunca a costa de sacar la región del hueco (una región
-  en el borde, como Sudamérica, ya no baja bajo la ficha); lo que caiga fuera
-  del mundo se pinta del mismo mar, sin costura. Devuelve también el
-  rectángulo de la región (`area`): rótulos, batallas y barcos van dentro.
+- **En la portada**: la tarjeta es el recuadro del mapa de la derecha
+  (`.heroe-mapa`). De fondo, el mapa del mundo (`CoverArt`, `src/portada.js`)
+  pintado con el relieve del juego (`paintMapPreview`) y nada encima;
+  `regionCrop` lo encuadra en la región del mapa de la partida
+  (`REAL_MAP_BOUNDS`, en `src/config.js`, las mismas coordenadas que
+  `herramientas/mapas.js`). Al cambiar de partida pasa a la nueva con un
+  fundido y un leve zum (solo entonces se dibuja: no hay animación continua),
+  y la siguiente se pinta antes, en reposo, para que el cambio no dé tirones.
+  El lienzo tiene la forma y los píxeles del recuadro (por la densidad de la
+  pantalla, hasta 2 y sin pasar de ~1,4 Mpx). `coverSpot` dice dónde cae la
+  región: casi toda la tarjeta, menos la diagonal de arriba y algo de los
+  datos de abajo. `regionCrop` hace que la región llene ese hueco: entre
+  «cabe entera» y «llena el hueco», con un 90 % de la región a la vista como
+  mínimo (`FILL_MIN`). La centra en el hueco y no sale del mundo si puede,
+  pero nunca a costa de sacar la región del hueco (una región en el borde,
+  como Sudamérica, no baja bajo los datos); lo que caiga fuera del mundo se
+  pinta del mismo mar, sin costura.
   Pruebas: `tests/portada.test.js`.
-- **Unirse con un clic**: `PublicasUI` escucha el clic en todo el recuadro
+- **Unirse con un clic**: `PublicasUI` escucha el clic en toda la tarjeta
   (salvo en sus botones) y entra si se puede (`_canJoin`: hay partida, red,
-  no estás dentro y faltan más de 5 s). Entonces el recuadro lleva la clase
+  no estás dentro y faltan más de 5 s). Entonces la tarjeta lleva la clase
   `se-puede` (cursor de mano, mapa que se acerca y se aclara con el ratón).
-- **En la ficha**: modalidad, mapa, naciones, IA y plazas, sus reglas, el
-  anillo de la cuenta atrás, «Unirse», cuántos hay dentro (por los anuncios
-  del vestíbulo, con el id de la partida), sus iniciales con su color, «Sé el
-  primero» o «Sin conexión»; si estás dentro, «Salir» y el estado de la sala.
+  «Unirse» es un botón solo para el teclado y los lectores de pantalla.
+- **En la tarjeta**: el aviso («Únete a la siguiente partida», «Estás
+  dentro», «Entrando en la sala…», «¡Empieza ya!», «Sin conexión»), el mapa,
+  sus etiquetas (modalidad, reglas o «Clásica», naciones de la IA), cuántos
+  hay dentro de cuántos con su barra (por los anuncios del vestíbulo, con el
+  id de la partida) y sus iniciales con su color si estás dentro, y el anillo
+  de los segundos que faltan; si estás dentro, cómo va la sala y «Salir».
   La lista de salas de Multijugador no enseña estas salas.
 - Al acabar una partida pública, el fin ofrece «Volver al inicio» (sin
   revancha: la siguiente ya está en la portada).

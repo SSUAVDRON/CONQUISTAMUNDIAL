@@ -1,12 +1,12 @@
-// Partida pública de la portada: vive en la parte del mapa del cartel de
-// inicio (a la derecha de la línea dorada; en el móvil, debajo de los
-// botones). Se ve una cada vez, con un minuto para entrar: su modalidad, el
-// nombre del mapa, naciones y dificultad, reglas al azar, cuántos hay dentro y
-// la cuenta atrás. El mapa de detrás va a su región (lo mueve home.js con
-// onLobby). Pulsar en cualquier parte de la zona (o «Unirse») te mete en su
-// sala y la zona pasa a «Estás dentro» con
-// los jugadores que hay; puedes moverte por el menú mientras (el aviso
-// flotante lo recuerda) y la partida empieza sola a su hora.
+// Partida pública de la portada, como un cartel: de fondo, el relieve de su
+// mapa (lo pinta src/portada.js; home.js lo cambia con onLobby) y abajo sus
+// datos: «Únete a la siguiente partida», el nombre del mapa con su modalidad
+// y sus reglas, cuántos hay dentro (con su barra) y, a la derecha, un anillo
+// grande con los segundos que faltan. Se ve una cada vez, con un minuto para
+// entrar. Pulsar en cualquier parte de la tarjeta te mete en su sala (para
+// el teclado hay un botón «Unirse» que solo se ve al llegar a él) y pasa a
+// «Estás dentro» con los jugadores que hay; puedes moverte por el menú
+// mientras (el aviso flotante lo recuerda) y la partida empieza sola a su hora.
 import { PUBLIC_CUTOFF_MS, PUBLIC_PERIOD_MS, countdownText, publicLobby, publicNow } from './publicas.js';
 
 function el(tag, attrs = {}, ...children) {
@@ -43,9 +43,12 @@ const LANE_ICONS = {
   // Rayo
   relampago: 'M13.5 2.5L4.5 13.5h6l-1 8 9-11h-6z',
 };
+/** Nombre corto de cada modalidad, para su etiqueta. */
+const LANE_SHORT = { mundial: 'Mundial', continental: 'Continental', relampago: 'Relámpago' };
 const PEOPLE = 'M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11zM2.8 19.5c.3-3.4 2.9-5.6 6.2-5.6s5.9 2.2 6.2 5.6M16 4.8a3 3 0 0 1 0 5.8M18.2 13.9c1.8.7 2.9 2.6 3 5.6';
-/** Circunferencia del anillo de la cuenta atrás (r = 25). */
-const RING = 2 * Math.PI * 25;
+const CHEVRON = 'M9 5l7 7-7 7';
+/** Circunferencia del anillo de la cuenta atrás (r = 44 en un lienzo de 100). */
+const RING = 2 * Math.PI * 44;
 
 /** Color de fondo legible para la inicial de un jugador. */
 function safeColor(c) {
@@ -62,7 +65,6 @@ export class PublicasUI {
   constructor(box, { onJoin, onLeave, onLobby, onUpcoming, visible, onTick } = {}) {
     this.box = box;
     this.body = box.querySelector('#pub-cuerpo');
-    this.bar = box.querySelector('#pub-barra');
     this.onJoin = onJoin;
     this.onLeave = onLeave;
     this.onLobby = onLobby || null;
@@ -77,8 +79,8 @@ export class PublicasUI {
     this.refs = null;
     this._upcoming = null;
     this._timer = 0;
-    // Toda la zona (el mapa y la ficha) se pulsa para entrar; el botón sigue
-    // ahí para el teclado y como aviso de que se puede
+    // Toda la tarjeta (el mapa y los datos) se pulsa para entrar; el botón
+    // «Unirse» queda para el teclado y los lectores de pantalla
     box.addEventListener('click', (e) => {
       if (e.target.closest('button, a, input, select')) return;
       if (this._canJoin()) this.onJoin?.(this.lobby.id);
@@ -155,42 +157,53 @@ export class PublicasUI {
     }
     this.box.classList.toggle('dentro', joined);
     const refs = {};
-    const chips = lobby.variants.length
-      ? lobby.variants.map((v) => el('span', { class: `pub-chip v-${v.id}`, title: v.largo, text: v.corto }))
-      : [el('span', { class: 'pub-chip v-clasico', title: 'Las reglas de siempre', text: 'Reglas clásicas' })];
+    // Etiquetas: la modalidad, las reglas al azar (o las de siempre) y contra quién
+    const chips = [
+      el('span', { class: 'pub-chip carril', title: `${lobby.nombre}: ${lobby.lema}` }, icon(LANE_ICONS[lobby.lane] || LANE_ICONS.mundial, { fill: lobby.lane === 'relampago' }), LANE_SHORT[lobby.lane] || lobby.nombre),
+      ...(lobby.variants.length
+        ? lobby.variants.map((v) => el('span', { class: `pub-chip v-${v.id}`, title: v.largo, text: v.corto }))
+        : [el('span', { class: 'pub-chip v-clasico', title: 'Las reglas de siempre', text: 'Clásica' })]),
+      el('span', { class: 'pub-chip v-ia', title: `${lobby.bots} naciones de la IA (${lobby.dificultadNombre}); sin rango`, text: `${lobby.bots} naciones` }),
+    ];
     // Anillo de la cuenta atrás: se vacía en el minuto que hay para entrar
-    const ring = svgEl('svg', { viewBox: '0 0 60 60', 'aria-hidden': 'true' });
-    ring.append(svgEl('circle', { class: 'pub-anillo-fondo', cx: 30, cy: 30, r: 25 }));
-    refs.arco = svgEl('circle', { class: 'pub-anillo', cx: 30, cy: 30, r: 25, 'stroke-dasharray': RING.toFixed(2), transform: 'rotate(-90 30 30)' });
+    const ring = svgEl('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+    ring.append(svgEl('circle', { class: 'pub-anillo-fondo', cx: 50, cy: 50, r: 44 }));
+    refs.arco = svgEl('circle', { class: 'pub-anillo', cx: 50, cy: 50, r: 44, 'stroke-dasharray': RING.toFixed(2), transform: 'rotate(-90 50 50)' });
     ring.append(refs.arco);
     refs.reloj = el('b', { class: 'pub-reloj-num' });
-    refs.relojBox = el('div', { class: 'pub-reloj', role: 'timer', title: 'Tiempo para entrar: a su hora empieza con los que haya' }, ring, refs.reloj);
+    refs.relojTxt = el('small', { class: 'pub-reloj-txt' });
+    refs.relojBox = el('div', { class: 'pub-reloj', role: 'timer', title: 'Tiempo para entrar: a su hora empieza con los que haya' }, ring, el('span', { class: 'pub-reloj-dentro' }, refs.reloj, refs.relojTxt));
+    // «Unirse» para el teclado (la tarjeta entera ya se pulsa); «Salir», a la vista cuando estás dentro
     refs.btn = el(
       'button',
       {
         type: 'button',
-        class: joined ? 'pub-salir' : 'pub-unirse principal',
+        class: joined ? 'pub-salir' : 'pub-unirse',
         'aria-label': joined ? `Salir de la partida de ${lobby.mapaNombre}` : `Unirse a ${lobby.nombre} en ${lobby.mapaNombre}`,
         onclick: () => (this.joined?.lobby.id === lobby.id ? this.onLeave?.() : this.onJoin?.(lobby.id)),
       },
       joined ? 'Salir' : 'Unirse',
     );
-    refs.gente = el('span', { class: 'pub-gente-txt' });
+    refs.aviso = el('span', { class: 'pub-aviso-txt' });
+    refs.gente = el('b', { class: 'pub-gente-txt' });
     refs.avatares = el('span', { class: 'pub-avatares', 'aria-hidden': 'true' });
-    refs.estado = el('small', { class: 'pub-estado', 'aria-live': 'polite' });
-    this.body.replaceChildren(
-      el('div', { class: 'pub-modo' }, icon(LANE_ICONS[lobby.lane] || LANE_ICONS.mundial, { fill: lobby.lane === 'relampago' }), el('span', { text: lobby.nombre })),
-      el('h2', { class: 'pub-mapa', id: 'pub-mapa', text: lobby.mapaNombre }),
-      el('p', { class: 'pub-datos', text: `${lobby.bots} naciones · ${lobby.dificultadNombre} · hasta ${lobby.plazas} jugadores` }),
-      el('div', { class: 'pub-chips' }, ...chips),
-      el('div', { class: 'pub-accion' }, refs.relojBox, el('div', { class: 'pub-accion-der' }, refs.btn, el('span', { class: 'pub-gente' }, icon(PEOPLE), refs.avatares, refs.gente))),
-      refs.estado,
-      el('p', { class: 'pub-pie', text: 'Sin rango · reglas al azar · si a su hora no hay nadie más, contra la IA' }),
+    refs.plazas = el('i');
+    refs.estado = el('span', { class: 'pub-estado-txt', 'aria-live': 'polite' });
+    refs.estadoBox = el('p', { class: 'pub-estado' }, refs.estado, joined ? refs.btn : null);
+    const info = el(
+      'div',
+      { class: 'pub-info' },
+      el('p', { class: 'pub-aviso' }, refs.aviso, icon(CHEVRON)),
+      el('div', { class: 'pub-titulo' }, el('h2', { class: 'pub-mapa', id: 'pub-mapa', text: lobby.mapaNombre }), el('div', { class: 'pub-chips' }, ...chips)),
+      el('div', { class: 'pub-gente', title: `Jugadores dentro (hasta ${lobby.plazas}); si a su hora no hay nadie más, contra la IA` }, icon(PEOPLE), refs.gente, refs.avatares, el('span', { class: 'pub-plazas', 'aria-hidden': 'true' }, refs.plazas)),
+      refs.estadoBox,
     );
+    this.body.replaceChildren(...[info, refs.relojBox, joined ? null : refs.btn].filter(Boolean));
     this.refs = refs;
+    // La nueva entra con su animación (y el mapa de detrás va a su región);
+    // al entrar o salir de la misma, sin repetirla
+    this.body.classList.remove('cambia');
     if (changed) {
-      // La nueva entra con su animación (y el mapa de detrás va a su región)
-      this.body.classList.remove('cambia');
       void this.body.offsetWidth;
       this.body.classList.add('cambia');
     }
@@ -198,7 +211,7 @@ export class PublicasUI {
     this.update();
   }
 
-  /** Cifras vivas: cuenta atrás, anillo, barra, jugadores y estado de la tuya. */
+  /** Cifras vivas: cuenta atrás, anillo, jugadores (y su barra) y estado de la tuya. */
   update() {
     const lobby = this.lobby;
     const r = this.refs;
@@ -209,12 +222,15 @@ export class PublicasUI {
     const st = joined && !joined.sala.observer ? joined.sala.status() : null;
     const n = st ? st.total : this.counts.get(lobby.id)?.jugadores || 0;
     const frac = Math.max(0, Math.min(1, left / PUBLIC_PERIOD_MS));
-    setText(r.reloj, countdownText(left));
+    const closed = left <= PUBLIC_CUTOFF_MS;
+    setText(r.reloj, left >= 60000 ? countdownText(left) : `${Math.ceil(left / 1000)}s`);
+    setText(r.relojTxt, joined?.estado === 'cuenta' || left <= 0 ? '¡Ya!' : 'Empieza en');
     r.arco.setAttribute('stroke-dashoffset', (RING * (1 - frac)).toFixed(2));
     r.relojBox.classList.toggle('pronto', left <= 10000);
-    if (this.bar) this.bar.style.transform = `scaleX(${frac.toFixed(4)})`;
     this.box.classList.toggle('con-gente', n > 0);
-    // Jugadores: en la tuya, sus iniciales con su color; si no, la cifra del vestíbulo
+    // Jugadores: cuántos de cuántos, con su barra; en la tuya, sus iniciales con su color
+    setText(r.gente, this.net === null && !joined ? 'Sin conexión' : `${n}/${lobby.plazas}`);
+    r.plazas.style.transform = `scaleX(${Math.min(1, n / lobby.plazas).toFixed(4)})`;
     if (st) {
       const key = st.players.map((p) => `${p.peer}:${p.name}:${p.color}`).join('|');
       if (r._avKey !== key) {
@@ -229,30 +245,30 @@ export class PublicasUI {
       r._avKey = '';
       r.avatares.replaceChildren();
     }
-    setText(r.gente, n > 0 ? `${n}/${lobby.plazas} dentro` : this.net === null ? 'Sin conexión' : 'Sé el primero en entrar');
-    // La tuya: entrando, esperando o empezando
+    // Lo de arriba: la invitación o cómo va la tuya
+    let aviso = 'Únete a la siguiente partida';
     let estado = '';
     if (joined) {
-      if (joined.estado === 'entrando') estado = 'Entrando en la sala…';
-      else if (joined.estado === 'cuenta') estado = '¡Empieza ya!';
-      else if (joined.status) estado = joined.status;
-      else if (n <= 1) estado = 'Estás dentro. Si no viene nadie más, juegas contra la IA.';
-      else estado = `Estás dentro con ${n - 1} ${n - 1 === 1 ? 'jugador más' : 'jugadores más'}.`;
-    }
+      if (joined.estado === 'entrando') aviso = 'Entrando en la sala…';
+      else if (joined.estado === 'cuenta') aviso = '¡Empieza ya!';
+      else aviso = 'Estás dentro';
+      if (joined.status) estado = joined.status;
+      else if (joined.estado === 'entrando' || joined.estado === 'cuenta') estado = '';
+      else if (n <= 1) estado = 'Si no viene nadie más, juegas contra la IA.';
+      else estado = `Con ${n - 1} ${n - 1 === 1 ? 'jugador más' : 'jugadores más'}.`;
+    } else if (this.net === null) aviso = 'Sin conexión: vuelve a intentarlo luego';
+    else if (closed) aviso = 'Empezando… la siguiente, en nada';
+    setText(r.aviso, aviso);
     setText(r.estado, estado);
-    r.estado.hidden = !estado;
+    r.estadoBox.hidden = !joined;
     this.box.classList.toggle('entrando', !!joined && joined.estado === 'entrando');
     this.box.classList.toggle('empieza', !!joined && joined.estado === 'cuenta');
     this.box.classList.toggle('se-puede', this._canJoin(now));
+    this.box.classList.toggle('cerrada', !joined && closed);
     // Sin tiempo para entrar (los últimos segundos) o sin red: el botón espera a la siguiente
-    if (!joined) {
-      const closed = left <= PUBLIC_CUTOFF_MS;
-      r.btn.disabled = closed || this.net === null;
-      setText(r.btn, closed ? 'Empezando…' : 'Unirse');
-    }
+    if (!joined) r.btn.disabled = closed || this.net === null;
     const red = this.box.querySelector('#pub-red');
-    if (this.online != null) setText(red, `${this.online} en línea`);
-    red.hidden = this.online == null;
+    setText(red, this.online != null ? `${this.online} en línea` : 'En directo');
   }
 
   /** Para el aviso flotante: tu partida y cuánto le falta. */

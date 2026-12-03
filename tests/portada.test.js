@@ -1,17 +1,22 @@
 // Fondo de la partida pública en la portada: el mapa de la partida llena el hueco
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regionCrop } from '../src/portada.js';
+import { coverSpot, regionCrop } from '../src/portada.js';
 import { REAL_MAP_BOUNDS } from '../src/config.js';
 
 // Un mundo como el de la portada (solo cuentan su tamaño y sus latitudes)
 const WORLD = { w: 2000, h: 1000, lat: REAL_MAP_BOUNDS.mundo.lat };
-// Los huecos de `_coverLayout` (src/home.js): ordenador, tableta (franja ancha) y móvil
+// Los huecos de `_coverLayout` (src/home.js), con el lienzo al doble de la
+// tarjeta: ordenador (alta), ordenador estrecho, tableta (franja ancha),
+// móvil, iPhone SE y móvil en horizontal
+const card = (w, h, stacked) => ({ W: w * 2, H: h * 2, spot: coverSpot(stacked, h) });
 const LAYOUTS = {
-  ordenador: { W: 560, H: 640, spot: { x0: 0.12, x1: 1, y0: 0.02, y1: 0.62 } },
-  tableta: { W: 640, H: 320, spot: { x0: 0.42, x1: 1, y0: 0.08, y1: 1 } },
-  movil: { W: 480, H: 528, spot: { x0: 0, x1: 1, y0: 0.06, y1: 0.5 } },
-  movilPequeno: { W: 480, H: 600, spot: { x0: 0, x1: 1, y0: 0.06, y1: 0.5 } },
+  ordenador: card(552, 625, false),
+  ordenadorEstrecho: card(440, 560, false),
+  tableta: card(780, 420, true),
+  movil: card(388, 420, true),
+  movilPequeno: card(351, 400, true),
+  horizontal: card(860, 300, true),
 };
 
 /** La región en píxeles del lienzo: [x0, y0, x1, y1]. */
