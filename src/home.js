@@ -42,6 +42,8 @@ import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './compe
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { estClass } from './estandartes.js';
+import { PublicasUI } from './publicas-ui.js';
+import { publicCounts } from './publicas.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
 const COLLECTION = [
@@ -1116,8 +1118,18 @@ export class Home {
     // Tu insignia grande: un destello la cruza de vez en cuando
     this._shine = new BadgeShine($('cp-insignia'), () => this.view === 'competitivo' && this.menuVisible());
     this.search = null;
-    $('bp-ir').addEventListener('click', () => this.go('competitivo'));
-    $('bp-cancelar').addEventListener('click', () => this.h.onFindMatch?.());
+    // Partidas públicas de la portada (en el tercio derecho del héroe)
+    this.pubUI = new PublicasUI($('publicas'), {
+      onJoin: (id) => this.h.onPublicJoin?.(id),
+      onLeave: () => this.h.onPublicLeave?.(),
+      // Lo primero que se ve en la portada: sus miniaturas pasan delante de las de las galerías
+      thumb: (id, w) => lazyThumb(id, w, true),
+      visible: () => this.menuVisible() && this.view === 'jugar' && !document.hidden,
+      onTick: () => this.pubUI.joined && this._renderPill(),
+    });
+    this.pubUI.start();
+    $('bp-ir').addEventListener('click', () => this.go(this._pillMode === 'publica' ? 'jugar' : 'competitivo'));
+    $('bp-cancelar').addEventListener('click', () => (this._pillMode === 'publica' ? this.h.onPublicLeave?.() : this.h.onFindMatch?.()));
     $('btn-repetir').addEventListener('click', () => this._replay());
     $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
     // ¿Nuevo aquí? (A5): la partida guiada, o «no, gracias» (no vuelve a salir)
@@ -2724,11 +2736,23 @@ export class Home {
     const pill = $('busqueda-pill');
     const sala = this.party?.sala || null;
     const hunt = sala ? this._partyHunt(sala) : null;
-    const mode = this.search ? 'buscar' : hunt ? 'rivales' : sala ? 'escuadra' : '';
-    const show = !!mode && this.menuVisible() && this.view !== 'competitivo';
+    const pub = !this.search && !sala ? this.pubUI?.pill() : null;
+    const mode = this.search ? 'buscar' : hunt ? 'rivales' : sala ? 'escuadra' : pub ? 'publica' : '';
+    this._pillMode = mode;
+    const show = !!mode && this.menuVisible() && this.view !== (mode === 'publica' ? 'jugar' : 'competitivo');
     if (pill.hidden === show) pill.hidden = !show;
     if (!mode) return;
     pill.dataset.modo = mode;
+    if (mode === 'publica') {
+      if ($('bp-texto').textContent !== pub.texto) $('bp-texto').textContent = pub.texto;
+      if ($('bp-tiempo').textContent !== pub.tiempo) $('bp-tiempo').textContent = pub.tiempo;
+      $('bp-cancelar').hidden = false;
+      $('bp-cancelar').setAttribute('aria-label', 'Salir de la partida pública');
+      $('bp-tiempo').hidden = false;
+      $('bp-escuadra').hidden = true;
+      return;
+    }
+    $('bp-cancelar').setAttribute('aria-label', 'Cancelar la búsqueda');
     $('bp-texto').textContent = mode === 'buscar' ? 'Buscando partida' : mode === 'rivales' ? 'Buscando rivales' : 'Tu escuadra';
     $('bp-cancelar').hidden = mode !== 'buscar';
     $('bp-tiempo').hidden = mode === 'escuadra';
@@ -3812,6 +3836,7 @@ export class Home {
   /** kind: 'claude' | 'mqtt' | 'local' | 'connecting' | null; detail: texto opcional. */
   setNetStatus(kind, detail = '') {
     this.netKind = kind;
+    this.pubUI?.setNet(kind === 'connecting' ? 'connecting' : kind || null);
     const chip = $('estado-red');
     const labels = { claude: 'En línea', mqtt: 'En línea', local: 'Prueba entre pestañas', none: 'No disponible', connecting: 'Conectando…' };
     chip.textContent = labels[kind || 'none'];
@@ -3856,8 +3881,10 @@ export class Home {
     box.replaceChildren(...parts);
   }
 
-  setRooms(rooms) {
-    this.rooms = rooms;
+  setRooms(rooms, online = null) {
+    // Las partidas públicas de la portada van en su panel, no en la lista de salas
+    this.rooms = rooms.filter((r) => !r.publica);
+    this.pubUI?.setCounts(publicCounts(rooms), online);
     this.renderRooms();
     if (this.view === 'competitivo') this.renderQueue();
   }
@@ -4561,6 +4588,15 @@ export class Home {
   hideCountdown() {
     clearInterval(this._cdTimer);
     $('sala-cuenta-atras').hidden = true;
+  }
+
+  /**
+   * Tu partida pública (en su tarjeta de la portada y en el aviso flotante):
+   * `sala` null al salir o al empezar. opts: { lobby, estado, status }.
+   */
+  renderPublic(sala, { lobby = null, estado = 'dentro', status = '' } = {}) {
+    this.pubUI?.setRoom(sala, lobby, { estado, status });
+    this._renderPill();
   }
 
   /** Enlace copiado o, si el portapapeles falla, el enlace a la vista para seleccionarlo. */

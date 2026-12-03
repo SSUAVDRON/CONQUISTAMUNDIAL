@@ -173,6 +173,8 @@ export function cleanRoomInfo(raw, fallbackName = 'Sala') {
     grupo: r.grupo === true,
     // Escuadra: quiénes iban juntos al buscar rivales (los demás que entren son rivales)
     escuadra: Array.isArray(r.escuadra) ? r.escuadra.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, MAX_HUMANS) : [],
+    // Partida pública de la portada (src/publicas.js): su id («mundial-123»)
+    publica: typeof r.publica === 'string' && /^[a-z]{3,16}-\d{1,10}$/.test(r.publica) ? r.publica : '',
   };
 }
 
@@ -480,6 +482,7 @@ export class Sala {
    */
   _watchHost() {
     if (!this.room || this.started) return;
+    if (this.isHost && !this.countdown && this._rivalHost()) return this._demote();
     const h = this.host();
     if (h) {
       this._lastHost = { at: Date.now(), peer: h.peer, ajustes: h.presence.ajustes, info: h.presence.info, rev: h.presence.rev, ronda: h.presence.ronda };
@@ -509,6 +512,52 @@ export class Sala {
     this._advertise();
     this.onHostChange?.(true);
     this.onChange?.();
+  }
+
+  /**
+   * ¿Hay otro anfitrión que llegó antes? (las partidas públicas tienen un
+   * código fijo: si dos la abren a la vez, se queda el primero; a igual hora,
+   * el de par menor. Todos comparan lo mismo, así que solo cede uno.)
+   */
+  _rivalHost() {
+    const me = this.myPeer();
+    const mine = this.room.peers().find((p) => p.peer === me);
+    const myAt = Number(mine && mine.presence && mine.presence.desde) || Infinity;
+    return this.room.peers().some((p) => {
+      if (p.peer === me || p.stale || !p.presence || !p.presence.anfitrion || !p.presence.jugador) return false;
+      const at = Number(p.presence.desde) || Infinity;
+      return at < myAt || (at === myAt && p.peer < me);
+    });
+  }
+
+  /** Deja de ser anfitrión (había otro antes) y se sienta como invitado. */
+  _demote() {
+    this.isHost = false;
+    this.admitted = [];
+    this.ready = false;
+    this._advertisedPlayers = undefined;
+    this.transport.lobby.presence({ sala: null });
+    this.room.presence({ anfitrion: false, admitidos: null, ajustes: null, rev: null, info: null, estado: null, listo: null, desde: Date.now() });
+    this.onHostChange?.(false);
+    this.onChange?.();
+  }
+
+  /**
+   * Observador sin anfitrión a la vista (partida pública que nadie ha abierto
+   * todavía): la abre él con la configuración que trae.
+   */
+  async claimHost() {
+    if (!this.room || this.isHost || this.started || this.host()) return false;
+    this.isHost = true;
+    this.observer = false;
+    this.ready = false;
+    this.admitted = [];
+    await this.room.presence({ jugador: this.me, anfitrion: true, listo: null, ajustes: this.settings, rev: this.rev, ronda: this.ronda, info: this.info, estado: 'vestibulo', version: FINGERPRINT, desde: Date.now(), rango: this.rankClaim || null });
+    this._admit();
+    this._advertise();
+    this.onHostChange?.(true, true);
+    this.onChange?.();
+    return true;
   }
 
   /** Invitado: ocupa su plaza (desde la ficha de invitación). */
@@ -649,6 +698,7 @@ export class Sala {
             perfil: this.settings.rules && this.settings.rules.profile,
             victoria: this.settings.rules && this.settings.rules.victory,
             clasificatoria: !!this.settings.clasificatoria,
+            publica: this.info.publica || '',
             version: FINGERPRINT,
             abierta: true,
           }
@@ -678,16 +728,18 @@ export class Sala {
    * conexión o deja de estar listo, se cancela y se vuelve al vestíbulo con el
    * motivo. Devuelve null o el motivo por el que no se puede.
    */
-  beginCountdown() {
+  beginCountdown({ partial = false } = {}) {
     if (!this.isHost || this.started || this.countdown || !this.room) return 'Ya se está preparando el inicio';
     const st = this.status();
-    if (!st.canStart) return st.blockers[0];
+    // Partida pública a su hora: empieza con los que están listos y conectados (no espera a nadie)
+    const who = partial ? st.players.filter((p) => p.ready && !p.stale && p.versionOk) : st.players;
+    if (partial ? who.length < MIN_HUMANS : !st.canStart) return partial ? 'Hace falta al menos otro jugador' : st.blockers[0];
     this.countdown = {
       endsAt: Date.now() + COUNTDOWN_MS,
       seed: (Math.random() * 0xffffffff) >>> 0,
       rev: this.rev,
-      peers: st.players.map((p) => p.peer),
-      names: Object.fromEntries(st.players.map((p) => [p.peer, p.name])),
+      peers: who.map((p) => p.peer),
+      names: Object.fromEntries(who.map((p) => [p.peer, p.name])),
     };
     this.room.presence({ estado: 'cuenta' });
     this._sendCountdown();

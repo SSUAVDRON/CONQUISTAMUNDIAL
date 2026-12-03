@@ -58,7 +58,7 @@
       "./src/game.js": "./src/game.js?v=29701ba0e1",
       "./src/guia.js": "./src/guia.js?v=99a11e73ff",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=3f9b0467db",
+      "./src/home.js": "./src/home.js?v=f0a55bcd0d",
       "./src/icons.js": "./src/icons.js?v=0563f674ae",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -66,7 +66,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=2f145c27e2",
+      "./src/main.js": "./src/main.js?v=12afdc625d",
       "./src/map.js": "./src/map.js?v=c4eb46988d",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -74,7 +74,7 @@
       "./src/minimapa.js": "./src/minimapa.js?v=956c00bdd5",
       "./src/movimiento.js": "./src/movimiento.js?v=db46ab5618",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
-      "./src/multiplayer.js": "./src/multiplayer.js?v=0e82e970b8",
+      "./src/multiplayer.js": "./src/multiplayer.js?v=9b8ba5c442",
       "./src/muralla.js": "./src/muralla.js?v=3859969c4f",
       "./src/musica.js": "./src/musica.js?v=a2c6d17b7f",
       "./src/names.js": "./src/names.js?v=700e2cf33d",
@@ -89,6 +89,8 @@
       "./src/presumir.js": "./src/presumir.js?v=0c82b52d18",
       "./src/profile.js": "./src/profile.js?v=31631675c7",
       "./src/progreso-ui.js": "./src/progreso-ui.js?v=1fcad795e3",
+      "./src/publicas-ui.js": "./src/publicas-ui.js?v=16dc9d545c",
+      "./src/publicas.js": "./src/publicas.js?v=7ae57d19d8",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rango-fin.js": "./src/rango-fin.js?v=e1fa6c87a4",
       "./src/rangos.js": "./src/rangos.js?v=69208f3519",
@@ -119,7 +121,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=e419648e05">
+  <link rel="stylesheet" href="css/estilo.css?v=7ccff8571a">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -279,6 +281,19 @@
               </div>
             </div>
           </div>
+          <!-- Partidas públicas: en línea, libres (sin rango) y con reglas al azar; siempre hay tres a la vista (src/publicas.js, src/publicas-ui.js) -->
+          <aside class="publicas" id="publicas" aria-labelledby="pub-titulo">
+            <header class="pub-cab">
+              <span class="pub-vivo" aria-hidden="true"><i></i></span>
+              <div class="pub-titulos">
+                <h2 id="pub-titulo">Partidas públicas</h2>
+                <small id="pub-sub">En línea · sin rango · entra y juega</small>
+              </div>
+              <span class="pub-red" id="pub-red" title="Jugadores conectados ahora"></span>
+            </header>
+            <ol class="pub-lista" id="pub-lista" aria-live="polite"></ol>
+            <p class="pub-pie" id="pub-pie">Reglas al azar en cada partida. Si a la hora no ha entrado nadie más, juegas contra la IA.</p>
+          </aside>
         </div>
         <!-- Clasificatoria: tu rango de la temporada y las partidas que cuentan -->
         <section class="tarjeta-cuenta" id="tarjeta-cuenta" aria-labelledby="tcu-titulo" hidden>
@@ -1569,6 +1584,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=2f145c27e2"></script>
+  <script type="module" src="./src/main.js?v=12afdc625d"></script>
 </body>
 </html>

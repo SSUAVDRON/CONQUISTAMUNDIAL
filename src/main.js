@@ -30,7 +30,8 @@ import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
 import { connectTransport, RELAY_INDEX, BROKER_NAMES } from './net.js';
-import { NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
+import { COUNTDOWN_MS, MIN_HUMANS, NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
+import { PUBLIC_CLAIM_MS, PUBLIC_CUTOFF_MS, lobbyFromId, publicCounts, publicInfo, publicSettings } from './publicas.js';
 import { MECH_VERSION, PROFILES, startOffsets } from './mecanicas.js';
 import { Diagnostico } from './diagnostico.js';
 
@@ -543,6 +544,7 @@ async function startGame(opts) {
   state.guided = !!opts.guided;
   state.lastOpts = opts.guided ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
   state.challenge = opts.challenge || null;
+  state.pubPlaying = null;
   // Clasificatoria: queda «pendiente» hasta que se aplique su resultado
   state.ranked = opts.ranked || null;
   state.rankedDone = false;
@@ -783,6 +785,11 @@ function leaveOnline() {
   state.sala = null;
   state.online = false;
   if (home.party) home.renderParty(null);
+  if (state.pub) {
+    state.pub = null;
+    clearInterval(state.pubTimer);
+    home.renderPublic(null);
+  }
 }
 
 /**
@@ -793,6 +800,8 @@ function onlineEndActions(ended) {
   if (!state.online) return {};
   const sala = state.sala;
   const host = !!(sala && sala.isHost);
+  // Partida pública de la portada: sin revancha; se vuelve al inicio (y a la siguiente)
+  if (state.pubPlaying) return { nueva: { hidden: true }, menu: { label: ended ? 'Volver al inicio' : 'Salir al inicio' } };
   if (!ended) return { nueva: { hidden: true }, menu: { label: host ? 'Salir (se interrumpe para todos)' : 'Salir a Multijugador' } };
   if (state.ranked || !sala) return { nueva: { hidden: true }, menu: { label: 'Volver a Multijugador' } };
   if (host) return { nueva: { label: 'Abrir revancha', title: 'Vuelve al vestíbulo con el mismo código, mapa y reglas; la próxima ronda tiene semilla nueva' }, menu: { label: 'Salir a Multijugador' } };
@@ -1033,7 +1042,7 @@ function autoMatch(sala) {
  * Invitado: entra como observador y, si se puede, ocupa su plaza (con
  * `auto`, al momento; desde un enlace, tras pulsar «Unirme» en la ficha).
  */
-async function openSala(code, isHost, { settings = null, info = null, auto = true, party = false } = {}) {
+async function openSala(code, isHost, { settings = null, info = null, auto = true, party = false, pub = null } = {}) {
   if (!transport) throw new Error('Sin conexión para el multijugador.');
   if (state.match?.code !== code) {
     state.match = null;
@@ -1042,9 +1051,12 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   leaveOnline();
   const sala = new Sala(transport, { code, isHost, me: { ...myIdentity(), name: roomName(profile.nombre, RECRUIT_TAG) }, settings: settings || defaultRoomSettings(), info });
   state.sala = sala;
-  // (doc-2.4) El anfitrión se fue del vestíbulo: ahora lo eres tú (la sala sigue)
-  sala.onHostChange = () => {
-    if (state.sala === sala) home.flash?.('El anfitrión se ha ido: ahora eres el anfitrión de la sala');
+  // Partida pública de la portada: se espera en la propia portada (su tarjeta)
+  if (pub) state.pub = { lobby: pub, sala };
+  // (doc-2.4) El anfitrión se fue del vestíbulo: ahora lo eres tú (la sala sigue).
+  // En una partida pública da igual quién la abra: sin aviso
+  sala.onHostChange = (on, claimed) => {
+    if (state.sala === sala && on && !claimed && !pub) home.flash?.('El anfitrión se ha ido: ahora eres el anfitrión de la sala');
   };
   // Tu rango, firmado para esta sala (en una clasificatoria, los demás lo usan en el Elo)
   try {
@@ -1066,6 +1078,10 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   };
   const render = (status = '') => {
     if (state.sala !== sala || sala.started) return;
+    if (pub) {
+      renderPublicRoom(sala, status);
+      return;
+    }
     if (sala.observer) {
       let entry = sala.entryState();
       if (auto && entry.estado === 'lista') {
@@ -1110,7 +1126,18 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   sala.onChange = () => {
     render();
     autoMatch(sala);
+    autoPublic(sala);
   };
+  if (pub) {
+    clearInterval(state.pubTimer);
+    state.pubTimer = setInterval(() => {
+      if (state.sala !== sala || sala.started || state.pub?.sala !== sala) clearInterval(state.pubTimer);
+      else {
+        autoPublic(sala);
+        render();
+      }
+    }, 500);
+  }
   // Sala del emparejamiento: comprobar también con el reloj (plazo para que lleguen)
   if (state.match?.code === code) {
     clearInterval(state.matchTimer);
@@ -1141,9 +1168,10 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
     if (state.sala !== sala) return;
     render(`La sala usa otra versión del juego (${theirs}; la tuya, ${mine}). Recargad la página los dos y volved a entrar.`);
   };
-  if (party) home.renderParty(sala, kind, 'Preparando tu escuadra…');
+  if (pub) home.renderPublic(sala, { lobby: pub, estado: 'entrando' });
+  else if (party) home.renderParty(sala, kind, 'Preparando tu escuadra…');
   else home.showLobby();
-  if (!isHost) home.renderEntry(sala, { estado: 'buscando' });
+  if (!isHost && !pub) home.renderEntry(sala, { estado: 'buscando' });
   try {
     await sala.open({ observer: !isHost });
   } catch (err) {
@@ -1155,6 +1183,11 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
         : c === 'limit_reached'
           ? 'Hay demasiadas salas abiertas ahora mismo. Inténtalo en un momento.'
           : 'No se ha podido abrir la sala.';
+    if (pub) {
+      leaveOnline();
+      home.flash?.(`${why} Vuelve a intentarlo en un momento.`);
+      return;
+    }
     if (isHost) {
       if (party) home.renderParty(null);
       else home.hideLobby();
@@ -1165,10 +1198,113 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
     return;
   }
   render();
-  if (!isHost) {
+  if (!isHost && !pub) {
     // Sin anfitrión a la vista: la ficha dirá que la sala no existe o se ha cerrado
     setTimeout(() => state.sala === sala && !sala.started && render(), 12200);
   }
+}
+
+// --------------------------------------------------- partidas públicas
+
+/**
+ * «Unirse» a una partida pública de la portada (src/publicas.js). Si alguien
+ * ya la ha abierto (su anuncio está en el vestíbulo), se entra en su sala;
+ * si no, la abres tú. Mientras, se espera en la propia portada.
+ */
+async function joinPublic(id) {
+  const lobby = lobbyFromId(id, RULES_FINGERPRINT);
+  if (!lobby || state.loading) return;
+  if (state.pub && state.pub.lobby.id === id) return;
+  if (!transport) {
+    home.flash?.(connecting ? 'Conectando con el servidor de partidas… inténtalo en un momento.' : 'Sin conexión con el servidor de partidas. Revisa tu conexión.');
+    return;
+  }
+  if (lobby.startsAt - Date.now() <= PUBLIC_CUTOFF_MS) {
+    home.flash?.('Esa partida ya está empezando: únete a la siguiente.');
+    return;
+  }
+  // El nombre, antes de entrar (es el que ven los demás en la sala)
+  try {
+    await askName();
+  } catch (err) {
+    reportError(err, 'pedir el nombre');
+  }
+  if (state.mm) stopMatchmaking();
+  const hasHost = publicCounts(openRooms(transport)).has(id);
+  sound.play('listo', 0.6, 0);
+  await openSala(lobby.code, !hasHost, { settings: publicSettings(lobby), info: publicInfo(lobby), auto: true, pub: lobby }).catch((err) => {
+    leaveOnline();
+    home.flash?.(err && err.message ? err.message : 'No se ha podido entrar en la partida.');
+  });
+}
+
+/** «Salir» de la partida pública en la que esperas. */
+function leavePublic() {
+  if (!state.pub) return;
+  leaveOnline();
+  sound.play('cancelar', 0.6, 0);
+}
+
+/** Estado de tu partida pública en la portada. */
+function renderPublicRoom(sala, status = '') {
+  const p = state.pub;
+  if (!p || p.sala !== sala) return;
+  if (sala.observer) {
+    const entry = sala.entryState();
+    if (entry.estado === 'lista') {
+      sala.join().then(() => state.pub?.sala === sala && renderPublicRoom(sala));
+      home.renderPublic(sala, { lobby: p.lobby, estado: 'entrando' });
+      return;
+    }
+    if (entry.estado === 'empezada' || entry.estado === 'llena' || entry.estado === 'version') {
+      const why = entry.estado === 'llena' ? 'Esa partida se ha llenado' : entry.estado === 'empezada' ? 'Esa partida acaba de empezar' : 'Esa partida usa otra versión del juego';
+      leaveOnline();
+      home.flash?.(`${why}: únete a la siguiente.`);
+      return;
+    }
+    home.renderPublic(sala, { lobby: p.lobby, estado: 'entrando' });
+    return;
+  }
+  home.renderPublic(sala, { lobby: p.lobby, estado: sala.countdown ? 'cuenta' : 'dentro', status });
+}
+
+/**
+ * Lo que hace tu partida pública con el reloj (cada medio segundo y con cada
+ * cambio de la sala): abrirla si nadie la ha abierto, marcarte listo y, si
+ * eres el anfitrión, empezar a su hora con los que haya (o llena, antes). Si
+ * a la hora no ha venido nadie más, se juega contra la IA con sus reglas.
+ */
+function autoPublic(sala) {
+  const p = state.pub;
+  if (!p || p.sala !== sala || state.sala !== sala || sala.started) return;
+  const lobby = p.lobby;
+  const now = Date.now();
+  if (sala.observer) {
+    // Nadie la ha abierto todavía (o su anuncio era viejo): la abres tú
+    if (!sala.host() && sala.openedAt && now - sala.openedAt >= PUBLIC_CLAIM_MS) sala.claimHost();
+    return;
+  }
+  if (!sala.isHost) {
+    if (!sala.myReadyValid()) sala.setReady(true);
+    // Pasada la hora sin que el anfitrión empiece ni ceda: contra la IA
+    if (now > lobby.startsAt + 15000) soloPublic(lobby, 'La partida no ha llegado a empezar: juegas contra la IA con las mismas reglas.');
+    return;
+  }
+  if (sala.countdown) return;
+  const st = sala.status();
+  const ready = st.players.filter((x) => x.ready && !x.stale && x.versionOk);
+  const full = st.total >= st.seats && ready.length >= st.total;
+  if (!full && now < lobby.startsAt - COUNTDOWN_MS) return;
+  if (ready.length >= MIN_HUMANS) sala.beginCountdown({ partial: true });
+  else if (now >= lobby.startsAt) soloPublic(lobby);
+}
+
+/** Nadie más a la hora: la misma partida contra la IA. */
+function soloPublic(lobby, why = 'Nadie más se ha unido a tiempo: juegas contra la IA con las mismas reglas.') {
+  leaveOnline();
+  const s = publicSettings(lobby);
+  home.flash?.(why, true);
+  startGame({ mapSize: s.mapSize, bots: s.bots, difficulty: s.difficulty, rules: s.rules, title: `${lobby.nombre} · ${lobby.mapaNombre}` });
 }
 
 /**
@@ -1222,11 +1358,24 @@ async function beginOnlineGame(sala, payload, hostPeer) {
   state.match = null;
   clearInterval(state.matchTimer);
   home.renderParty(null);
+  const pub = state.pub && state.pub.sala === sala ? state.pub.lobby : null;
   const myPeer = sala.myPeer();
   const index = payload.players.findIndex((p) => p.peer === myPeer);
   if (index < 0) {
+    if (pub) {
+      leaveOnline();
+      home.flash?.('Llegaste justo cuando empezaba: únete a la siguiente partida pública.');
+      return;
+    }
     home.renderLobby(sala, transport.kind, 'La partida ha empezado sin ti (la sala estaba llena). Crea otra sala.');
     return;
+  }
+  // Partida pública: ya no se espera en la portada
+  state.pubPlaying = pub;
+  if (pub) {
+    state.pub = null;
+    clearInterval(state.pubTimer);
+    home.renderPublic(null);
   }
   state.online = true;
   // Sala clasificatoria: cuenta para el rango (si te rindes o sales, tu puesto de retirada)
@@ -1352,7 +1501,7 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer }) {
     const extra = endExtra('interrumpida');
     extra.motivo = reason === 'abandono' ? 'El anfitrión ha abandonado la partida.' : 'Se ha perdido la conexión con el anfitrión.';
     extra.validez = state.ranked ? 'Clasificatoria anulada: no cuenta para el rango de nadie.' : 'La ronda no se ha completado: queda en tu historial como interrumpida.';
-    extra.actions = { nueva: { hidden: true }, seguir: { hidden: true }, menu: { label: 'Volver a Multijugador' } };
+    extra.actions = { nueva: { hidden: true }, seguir: { hidden: true }, menu: { label: state.pubPlaying ? 'Volver al inicio' : 'Volver a Multijugador' } };
     ui.showEnd('Partida interrumpida', `Se interrumpió a los ${formatTime(extra.stats.seconds)} de partida.`, progress, extra);
   };
   enterGame(game);
@@ -1911,6 +2060,9 @@ const home = new Home(profile, {
     copyText(text, () => home.partyCopied(true), () => home.partyCopied(false, link || code));
   },
   onSearchRivals: () => searchRivals(),
+  /** Partidas públicas de la portada: entrar en una o salir de la tuya. */
+  onPublicJoin: (id) => joinPublic(id),
+  onPublicLeave: () => leavePublic(),
   /** «Compartir perfil»: el enlace a tu perfil público, al portapapeles (como las invitaciones). */
   onShareProfile(link) {
     copyText(link, () => home.flash('Enlace a tu perfil copiado: compártelo con quien quieras.', true), () => home.flash(`Copia este enlace: ${link}`));
@@ -3327,7 +3479,8 @@ function connectNet() {
     transport = t;
     state.transport = t;
     home.setNetStatus(t ? t.kind : null);
-    if (t) t.lobby.onPeers(() => home.setRooms(openRooms(t)));
+    // Salas públicas del vestíbulo (y cuántos hay en línea, para las partidas públicas de la portada)
+    if (t) t.lobby.onPeers(() => home.setRooms(openRooms(t), t.lobby.peers().filter((p) => !p.stale).length));
     if (t && t.kind === 'mqtt') watchServers(t);
     if (state.pendingEntry) openEntry();
     return t;
