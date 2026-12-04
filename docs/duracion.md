@@ -1,6 +1,6 @@
 # Duración de la partida rápida
 
-Generado por `node herramientas/duracion.js` (motor doc-2.11; perfil clasico-22). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA dificil; semillas 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14; tope 30 min. 14 partidas en 170 s.
+Generado por `node herramientas/duracion.js` (motor doc-2.11; perfil clasico-23). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA dificil; semillas 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14; tope 30 min. 14 partidas en 231 s.
 
 **Mediana de fin: 11:52** (de 10:49 a 16:10).
 
