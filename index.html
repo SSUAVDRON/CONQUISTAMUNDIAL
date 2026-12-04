@@ -25,7 +25,7 @@
       "./src/arte-rangos.js": "./src/arte-rangos.js?v=a83f5628e2",
       "./src/atajos.js": "./src/atajos.js?v=95887890a3",
       "./src/attack.js": "./src/attack.js?v=374f121932",
-      "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=60b1b17f73",
+      "./src/ayuntamiento.js": "./src/ayuntamiento.js?v=099e59959b",
       "./src/banderas-extra.js": "./src/banderas-extra.js?v=1722e94924",
       "./src/banderas.js": "./src/banderas.js?v=079a0c12a9",
       "./src/barcos.js": "./src/barcos.js?v=20809781ef",
@@ -58,9 +58,9 @@
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=1a9dc2f33f",
       "./src/game.js": "./src/game.js?v=09503b2250",
-      "./src/guia.js": "./src/guia.js?v=50839e279f",
+      "./src/guia.js": "./src/guia.js?v=469fefa244",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=d008784289",
+      "./src/home.js": "./src/home.js?v=bdbed1d94d",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -75,10 +75,10 @@
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
       "./src/mecanicas.js": "./src/mecanicas.js?v=324de3b533",
       "./src/minimapa.js": "./src/minimapa.js?v=956c00bdd5",
-      "./src/movimiento.js": "./src/movimiento.js?v=c29a6e9af4",
+      "./src/movimiento.js": "./src/movimiento.js?v=2e2c86f275",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
       "./src/multiplayer.js": "./src/multiplayer.js?v=9b8ba5c442",
-      "./src/muralla.js": "./src/muralla.js?v=0340ab31df",
+      "./src/muralla.js": "./src/muralla.js?v=0466edc996",
       "./src/musica.js": "./src/musica.js?v=bd930d8a5f",
       "./src/names.js": "./src/names.js?v=700e2cf33d",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
@@ -99,7 +99,7 @@
       "./src/rango-fin.js": "./src/rango-fin.js?v=43272e8165",
       "./src/rangos.js": "./src/rangos.js?v=66a1177a9f",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=8fec7b191b",
+      "./src/render.js": "./src/render.js?v=eb7fb69ed9",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
       "./src/resumen.js": "./src/resumen.js?v=817e0a7041",
@@ -119,13 +119,13 @@
       "./src/terreno.js": "./src/terreno.js?v=9a2fa86540",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=d61f181f8f",
+      "./src/ui.js": "./src/ui.js?v=78c08a1e03",
       "./src/ventana.js": "./src/ventana.js?v=863f10d097"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=e94974df53">
+  <link rel="stylesheet" href="css/estilo.css?v=e6db8c419f">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -1203,44 +1203,28 @@
     <!-- Abajo a la izquierda (doc-2.6): el ayuntamiento -->
     <div id="dock-izq" class="dock-izq">
       <!-- Ayuntamiento (tu capital): fundarla, subirla de nivel y su banco de tropas -->
+      <!-- Ayuntamiento (tu capital): lo justo. Castillo y nivel, mejorar, reserva y «Mover»; el detalle, en el Arsenal del menú -->
       <section class="pj-banco panel ayto" id="pj-banco" hidden aria-label="Tu ayuntamiento">
-        <div class="ayto-cab">
-          <button type="button" class="cap-emblema" id="cap-emblema" aria-label="Tu ayuntamiento: niveles y premios" data-pop="emblema">
-            <canvas id="cap-icono" width="300" height="300" aria-hidden="true"></canvas>
-            <span class="cap-nivel" id="cap-nivel">0</span>
-          </button>
-          <div class="ayto-tit" data-pop="emblema">
-            <small class="ayto-sec">Ayuntamiento</small>
-            <strong id="ayto-nombre">Sin fundar</strong>
-          </div>
-          <div class="ayto-acc">
-            <button type="button" class="ayto-mover" id="ayto-mover" data-pop="mover" aria-label="Mudar el ayuntamiento"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v12.4M1.8 8h12.4M8 1.8 6 3.8M8 1.8l2 2M8 14.2l-2-2M8 14.2l2-2M1.8 8l2-2M1.8 8l2 2M14.2 8l-2-2M14.2 8l-2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="ayto-mover-t">Mover</span></button>
-            <button type="button" class="ayto-mas" id="ayto-mas" aria-expanded="false" aria-controls="ayto-extra"><span>Más</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          </div>
-        </div>
-        <!-- Camino de niveles: 12 tramos, con lo que desbloquea cada uno -->
-        <div class="ayto-camino" id="ayto-camino" data-pop="camino"></div>
-        <div class="ayto-sig" id="ayto-sig" data-pop="desbloqueo"></div>
+        <button type="button" class="cap-emblema" id="cap-emblema" aria-label="Tu ayuntamiento" data-pop="emblema">
+          <canvas id="cap-icono" width="300" height="300" aria-hidden="true"></canvas>
+          <span class="cap-nivel" id="cap-nivel">0</span>
+        </button>
+        <div class="ayto-tit" data-pop="emblema"><strong id="ayto-nombre">Ayuntamiento</strong></div>
         <button type="button" class="ayto-mejorar" id="ayto-mejorar" data-pop="mejorar">
           <span class="am-flecha" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 13V4M4 7.5 8 3.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <span class="am-txt"><span class="am-tit" id="am-tit">Mejorar</span><span class="am-coste" id="am-coste"></span></span>
           <span class="am-barra" aria-hidden="true"><span id="am-progreso"></span></span>
         </button>
-        <div class="ayto-chips" id="ayto-chips">
-          <span class="ayto-chip" data-pop="oro" tabindex="0"><i id="ac-i-oro"></i><span class="ac-txt"><b id="ac-oro">+0 %</b><small>oro</small></span></span>
-          <span class="ayto-chip" data-pop="murallas" tabindex="0"><i id="ac-i-muralla"></i><span class="ac-txt"><b id="cap-def">×6</b><small>murallas</small></span></span>
-        </div>
         <!-- Reserva del ayuntamiento (el banco de tropas): abre su ficha (también desde las tropas, arriba) -->
-        <div class="ayto-banco">
-          <button type="button" class="ayto-reserva" id="ayto-reserva" aria-haspopup="dialog" aria-controls="reserva" aria-expanded="false">
-            <i id="ac-i-banco" aria-hidden="true"></i>
-            <span class="ar-txt"><small>Reserva</small><b><span id="banco-tropas">0</span><small> / <span id="banco-max">0</span></small></b></span>
-            <span class="ar-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
-            <span class="ar-pct" id="banco-pct">0 %</span>
-            <svg class="ar-flecha" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-        </div>
-        <div class="ayto-extra" id="ayto-extra" hidden></div>
+        <button type="button" class="ayto-reserva" id="ayto-reserva" aria-haspopup="dialog" aria-controls="reserva" aria-expanded="false">
+          <i id="ac-i-banco" aria-hidden="true"></i>
+          <span class="ar-txt"><small>Reserva</small><b><span id="banco-tropas">0</span><small> / <span id="banco-max">0</span></small></b></span>
+          <span class="ar-barra" aria-hidden="true"><span id="banco-relleno"></span></span>
+          <span class="ar-pct" id="banco-pct">0 %</span>
+          <svg class="ar-flecha" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <!-- Mudarlo: un toque y se elige la casilla en el mapa -->
+        <button type="button" class="ayto-mover" id="ayto-mover" data-pop="mover" aria-label="Mudar el ayuntamiento"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8v12.4M1.8 8h12.4M8 1.8 6 3.8M8 1.8l2 2M8 14.2l-2-2M8 14.2l2-2M1.8 8l2-2M1.8 8l2 2M14.2 8l-2-2M14.2 8l-2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="ayto-mover-t">Mover</span></button>
         <div class="ayto-pop" id="ayto-pop" role="tooltip" hidden></div>
       </section>
     </div>

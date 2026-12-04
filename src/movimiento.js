@@ -369,7 +369,7 @@ export function focoSoloConTeclado() {
  * botón: muchos están colocados con position o recortan sus brillos) y se
  * quita sola. Se instala una vez para toda la página.
  */
-const ONDA_SEL = 'button.principal, button.btn-sec, .modo, .mapa-tarjeta, #hud .obra, .banco-btn, .g-tab, .ini-pestanas [role="tab"]';
+const ONDA_SEL = 'button.principal, button.btn-sec, .modo, .mapa-tarjeta, #hud .obra, .g-tab, .ini-pestanas [role="tab"]';
 export function ondasAlPulsar() {
   if (typeof document === 'undefined') return;
   document.addEventListener(

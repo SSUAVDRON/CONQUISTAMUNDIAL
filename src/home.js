@@ -1,7 +1,7 @@
 // Pantallas de inicio: jugar (IA y multijugador), perfil, apariencia, logros,
 // clasificación, y la sala de espera del multijugador.
 import { BUILDINGS, CONFIG, DEFAULT_RULES, GOLD_STEPS, MAP_SIZES, REAL_MAPS, REAL_MAP_BOUNDS, RES, TIME_LIMITS, TRUCE_MINS, WIN_SHARES, colonyCount, mapLabel, migrateRules, unlockLevel } from './config.js';
-import { PROFILES } from './mecanicas.js';
+import { MECH, PROFILES, bankShare, capitalPerks, capitalPrice } from './mecanicas.js';
 import { DEFAULT_SEATS, MAX_ONLINE_BOTS, MIN_HUMANS, RULES_FINGERPRINT, SEAT_SHORTCUTS, VALIDATED_SEATS } from './multiplayer.js';
 import { REAL_MAP_DATA } from './mapas-reales.js';
 import { loadMapData, mapReady } from './mapas-carga.js';
@@ -133,6 +133,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Partida', title: 'Murallas que crecen contigo y ayuntamiento más simple', text: 'La muralla de tu ayuntamiento ya no aparece por tramos en círculo: nace pequeña junto al edificio y se va levantando a la vez que crece tu territorio, siempre por dentro de tu frontera, sin tapar el frente. Y su panel se queda en lo justo: el castillo con su nivel, Mejorar, la Reserva y Mover. En el móvil es una sola fila y mudar el ayuntamiento es tocar «Mover» y luego el sitio nuevo en el mapa. ¿Quieres todos los números? El Arsenal del menú tiene ahora «Tu ayuntamiento, nivel a nivel».', art: 1 },
   { tag: 'Partida', title: 'Se ve qué defiende cada puesto', text: 'Al levantar un puesto defensivo, tu territorio dentro de su círculo queda en un tono más oscuro: eso es lo que protege. Bajo el edificio, un escudo dice cuánto aguanta (×3, y más con cada nivel), y al colocarlo o mejorarlo ves el círculo y la cifra antes de pagar. También se ven las zonas de los rivales: sabrás dónde atacar sale caro.', art: 1 },
   { tag: 'Competitivo', title: 'Competitivo, de un vistazo', text: 'La página de Competitivo es ahora un panel, sin desplegables: la temporada y tus cifras a la izquierda, tu estandarte con los huecos para invitar y «Buscar partida» en el centro, y tus amigos y tu clan a la derecha, para invitarlos con un toque. Debajo, los mejores de la tabla, tus últimas partidas y el camino de ligas con tu premio. Y el portón de la entrada va un poco más despacio y luce más: cuarterones, herrajes, cerrojo que gira y haces de luz al abrirse.', art: 0 },
   { tag: 'Partida', title: 'Más fotogramas en equipos justos', text: 'Si tu móvil u ordenador no llega a los fotogramas, la partida ahora aligera sola los paneles (las cifras se refrescan algo menos y las barras avanzan sin transición): era casi un tercio de cada fotograma y el mapa se ve igual. En un equipo que va sobrado no cambia nada. Además, la portada trabaja menos en reposo y hemos limpiado código y estilos que ya no se usaban.', art: 2 },
@@ -2005,7 +2006,59 @@ export class Home {
           ),
         ),
       ),
+      this._arsenalCapital(),
       this._arsenalPoints(),
+    );
+  }
+
+  /**
+   * «Tu ayuntamiento, nivel a nivel»: lo que cuesta cada mejora y lo que da
+   * (oro, reserva, murallas), lo que desbloquea y su premio. En la partida su
+   * panel solo enseña lo justo; el detalle está aquí. Cifras de las reglas
+   * (mecanicas.js y config.js), con los precios sin el ajuste de cada sala.
+   */
+  _arsenalCapital() {
+    const C = MECH.capital;
+    const dec = (x) => (Math.round(x * 10) / 10).toString().replace('.', ',');
+    const pc = (x) => `${Math.round(x * 100)} %`;
+    const unlocks = {};
+    for (const k of Object.keys(BUILDINGS)) {
+      const l = unlockLevel(k);
+      if (l) (unlocks[l] ||= []).push(BUILDINGS[k].short || BUILDINGS[k].name);
+    }
+    const dato = (label, value) => el('span', { class: 'an-dato' }, el('small', { text: label }), el('b', { text: value }));
+    const rows = [];
+    for (let l = 0; l <= C.maxLevel; l++) {
+      const pk = capitalPerks(l);
+      const perk = C.perks.find((x) => x.level === l);
+      const news = [];
+      if (l === 0) news.push(['abre', 'De salida: ciudad y puesto defensivo']);
+      if (unlocks[l]) news.push(['abre', `Desbloquea: ${unlocks[l].join(', ')}`]);
+      if (perk) news.push(['premio', perk.text]);
+      rows.push(
+        el(
+          'li',
+          { class: 'an-fila' },
+          el('span', { class: 'an-nv', text: String(l), 'aria-label': `Nivel ${l}` }),
+          el('span', { class: 'an-coste' }, el('b', { text: l === 0 ? 'Gratis' : `${formatNumber(capitalPrice(l - 1))} oro` }), el('small', { text: l === 0 ? 'se funda solo' : `y el ${pc(C.troopBase + C.troopPerLevel * (l - 1))} de tu techo de tropas` })),
+          el(
+            'span',
+            { class: 'an-datos' },
+            dato('Oro', `+${pc(C.gold * l + pk.gold)}`),
+            dato('Reserva', pc(bankShare(l))),
+            dato('Murallas', `×${dec((C.wallMult + C.wallMultPerLevel * l) * pk.wallX)}`),
+            dato('Radio', dec((CONFIG.capitalWallRadii[l] + pk.wall * RES) / RES)),
+          ),
+          el('span', { class: 'an-novedades' }, ...news.map(([kind, text]) => el('span', { class: `an-nov an-${kind}`, text }))),
+        ),
+      );
+    }
+    return el(
+      'section',
+      { class: 'arsenal-familia arsenal-niveles' },
+      el('h3', { class: 'arsenal-grupo cat-economia' }, el('span', { class: 'arsenal-cat-icono' }, this._weaponArt('capital', 56)), el('span', { text: 'Tu ayuntamiento, nivel a nivel' }), el('small', { text: 'Lo que cuesta cada mejora, lo que da y lo que desbloquea' })),
+      el('p', { class: 'an-nota', text: 'Reserva: cuánto cabe en el banco, respecto a tu techo de tropas. Murallas: cuánto más cuesta conquistarte dentro de ellas. Radio: hasta dónde llegan, en casillas.' }),
+      el('ol', { class: 'an-lista' }, ...rows),
     );
   }
 

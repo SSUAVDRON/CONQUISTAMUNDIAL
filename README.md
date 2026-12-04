@@ -11,6 +11,57 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Murallas que crecen con tu país y ayuntamiento simplificado (4-dic-2026).**
+
+Solo interfaz y dibujo: las reglas (`doc-2.11`) y la simulación no cambian.
+- **Murallas orgánicas** (`src/muralla.js`, `Renderer._drawCapitalWalls`).
+  La muralla ya no es un anillo que aparece por arcos según vas teniendo ese
+  suelo. Ahora es un **perfil radial** de 128 rayos desde el ayuntamiento
+  (`wallProfile`): en cada dirección llega hasta su radio (el de las reglas,
+  con una silueta algo irregular que sale de la casilla de la capital) o, si
+  tu tierra se acaba antes, hasta **3 casillas por dentro de tu frontera**
+  (`WALL_INSET`). Así nace como un lazo pequeño pegado al edificio, **se va
+  levantando a la vez que te expandes** y nunca tapa el frente ni los píxeles
+  de la frontera; junto al mar o a un vecino se queda por dentro y, si el
+  ayuntamiento está en la costa, se abre hacia el agua. El perfil se suaviza
+  (mínimo y medias entre rayos vecinos) y **avanza con inercia** hacia su
+  sitio (≈1,1 s), de modo que el muro crece sin saltos. `profileOutline`
+  convierte el perfil en el trazado (tramos, torres a ángulos fijos y la
+  puerta al sur) y `drawWall` lo pinta como antes (madera, piedra, torres
+  altas, oro).
+- **Coste**. El objetivo se sondea 2-4 veces por segundo leyendo el dueño
+  *dibujado* de cada casilla (128 rayos cortos, sin recorrer el país). El
+  muro va en un lienzo propio centrado en la capital que solo se repinta si
+  el perfil cambia, como mucho 8 veces por segundo (4 en equipos justos) y,
+  mientras crece, a menor resolución y estirado entre repintados. Postes y
+  almenas van en un solo trazo. Medido con la CPU frenada ×4: 0,37 ms por
+  fotograma en reposo (sin repintar) y ≈2,4 ms mientras crece.
+- **Panel del ayuntamiento, lo justo** (`src/ayuntamiento.js`, estilos en un
+  solo bloque de `css/estilo.css`: se han quitado 35 KB de reglas viejas).
+  En la partida solo quedan el castillo con su nivel, **Mejorar** con su
+  coste (lo que falta, en rojo), la **Reserva** y **Mover**. Fuera el camino
+  de niveles, «Próximos desbloqueos», las cifras de oro y murallas y el
+  desplegable «Más». En el móvil es **una fila** encima del panel de abajo
+  (antes, al desplegarlo, tapaba la pantalla entera) y cabe sin cortar el
+  coste hasta en 360 px; en el ordenador, una tarjeta un tercio más baja
+  (156 px, antes 233).
+- **Mudar el ayuntamiento, a un toque**. «Mover» está siempre a la vista: lo
+  tocas, el botón pasa a «Cancelar», el aviso dice «Toca en tu territorio,
+  donde quieras tu ayuntamiento» y el siguiente toque en el mapa lo muda.
+  En espera, el botón enseña la cuenta atrás. Comprobado en móvil con una
+  prueba de extremo a extremo (tocar «Mover», tocar el mapa, capital mudada).
+- **El detalle, en el menú**. El Arsenal de la portada estrena «**Tu
+  ayuntamiento, nivel a nivel**» (`Home._arsenalCapital`): del 0 al 12, lo
+  que cuesta cada mejora (oro y parte del techo de tropas), el oro, la
+  reserva, el multiplicador y el radio de las murallas, lo que desbloquea y
+  su premio; sale de `MECH.capital`, `capitalPrice`, `bankShare`,
+  `capitalPerks`, `UNLOCK_LEVEL` y `CONFIG.capitalWallRadii`. En la partida,
+  el castillo abre la ficha entera en el ordenador y, en el móvil, dos
+  líneas con sus cifras.
+- Pruebas: `tests/muralla.test.js` reescrito para el perfil (lazo cerrado e
+  irregular, silueta fija por capital, muralla que nace y crece por dentro
+  de la frontera, nunca sobre suelo ajeno, abierta hacia el mar). 450/450.
+
 **Competitivo en panel, portón más lento y zona de los puestos defensivos (4-dic-2026).**
 
 Solo interfaz y dibujo: las reglas (`doc-2.11`) y la simulación no cambian.
@@ -250,7 +301,9 @@ Solo interfaz y sonido: las reglas (`doc-2.11`) y la simulación no cambian.
   bombas), las 10·RES de siempre; después 10,5 y, con el premio del nivel 8,
   de 11 a 12 (`CONFIG.capitalWallRadii`, `Game.capitalRadiiAt`; tabla de
   enteros, igual en todos los jugadores en línea). Las afueras no cambian
-  (17·RES, 20 desde el nivel 4). La muralla **solo se dibuja sobre su
+  (17·RES, 20 desde el nivel 4). *(El dibujo que sigue, el anillo por
+  tramos, se sustituyó el 4-dic-2026 por el perfil que crece con tu país:
+  ver arriba.)* La muralla **solo se dibuja sobre su
   círculo** (`ringOutline` en `src/muralla.js`): es un anillo alrededor del
   edificio que aparece por tramos según vas teniendo ese suelo, con huecos
   donde te han abierto brecha y sin muro en la costa; ya no recorre la

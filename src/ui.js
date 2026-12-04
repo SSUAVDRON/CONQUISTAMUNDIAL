@@ -188,7 +188,6 @@ function watchHudFlags() {
     const flags = {
       'h-lb-ampliada': lb.classList.contains('lb-ampliada'),
       'h-lb-plegada': lb.classList.contains('plegado'),
-      'h-ayto-abierto': banco.classList.contains('ayto') && banco.classList.contains('abierto'),
       'h-banco': !banco.hidden,
       'h-bonos': !!bonos.firstChild,
       'h-aviso': !aviso.hidden && !aviso.hasAttribute('data-red'),
@@ -237,7 +236,7 @@ export class UI {
       if (!(performance.now() - (this._shareSentAt || 0) < 250)) sendShare();
     });
     reparto.addEventListener('change', sendShare);
-    // Ayuntamiento (tu capital): fundar, mejorar, banco de tropas y su ficha entera
+    // Ayuntamiento (tu capital): fundar, mejorar, mudarlo, su reserva y (en el ordenador, al pulsar el castillo) su ficha entera
     this._capPanel = new CapitalPanel({
       onFound: () => this.handlers.onBuildMode?.('capital'),
       onMove: () => this.handlers.onBuildMode?.('moveCap'),
@@ -1723,7 +1722,7 @@ export class UI {
       ocultar(aviso, { y: -6, base: 'translateX(-50%)' });
     } else if (buildMode === 'moveCap') {
       // Mudar el ayuntamiento (doc-2.5)
-      setAviso('Toca dentro de tu territorio para mudar tu ayuntamiento (gratis; conserva nivel y banco). Después, 3 minutos sin poder moverlo. Esc para cancelar');
+      setAviso($('hud').classList.contains('escritorio') ? 'Haz clic en tu territorio, donde quieras tu ayuntamiento (conserva nivel y banco). Esc para cancelar' : 'Toca en tu territorio, donde quieras tu ayuntamiento');
       mostrar(aviso, { y: -6, base: 'translateX(-50%)' });
     } else if (buildMode && !$('hud').classList.contains('escritorio') && BUILDINGS[buildMode]?.unit !== 'capital') {
       // Móvil y pantallas estrechas: la ficha del edificio, encima del panel, hace de aviso

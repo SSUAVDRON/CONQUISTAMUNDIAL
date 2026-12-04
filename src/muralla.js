@@ -1,161 +1,119 @@
-// Muralla del ayuntamiento en vector (fase 5). Antes era un anillo de
-// casillas (2-4 píxeles) con almenas en damero y un borde naranja
-// discontinuo que parecía otra frontera. Ahora:
+// Muralla del ayuntamiento en vector. Historia: primero fue un anillo de
+// casillas; después (fase 5) el contorno de la zona amurallada, que abrazaba
+// la frontera del país recién nacido, tapaba el frente y se rehacía a saltos
+// con cada recálculo; después (doc-2.11) un círculo perfecto que aparecía por
+// arcos según ibas teniendo ese suelo. Ahora (5-dic-2026):
 //
-//  - Desde doc-2.11 la muralla es un círculo a su radio (ringOutline, más
-//    abajo): lo que sigue describe el contorno casilla a casilla, que queda
-//    para las zonas sin radio.
-//  - `wallOutline(zone, isLand)` saca, una vez por zona (la simulación la
-//    recalcula de vez en cuando), el contorno de lo que hay dentro de las
-//    murallas: las aristas de casilla que dan a las afueras o a tierra de
-//    fuera (junto al mar la costa ya hace de borde), encadenadas en líneas y
-//    suavizadas (Chaikin), con muestras cada cuarto de casilla, su dirección
-//    y hacia dónde queda fuera. Solo lee la zona: no toca la simulación.
+//  - `wallProfile(...)` dice, en cada dirección desde el ayuntamiento, hasta
+//    dónde puede llegar la muralla: su silueta (un lazo irregular, nunca más
+//    allá del radio de las murallas) o, si tu tierra se acaba antes, unas
+//    casillas por dentro de tu frontera (así no tapa el frente ni la costa).
+//    Suavizado alrededor: no hay picos ni escalones. Solo lee de quién es
+//    cada casilla: no toca la simulación.
+//  - El dibujo (render.js) lleva su propio perfil y lo acerca poco a poco al
+//    objetivo: la muralla nace pegada al ayuntamiento y se ensancha con tu
+//    territorio, sin saltos.
+//  - `profileOutline(perfil, R)` saca de un perfil el trazado (líneas con
+//    muestras cada cuarto de casilla, torres a ángulos fijos y la puerta al
+//    sur) que pinta `drawWall`.
 //  - `drawWall(ctx, outline, opts)` la dibuja a resolución de pantalla, con
-//    el contexto ya en coordenadas de la zona (una unidad = una casilla): la
+//    el contexto centrado en el ayuntamiento (una unidad = una casilla): la
 //    sombra, el muro grueso, almenas por fuera, torres repartidas, una
 //    puerta y, según el nivel, empalizada de madera (0-2), piedra (3-5),
 //    piedra con torres altas (6-8) o remates dorados y estandartes (9-12).
 
 const STEP = 0.25; // separación de las muestras, en casillas
+const TAU = Math.PI * 2;
+
+/** Direcciones del perfil (una cada 2,8°). */
+export const WALL_RAYS = 128;
+/** Casillas que la muralla se queda por dentro de tu frontera: no tapa el frente ni la franja del borde. */
+export const WALL_INSET = 3;
+/** Por debajo de este radio no hay tramo (quedaría debajo del propio ayuntamiento). */
+export const WALL_MIN = 2;
 
 /**
- * Contorno de la muralla de una zona { n, m (2 = dentro), x0, y0 [, R, O] };
- * isLand(gx, gy). Con el radio de las murallas (`R`, y `O` el de las afueras:
- * la capital está en el centro de la ventana), la muralla es su círculo
- * (ringOutline); sin él, el borde de lo que hay dentro, casilla a casilla.
+ * Hasta dónde llega la muralla en cada dirección (en casillas desde el
+ * centro de la casilla del ayuntamiento; 0 = sin tramo). `own(gx, gy)` dice
+ * si la casilla es de su dueño; `R`, el radio de las murallas; `seed` (la
+ * casilla de la capital) fija la silueta, igual en todas las pantallas.
+ * Escribe en `out` (WALL_RAYS valores) y lo devuelve.
  */
-export function wallOutline(z, isLand) {
-  if (z.R > 0 && z.O >= z.R) return ringOutline(z, isLand);
-  const { n, m } = z;
-  const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
-  const out = (x, y) => {
-    const v = at(x, y);
-    if (v === 1) return true;
-    if (v === 2) return false;
-    return isLand(z.x0 + x, z.y0 + y);
-  };
-  // Aristas entre esquinas de casilla (clave de punto: y * (n + 1) + x)
-  const W = n + 1;
-  const adj = new Map();
-  const add = (a, b) => {
-    (adj.get(a) || adj.set(a, []).get(a)).push(b);
-    (adj.get(b) || adj.set(b, []).get(b)).push(a);
-  };
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      if (m[y * n + x] !== 2) continue;
-      if (out(x - 1, y)) add(y * W + x, (y + 1) * W + x);
-      if (out(x + 1, y)) add(y * W + x + 1, (y + 1) * W + x + 1);
-      if (out(x, y - 1)) add(y * W + x, y * W + x + 1);
-      if (out(x, y + 1)) add((y + 1) * W + x, (y + 1) * W + x + 1);
-    }
+export function wallProfile({ cx, cy, R, seed = 0, own }, out = new Float32Array(WALL_RAYS)) {
+  const K = out.length;
+  const top = R + 0.5;
+  // Silueta: un lazo con tres ondas suaves, entre `top - amp` y `top`
+  const amp = Math.min(0.12 * R, 2.5);
+  let h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  const f1 = ((h & 1023) / 1024) * TAU;
+  const f2 = (((h >>> 10) & 1023) / 1024) * TAU;
+  const f3 = (((h >>> 20) & 1023) / 1024) * TAU;
+  const far = top + WALL_INSET + 1;
+  const raw = (wallProfile._a ??= new Float32Array(K));
+  const tmp = (wallProfile._b ??= new Float32Array(K));
+  for (let i = 0; i < K; i++) {
+    const a = (i / K) * TAU;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    const lim = top - amp * (0.5 + 0.5 * (0.5 * Math.sin(2 * a + f1) + 0.3 * Math.sin(3 * a + f2) + 0.2 * Math.sin(5 * a + f3)));
+    // Tu tierra en esta dirección: hasta la primera casilla que no es tuya
+    let d = 0.5;
+    while (d <= far && own(Math.floor(cx + 0.5 + ux * d), Math.floor(cy + 0.5 + uy * d))) d += 0.5;
+    raw[i] = d > far ? lim : Math.min(lim, d - 0.25 - WALL_INSET);
   }
-  // Encadenar: cada arista se usa una vez
-  const used = new Set();
-  const ek = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  const chains = [];
-  for (const [start, list] of adj) {
-    for (const first of list) {
-      if (used.has(ek(start, first))) continue;
-      used.add(ek(start, first));
-      const pts = [start, first];
-      // Hacia delante
-      for (;;) {
-        const last = pts[pts.length - 1];
-        const next = (adj.get(last) || []).find((q) => !used.has(ek(last, q)));
-        if (next === undefined) break;
-        used.add(ek(last, next));
-        pts.push(next);
-      }
-      // Y hacia atrás desde el principio (si no se cerró)
-      if (pts[0] !== pts[pts.length - 1]) {
-        for (;;) {
-          const head = pts[0];
-          const prev = (adj.get(head) || []).find((q) => !used.has(ek(head, q)));
-          if (prev === undefined) break;
-          used.add(ek(head, prev));
-          pts.unshift(prev);
-        }
-      }
-      chains.push(pts.map((k) => [k % W, Math.floor(k / W)]));
-    }
+  // Suavizado que nunca se sale: mínimo de ±3 direcciones y media de ±1 y ±2
+  // (cada mínimo incluye a la propia dirección, así que la media no la supera)
+  for (let i = 0; i < K; i++) {
+    let m = raw[i];
+    for (let k = 1; k <= 3; k++) m = Math.min(m, raw[(i + k) % K], raw[(i - k + K) % K]);
+    tmp[i] = m;
   }
-  const lines = [];
-  let total = 0;
-  for (const raw of chains) {
-    if (raw.length < 3) continue;
-    const closed = raw[0][0] === raw[raw.length - 1][0] && raw[0][1] === raw[raw.length - 1][1];
-    let pts = simplify(closed ? raw.slice(0, -1) : raw, closed);
-    pts = chaikin(chaikin(pts, closed), closed);
-    const s = sample(pts, closed, m, n);
-    if (s.len < 1) continue;
-    total += s.len;
-    lines.push({ closed, pts, samples: s.samples, len: s.len });
+  for (let i = 0; i < K; i++) raw[i] = (tmp[(i - 1 + K) % K] + tmp[i] + tmp[(i + 1) % K]) / 3;
+  for (let i = 0; i < K; i++) {
+    const v = (raw[(i - 2 + K) % K] + raw[(i - 1 + K) % K] + raw[i] + raw[(i + 1) % K] + raw[(i + 2) % K]) / 5;
+    out[i] = v >= WALL_MIN ? v : 0;
   }
-  lines.sort((a, b) => b.len - a.len);
-  // Torres repartidas por todo el contorno (más cuanto más largo) y la puerta
-  // en la parte de abajo de la línea más larga
-  const towers = [];
-  const count = Math.max(3, Math.min(14, Math.round(total / 7)));
-  for (const L of lines) {
-    const k = Math.round((count * L.len) / Math.max(1, total));
-    if (!k || L.len < 3) continue;
-    const step = L.samples.length / k;
-    for (let i = 0; i < k; i++) towers.push(L.samples[Math.floor((i + (L.closed ? 0 : 0.5)) * step) % L.samples.length]);
-  }
-  let gate = null;
-  if (lines.length) {
-    for (const s of lines[0].samples) if (!gate || s.y > gate.y) gate = s;
-  }
-  // (sin torre encima de la puerta)
-  const clearOfGate = gate ? towers.filter((t) => Math.hypot(t.x - gate.x, t.y - gate.y) > 2.2) : towers;
-  return { lines, towers: clearOfGate, gate, len: total };
+  return out;
 }
 
 /**
- * La muralla como círculo (doc-2.11): antes seguía el borde de tu tierra
- * dentro del radio, así que al nacer abrazaba todo el país y cambiaba de
- * forma a saltos mientras crecías. Ahora está siempre en su sitio, a `R`
- * casillas del ayuntamiento: hay tramo donde la tierra de justo dentro es
- * tuya (zona 2) y justo fuera hay tierra (tus afueras o la de otros). Donde
- * aún no has llegado, o donde te han abierto brecha, falta el tramo; junto
- * al mar la costa hace de borde. Los tramos son arcos del mismo círculo, con
- * muestras cada cuarto de casilla. `sig` cambia solo si cambia el dibujo.
+ * Trazado de la muralla de un perfil (radios por dirección, ver wallProfile),
+ * en casillas desde el centro del ayuntamiento: tramos donde el perfil llega
+ * a WALL_MIN (sin cabos sueltos ni huecos de un par de direcciones), con
+ * muestras cada cuarto de casilla y su normal hacia fuera; torres a ángulos
+ * fijos (no se deslizan mientras la muralla crece; cuántas, según el radio
+ * `R` de las murallas) y la puerta al sur.
  */
-function ringOutline(z, isLand) {
-  const { n, m, R, O } = z;
-  const c = O + 0.5;
-  const rad = R + 0.5;
-  const K = Math.max(48, Math.ceil((2 * Math.PI * rad) / STEP));
-  const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
+export function profileOutline(prof, R) {
+  const K = prof.length;
   let on = new Uint8Array(K);
   let any = 0;
   for (let i = 0; i < K; i++) {
-    const a = (i / K) * Math.PI * 2;
-    const ux = Math.cos(a);
-    const uy = Math.sin(a);
-    // Una casilla hacia dentro del muro y casilla y media hacia fuera
-    if (at(Math.floor(c + ux * (rad - 1.5)), Math.floor(c + uy * (rad - 1.5))) !== 2) continue;
-    const ox = Math.floor(c + ux * (rad + 1));
-    const oy = Math.floor(c + uy * (rad + 1));
-    const v = at(ox, oy);
-    if (v === 1 || (v === 0 && isLand(z.x0 + ox, z.y0 + oy))) {
+    if (prof[i] >= WALL_MIN) {
       on[i] = 1;
       any++;
     }
   }
-  if (!any) return { lines: [], towers: [], gate: null, len: 0, sig: `${R}|` };
-  // Sin huecos de menos de casilla y media ni cabos sueltos de menos de tres
+  if (!any) return { lines: [], towers: [], gate: null, len: 0 };
   if (any < K) {
-    on = fillRuns(on, 0, Math.round(1.5 / STEP));
-    on = fillRuns(on, 1, Math.round(3 / STEP));
+    on = fillRuns(on, 0, 3);
+    on = fillRuns(on, 1, 6);
+    if (!on.includes(1)) return { lines: [], towers: [], gate: null, len: 0 };
   }
+  const rad = (i) => Math.max(WALL_MIN, prof[((i % K) + K) % K]);
+  const point = (i) => {
+    const a = (i / K) * TAU;
+    const r = rad(i);
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  };
   // Tramos: [inicio, fin) dando la vuelta (el primero empieza tras un hueco)
   const runs = [];
   const full = !on.includes(0);
   if (full) runs.push([0, K]);
-  else if (on.includes(1)) {
+  else {
     let start = 0;
     while (on[start] || !on[(start + 1) % K]) start++;
     for (let i = start + 1, from = -1; i <= start + K; i++) {
@@ -170,33 +128,37 @@ function ringOutline(z, isLand) {
   const lines = [];
   let total = 0;
   for (const [a0, a1] of runs) {
-    const samples = [];
-    for (let i = a0; i < a1 + (full ? 0 : 1); i++) {
-      const a = (i / K) * Math.PI * 2;
-      const ux = Math.cos(a);
-      const uy = Math.sin(a);
-      samples.push({ x: c + ux * rad, y: c + uy * rad, tx: -uy, ty: ux, nx: ux, ny: uy });
-    }
-    const len = ((a1 - a0) / K) * 2 * Math.PI * rad;
-    total += len;
-    lines.push({ closed: full, pts: samples.map((q) => [q.x, q.y]), samples, len });
+    const raw = [];
+    for (let i = a0; i < a1; i++) raw.push(point(i));
+    const pts = chaikin(raw, full);
+    const s = sample(pts, full);
+    if (s.len < 1) continue;
+    total += s.len;
+    lines.push({ closed: full, pts, samples: s.samples, len: s.len });
   }
   lines.sort((a, b) => b.len - a.len);
-  // Torres a trechos iguales (más cuanto más larga) y la puerta al sur
+  /** Muestra en la dirección `i`: sobre el muro, con su tangente y su normal hacia fuera. */
+  const at = (i) => {
+    const [x, y] = point(i);
+    const [ax, ay] = point(i - 1);
+    const [bx, by] = point(i + 1);
+    const d = Math.hypot(bx - ax, by - ay) || 1;
+    const tx = (bx - ax) / d;
+    const ty = (by - ay) / d;
+    return { x, y, tx, ty, nx: ty, ny: -tx };
+  };
+  // Torres: repartidas a ángulos fijos a los dos lados de la puerta (ninguna encima)
   const towers = [];
-  const count = Math.max(3, Math.min(14, Math.round((2 * Math.PI * rad) / 9)));
-  for (const L of lines) {
-    const k = Math.round((count * L.len) / (2 * Math.PI * rad));
-    if (!k || L.len < 3) continue;
-    const step = L.samples.length / k;
-    for (let i = 0; i < k; i++) towers.push(L.samples[Math.floor((i + (L.closed ? 0.5 : 0.5)) * step) % L.samples.length]);
+  const count = Math.max(3, Math.min(14, Math.round((TAU * (R + 0.5)) / 9)));
+  for (let j = 0; j < count; j++) {
+    const i = Math.round((0.25 + (j + 0.5) / count) * K) % K;
+    if (on[i] && on[(i + 2) % K] && on[(i - 2 + K) % K]) towers.push(at(i));
   }
+  // La puerta, al sur, si ahí hay muro de sobra a los dos lados
+  const g = K / 4;
   let gate = null;
-  for (const q of lines[0] ? lines[0].samples : []) if (!gate || q.y > gate.y) gate = q;
-  // (la puerta solo si su tramo llega al sur: un portón en un cabo suelto no pinta nada)
-  if (gate && gate.ny < 0.8) gate = null;
-  const clear = gate ? towers.filter((t) => Math.hypot(t.x - gate.x, t.y - gate.y) > 2.2) : towers;
-  return { lines, towers: clear, gate, len: total, ring: true, sig: `${R}|${runs.map(([a, b]) => `${a % K}-${b - a}`).join(',')}` };
+  if (on[g] && on[(g + 4) % K] && on[(g - 4 + K) % K]) gate = at(g);
+  return { lines, towers, gate, len: total };
 }
 
 /** Borra, en un anillo de ceros y unos, las rachas del valor `v` de menos de `min` muestras. */
@@ -217,19 +179,6 @@ function fillRuns(on, v, min) {
   return out;
 }
 
-/** Quita los puntos intermedios de los tramos rectos. */
-function simplify(pts, closed) {
-  const res = [];
-  const N = pts.length;
-  for (let i = 0; i < N; i++) {
-    const a = pts[(i - 1 + N) % N];
-    const b = pts[i];
-    const c = pts[(i + 1) % N];
-    if ((!closed && (i === 0 || i === N - 1)) || (b[0] - a[0]) * (c[1] - b[1]) !== (b[1] - a[1]) * (c[0] - b[0])) res.push(b);
-  }
-  return res;
-}
-
 /** Esquinas redondeadas (Chaikin): una pasada. */
 function chaikin(pts, closed) {
   if (pts.length < 3) return pts;
@@ -245,18 +194,13 @@ function chaikin(pts, closed) {
   return res;
 }
 
-/** Muestras cada STEP casillas: posición, dirección y normal hacia fuera de las murallas. */
-function sample(pts, closed, m, n) {
+/** Muestras cada STEP casillas: posición, dirección y normal hacia fuera (lejos del ayuntamiento, que está en el origen). */
+function sample(pts, closed) {
   const samples = [];
   const N = pts.length;
   const segs = closed ? N : N - 1;
   let carry = 0;
   let len = 0;
-  const inside = (x, y) => {
-    const cx = Math.floor(x);
-    const cy = Math.floor(y);
-    return cx >= 0 && cy >= 0 && cx < n && cy < n && m[cy * n + cx] === 2;
-  };
   for (let i = 0; i < segs; i++) {
     const a = pts[i];
     const b = pts[(i + 1) % N];
@@ -266,14 +210,11 @@ function sample(pts, closed, m, n) {
     if (d < 1e-6) continue;
     const tx = dx / d;
     const ty = dy / d;
-    let nx = -ty;
-    let ny = tx;
     for (let t = carry; t < d; t += STEP) {
       const x = a[0] + tx * t;
       const y = a[1] + ty * t;
-      // Hacia fuera: donde no hay casilla de dentro de las murallas
-      const flip = inside(x + nx * 0.6, y + ny * 0.6) && !inside(x - nx * 0.6, y - ny * 0.6);
-      samples.push({ x, y, tx, ty, nx: flip ? -nx : nx, ny: flip ? -ny : ny });
+      const flip = -ty * x + tx * y < 0;
+      samples.push({ x, y, tx, ty, nx: flip ? ty : -ty, ny: flip ? -tx : tx });
     }
     // (la primera muestra del tramo siguiente sigue el paso)
     const steps = Math.max(0, Math.ceil((d - carry) / STEP));
@@ -292,7 +233,7 @@ export function wallMaterial(level) {
 }
 
 /**
- * Dibuja la muralla. `ctx` ya está en coordenadas de la zona (1 = una
+ * Dibuja la muralla. `ctx` ya está centrado en el ayuntamiento (1 = una
  * casilla) y `scale` son los píxeles por casilla. opts: { level, scale,
  * thick (1-3, según el banco), empty (sin banco: más apagada), owner (color
  * [r,g,b] del dueño, para los estandartes) }.
@@ -332,21 +273,24 @@ export function drawWall(ctx, outline, { level = 0, scale = 1, thick = 1, empty 
     ctx.fillStyle = M.body;
     ctx.strokeStyle = M.dark;
     ctx.lineWidth = 1.1 * u;
+    // (todas en un solo trazo: una orden de relleno y otra de borde, no dos por almena)
+    const hx = sz * 0.5;
+    const hy = sz * 0.55;
+    ctx.beginPath();
     for (const L of outline.lines) {
       for (let i = 0; i < L.samples.length; i += k) {
         const s = L.samples[i];
         const cx = s.x + s.nx * (W * 0.5 + sz * 0.35);
         const cy = s.y + s.ny * (W * 0.5 + sz * 0.35);
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.transform(s.tx, s.ty, s.nx, s.ny, 0, 0);
-        ctx.beginPath();
-        ctx.rect(-sz * 0.5, -sz * 0.55, sz, sz * 1.1);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        ctx.moveTo(cx - s.tx * hx - s.nx * hy, cy - s.ty * hx - s.ny * hy);
+        ctx.lineTo(cx + s.tx * hx - s.nx * hy, cy + s.ty * hx - s.ny * hy);
+        ctx.lineTo(cx + s.tx * hx + s.nx * hy, cy + s.ty * hx + s.ny * hy);
+        ctx.lineTo(cx - s.tx * hx + s.nx * hy, cy - s.ty * hx + s.ny * hy);
+        ctx.closePath();
       }
     }
+    ctx.fill();
+    ctx.stroke();
   }
   // El muro: filo oscuro, cuerpo y, encima, la luz del adarve
   ctx.strokeStyle = M.dark;
@@ -397,25 +341,29 @@ export function drawWall(ctx, outline, { level = 0, scale = 1, thick = 1, empty 
     const k = every(w * 0.5);
     ctx.strokeStyle = M.dark;
     ctx.lineWidth = 0.9 * u;
-    for (const L of outline.lines) {
-      for (let i = 0; i < L.samples.length; i += k) {
-        const s = L.samples[i];
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.transform(s.tx, s.ty, s.nx, s.ny, 0, 0);
-        const half = W * 0.2;
-        ctx.fillStyle = i % (2 * k) === 0 ? M.top : M.body;
-        ctx.beginPath();
-        ctx.moveTo(-half, -W * 0.55);
-        ctx.lineTo(half, -W * 0.55);
-        ctx.lineTo(half, W * 0.45);
-        ctx.lineTo(0, W * 0.78);
-        ctx.lineTo(-half, W * 0.45);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
+    // (los claros en un trazo y los oscuros en otro: dos rellenos y dos bordes
+    // para toda la empalizada, no dos órdenes por tronco: es lo que más pesaba)
+    const half = W * 0.2;
+    const post = (s) => {
+      const p = (lx, ly) => [s.x + s.tx * lx + s.nx * ly, s.y + s.ty * lx + s.ny * ly];
+      const [x0, y0] = p(-half, -W * 0.55);
+      const [x1, y1] = p(half, -W * 0.55);
+      const [x2, y2] = p(half, W * 0.45);
+      const [x3, y3] = p(0, W * 0.78);
+      const [x4, y4] = p(-half, W * 0.45);
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
+      ctx.lineTo(x4, y4);
+      ctx.closePath();
+    };
+    for (let tone = 0; tone < 2; tone++) {
+      ctx.fillStyle = tone === 0 ? M.top : M.body;
+      ctx.beginPath();
+      for (const L of outline.lines) for (let i = tone * k; i < L.samples.length; i += 2 * k) post(L.samples[i]);
+      ctx.fill();
+      ctx.stroke();
     }
   }
   // Torres
