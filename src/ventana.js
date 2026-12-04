@@ -60,15 +60,6 @@ export function abrirVentana(panel, o = {}) {
   return true;
 }
 
-/** Cambia el título (y el subtítulo) de la ventana abierta. */
-export function tituloVentana(titulo, sub = null) {
-  if (!actual) return;
-  $('vn-titulo').textContent = titulo;
-  if (sub !== null) {
-    $('vn-sub').textContent = sub;
-    $('vn-sub').hidden = !sub;
-  }
-}
 
 /** Cierra la ventana (si está abierta). */
 export function cerrarVentana(motivo = 'cerrar') {

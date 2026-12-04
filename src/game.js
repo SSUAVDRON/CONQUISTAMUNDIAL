@@ -2439,15 +2439,26 @@ export class Game {
   /** Pasos de montaña de `defender`: cuesta más conquistar a su alrededor. */
   passMultiplier(defender, t) {
     if (!defender.passes) return 1;
+    // Solo los pasos, en el mismo orden (la clase de un punto no cambia y solo
+    // se añaden): se mira en cada coste de conquista de un defensor con pasos
+    // y recorrer todos los puntos del mapa era parte visible del turno
+    let pasos = this._passPts;
+    if (!pasos || this._passPtsN !== this.points.length) {
+      pasos = this._passPts = this.points.filter((pt) => pt.kind === 'paso');
+      this._passPtsN = this.points.length;
+    }
     const map = this.map;
     const x = map.x(t);
     const y = map.y(t);
-    const R = POI.passRadius;
-    for (const pt of this.points) {
-      if (pt.kind !== 'paso' || this.owner[pt.tile] !== defender.id || pt.active !== defender.id) continue;
+    const R2 = POI.passRadius * POI.passRadius;
+    const id = defender.id;
+    const owner = this.owner;
+    for (let i = 0; i < pasos.length; i++) {
+      const pt = pasos[i];
+      if (owner[pt.tile] !== id || pt.active !== id) continue;
       const dx = pt.x - x;
       const dy = pt.y - y;
-      if (dx * dx + dy * dy <= R * R) return POI.passDefense;
+      if (dx * dx + dy * dy <= R2) return POI.passDefense;
     }
     return 1;
   }
@@ -5545,12 +5556,6 @@ export class Game {
         this.respondAlliance(to, from, false);
       }
     }
-  }
-
-  /** Solo se anuncian las alianzas entre bots si afectan a alguien relevante. */
-  _isNotable(p) {
-    const ranked = this.alivePlayers().sort((a, b) => b.tiles - a.tiles);
-    return ranked.indexOf(p) < 3 || (this.human && this.human.alive && this.neighborSummary(this.human).counts.has(p.id));
   }
 
   // ----------------------------------------------------------------- eventos

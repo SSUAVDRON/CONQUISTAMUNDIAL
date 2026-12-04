@@ -119,11 +119,30 @@ export class PublicasUI {
     if (this._timer) return;
     this.render();
     this._timer = setInterval(() => this.tick(), 500);
+    this._ringTimer = setInterval(() => this._ring(), 125);
   }
 
   stop() {
     clearInterval(this._timer);
+    clearInterval(this._ringTimer);
     this._timer = 0;
+  }
+
+  /**
+   * El anillo de la cuenta atrás, 8 veces por segundo y en pasos de menos de
+   * un píxel. Antes avanzaba con una transición continua de medio segundo, y
+   * el navegador tenía que repintar el anillo (con su resplandor) en todos
+   * los fotogramas mientras se veía la portada.
+   */
+  _ring() {
+    const lobby = this.lobby;
+    const r = this.refs;
+    if (!lobby || !r || document.hidden || (!this.visible() && !this.joined)) return;
+    const frac = Math.max(0, Math.min(1, (lobby.startsAt - Date.now()) / PUBLIC_PERIOD_MS));
+    const v = (RING * (1 - frac)).toFixed(2);
+    if (v === r.arcoV) return;
+    r.arcoV = v;
+    r.arco.setAttribute('stroke-dashoffset', v);
   }
 
   /** Cada medio segundo: si ha cambiado la partida, la nueva; si no, solo las cifras. */
@@ -221,11 +240,10 @@ export class PublicasUI {
     const joined = this.joined?.lobby.id === lobby.id ? this.joined : null;
     const st = joined && !joined.sala.observer ? joined.sala.status() : null;
     const n = st ? st.total : this.counts.get(lobby.id)?.jugadores || 0;
-    const frac = Math.max(0, Math.min(1, left / PUBLIC_PERIOD_MS));
     const closed = left <= PUBLIC_CUTOFF_MS;
     setText(r.reloj, left >= 60000 ? countdownText(left) : `${Math.ceil(left / 1000)}s`);
     setText(r.relojTxt, joined?.estado === 'cuenta' || left <= 0 ? '¡Ya!' : 'Empieza en');
-    r.arco.setAttribute('stroke-dashoffset', (RING * (1 - frac)).toFixed(2));
+    this._ring();
     r.relojBox.classList.toggle('pronto', left <= 10000);
     this.box.classList.toggle('con-gente', n > 0);
     // Jugadores: cuántos de cuántos, con su barra; en la tuya, sus iniciales con su color

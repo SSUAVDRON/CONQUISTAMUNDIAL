@@ -11,6 +11,53 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**HUD ligero cuando el equipo va justo, anillo de la portada y limpieza (4-dic-2026).**
+
+Solo rendimiento y limpieza: ni las reglas (`doc-2.11`) ni el aspecto cambian,
+y la simulación sale idéntica (tres partidas completas comparadas casilla a
+casilla con el código anterior, además de las pruebas).
+
+- **Dónde se iba el tiempo.** Trazando la partida en un móvil con la CPU 4
+  veces más lenta, con el HUD oculto se pasaba de 31 a 47 fotogramas por
+  segundo: casi un tercio de cada fotograma era el navegador recalculando
+  estilos, maquetando y repintando los paneles, no el mapa. Dos causas: las
+  cifras que ruedan (el oro, la clasificación) cambian el documento en cada
+  fotograma, y las barras con transición continua (población, progreso del
+  ayuntamiento, tiempo de los avisos) obligan a recalcular estilos en todos.
+- **Modo «equipo justo»** (`body.equipo-justo`, `main.js` › `frame`,
+  `UI.animate`): solo cuando la partida baja de ~45 fotogramas por segundo
+  (y se quita al volver a 57 o más). Las cifras que ruedan se escriben ~15
+  veces por segundo en vez de en cada fotograma (`ui.numbersGap`; el recorrido
+  de cada cifra es el mismo), las barras del panel avanzan sin transición (la
+  de población se actualiza 5 veces por segundo en pasos de menos de un
+  píxel) y los avisos no llevan la rayita del tiempo. En el perfil del móvil
+  lento, el trabajo del navegador con los paneles baja un ~30 % (de ~185 a
+  ~125 ms por segundo). En un equipo que va sobrado no cambia nada.
+- **Escrituras repetidas fuera**: los botones de edificios ponían `hidden` y
+  `disabled` en cada repaso aunque no cambiaran (cuenta como cambio del
+  documento).
+- **Anillo de la portada** (`PublicasUI._ring`): la cuenta atrás de la
+  siguiente partida avanzaba con una transición continua de
+  `stroke-dashoffset`, que ninguna tarjeta gráfica puede llevar sola: el
+  navegador repintaba el anillo, con su resplandor, en todos los fotogramas
+  mientras se veía la portada. Ahora avanza 8 veces por segundo en pasos de
+  medio píxel (se ve igual de continuo). El resto de animaciones del menú y
+  del HUD ya eran de `transform`/`opacity`/`filter`.
+- **Pasos de montaña** (`Game.passMultiplier`): cada coste de conquista contra
+  un defensor con pasos recorría todos los puntos del mapa; ahora solo los
+  pasos, en el mismo orden (era un ~3 % de la partida avanzada).
+- **Limpieza**: fuera 165 reglas y 25 selectores de CSS de pantallas que ya
+  no existen (62 clases sin uso: la tienda antigua, selectores viejos…), 5
+  `@keyframes` repetidos y 1 sin uso (755 → 738 KB; las 5 823 reglas que
+  quedan son las mismas y en el mismo orden, comparadas ya interpretadas por
+  el navegador); 4 funciones exportadas y 1 método que nadie llamaba
+  (`estPintado`, `decodeDepth`, `isMood`, `tituloVentana`, `_isNotable`); y la
+  imagen `docs/muralla-antes-despues.png` (1,7 MB, solo ilustraba un cambio
+  antiguo). No hay módulos, imágenes ni herramientas sin referencias.
+- Lo que queda por fotograma en un móvil justo es sobre todo la simulación
+  (un tercio) y dibujar el mapa y el territorio a pantalla completa; se
+  miraron y no tienen un atajo que no cambie el resultado.
+
 **Estandartes de liga, insignias animadas, toque limpio y portada sin tirones (4-dic-2026).**
 
 Solo interfaz y rendimiento: las reglas (`doc-2.11`) y la simulación no cambian
@@ -705,7 +752,7 @@ plan:
   dueño (9-12). Junto al mar no hay muro (la costa hace de borde). Más
   gruesa cuanto más banco; apagada si está vacío. En caché por zona y por
   escalón de zoom: cada fotograma solo se copia. Las afueras quedan con un
-  tinte suave. Comparación: `docs/muralla-antes-despues.png`.
+  tinte suave.
 - **El emblema del mapa es el castillo** del panel del ayuntamiento, con la
   bandera del color de su dueño sobre una peana de ese color (la tuya, con
   filo blanco); el icono «Capital de…» solo sale si el ayuntamiento cayó.

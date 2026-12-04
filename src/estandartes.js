@@ -103,7 +103,3 @@ function poner(id, url) {
   estado.set(id, 'listo');
 }
 
-/** ¿Está ya pintado? (para las pruebas y la ficha) */
-export function estPintado(id) {
-  return estado.get(estId(id)) === 'listo';
-}

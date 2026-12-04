@@ -3065,6 +3065,16 @@ function frame(now) {
     // antes, el primer `ctx.font` del dibujo obliga al navegador a recalcular
     // los estilos a mitad de fotograma (y luego otra vez al final)
     try {
+      // Equipo justo (menos de ~45 fotogramas por segundo): las cifras que
+      // ruedan se escriben ~15 veces por segundo; si va sobrado, en cada uno
+      // (y las barras del panel avanzan a saltos pequeños en vez de con una
+      // transición continua, que obligaba a recalcular estilos en todos los
+      // fotogramas: ver «equipo-justo» en estilo.css)
+      const justo = quality.ema > 22 ? true : quality.ema < 17.5 ? false : !!ui.numbersGap;
+      if (justo !== !!ui.numbersGap) {
+        ui.numbersGap = justo ? 62 : 0;
+        document.body.classList.toggle('equipo-justo', justo);
+      }
       ui.liveNumbers(state.game, state.human);
       ui.animate(dt);
     } catch (err) {

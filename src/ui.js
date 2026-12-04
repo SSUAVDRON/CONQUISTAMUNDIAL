@@ -1664,8 +1664,27 @@ export class UI {
     this._spawnInfo = info;
   }
 
-  /** Avanza las cifras animadas (llamar en cada frame). */
+  /**
+   * Avanza las cifras animadas (llamar en cada frame). Con `numbersGap` (ms;
+   * lo pone main.js cuando el equipo no llega a los fotogramas) las cifras
+   * que ruedan se escriben como mucho cada tanto: cada escritura obliga al
+   * navegador a recalcular estilos, maquetar y repintar los paneles, y en un
+   * móvil justo eso era casi un tercio del fotograma. El recorrido de cada
+   * cifra es el mismo (el tiempo se acumula); solo cambia cada cuánto se ve.
+   */
   animate(dt) {
+    if (this.numbersGap) {
+      const now = performance.now();
+      if (now - (this._animAt || 0) < this.numbersGap) {
+        this._animDt = (this._animDt || 0) + dt;
+        return;
+      }
+      this._animAt = now;
+    }
+    if (this._animDt) {
+      dt += this._animDt;
+      this._animDt = 0;
+    }
     for (const c of this._counters) c.step(dt);
     this._stepTextTweens();
   }
@@ -1905,9 +1924,12 @@ export class UI {
       if (needCap && !founding) unavailable = true;
       btn.classList.toggle('caro', unavailable);
       // (lo bloqueado va en la ficha del candado de su grupo)
-      btn.hidden = !game.isAllowed(kind) || !!need;
+      // (solo si cambia: escribir el mismo valor también cuenta como cambio del documento)
+      const oculto = !game.isAllowed(kind) || !!need;
+      if (btn.hidden !== oculto) btn.hidden = oculto;
       btn.classList.toggle('activo', buildMode === kind || (founding && buildMode === 'capital'));
-      btn.disabled = !playing || !human.alive;
+      const parado = !playing || !human.alive;
+      if (btn.disabled !== parado) btn.disabled = parado;
     }
     this._buildSeen = playing; // (el primer repaso de la partida solo anota)
     // Grupos: un punto si hay algo que puedas pagar; el del edificio elegido,
@@ -1916,7 +1938,8 @@ export class UI {
       const btns = g.group.kinds.map((k) => this._buildButtons.get(k));
       const visible = btns.filter((b) => !b.hidden);
       this._lockChip(g, game);
-      g.box.hidden = !visible.length && g.lock.hidden;
+      const sinNada = !visible.length && g.lock.hidden;
+      if (g.box.hidden !== sinNada) g.box.hidden = sinNada;
       const affordable = playing ? visible.filter((b) => !b.classList.contains('caro')).length : 0;
       g.tab.classList.toggle('listo', affordable > 0);
       const cnt = `(${affordable})`;

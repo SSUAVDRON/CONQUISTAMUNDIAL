@@ -268,8 +268,6 @@ const MOODS = {
 };
 MOODS.calma.rest = true;
 
-/** ¿Existe ese ambiente? */
-export const isMood = (m) => Object.prototype.hasOwnProperty.call(MOODS, m);
 
 // ------------------------------------------------------------ instrumentos
 

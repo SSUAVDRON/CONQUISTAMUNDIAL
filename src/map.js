@@ -1119,10 +1119,6 @@ function* decodeReliefSteps({ w, h, step, d, data }, maxM, tope) {
   return { w, h, step, data: out };
 }
 
-/** Fondo del mar de un mapa real (profundidad en metros; 0 donde no hay agua). */
-export function decodeDepth(depth) {
-  return decodeRelief(depth, DEPTH_MAX_M);
-}
 
 /**
  * Tonos: profundidad del mar por distancia a la costa; textura y cumbres en
