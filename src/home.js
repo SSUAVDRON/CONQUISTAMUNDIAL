@@ -44,6 +44,7 @@ import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
+import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
 import { estClass } from './estandartes.js';
 import { PublicasUI } from './publicas-ui.js';
 import { publicCounts, publicNow } from './publicas.js';
@@ -873,9 +874,18 @@ function emptyState(icon, title, text, ...actions) {
 // ------------------------------------------------------------ navegación
 
 /** Páginas del menú (se abren encima de su sección, con «← Volver»). */
-const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion', 'clan', 'tienda', 'jugador']);
+const PAGES = new Set(['competitivo', 'crear', 'multijugador', 'clasificacion', 'clan', 'jugador']);
 /** A dónde vuelve cada página si no hay historial (y qué pestaña se marca mientras tanto). */
-const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo', clan: 'jugar', tienda: 'logros', jugador: 'jugar' };
+const PARENT = { competitivo: 'jugar', crear: 'jugar', multijugador: 'jugar', clasificacion: 'competitivo', clan: 'jugar', jugador: 'jugar' };
+/**
+ * Ventanas del perfil (ventana.js): lo que antes eran sus sub-pestañas se abre encima de la sección.
+ */
+const WINDOWS = {
+  estadisticas: { titulo: 'Estadísticas', sub: 'Tu rendimiento, partida a partida' },
+  historial: { titulo: 'Historial', sub: 'Tus últimas partidas' },
+  amigos: { titulo: 'Amigos', sub: 'Tu código, solicitudes e invitaciones' },
+  aspecto: { titulo: 'Aspecto', sub: 'Todo lo que se ve de tu nación', ancha: true },
+};
 /** Dirección de cada sección o página (#/competitivo…; el inicio, sin nada). El perfil público lleva además el código: #/jugador/ABCD2345. */
 const SLUG = { jugar: '', logros: 'progreso', perfil: 'perfil', arsenal: 'arsenal', ajustes: 'ajustes', competitivo: 'competitivo', crear: 'crear', multijugador: 'multijugador', clasificacion: 'clasificacion', clan: 'clan', tienda: 'tienda', jugador: 'jugador' };
 
@@ -1062,6 +1072,7 @@ export class Home {
       },
       info: () => this.h.graphicsInfo?.(),
       onFlash: (text) => this._flash(text, true),
+      openPanel: (panel, o) => this.openPanel(panel, o),
     });
     $('aj-tutorial').addEventListener('click', () => this.h.onTutorial?.());
     $('aj-guia').addEventListener('click', () => abrirGuia());
@@ -1236,7 +1247,7 @@ export class Home {
     $('in-emb-fondo').addEventListener('input', () => embColor('bg', $('in-emb-fondo')));
     $('in-emb-figura').addEventListener('input', () => embColor('fg', $('in-emb-figura')));
 
-    // Perfil (perfil-ui.js): sub-pestañas Resumen, Estadísticas, Historial, Aspecto y Amigos
+    // Perfil (perfil-ui.js): una sola página; estadísticas, historial, aspecto y amigos, en ventanas
     this.profileTab = 'resumen';
     this.pf = new ProfileView(this.profile, {
       openGame: (g) => this.openGameCard(g),
@@ -1248,8 +1259,6 @@ export class Home {
       quickPlay: () => this._mode('rapida'),
       share: (link) => this.h.onShareProfile?.(link),
     });
-    for (const b of document.querySelectorAll('#perfil-pestanas [data-perfil]')) b.addEventListener('click', () => this._profileTab(b.dataset.perfil));
-    teclasGrupo($('perfil-pestanas'), '[role="tab"]');
     $('dc-comprar').addEventListener('click', () => this._confirmBuy());
 
     // Clasificación
@@ -1332,17 +1341,22 @@ export class Home {
    * botón atrás (del navegador, del móvil o «← Volver») vuelve a la anterior.
    */
   go(view, { replace = false } = {}) {
+    // «Apariencia» es la ventana «Aspecto» del perfil
+    let win = null;
     if (view === 'apariencia') {
-      this._profileTab('aspecto', false);
+      win = 'aspecto';
       view = 'perfil';
     }
     if (view === 'online') view = 'multijugador';
     if (!document.querySelector(`.vista[data-vista="${view}"]`)) view = 'jugar';
     const cur = history.state && history.state.trinchera ? history.state : null;
+    // Desde una ventana abierta, la nueva sección ocupa su entrada del historial (la ventana se cierra)
+    if (cur && cur.capa === 'ventana' && ventanaAbierta()) replace = true;
     const same = !replace && cur && cur.vista === view && !cur.capa;
     const n = cur ? cur.n || 0 : 0;
     histOp(replace || same ? 'replaceState' : 'pushState', { trinchera: true, vista: view, n: replace || same ? n : n + 1 }, this._slug(view));
     this.setView(view);
+    if (win) this.openWindow(win);
   }
 
   /** Dirección de una sección o página (el perfil público, con su código). */
@@ -1406,6 +1420,8 @@ export class Home {
       return;
     }
     if (!$('crear-sala').hidden && st?.capa !== 'crear-sala') this._closeCreate();
+    // «Atrás» con una ventana abierta: se cierra (su entrada del historial ya se ha ido)
+    if (ventanaAbierta() && st?.capa !== 'ventana') cerrarVentana('atras');
     if (!this.menuVisible()) return;
     const view = (st && st.vista) || viewFromHash() || 'jugar';
     if (view !== this.view) this.setView(view);
@@ -1928,7 +1944,7 @@ export class Home {
     $('tp-color').setAttribute('aria-expanded', String(open));
   }
 
-  /** Tu carta de jugador (Perfil → Resumen; perfil-ui.js). */
+  /** Tu carta de jugador (arriba en Perfil; perfil-ui.js). */
   renderCard() {
     this.pf.renderCard();
   }
@@ -2028,15 +2044,17 @@ export class Home {
     return itemTipHtml({ name: item.name, item, type: C.type, desc, lines });
   }
 
-  /** Abre la colección (Perfil → Aspecto) en una de sus partes. */
+  /** Abre la colección (la ventana «Aspecto» del perfil) en una de sus partes. */
   openCollection(col) {
     hideTip();
     this.colTab = GROUP_OF[col] || col;
     if (this.view !== 'perfil') this.go('perfil');
-    this._profileTab('aspecto', true);
-    this.renderCollectionNav();
-    const target = (col !== this.colTab && document.querySelector(`#perfil-aspecto [data-sec="${col}"]`)) || $('col-pestanas');
-    requestAnimationFrame(() => target?.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' }));
+    this.openWindow('aspecto');
+    const target = col !== this.colTab && document.querySelector(`#perfil-aspecto [data-sec="${col}"]`);
+    requestAnimationFrame(() => {
+      if (target) target.scrollIntoView({ block: 'start', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+      else $('vn-cuerpo').scrollTop = 0;
+    });
   }
 
   /** Cuántos objetos tienes de una parte de la colección (o de toda). */
@@ -2194,6 +2212,7 @@ export class Home {
     if (this.view === 'jugar' || !this.view) this.cover?.start();
     requestAnimationFrame(() => this._paintHero());
     this._renderPill();
+    this._warmViews();
   }
 
   hide() {
@@ -2203,13 +2222,16 @@ export class Home {
   }
 
   setView(view) {
-    // «Apariencia» ahora es la sub-pestaña «Aspecto» del perfil
+    // «Apariencia» es la ventana «Aspecto» del perfil
+    let win = null;
     if (view === 'apariencia') {
-      this._profileTab('aspecto', false);
+      win = 'aspecto';
       view = 'perfil';
     }
     const prev = this.view;
     this.view = view;
+    // Al cambiar de sección, la ventana que hubiera abierta se cierra
+    if (prev !== view && ventanaAbierta()) cerrarVentana('vista');
     const nav = document.querySelector('.ini-pestanas');
     // En una página se marca la sección de la que cuelga (Competitivo y Crear partida: Jugar)
     let tabView = view;
@@ -2223,54 +2245,102 @@ export class Home {
     this._moveUnderline(true);
     $('chip-perfil').classList.toggle('activo', view === 'perfil');
     $('btn-clan')?.classList.toggle('activo', view === 'clan');
-    // Amigos (pestaña del perfil) y clan (su página) se pintan al verse (social-ui.js)
+    // El clan (su página) se pinta al verse (social-ui.js)
     if (view === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: 'clan' }));
-    else if (prev === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: view === 'perfil' ? this.profileTab : null }));
-    // Lo que hay que rehacer de la página que entra (lienzos de rangos, tabla…).
-    // Se hace mientras sale la vista anterior (esa animación la mueve la
-    // gráfica sola), no en el clic: así la salida empieza al instante
-    let prepared = false;
-    const prepare = () => {
-      if (prepared || this.view !== view) return;
-      prepared = true;
-      if (view === 'clasificacion') this.renderTable();
-      if (view === 'competitivo') this.renderCompetitive({ entrada: true });
-      if (view === 'tienda') this.progreso.renderTienda();
-      if (view === 'logros') this.progreso.render();
-      if (view === 'jugador') {
-        this.playerCode = playerFromHash() || this.playerCode;
-        this.pf.renderPublic(this.playerCode, { own: this.pf.social?.codigo || '' });
-      }
-    };
+    else if (prev === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: null }));
     this._renderPill();
     // El mapa animado de la portada solo corre mientras se ve «Jugar»
     if (view === 'jugar' && !$('inicio').hidden) this.cover?.start();
     else this.cover?.stop();
-    // La vista que se va sale (rápido) y luego entra la nueva
-    const secs = Array.from(document.querySelectorAll('.vista[data-vista]'));
+    const secs = this._secs || (this._secs = Array.from(document.querySelectorAll('.vista[data-vista]')));
     const next = secs.find((sec) => sec.dataset.vista === view);
-    const leaving = secs.filter((sec) => sec !== next && !sec.hidden && !sec._salida);
     clearTimeout(this._viewTimer);
-    // Las páginas entran desde la derecha y, al volver, la sección llega desde la izquierda
+    // Lo que hay que rehacer de la sección que entra. Cada una solo se
+    // repinta si ha cambiado algo desde la última vez (perfil, monedas, día):
+    // volver a una sección ya vista no cuesta nada
+    this._prepareView(view);
+    // La nueva entra en el mismo fotograma (la anterior se quita sin esperar
+    // a que salga: el cambio se nota al instante) con una entrada corta que
+    // mueve la gráfica sola. Las páginas entran desde la derecha y, al
+    // volver, la sección llega desde la izquierda
     const dir = PAGES.has(view) && !PAGES.has(prev) ? 1 : PAGES.has(prev) && !PAGES.has(view) ? -1 : PAGES.has(view) ? 1 : 0;
-    const enter = () => {
-      prepare();
-      for (const sec of secs) if (sec !== next && !sec._salida) sec.hidden = true;
-      $('inicio').scrollTo?.({ top: 0 });
-      mostrar(next, dir ? { x: dir * 30, y: 0, scale: 1, ms: 280, diferir: true } : { y: 10, scale: 1, ms: 240, diferir: true });
-      if (view === 'perfil') this.renderProgress(true);
-      for (const nav of next.querySelectorAll('.sub-pestanas')) underline(nav, false);
-      llenarAlVer(next);
-    };
-    if (prev === view || $('inicio').hidden || sinMovimiento() || !leaving.length) {
-      for (const sec of secs) sec.hidden = sec !== next;
-      enter();
-      return;
+    for (const sec of secs) {
+      if (sec === next) continue;
+      if (sec._salida) {
+        sec._salida.cancel();
+        sec._salida = null;
+      }
+      sec.hidden = true;
     }
-    for (const sec of leaving) ocultar(sec, dir ? { x: -dir * 18, y: 0, scale: 1, ms: 110 } : { y: -4, scale: 1, ms: 110 });
-    // Tras pintar el fotograma en que empieza la salida
-    requestAnimationFrame(() => setTimeout(prepare, 0));
-    this._viewTimer = setTimeout(enter, 110);
+    const same = prev === view && !next.hidden;
+    if ($('inicio').scrollTop) $('inicio').scrollTop = 0;
+    if (same || $('inicio').hidden) next.hidden = false;
+    else mostrar(next, dir ? { x: dir * 22, y: 0, scale: 1, ms: 190, diferir: true } : { y: 8, scale: 1, ms: 170, diferir: true });
+    for (const n of next.querySelectorAll('.sub-pestanas')) underline(n, false);
+    llenarAlVer(next);
+    if (win) this.openWindow(win);
+  }
+
+  /** Firma barata del perfil: cambia cuando cambia algo que las secciones enseñan. */
+  _profileSig() {
+    try {
+      return JSON.stringify(this.profile);
+    } catch {
+      return String(Math.random());
+    }
+  }
+
+  /**
+   * Prepara la sección `view` antes de enseñarla. Las que cuestan (Progreso,
+   * Tienda, Perfil) se saltan el repintado si nada ha cambiado.
+   */
+  _prepareView(view) {
+    if (view === 'clasificacion') this.renderTable();
+    else if (view === 'competitivo') this.renderCompetitive({ entrada: true });
+    else if (view === 'tienda') this.progreso.renderTienda({ siCambia: true });
+    else if (view === 'logros') this.progreso.render({ siCambia: true });
+    else if (view === 'perfil') {
+      const sig = this._profileSig();
+      const first = this._pfSig === undefined;
+      if (sig !== this._pfSig) {
+        this._pfSig = sig;
+        this.pf.render('resumen', { count: first });
+      }
+    } else if (view === 'jugador') {
+      this.playerCode = playerFromHash() || this.playerCode;
+      this.pf.renderPublic(this.playerCode, { own: this.pf.social?.codigo || '' });
+    }
+  }
+
+  /**
+   * Con el menú quieto, deja hechas las secciones que más cuestan la primera
+   * vez (Progreso y Tienda dibujan muchas imágenes): entrar en ellas es
+   * instantáneo. Cada paso va en un rato libre del navegador.
+   */
+  _warmViews() {
+    if (this._warmed) return;
+    this._warmed = true;
+    const steps = [
+      () => this.progreso.render({ siCambia: true, oculto: true }),
+      () => this.progreso.renderTienda({ siCambia: true, oculto: true }),
+    ];
+    const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 400));
+    const run = () => {
+      const step = steps.shift();
+      if (!step) return;
+      // En partida o con otra pantalla encima no se trabaja: se deja para luego
+      if ($('inicio').hidden) {
+        this._warmed = false;
+        return;
+      }
+      try {
+        step();
+      } catch {
+        /* se pintará al entrar */
+      }
+      idle(run);
+    };
+    setTimeout(() => idle(run), 900);
   }
 
   /** Coloca el subrayado bajo la pestaña activa (deslizándose si `anim`). */
@@ -3624,7 +3694,10 @@ export class Home {
    * perfil-ui.js); con `count`, las cifras suben desde cero.
    */
   renderProgress(count = false) {
-    this.pf.render(this.profileTab, { count });
+    this._pfSig = this._profileSig();
+    this.pf.render('resumen', { count });
+    const w = ventanaAbierta();
+    if (w === 'estadisticas' || w === 'historial') this.pf.render(w, { count });
   }
 
   // ------------------------------------------------------------ fichas
@@ -3688,27 +3761,70 @@ export class Home {
     }
   }
 
-  /** Sub-pestaña del perfil: 'resumen', 'estadisticas', 'historial', 'aspecto' o 'amigos' (el clan es una página aparte). */
-  _profileTab(tab, anim = true) {
-    // El clan tiene su propia página (doc-2.5)
+  /**
+   * Lo que antes eran sub-pestañas del perfil: 'resumen' es la propia
+   * sección; 'estadisticas', 'historial', 'aspecto' y 'amigos' se abren en
+   * una ventana (el clan es una página aparte).
+   */
+  _profileTab(tab) {
     if (tab === 'clan') {
       this.go('clan');
       return;
     }
-    if (!$(`perfil-${tab}`)) tab = 'resumen';
-    this.profileTab = tab;
-    for (const b of document.querySelectorAll('#perfil-pestanas [data-perfil]')) b.setAttribute('aria-selected', String(b.dataset.perfil === tab));
-    rodar($('perfil-pestanas'));
-    const on = $(`perfil-${tab}`);
-    for (const pnl of document.querySelectorAll('#perfil-pestanas ~ .perfil-panel')) if (pnl !== on) pnl.hidden = true;
-    if (this.view === 'perfil') this.pf.render(tab, { count: anim });
-    if (anim && this.view === 'perfil') mostrar(on, { y: 8, scale: 1, ms: 220 });
-    else on.hidden = false;
-    underline($('perfil-pestanas'), anim);
-    // La pestaña elegida, a la vista (en el móvil la barra se desplaza)
-    $('perfil-pestanas').querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    // Amigos y clan (social-ui.js) se pintan al verse
-    $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: tab }));
+    if (!WINDOWS[tab]) {
+      if (WINDOWS[ventanaAbierta()]) cerrarVentana();
+      return;
+    }
+    this.openWindow(tab);
+  }
+
+  /**
+   * Abre la ventana del menú (ventana.js) con el panel `panel` y su entrada
+   * en el historial: «atrás» (del navegador o del móvil) la cierra.
+   */
+  openPanel(panel, o = {}) {
+    if ($('inicio').hidden) return false;
+    hideTip();
+    const was = ventanaAbierta();
+    const ok = abrirVentana(panel, {
+      ...o,
+      alCerrar: (motivo) => {
+        o.alCerrar?.(motivo);
+        // «atras»: su entrada ya se ha ido; «vista»: la ocupa la sección nueva; «cambio»: sigue abierta
+        if (motivo !== 'cambio' && motivo !== 'atras' && motivo !== 'vista') this.closeLayer('ventana');
+      },
+    });
+    if (ok && !was) this.pushLayer('ventana', this._slug(this.view));
+    return ok;
+  }
+
+  /** Abre una ventana del perfil ('estadisticas', 'historial', 'aspecto' o 'amigos') sobre la sección. */
+  openWindow(name) {
+    const w = WINDOWS[name];
+    if (!w) return;
+    const hub = $('perfil-pestanas');
+    const ok = this.openPanel(name, {
+      ...w,
+      alCerrar: (motivo) => {
+        if (this.profileTab === name) this.profileTab = 'resumen';
+        if (motivo === 'cambio') return;
+        hub.dispatchEvent(new CustomEvent('pestana', { detail: null }));
+        // Lo que se haya cambiado dentro (aspecto, medallas) se ve ya en la sección
+        if (this.view === 'perfil' && motivo !== 'vista') this._prepareView('perfil');
+      },
+    });
+    if (!ok) return;
+    this.profileTab = name;
+    if (name === 'estadisticas' || name === 'historial') this.pf.render(name, { count: true });
+    if (name === 'aspecto') {
+      this.renderCollectionNav();
+      this.pf.renderAspectPreview();
+    }
+    // Los amigos (social-ui.js) se pintan al verse
+    hub.dispatchEvent(new CustomEvent('pestana', { detail: name }));
+    requestAnimationFrame(() => {
+      for (const n of $('ventana').querySelectorAll('.sub-pestanas')) underline(n, false);
+    });
   }
 
   /**
@@ -3795,9 +3911,9 @@ export class Home {
   /** Progreso (doc-2.5): cabecera, cofre de monedas, retos, camino de recompensas y gestas. */
   /** Progreso (progreso-ui.js) y su aviso en la pestaña. */
   renderAchievements() {
-    if (this.view === 'logros') this.progreso.render();
+    if (this.view === 'logros') this.progreso.render({ siCambia: true });
     else this.progreso.actualizarAvisos();
-    if (this.view === 'tienda') this.progreso.renderTienda();
+    if (this.view === 'tienda') this.progreso.renderTienda({ siCambia: true });
   }
 
   setGlobal(state) {
@@ -3818,7 +3934,7 @@ export class Home {
     else if (this.table === 'global') box.replaceChildren(...this._globalTable());
     else if (this.table === 'records') box.replaceChildren(...this._recordsTable());
     else {
-      // (el historial de partidas vive en Perfil › Historial: aquí no se repite)
+      // (el historial de partidas vive en la ventana «Historial» del perfil: aquí no se repite)
       this.table = 'rangos';
       box.replaceChildren(...this._ranksTable());
     }
@@ -3887,9 +4003,9 @@ export class Home {
     else out.push(this._gamesTable(best));
     // Todas tus partidas, con filtros: en el perfil (un solo «Historial»)
     out.push(el('p', { class: 'nota nota-enlace' }, el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
-      this._profileTab('historial', false);
       this.go('perfil');
-    }, text: 'Ver todas tus partidas en Perfil › Historial ›' })));
+      this.openWindow('historial');
+    }, text: 'Ver todas tus partidas en tu historial ›' })));
     return out;
   }
 

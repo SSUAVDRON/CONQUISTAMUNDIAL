@@ -1789,6 +1789,17 @@ export function drawReward(ctx, kind, cx, cy, size, opts = {}) {
 
 const _imagenes = new Map();
 
+function claveImagen(kind, size, dpr, opts) {
+  return [kind, size, dpr, opts.abierto ? 1 : 0, opts.gris ? 1 : 0, (+opts.brillo || 0).toFixed(2), (+opts.t || 0).toFixed(2)].join('|');
+}
+
+/** ¿Está ya hecha esa imagen? (rewardImage la devolvería sin dibujar nada) */
+export function rewardImageReady(kind, size, opts = {}) {
+  if (typeof document === 'undefined' || !DIBUJOS[kind] || !(size > 0)) return true;
+  const dpr = Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  return _imagenes.has(claveImagen(kind, size, dpr, opts));
+}
+
 /**
  * Imagen (dataURL PNG) del premio para un <img>, de `size` píxeles CSS y
  * dibujada a la densidad de la pantalla. Se guarda: pedirla otra vez con
@@ -1797,7 +1808,7 @@ const _imagenes = new Map();
 export function rewardImage(kind, size, opts = {}) {
   if (typeof document === 'undefined' || !DIBUJOS[kind] || !(size > 0)) return '';
   const dpr = Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-  const key = [kind, size, dpr, opts.abierto ? 1 : 0, opts.gris ? 1 : 0, (+opts.brillo || 0).toFixed(2), (+opts.t || 0).toFixed(2)].join('|');
+  const key = claveImagen(kind, size, dpr, opts);
   let url = _imagenes.get(key);
   if (url) return url;
   const c = document.createElement('canvas');

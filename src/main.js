@@ -1,7 +1,7 @@
 // Punto de entrada: inicio, partidas (contra la IA y online), bucle, perfil y
 // nube. La simulación vive en game.js; aquí solo se orquesta.
 import { BUILDINGS, BUILDING_KINDS, CONFIG, DEFAULT_RULES, MAP_SIZES, REAL_MAPS, RES, TICK_MS, colonyCount, mapLabel, migrateRules } from './config.js';
-import { generateMap, loadRealMap } from './map.js';
+import { generateMap, loadRealMap, prepareRealMap } from './map.js';
 import { Game } from './game.js';
 import { Renderer } from './render.js';
 import { Camera } from './camera.js';
@@ -20,7 +20,7 @@ import { CarteraRemota } from './cartera-remota.js';
 import { saldo } from './cartera.js';
 import { bootLoader, withLoading } from './loading.js';
 import { loadMapData } from './mapas-carga.js';
-import { paintTerrain } from './terreno.js';
+import { paintTerrain, prepareTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
 import { Telemetry, deviceKind, privacyRequested } from './telemetria.js';
@@ -56,7 +56,6 @@ import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
 import { pintarYa } from './estandartes.js';
-import { tirasDeslizables } from './tiras.js';
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
@@ -3275,7 +3274,6 @@ function whenBooted(fn) {
 async function boot() {
   const loader = bootLoader();
   ondasAlPulsar(); // la onda dorada al pulsar los botones
-  tirasDeslizables(); // fundido en el borde de las tiras que se deslizan (móvil)
   // Sonido: la música espera al menú; si el navegador ya deja sonar (o hay un
   // toque durante la carga), suena el tono de carga
   sound.hold(true);
@@ -3357,24 +3355,45 @@ async function boot() {
 }
 
 /**
- * El mundo (la partida rápida) se prepara en un rato libre, con el menú ya
- * abierto: su mapa y el terreno pintado, que la primera partida reutiliza.
- * Si se empieza antes, la partida lo hace ella (y espera al mapa si hace falta).
+ * El mundo (la partida rápida) se prepara con el menú ya abierto: su mapa y el
+ * terreno pintado, que la primera partida reutiliza. Va en pasos cortos, cada
+ * uno en un rato libre y nunca justo después de tocar algo, para que el menú
+ * no se quede congelado mientras tanto (de una vez eran más de dos segundos
+ * en un ordenador y varias veces más en un móvil). Si se empieza a jugar
+ * antes, se deja: la partida lo hace ella (y espera al mapa si hace falta).
  */
+let lastTouch = 0;
+if (typeof window !== 'undefined') {
+  for (const ev of ['pointerdown', 'pointermove', 'click', 'keydown', 'wheel', 'scroll', 'touchstart', 'touchmove']) window.addEventListener(ev, () => (lastTouch = performance.now()), { capture: true, passive: true });
+}
 function prewarmWorld() {
-  const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 600));
   const free = () => !state.game && !state.loading;
+  const STOP = Symbol('parar');
+  /** Hasta el siguiente rato libre (y con el menú quieto un momento). */
+  const pausa = () =>
+    new Promise((ok, no) => {
+      const go = () => {
+        if (!free()) return no(STOP);
+        const busy = () => document.hidden || performance.now() - lastTouch < 600;
+        if (busy()) return setTimeout(go, 250);
+        // (se vuelve a mirar al llegar el rato libre: puede haberse tocado algo mientras se esperaba)
+        const run = () => (!free() ? no(STOP) : busy() ? go() : ok());
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
+        else setTimeout(run, 50);
+      };
+      go();
+    });
   loadMapData().then(
-    () =>
-      idle(() => {
-        if (!free()) return;
-        try {
-          const { map } = loadRealMap('mundo');
-          idle(() => free() && paintTerrain(map));
-        } catch (err) {
-          reportError(err, 'preparar el mundo');
-        }
-      }),
+    async () => {
+      try {
+        await prepareRealMap('mundo', pausa);
+        await pausa();
+        const { map } = loadRealMap('mundo'); // ya está hecho: no calcula nada
+        await prepareTerrain(map, pausa);
+      } catch (err) {
+        if (err !== STOP) reportError(err, 'preparar el mundo');
+      }
+    },
     () => setTimeout(prewarmWorld, 3000),
   );
 }

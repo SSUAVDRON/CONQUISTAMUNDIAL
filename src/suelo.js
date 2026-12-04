@@ -77,12 +77,22 @@ export const COLD_M = 1100;
  * el grano, para que el pintado no los recalcule.
  */
 export function scanSoil(map, sink = null) {
-  const { width: W, height: H, size, terrain } = map;
+  const cls = new Uint8Array(map.size);
+  scanSoilRows(map, cls, sink, 0, map.height);
+  return cls;
+}
+
+/**
+ * Las filas [yA, yB) de scanSoil, sobre `cls`. Cada fila sale solo de su
+ * posición (no de las demás), así que hacerlo por tandas da lo mismo que de
+ * una vez: el pintado del menú lo usa para no bloquear el hilo.
+ */
+export function scanSoilRows(map, cls, sink, yA, yB) {
+  const { width: W, terrain } = map;
   const seed = terrainSeed(map);
   const latOf = latitudes(map);
   const rel = map.relief;
-  const cls = new Uint8Array(size);
-  for (let y = 0; y < H; y++) {
+  for (let y = yA; y < yB; y++) {
     const lat = latOf ? Math.abs(latOf[y]) : -1;
     const sub = lat >= 0 ? dryBand(lat) : 0;
     const cold = lat >= 0 ? coldBand(lat) : 0;
@@ -134,7 +144,6 @@ export function scanSoil(map, sink = null) {
       if (sink) sink(i, c, e, v, dry, cold, chill, speck);
     }
   }
-  return cls;
 }
 
 /** Clase de suelo de cada casilla (se calcula una vez por mapa). */

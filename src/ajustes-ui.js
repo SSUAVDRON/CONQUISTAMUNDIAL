@@ -1,13 +1,15 @@
-// Página de Ajustes: una sección a la vista (Gráficos, Mapa, Partida,
-// Interfaz, Sonido, Controles y Más), cada opción en su fila con lo que hace
-// y su control. Todo se aplica al momento. Sale de SECTIONS (ajustes.js).
+// Ajustes: la sección enseña lo esencial (la calidad gráfica) y una tarjeta
+// por apartado (Cuenta, Gráficos, Mapa, Partida, Interfaz, Sonido, Controles
+// y Más); cada tarjeta abre sus opciones en la ventana del menú (ventana.js),
+// cada opción en su fila con lo que hace y su control. Todo se aplica al
+// momento. Sale de SECTIONS (ajustes.js).
 import { BUILDINGS, BUILDING_KINDS } from './config.js';
 import { GFX_PRESETS, SECTIONS, SETTINGS_DEFAULTS, applyPreset, presetOf, sectionKeys } from './ajustes.js';
 import { rodar, teclasGrupo } from './movimiento.js';
+import { abrirVentana } from './ventana.js';
 import { defaultProfile } from './profile.js';
 
 const $ = (id) => document.getElementById(id);
-const STORE = 'trinchera.ajustesSeccion';
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -103,14 +105,21 @@ export class SettingsUI {
     this.nav = $('aj-nav');
     this.body = $('aj-contenido');
     if (!this.nav || !this.body) return;
+    this.resets = new Map(); // apartado → su botón «Restablecer» (va en la cabecera de la ventana)
     this._build();
-    let start = 'graficos';
-    try {
-      start = localStorage.getItem(STORE) || start;
-    } catch {
-      /* sin almacenamiento: la primera sección */
-    }
-    this.show(SECTIONS.some((s) => s.id === start) ? start : 'graficos', false);
+    this._quick();
+  }
+
+  /** Lo esencial, en la propia sección: la calidad gráfica (la misma que en Gráficos). */
+  _quick() {
+    const box = $('aj-rapido');
+    if (!box) return;
+    this.quick = presetPicker(this.a, (id) => {
+      applyPreset(this.a, id);
+      this.sync();
+      this._changed('calidad');
+    });
+    box.replaceChildren(this.quick);
   }
 
   get a() {
@@ -123,13 +132,13 @@ export class SettingsUI {
       ...SECTIONS.map((s) =>
         el(
           'button',
-          { type: 'button', role: 'tab', id: `aj-tab-${s.id}`, 'aria-controls': `aj-sec-${s.id}`, 'aria-selected': 'false', 'data-sec': s.id, onclick: () => this.show(s.id) },
+          { type: 'button', class: 'aj-tarjeta', id: `aj-tab-${s.id}`, 'aria-haspopup': 'dialog', 'data-sec': s.id, onclick: () => this.show(s.id) },
           el('span', { class: 'aj-nav-icono', 'aria-hidden': 'true', text: s.icon }),
           el('span', { class: 'aj-nav-txt' }, el('b', { text: s.title }), el('small', { text: s.nav || s.desc })),
+          el('span', { class: 'aj-tarjeta-flecha', 'aria-hidden': 'true', text: '›' }),
         ),
       ),
     );
-    teclasGrupo(this.nav);
     const mas = this.body.querySelector('[data-sec="mas"]');
     for (const s of SECTIONS) {
       // Las secciones que ya están en el HTML (Cuenta y Más) solo se enlazan con su pestaña
@@ -139,10 +148,10 @@ export class SettingsUI {
         fixed.setAttribute('aria-labelledby', `aj-tab-${s.id}`);
         continue;
       }
-      const sec = el('section', { class: 'aj-seccion', id: `aj-sec-${s.id}`, 'data-sec': s.id, role: 'tabpanel', 'aria-labelledby': `aj-tab-${s.id}`, hidden: true });
+      const sec = el('section', { class: 'aj-seccion', id: `aj-sec-${s.id}`, 'data-sec': s.id, 'aria-labelledby': `aj-tab-${s.id}`, hidden: true });
       const reset = el('button', { type: 'button', class: 'aj-reset-sec', text: 'Restablecer', title: `Dejar ${s.title.toLowerCase()} como venían` });
       reset.addEventListener('click', () => this.resetSection(s.id));
-      sec.append(el('header', { class: 'aj-cab' }, el('div', {}, el('h2', {}, el('span', { class: 'aj-icono', 'aria-hidden': 'true', text: s.icon }), s.title), el('p', { text: s.desc })), reset));
+      this.resets.set(s.id, reset);
       const list = el('div', { class: 'aj-lista' });
       for (const it of s.items) {
         const row = this._row(it);
@@ -278,6 +287,7 @@ export class SettingsUI {
     }
     this._syncSound();
     syncPresetPicker(this.presets, a);
+    if (this.quick) syncPresetPicker(this.quick, a);
     this.renderInfo();
   }
 
@@ -292,21 +302,16 @@ export class SettingsUI {
     this.infoBox.textContent = parts.join(' · ');
   }
 
-  /** Enseña una sección (y la recuerda para la próxima vez). */
-  show(id, focus = false) {
+  /** Abre un apartado en la ventana del menú (con su «Restablecer» en la cabecera). */
+  show(id) {
+    const sec = SECTIONS.find((s) => s.id === id);
+    if (!sec) return;
     this.current = id;
-    for (const b of this.nav.querySelectorAll('[data-sec]')) b.setAttribute('aria-selected', String(b.dataset.sec === id));
-    rodar(this.nav);
     for (const s of this.body.querySelectorAll('.aj-seccion, [data-sec]')) s.hidden = s.dataset.sec !== id;
-    try {
-      localStorage.setItem(STORE, id);
-    } catch {
-      /* sin almacenamiento */
-    }
     if (id === 'graficos') this.renderInfo();
-    if (focus) this.nav.querySelector(`[data-sec="${id}"]`)?.focus();
-    // En el móvil, la pestaña elegida a la vista (la barra se desplaza)
-    this.nav.querySelector(`[data-sec="${id}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const o = { titulo: sec.title, sub: sec.desc, extra: this.resets.get(id) || null };
+    if (this.h.openPanel) this.h.openPanel('ajustes', o);
+    else abrirVentana('ajustes', o);
   }
 
   /** «Restablecer» de una sección: sus opciones como venían. */

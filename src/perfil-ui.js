@@ -196,9 +196,9 @@ function ranksBlock(rIa, rOnline, { season = '', onOpen = null } = {}) {
 }
 
 /** Cifras principales (con `count`, suben desde cero). */
-function figuresBlock(figs, { count = false, title = 'Cifras', sub = null, cls = '' } = {}) {
+function figuresBlock(figs, { count = false, title = 'Cifras', sub = null, cls = '', extra = null } = {}) {
   return el('section', { class: `pf-bloque pf-cifras ${cls}`, 'aria-label': title },
-    blockHead(title, null, sub),
+    blockHead(title, extra, sub),
     el('div', { class: 'pf-cifras-rejilla' }, ...figs.map(([label, value, fmt, icon, gold]) => {
       const v = el('strong', { class: 'pf-cifra-valor', text: fmt(value) });
       if (count && typeof value === 'number' && value > 0) contar(v, value, { de: 0, ms: 800, formato: fmt });
@@ -734,8 +734,14 @@ export class ProfileView {
 
   /** Tu clan y tus amigos (de social-ui.js: null sin cuenta) y si puedes compartir tu perfil. */
   setSocial(sum) {
+    const key = JSON.stringify(sum);
+    if (key === this._socialKey) return;
+    this._socialKey = key;
     this.social = sum;
     this._socialChips();
+    // El bloque «Amigos» de la sección, con los datos nuevos
+    const old = document.querySelector('#pf-resumen-rejilla .pf-amigos-bloque');
+    if (old) old.replaceWith(this._friendsBlock());
   }
 
   get shareCode() {
@@ -778,19 +784,37 @@ export class ProfileView {
     const box = $('pf-resumen-rejilla');
     if (!box) return;
     const p = this.profile;
+    const more = (text, onclick) => el('button', { type: 'button', class: 'pf-enlace', onclick }, `${text} `, el('span', { 'aria-hidden': 'true', text: '›' }));
     const owned = cleanMedals(p.medallas).filter((id) => hasAchievement(p, id));
     const medals = el('section', { class: 'pf-bloque pf-medallas', 'aria-label': 'Medallas destacadas' },
       blockHead('Medallas destacadas', el('button', { type: 'button', class: 'pf-enlace', onclick: () => this.openMedals(0) }, owned.length ? 'Cambiar' : 'Elegir'), 'Tus gestas favoritas, a la vista de todos'),
       medalsBlock(owned, { editable: true, onPick: (i) => this.openMedals(i) }));
     const ranks = ranksBlock(p.rango, p.rangoOnline, { season: p.rango ? seasonName(p.rango.temporada).split(' · ')[0] : '', onOpen: () => this.cb.go('competitivo') });
-    const figs = figuresBlock(mainFigures(p.stats), { count, title: 'Cifras', sub: 'De todas tus partidas' });
+    const figs = figuresBlock(mainFigures(p.stats), { count, title: 'Cifras', sub: 'De todas tus partidas', extra: more('Estadísticas', () => this.cb.tab('estadisticas')) });
     const hist = p.historial || [];
     const last = el('section', { class: 'pf-bloque pf-ultimas', 'aria-label': 'Últimas partidas' },
-      blockHead('Últimas partidas', hist.length ? el('button', { type: 'button', class: 'pf-enlace', onclick: () => this.cb.tab('historial') }, 'Ver historial ', el('span', { 'aria-hidden': 'true', text: '›' })) : null),
+      blockHead('Últimas partidas', hist.length ? more('Historial', () => this.cb.tab('historial')) : null),
       hist.length
-        ? el('ol', { class: 'pf-partidas compacta' }, ...hist.slice(0, 5).map((g) => gameRow(g, { pl: rankedDelta(p, g), onOpen: (x) => this.cb.openGame(x) })))
+        ? el('ol', { class: 'pf-partidas compacta' }, ...hist.slice(0, 4).map((g) => gameRow(g, { pl: rankedDelta(p, g), onOpen: (x) => this.cb.openGame(x) })))
         : emptyNote('📜', 'Aún no hay partidas', 'Juega una y aquí verás cómo te fue.', el('button', { type: 'button', class: 'principal', text: 'Partida rápida', onclick: () => this.cb.quickPlay() })));
-    box.replaceChildren(medals, ranks, figs, last, styleBlock(playStyle(p)));
+    box.replaceChildren(medals, ranks, figs, last, styleBlock(playStyle(p)), this._friendsBlock());
+  }
+
+  /** «Amigos»: cuántos tienes, cuántos están conectados y lo que espera respuesta; se abren en su ventana. */
+  _friendsBlock() {
+    const sum = this.social;
+    const open = () => this.cb.tab('amigos');
+    const n = sum ? sum.pendientes || 0 : 0;
+    const head = blockHead('Amigos', el('button', { type: 'button', class: 'pf-enlace', onclick: open }, 'Ver amigos ', n ? el('b', { class: 'pf-aviso-n', text: n > 9 ? '9+' : String(n) }) : null, el('span', { 'aria-hidden': 'true', text: '›' })), sum ? 'Juega con ellos e invítalos a tu sala' : 'Con una cuenta: código de amigo, invitaciones y clan');
+    const fila = (cls, big, small, onclick) => el('button', { type: 'button', class: `pf-amigo-dato ${cls}`, onclick }, el('strong', { text: big }), el('small', { text: small }));
+    const body = sum
+      ? el('div', { class: 'pf-amigos-fila' },
+        fila('en-linea', String(sum.enLinea), sum.enLinea === 1 ? 'conectado' : 'conectados', open),
+        fila('', String(sum.amigos), sum.amigos === 1 ? 'amigo' : 'amigos', open),
+        fila(n ? 'pide' : '', String(n), n === 1 ? 'por responder' : 'por responder', open),
+        fila('clan', sum.clan ? `[${sum.clan.tag}]` : '—', sum.clan ? sum.clan.nombre : 'Sin clan', () => this.cb.go('clan')))
+      : emptyNote('🤝', 'Añade a tus amigos', 'Busca jugadores por su nombre o su código y juega con ellos.', el('button', { type: 'button', class: 'btn-sec', text: 'Abrir amigos', onclick: open }));
+    return el('section', { class: 'pf-bloque pf-amigos-bloque', 'aria-label': 'Amigos' }, head, body);
   }
 
   // -------------------------------------------------------- medallas

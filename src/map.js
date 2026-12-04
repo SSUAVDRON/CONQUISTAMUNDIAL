@@ -15,7 +15,7 @@ const MIN_ISLAND = 40 * AREA; // islas más pequeñas se hunden (jugabilidad)
 const MAX_LAKE = 15 * AREA; // lagos más pequeños se rellenan
 
 export class GameMap {
-  constructor(width, height, terrain, shade, river = null) {
+  constructor(width, height, terrain, shade, river = null, derive = true) {
     this.width = width;
     this.height = height;
     this.size = width * height;
@@ -24,7 +24,7 @@ export class GameMap {
     // 0 = sin río, 1 = río, 2 = río grande. Los ríos son agua (fronteras que no
     // se cruzan por tierra); esto solo dice cómo dibujarlos
     this.river = river || new Uint8Array(width * height);
-    this._computeDerived();
+    if (derive) this._computeDerived();
   }
 
   isLand(i) {
@@ -65,19 +65,34 @@ export class GameMap {
   }
 
   _computeDerived() {
-    const { size, terrain, river, width: w } = this;
     // Una sola cola para las dos búsquedas (en el mundo son 18 MB)
-    const queue = new Int32Array(size);
+    const queue = new Int32Array(this.size);
+    this._deriveLand(queue);
+    this._deriveWater(queue);
+    this._deriveCoast();
+  }
+
+  /** Masas de tierra (primer paso de lo derivado). */
+  _deriveLand(queue) {
     const land = labelComponents(this, true, queue);
     this.landBody = land.labels;
     this.landBodySizes = land.sizes;
+  }
+
+  /** Masas de agua (segundo paso). */
+  _deriveWater(queue) {
     const water = labelComponents(this, false, queue);
-    const wl = water.labels;
-    this.waterBody = wl;
+    this.waterBody = water.labels;
     this.waterBodySizes = water.sizes;
+  }
+
+  /** Agua navegable, costas y listas de casillas (tercer paso). */
+  _deriveCoast() {
+    const { size, terrain, river, width: w } = this;
+    const wl = this.waterBody;
     // Masas de agua navegables: las que tienen mar o lago (no solo río). Un río
     // que no llega a ninguno es solo frontera: ni puertos ni barcos
-    const open = new Uint8Array(water.sizes.length);
+    const open = new Uint8Array(this.waterBodySizes.length);
     let landCount = 0;
     for (let i = 0; i < size; i++) {
       if (terrain[i] !== WATER) landCount++;
@@ -110,21 +125,54 @@ export class GameMap {
 
 /** Etiqueta componentes conexas (4-vecindad) de tierra o de agua (vecinas en línea: es de lo más lento al cargar un mapa). */
 function labelComponents(map, wantLand, queue = new Int32Array(map.size)) {
+  const st = labelBegin(map, wantLand, queue);
+  while (!labelSome(st, 0x7fffffff));
+  return { labels: st.labels, sizes: st.sizes };
+}
+
+/** Empieza un etiquetado que se puede hacer a trozos (labelSome). */
+function labelBegin(map, wantLand, queue = new Int32Array(map.size)) {
   const { size, terrain, width: w } = map;
   const labels = new Int32Array(size).fill(-1);
-  const sizes = [];
   const want = wantLand ? 1 : 0;
   // 1 = del tipo buscado (tierra o agua)
   const kind = new Uint8Array(size);
   for (let i = 0; i < size; i++) kind[i] = (terrain[i] !== WATER ? 1 : 0) === want ? 1 : 0;
-  for (let s = 0; s < size; s++) {
-    if (labels[s] !== -1 || !kind[s]) continue;
-    const id = sizes.length;
-    let head = 0;
-    let tail = 0;
-    queue[tail++] = s;
-    labels[s] = id;
+  return { size, w, labels, sizes: [], kind, queue, s: 0, head: 0, tail: 0, id: -1 };
+}
+
+/**
+ * Sigue el etiquetado `st` hasta recorrer `tope` casillas más; devuelve true
+ * al acabar. El orden es siempre el mismo (cada masa, desde su primera
+ * casilla, en anchura), se haga de una vez o a trozos.
+ */
+function labelSome(st, tope) {
+  const { size, w, labels, sizes, kind, queue } = st;
+  let { s, head, tail, id } = st;
+  let left = tope;
+  for (;;) {
+    if (id < 0) {
+      while (s < size && (labels[s] !== -1 || !kind[s])) s++;
+      if (s >= size) {
+        st.s = s;
+        st.id = -1;
+        return true;
+      }
+      id = sizes.length;
+      head = 0;
+      tail = 0;
+      queue[tail++] = s;
+      labels[s] = id;
+      s++;
+    }
     while (head < tail) {
+      if (left-- <= 0) {
+        st.s = s;
+        st.head = head;
+        st.tail = tail;
+        st.id = id;
+        return false;
+      }
       const t = queue[head++];
       const x = t % w;
       let n = t - 1;
@@ -149,8 +197,8 @@ function labelComponents(map, wantLand, queue = new Int32Array(map.size)) {
       }
     }
     sizes.push(tail);
+    id = -1;
   }
-  return { labels, sizes };
 }
 
 /** Genera un mapa determinista a partir de la semilla. */
@@ -615,39 +663,125 @@ let lastReal = null;
 
 export function loadRealMap(id) {
   if (lastReal && lastReal.id === id) return { map: lastReal.map, countries: lastReal.countries.map((c) => ({ ...c })) };
+  const plan = realMapPlan(id, 0x7fffffff);
+  for (const paso of plan.pasos) while (paso() === false);
+  return plan.fin();
+}
+
+/**
+ * Lo mismo que loadRealMap, pero soltando el hilo entre paso y paso
+ * (`pausa()` devuelve una promesa): el menú lo usa para tener el mundo listo
+ * sin quedarse congelado mientras se calcula. Son los mismos pasos en el mismo
+ * orden, así que el mapa sale idéntico. Si entre medias alguien lo carga de
+ * golpe (empieza una partida), se deja: ya está hecho.
+ */
+export async function prepareRealMap(id, pausa) {
+  if (lastReal && lastReal.id === id) return;
+  const plan = realMapPlan(id, TROZO);
+  for (const paso of plan.pasos) {
+    for (;;) {
+      await pausa();
+      if (lastReal && lastReal.id === id) return;
+      if (paso() !== false) break;
+    }
+  }
+  if (lastReal && lastReal.id === id) return;
+  plan.fin();
+}
+
+/** Casillas por trozo cuando el mapa se prepara a ratos (unos 10-25 ms por trozo en un ordenador). */
+const TROZO = 1 << 19;
+
+/**
+ * Los pasos de cargar un mapa real, en orden, y `fin()`, que lo guarda y lo
+ * devuelve. Un paso que devuelve false pide que se le llame otra vez (va a
+ * trozos de `tope` casillas); con un tope enorme, cada paso acaba a la primera.
+ */
+function realMapPlan(id, tope) {
   const data = REAL_MAP_DATA[id];
   if (!data) throw new Error(`Mapa desconocido: ${id}`);
   const { w, h } = data;
   const size = w * h;
-  const terrain = new Uint8Array(size);
-  const bin = atob(data.rle);
-  let i = 0;
-  for (let k = 0; k < bin.length; k++) {
-    const b = bin.charCodeAt(k);
-    const n = (b & 63) + 1;
-    terrain.fill(b >> 6, i, i + n);
-    i += n;
-  }
-  if (i !== size) throw new Error(`Mapa ${id} dañado`);
-  carveStraits(data, terrain);
-  const shade = realShade(id, w, h, terrain);
-  // Ríos: se marcan sobre la tierra y pasan a ser agua antes de calcular costas y masas
-  const river = markRivers(w, h, terrain, [...(RIVERS[id] || []), ...mouthLines(data)]);
-  riversToWater(w, h, terrain, river, shade);
-  const map = new GameMap(w, h, terrain, shade, river);
-  map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
-  map.relief = data.relief ? decodeRelief(data.relief) : null;
-  map.depth = data.depth ? decodeDepth(data.depth) : null; // fondo del mar (solo para el dibujo)
-  // Kilómetros por casilla (a media latitud): para la fuerza del sombreado del relieve
-  if (data.lon && data.lat) {
-    const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
-    map.tileKm = ((data.lon[1] - data.lon[0]) * 111 * Math.max(0.3, Math.cos(mid))) / w;
-  }
-  map.rowWeight = data.lat ? rowWeights(data.lat, h) : null;
-  // Un punto real que ahora cae en un río (Burundi, Bangladés…) pasa a la tierra más cercana
-  const countries = data.countries.map(([name, tile, area, iso]) => ({ name, tile: map.isLand(tile) ? tile : nearestLand(map, tile), area, iso: iso || '' }));
-  lastReal = { id, map, countries };
-  return { map, countries: countries.map((c) => ({ ...c })) };
+  const c = { terrain: null, st: null, shade: null, river: null, map: null, queue: null, lab: null, countries: null };
+  const pasos = [
+    () => {
+      const terrain = new Uint8Array(size);
+      const bin = atob(data.rle);
+      let i = 0;
+      for (let k = 0; k < bin.length; k++) {
+        const b = bin.charCodeAt(k);
+        const n = (b & 63) + 1;
+        terrain.fill(b >> 6, i, i + n);
+        i += n;
+      }
+      if (i !== size) throw new Error(`Mapa ${id} dañado`);
+      carveStraits(data, terrain);
+      c.terrain = terrain;
+    },
+    () => {
+      if (!c.st) c.st = shadeBegin(w, h, c.terrain);
+      return shadeSeed(c.st, tope);
+    },
+    () => shadeSpread(c.st, tope),
+    () => {
+      if (!shadeFill(c.st, id, tope)) return false;
+      c.shade = c.st.shade;
+      c.st = null;
+      return true;
+    },
+    () => {
+      // Ríos: se marcan sobre la tierra…
+      c.river = markRivers(w, h, c.terrain, [...(RIVERS[id] || []), ...mouthLines(data)]);
+    },
+    () => {
+      // …y pasan a ser agua antes de calcular costas y masas
+      riversToWater(w, h, c.terrain, c.river, c.shade);
+    },
+    () => {
+      if (!c.map) {
+        c.map = new GameMap(w, h, c.terrain, c.shade, c.river, false);
+        c.queue = new Int32Array(size);
+      }
+      // Masas de tierra y de agua (lo mismo que hace el mapa al crearse, pero a trozos)
+      if (!c.lab) c.lab = labelBegin(c.map, true, c.queue);
+      if (!labelSome(c.lab, tope)) return false;
+      c.map.landBody = c.lab.labels;
+      c.map.landBodySizes = c.lab.sizes;
+      c.lab = null;
+      return true;
+    },
+    () => {
+      if (!c.lab) c.lab = labelBegin(c.map, false, c.queue);
+      if (!labelSome(c.lab, tope)) return false;
+      c.map.waterBody = c.lab.labels;
+      c.map.waterBodySizes = c.lab.sizes;
+      c.lab = null;
+      c.queue = null;
+      return true;
+    },
+    () => {
+      c.map._deriveCoast();
+    },
+    () => {
+      const map = c.map;
+      map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
+      map.relief = data.relief ? decodeRelief(data.relief) : null;
+      map.depth = data.depth ? decodeDepth(data.depth) : null; // fondo del mar (solo para el dibujo)
+      // Kilómetros por casilla (a media latitud): para la fuerza del sombreado del relieve
+      if (data.lon && data.lat) {
+        const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
+        map.tileKm = ((data.lon[1] - data.lon[0]) * 111 * Math.max(0.3, Math.cos(mid))) / w;
+      }
+      map.rowWeight = data.lat ? rowWeights(data.lat, h) : null;
+      // Un punto real que ahora cae en un río (Burundi, Bangladés…) pasa a la tierra más cercana
+      c.countries = data.countries.map(([name, tile, area, iso]) => ({ name, tile: map.isLand(tile) ? tile : nearestLand(map, tile), area, iso: iso || '' }));
+    },
+  ];
+  const fin = () => {
+    lastReal = { id, map: c.map, countries: c.countries };
+    return { map: c.map, countries: c.countries.map((x) => ({ ...x })) };
+  };
+  return { pasos, fin };
 }
 
 /** Casilla de tierra más cercana a `tile` (búsqueda en anchura determinista; prefiere la tierra más grande en un empate). */
@@ -829,19 +963,36 @@ export function decodeDepth(depth) {
   return decodeRelief(depth, DEPTH_MAX_M);
 }
 
-/** Tonos: profundidad del mar por distancia a la costa; textura y cumbres en tierra. */
-function realShade(id, w, h, terrain) {
+/**
+ * Tonos: profundidad del mar por distancia a la costa; textura y cumbres en
+ * tierra. En tres pasos que se pueden hacer a trozos (`tope` casillas por
+ * llamada; devuelven true al acabar): el resultado es el mismo.
+ */
+function shadeBegin(w, h, terrain) {
   const size = w * h;
-  const shade = new Uint8Array(size);
-  const rough = createNoise2D(hashString(id));
-  // Distancia al tipo de terreno distinto (agua→costa, montaña→falda)
-  const dist = new Uint8Array(size).fill(255);
-  const queue = new Int32Array(size);
-  const nb = new Int32Array(4);
-  const tmp = { width: w, size, neighbors: GameMap.prototype.neighbors };
-  let head = 0;
-  let tail = 0;
-  for (let t = 0; t < size; t++) {
+  return {
+    w,
+    size,
+    terrain,
+    // Distancia al tipo de terreno distinto (agua→costa, montaña→falda)
+    dist: new Uint8Array(size).fill(255),
+    queue: new Int32Array(size),
+    nb: new Int32Array(4),
+    tmp: { width: w, size, neighbors: GameMap.prototype.neighbors },
+    t: 0,
+    head: 0,
+    tail: 0,
+    shade: null,
+    rough: null,
+  };
+}
+
+/** Tonos, paso 1: las casillas de agua o montaña que tocan otro terreno (distancia 1). */
+function shadeSeed(st, tope = 0x7fffffff) {
+  const { size, terrain, dist, queue, nb, tmp } = st;
+  let tail = st.tail;
+  const end = Math.min(size, st.t + tope);
+  for (let t = st.t; t < end; t++) {
     const c = tmp.neighbors(t, nb);
     for (let k = 0; k < c; k++) {
       if (terrain[nb[k]] !== terrain[t] && (terrain[t] === WATER || terrain[t] === MOUNTAIN)) {
@@ -851,7 +1002,23 @@ function realShade(id, w, h, terrain) {
       }
     }
   }
+  st.tail = tail;
+  st.t = end;
+  return end >= size;
+}
+
+/** Tonos, paso 2: la distancia se extiende hacia dentro de cada mar y de cada macizo. */
+function shadeSpread(st, tope = 0x7fffffff) {
+  const { terrain, dist, queue, nb, tmp } = st;
+  let head = st.head;
+  let tail = st.tail;
+  let left = tope;
   while (head < tail) {
+    if (left-- <= 0) {
+      st.head = head;
+      st.tail = tail;
+      return false;
+    }
     const t = queue[head++];
     const c = tmp.neighbors(t, nb);
     for (let k = 0; k < c; k++) {
@@ -862,7 +1029,22 @@ function realShade(id, w, h, terrain) {
       }
     }
   }
-  for (let t = 0; t < size; t++) {
+  st.head = head;
+  st.tail = tail;
+  st.t = 0; // el paso 3 vuelve a recorrer las casillas
+  return true;
+}
+
+/** Tonos, paso 3: de la distancia al tono de cada casilla (queda en st.shade). */
+function shadeFill(st, id, tope = 0x7fffffff) {
+  const { w, size, terrain, dist } = st;
+  if (!st.shade) {
+    st.shade = new Uint8Array(size);
+    st.rough = createNoise2D(hashString(id));
+  }
+  const { shade, rough } = st;
+  const end = Math.min(size, st.t + tope);
+  for (let t = st.t; t < end; t++) {
     const d = dist[t] / RES;
     if (terrain[t] === WATER) shade[t] = Math.min(255, d * 14);
     else if (terrain[t] === MOUNTAIN) {
@@ -871,5 +1053,6 @@ function realShade(id, w, h, terrain) {
       shade[t] = clampByte(Math.min(d, 8) * 26 + (grain - 0.5) * 60);
     } else shade[t] = 128;
   }
-  return shade;
+  st.t = end;
+  return end >= size;
 }

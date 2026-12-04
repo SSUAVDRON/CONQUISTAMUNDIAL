@@ -1,9 +1,11 @@
-// Progreso (doc-2.5): la pantalla de recompensas con el estilo de la maqueta
-// (azul marino y oro, fondo de trincheras). Pestañas Recompensas, Misiones,
-// Gestas y Temporada; cabecera con nivel, rango, experiencia, monedas y
-// «Reclamar»; cofres con su animación de apertura; y la tienda (página
-// propia), que compra con vista previa. La lógica está en economia.js: aquí
-// solo se pinta y se llama.
+// Progreso y Tienda. Progreso es una sola página (sin sub-pestañas): cabecera
+// con nivel, rango, experiencia, monedas y «Reclamar»; lo que hay por
+// recoger; las misiones de hoy, el camino de niveles y la temporada de un
+// vistazo; los cofres y las gestas más cercanas. Lo que es para ver entero
+// (todas las misiones, todas las gestas, el camino o la temporada) se abre en
+// una ventana (ventana.js). La Tienda es una sola pantalla: ofertas, lo de
+// hoy, cofres e impulsos a la vista; cada ficha abre su ventana con la vista
+// previa y «Comprar». La lógica está en economia.js: aquí se pinta y se llama.
 import { ACHIEVEMENTS, isUnlocked, levelInfo, nameColorOf } from './profile.js';
 import { CATEGORIAS_GESTAS, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, NIVEL_MAX, TEMPORADA, premioNivel, rangoDe, siguienteRango, temporadaEn, xpParaNivel as xpParaNivelUI } from './catalogo.js';
 import {
@@ -12,9 +14,10 @@ import {
 import { CATEGORIAS_TIENDA, catalogoTienda, cofresTexto, diaTienda, objetoPorClave, tiendaDelDia } from './tienda.js';
 import { RARITIES } from './skins.js';
 import { estClass } from './estandartes.js';
-import { drawRankBadge, drawReward, drawTrincheraBackdrop, rewardImage } from './arte-progreso.js';
-import { contar, mostrar, sinMovimiento } from './movimiento.js';
+import { drawRankBadge, drawReward, drawTrincheraBackdrop, rewardImage, rewardImageReady } from './arte-progreso.js';
+import { contar, sinMovimiento } from './movimiento.js';
 import { FxCofre } from './cofre-fx.js';
+import { abrirVentana, ventanaAbierta } from './ventana.js';
 
 const $ = (id) => document.getElementById(id);
 const DIA = 86400000;
@@ -32,15 +35,56 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-/** Imagen de una recompensa (cacheada en arte-progreso.js). */
-function img(kind, size, opts = {}, cls = 'pz-img') {
-  let src = '';
-  try {
-    src = rewardImage(kind, size, opts);
-  } catch {
-    src = '';
+/** Un píxel transparente: el hueco de una imagen que aún no está dibujada. */
+const HUECO = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+/** Imágenes por dibujar: [nodo, kind, size, opts]. */
+const pendientes = [];
+let dibujando = false;
+
+/** Dibuja las imágenes pendientes poco a poco (unos milisegundos por fotograma): la página no espera por ellas. */
+function dibujarPendientes() {
+  const t0 = performance.now();
+  while (pendientes.length) {
+    const [node, kind, size, opts] = pendientes.shift();
+    try {
+      node.src = rewardImage(kind, size, opts);
+    } catch {
+      /* se queda el hueco */
+    }
+    if (performance.now() - t0 > 5) break;
   }
-  return el('img', { class: cls, src, width: size, height: size, alt: '', draggable: 'false', decoding: 'async' });
+  if (pendientes.length) requestAnimationFrame(dibujarPendientes);
+  else dibujando = false;
+}
+
+/**
+ * Imagen de una recompensa (cacheada en arte-progreso.js). La primera vez
+ * que se pide una, dibujarla cuesta: se deja su hueco y se dibuja en los
+ * fotogramas siguientes, para que entrar en la sección no dé un tirón.
+ */
+function img(kind, size, opts = {}, cls = 'pz-img') {
+  const node = el('img', { class: cls, width: size, height: size, alt: '', draggable: 'false', decoding: 'async' });
+  let lista = true;
+  try {
+    lista = rewardImageReady(kind, size, opts) || typeof requestAnimationFrame !== 'function';
+  } catch {
+    lista = true;
+  }
+  if (lista) {
+    try {
+      node.src = rewardImage(kind, size, opts);
+    } catch {
+      node.src = HUECO;
+    }
+  } else {
+    node.src = HUECO;
+    pendientes.push([node, kind, size, opts]);
+    if (!dibujando) {
+      dibujando = true;
+      requestAnimationFrame(dibujarPendientes);
+    }
+  }
+  return node;
 }
 
 const num = (n) => Math.max(0, Math.round(n)).toLocaleString('es-ES');
@@ -59,16 +103,13 @@ export function plazo(ms) {
 
 const RAREZA_NOMBRE = (id) => (RARITIES[id] ? RARITIES[id].name : id);
 
-/**
- * Secciones de la tienda, en su orden (el `id` es también su ancla:
- * abrirTienda('cofres') abre la tienda en los cofres).
- */
-const SECCIONES_TIENDA = [
-  { id: 'ofertas', nombre: 'Ofertas' },
-  { id: 'venta', nombre: 'En venta hoy' },
-  { id: 'cofres', nombre: 'Cofres' },
-  { id: 'impulsos', nombre: 'Impulsos' },
-];
+/** Ventanas de Progreso: título y subtítulo de cada una. */
+const VENTANAS = {
+  misiones: ['Misiones', 'Del día, de la semana y de la temporada'],
+  gestas: ['Gestas', 'Lo que has conseguido y lo que te falta'],
+  temporada: ['Temporada', 'Un camino nuevo cada mes, gratis para todos'],
+  camino: ['Camino de recompensas', 'Cada nivel da su premio; al cambiar de rango, uno especial'],
+};
 
 /** Qué es cada objeto (en la ficha, bajo su nombre). */
 const TIPO_OBJETO = {
@@ -90,6 +131,9 @@ const EQUIPAR = {
   bombas: (p, id) => (p.skinBombas = id),
 };
 
+/** Primera letra en mayúscula. */
+const mayus = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
 export class ProgresoUI {
   /**
    * `home`: el inicio (home.js), para el perfil, los avisos, los sonidos,
@@ -97,11 +141,7 @@ export class ProgresoUI {
    */
   constructor(home) {
     this.home = home;
-    this.tab = 'recompensas';
-    this.misTab = 'diarias';
-    this.gestaCat = 'todas';
-    this.gestaFiltro = 'todas';
-    this.tiendaGrupo = 'ofertas';
+    this.ventana = null; // la ventana de Progreso abierta ('misiones', 'gestas', 'temporada' o 'camino')
     this._timer = null;
     this._fondo = null;
     alCambiarSaldo(() => this.monedasCambiadas());
@@ -121,26 +161,50 @@ export class ProgresoUI {
 
   // ------------------------------------------------------------ pintar
 
-  /** Pinta la vista entera (al entrar en Progreso o al cambiar algo). */
-  render() {
-    const root = $('pz');
-    if (!root) return;
-    root.replaceChildren(this._cabecera(), this._pestanas(), el('div', { id: 'pz-panel', class: 'pz-panel' }));
-    this._panel();
-    this._pintarFondo();
-    this.actualizarAvisos();
-    this._reloj();
+  /**
+   * Lo que enseñan Progreso y la Tienda: si no cambia, no hay que repintar.
+   * (El perfil entero, el día de la tienda, la hora y si el cofre gratis está lleno.)
+   */
+  _firma() {
+    const t = ahora();
+    let perfil = '';
+    try {
+      perfil = JSON.stringify(this.p);
+    } catch {
+      perfil = String(Math.random());
+    }
+    return `${perfil}|${diaTienda(t)}|${Math.floor(t / 3600000)}|${estadoSuministros(this.p).full ? 1 : 0}`;
   }
 
-  /** Solo el panel de la pestaña (y la cabecera, que cambia con lo que recoges). */
+  /**
+   * Pinta Progreso. Con `siCambia`, solo si algo ha cambiado desde la última
+   * vez (volver a la sección no cuesta nada); con `oculto` (se prepara con el
+   * menú quieto, sin verse) no toca lo que necesita medidas.
+   */
+  render({ siCambia = false, oculto = false } = {}) {
+    const root = $('pz');
+    if (!root) return;
+    const firma = this._firma();
+    if (!siCambia || this._firmaPz !== firma || !root.firstChild) {
+      this._firmaPz = firma;
+      root.replaceChildren(this._cabecera(), el('div', { id: 'pz-panel', class: 'pz-panel' }, ...this._pagina()));
+    }
+    if (oculto) return;
+    this.actualizarAvisos();
+    this._reloj();
+    this._tic();
+    requestAnimationFrame(() => this._pintarFondo());
+  }
+
+  /** Tras recoger o comprar algo: la cabecera, la página y la ventana abierta, con lo nuevo. */
   refrescar() {
     if (!$('pz')) return;
+    this._firmaPz = this._firma();
     const cab = $('pz-cab');
     if (cab) cab.replaceWith(this._cabecera());
-    const tabs = document.querySelector('#pz .pz-pestanas');
-    if (tabs) tabs.replaceWith(this._pestanas());
+    $('pz-panel')?.replaceChildren(...this._pagina());
     this._pintarFondo();
-    this._panel();
+    this._pintarVentana();
     this.actualizarAvisos();
   }
 
@@ -208,9 +272,9 @@ export class ProgresoUI {
           el('div', { class: 'pz-xp-pie' },
             el('b', { text: xpTxt }), el('span', { text: falta }),
             imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - ahora())}`) : null),
-          proximo ? el('button', { type: 'button', class: 'pz-proximo', onclick: () => this.ir('recompensas') }, img(proximo.icono, 22, {}, 'pz-ico22'), el('span', {}, el('small', { text: 'Siguiente recompensa' }), el('b', { text: `${proximo.titulo} · ${proximo.detalle}` }))) : null)),
+          proximo ? el('button', { type: 'button', class: 'pz-proximo', onclick: () => this.abrir('camino') }, img(proximo.icono, 22, {}, 'pz-ico22'), el('span', {}, el('small', { text: 'Siguiente recompensa' }), el('b', { text: `${proximo.titulo} · ${proximo.detalle}` }))) : null)),
       el('div', { class: 'pz-cab-der' },
-        el('button', { type: 'button', class: 'pz-bolsa', title: 'Tus monedas: ábrelas en la tienda', onclick: () => this.home.go?.('tienda') },
+        el('button', { type: 'button', class: 'pz-bolsa', title: 'Tus monedas: gástalas en la tienda', onclick: () => this.home.go?.('tienda') },
           img('monedas', 44, {}, 'pz-bolsa-ico'),
           el('span', {}, monedas, el('small', { text: 'Monedas' }))),
         btn),
@@ -231,71 +295,76 @@ export class ProgresoUI {
     return { ref: `nivel:${n}`, grupo: 'nivel', nivel: n, monedas: pr.monedas, cofre: pr.cofre, rango: rg, estado: 'bloqueada', titulo: rg ? `Rango: ${rg.nombre}` : pr.cofre ? COFRES[pr.cofre].nombre : `${pr.monedas} monedas`, detalle: `Nivel ${n}`, icono: rg ? 'insignia' : pr.cofre ? `cofre-${pr.cofre}` : 'monedas' };
   }
 
-  _pestanas() {
-    const tabs = [
-      ['recompensas', 'Recompensas'],
-      ['misiones', 'Misiones'],
-      ['gestas', 'Gestas'],
-      ['temporada', 'Temporada'],
-    ];
-    const nav = el('nav', { class: 'pz-pestanas', role: 'tablist', 'aria-label': 'Progreso' });
-    for (const [id, name] of tabs) {
-      const b = el('button', { type: 'button', role: 'tab', 'aria-selected': String(this.tab === id), 'data-pz': id, onclick: () => this.ir(id) }, el('span', { text: name }));
-      const cnt = this._cuantasEn(id);
-      if (cnt) b.append(el('b', { class: 'pz-tab-n', text: String(cnt) }));
-      nav.append(b);
-    }
-    return nav;
+  /** Botón «Ver … ›» de la cabecera de un bloque (abre una ventana). */
+  _ver(texto, cual, n = 0) {
+    return el('button', { type: 'button', class: 'pz-enlace', onclick: () => this.abrir(cual) }, `${texto} `, n ? el('b', { class: 'pz-tab-n', text: String(n) }) : null, el('span', { 'aria-hidden': 'true', text: '›' }));
   }
 
-  _cuantasEn(tab) {
+  /** Cuántas recompensas por recoger hay de cada ventana. */
+  _cuantasEn(cual) {
     const disp = disponibles(this.p);
-    if (tab === 'misiones') return disp.filter((x) => x.grupo === 'diaria' || x.grupo === 'semanal' || x.grupo === 'especial').length;
-    if (tab === 'gestas') return disp.filter((x) => x.grupo === 'gesta').length;
-    if (tab === 'temporada') return disp.filter((x) => x.grupo === 'temporada').length;
+    if (cual === 'misiones') return disp.filter((x) => x.grupo === 'diaria' || x.grupo === 'semanal' || x.grupo === 'especial').length;
+    if (cual === 'gestas') return disp.filter((x) => x.grupo === 'gesta').length;
+    if (cual === 'temporada') return disp.filter((x) => x.grupo === 'temporada').length;
     return 0;
   }
 
-  /** Cambia de pestaña. */
-  ir(tab) {
-    this.tab = tab;
-    for (const b of document.querySelectorAll('.pz-pestanas [data-pz]')) b.setAttribute('aria-selected', String(b.dataset.pz === tab));
-    this._panel(true);
+  // ---------------------------------------------------------------- página
+
+  /** La página de Progreso, entera y sin pestañas. */
+  _pagina() {
+    const p = this.p;
+    const out = [];
+    const disp = disponibles(p);
+    if (disp.length) out.push(this._disponibles(disp, 6));
+    out.push(el('div', { class: 'pz-rejilla' },
+      this._objetivos(),
+      this._camino(),
+      this._temporadaResumen()));
+    out.push(el('div', { class: 'pz-fila2' }, this._cofres(), this._gestasCercanas()));
+    return out;
   }
 
-  _panel(anim = false) {
-    const box = $('pz-panel');
-    if (!box) return;
-    const fn = { recompensas: () => this._recompensas(), misiones: () => this._misiones(), gestas: () => this._gestas(), temporada: () => this._temporada() }[this.tab] || (() => this._recompensas());
+  // --------------------------------------------------------------- ventanas
+
+  /** Abre una ventana de Progreso: 'misiones', 'gestas', 'temporada' o 'camino'. */
+  abrir(cual) {
+    const def = VENTANAS[cual];
+    if (!def) return;
+    this.ventana = cual;
+    const abrir = this.home.openPanel ? (panel, o) => this.home.openPanel(panel, o) : abrirVentana;
+    abrir('progreso', {
+      titulo: def[0],
+      sub: def[1],
+      alCerrar: (motivo) => {
+        if (motivo !== 'cambio' || ventanaAbierta() !== 'progreso') this.ventana = null;
+      },
+    });
+    this._pintarVentana(true);
+  }
+
+  /** Pinta la ventana de Progreso abierta (o nada si no hay). */
+  _pintarVentana(arriba = false) {
+    const box = $('pz-ventana');
+    if (!box || !this.ventana || ventanaAbierta() !== 'progreso') return;
+    const fn = { misiones: () => this._misiones(), gestas: () => this._gestas(), temporada: () => this._temporada(), camino: () => this._caminoEntero() }[this.ventana];
+    const y = $('vn-cuerpo')?.scrollTop || 0;
     box.replaceChildren(...fn());
-    if (anim && !sinMovimiento()) mostrar(box, { y: 8, scale: 1, ms: 200 });
-    this._centrarCaminos();
+    if (arriba) this._centrarCamino(box);
+    else if ($('vn-cuerpo')) $('vn-cuerpo').scrollTop = y;
   }
 
   // -------------------------------------------------------- recompensas
 
-  _recompensas() {
-    const p = this.p;
-    const out = [];
-    const disp = disponibles(p);
-    if (disp.length) out.push(this._disponibles(disp));
-    out.push(el('div', { class: 'pz-rejilla' },
-      this._objetivos(),
-      this._camino(),
-      this._usos()));
-    out.push(el('div', { class: 'pz-fila2' }, this._cofres(), this._gestasCercanas()));
-    out.push(this._tiendaRapida());
-    return out;
-  }
-
-  /** «Recompensas disponibles»: tarjetas con brillo dorado y «Recoger todo». */
-  _disponibles(disp) {
+  /** «Por recoger»: tarjetas con brillo dorado y «Recoger todo» (las primeras `max`; el resto, con el botón). */
+  _disponibles(disp, max = 12) {
     const total = disp.reduce((s, x) => s + x.monedas, 0);
     const lista = el('div', { class: 'pz-disp-lista' });
-    for (const r of disp.slice(0, 12)) lista.append(this._tarjeta(r, { compacta: true }));
+    for (const r of disp.slice(0, max)) lista.append(this._tarjeta(r, { compacta: true }));
+    if (disp.length > max) lista.append(el('div', { class: 'pz-disp-mas' }, el('strong', { text: `+${disp.length - max}` }), el('small', { text: 'más con «Recoger todo»' })));
     return el('section', { class: 'pz-bloque pz-disp', 'aria-labelledby': 'pz-disp-h' },
       el('div', { class: 'pz-bloque-cab' },
-        el('h2', { id: 'pz-disp-h', text: 'Recompensas disponibles' }),
+        el('h2', { id: 'pz-disp-h', text: disp.length === 1 ? 'Una recompensa por recoger' : `${disp.length} recompensas por recoger` }),
         el('button', { type: 'button', class: 'pz-boton-oro', onclick: (e) => this.reclamarTodo(e.currentTarget) }, el('span', { text: 'Recoger todo' }), moneda(total, 'pz-pildora pz-pildora-osc'))),
       lista);
   }
@@ -333,11 +402,12 @@ export class ProgresoUI {
     for (const m of misiones) ul.append(this._filaMision(m));
     return el('section', { class: 'pz-bloque pz-col pz-objetivos', 'aria-labelledby': 'pz-obj-h' },
       el('div', { class: 'pz-bloque-cab' },
-        el('h2', { id: 'pz-obj-h', text: 'Objetivos del día' }),
-        el('small', { class: 'pz-reloj', 'data-fin': String(fin), text: `Cambian en ${plazo(fin - ahora())}` })),
+        el('div', { class: 'pz-cab-tit' },
+          el('h2', { id: 'pz-obj-h', text: 'Misiones de hoy' }),
+          el('small', { class: 'pz-reloj', 'data-fin': String(fin), text: `Cambian en ${plazo(fin - ahora())}` })),
+        this._ver('Todas', 'misiones', this._cuantasEn('misiones'))),
       ul,
-      bonus ? this._filaBonus(bonus) : null,
-      el('button', { type: 'button', class: 'pz-enlace', onclick: () => this.ir('misiones') }, 'Ver todas las misiones ›'));
+      bonus ? this._filaBonus(bonus) : null);
   }
 
   _filaMision(m) {
@@ -366,29 +436,52 @@ export class ProgresoUI {
         : b.estado === 'recogida' ? el('span', { class: 'pz-hecho-mini', text: '✓' }) : moneda(b.monedas));
   }
 
-  /** «Camino de recompensas»: tarjetas grandes de nivel, centradas en el siguiente. */
+  /** Los pasos del camino de niveles de `desde` a `hasta` (los ya alcanzados y los que vienen) y cuál es el siguiente. */
+  _pasosCamino(desde, hasta) {
+    const lvl = levelInfo(this.p.xp).level;
+    const items = desde <= lvl ? [...recompensasNivel(this.p, desde, Math.min(lvl, hasta))] : [];
+    for (let n = Math.max(desde, lvl + 1); n <= hasta; n++) items.push(this._nivelFuturo(n));
+    const sig = items.find((x) => x.estado === 'disponible') || items.find((x) => x.nivel === lvl + 1) || null;
+    return { lvl, items, sig };
+  }
+
+  /** Lista de tarjetas de un camino, con el número de cada paso debajo. */
+  _listaCamino(items, sig, { hecho, cls = '', tam = 88, etiqueta = (r) => r.nivel } = {}) {
+    const lista = el('ol', { class: `pz-camino ${cls}`, 'data-centrar': sig ? sig.ref : '' });
+    for (const r of items) {
+      const nodo = el('span', { class: `pz-nodo${hecho(r) ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(etiqueta(r)) });
+      lista.append(el('li', {}, this._tarjeta(r, { siguiente: r === sig && r.estado === 'bloqueada', tam }), nodo));
+    }
+    return lista;
+  }
+
+  /**
+   * «Camino de recompensas» en la página: el paso que acabas de dar y los
+   * cuatro siguientes, sin desplazar; entero, en su ventana.
+   */
   _camino() {
     const lvl = levelInfo(this.p.xp).level;
-    const desde = Math.max(2, lvl - 2);
-    const hasta = Math.min(NIVEL_MAX, Math.max(lvl + 6, desde + 7));
-    const hechas = recompensasNivel(this.p, desde, lvl);
-    const items = [...hechas];
-    for (let n = Math.max(desde, lvl + 1); n <= hasta; n++) items.push(this._nivelFuturo(n));
-    const sig = items.find((x) => x.estado === 'disponible') || items.find((x) => x.nivel === lvl + 1);
-    const lista = el('ol', { class: 'pz-camino', 'data-centrar': sig ? sig.ref : '' });
-    for (const r of items) {
-      const nodo = el('span', { class: `pz-nodo${r.nivel <= lvl ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(r.nivel) });
-      lista.append(el('li', {}, this._tarjeta(r, { siguiente: r === sig && r.estado === 'bloqueada', tam: 88 }), nodo));
-    }
+    const desde = Math.max(2, Math.min(lvl, NIVEL_MAX - 4));
+    const { items, sig } = this._pasosCamino(desde, Math.min(NIVEL_MAX, desde + 4));
     return el('section', { class: 'pz-bloque pz-col pz-camino-bloque', 'aria-labelledby': 'pz-cam-h' },
       el('div', { class: 'pz-bloque-cab' },
-        el('h2', { id: 'pz-cam-h', text: 'Camino de recompensas' }),
-        el('small', { class: 'pz-nota', text: 'Cada nivel da su premio; al cambiar de rango, uno especial' })),
-      el('div', { class: 'pz-carril' },
-        el('button', { type: 'button', class: 'pz-flecha izq', 'aria-label': 'Anteriores', onclick: (e) => e.currentTarget.parentElement.querySelector('.pz-camino').scrollBy({ left: -240, behavior: 'smooth' }) }),
-        lista,
-        el('button', { type: 'button', class: 'pz-flecha der', 'aria-label': 'Siguientes', onclick: (e) => e.currentTarget.parentElement.querySelector('.pz-camino').scrollBy({ left: 240, behavior: 'smooth' }) })),
+        el('div', { class: 'pz-cab-tit' },
+          el('h2', { id: 'pz-cam-h', text: 'Camino de recompensas' }),
+          el('small', { class: 'pz-nota', text: 'Cada nivel da su premio' })),
+        this._ver('Ver camino', 'camino')),
+      this._listaCamino(items, sig, { hecho: (r) => r.nivel <= lvl, cls: 'pz-camino-fijo' }),
       this._siguienteRango(lvl));
+  }
+
+  /** Ventana «Camino de recompensas»: los niveles ya dados (los últimos) y los veinte siguientes. */
+  _caminoEntero() {
+    const lvl = levelInfo(this.p.xp).level;
+    const { items, sig } = this._pasosCamino(Math.max(2, lvl - 9), Math.min(NIVEL_MAX, lvl + 20));
+    return [
+      el('section', { class: 'pz-bloque pz-camino-bloque' },
+        this._siguienteRango(lvl),
+        this._listaCamino(items, sig, { hecho: (r) => r.nivel <= lvl, cls: 'pz-camino-rejilla' })),
+    ];
   }
 
   /** Bajo el camino: el próximo rango militar, su insignia y lo que falta. */
@@ -411,39 +504,45 @@ export class ProgresoUI {
       moneda(premioNivel(sig.desde).monedas));
   }
 
-  /** Lleva cada camino a su tarjeta «siguiente» (sin animación). */
-  _centrarCaminos() {
+  /** En una ventana, lleva a la vista la tarjeta «siguiente» de su camino. */
+  _centrarCamino(box) {
     requestAnimationFrame(() => {
-      for (const list of document.querySelectorAll('#pz .pz-camino[data-centrar]')) {
-        const ref = list.dataset.centrar;
-        const card = ref && list.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
-        if (!card) continue;
-        const li = card.closest('li');
-        list.scrollLeft = li.offsetLeft - (list.clientWidth - li.offsetWidth) / 2;
-      }
+      const list = box.querySelector('.pz-camino[data-centrar]');
+      const ref = list && list.dataset.centrar;
+      const card = ref && list.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+      if (card) card.closest('li').scrollIntoView({ block: 'center' });
     });
   }
 
-  /** «¿Para qué sirven las monedas?» */
-  _usos() {
-    const filas = [
-      ['cofre-campana', 'Abrir cofres', 'Monedas y objetos de todas las rarezas', 'cofres'],
-      ['marco', 'Comprar marcos y avatares', 'Marcos, emblemas, estandartes y títulos', 'venta'],
-      ['destello', 'Desbloquear efectos visuales', 'Territorio, edificios, barcos y bombas', 'ofertas'],
-      ['cohete', 'Impulsos de progreso', 'Más experiencia durante un tiempo', 'impulsos'],
-      ['ticket', 'Tickets de evento', 'Próximamente', null],
-    ];
-    const ul = el('ul', { class: 'pz-usos' });
-    for (const [kind, tit, txt, grupo] of filas) {
-      ul.append(el('li', {}, el('button', { type: 'button', class: 'pz-uso', disabled: !grupo, onclick: () => this.abrirTienda(grupo) },
-        img(kind, 44, { gris: !grupo }),
-        el('span', {}, el('strong', { text: tit }), el('small', { text: txt })),
-        grupo ? el('span', { class: 'pz-uso-flecha', 'aria-hidden': 'true', text: '›' }) : null)));
-    }
-    return el('section', { class: 'pz-bloque pz-col pz-usos-bloque', 'aria-labelledby': 'pz-usos-h' },
-      el('div', { class: 'pz-bloque-cab' }, el('h2', { id: 'pz-usos-h', text: '¿Para qué sirven las monedas?' })),
-      ul,
-      el('p', { class: 'pz-nota', text: 'Las monedas son de tu cuenta: no son el oro de la partida y nada de lo que compras da ventaja en combate.' }));
+  /** La temporada de un vistazo: tema, paso, lo que falta y el premio que viene; entera, en su ventana. */
+  _temporadaResumen() {
+    const t = ahora();
+    const tp = temporadaDe(this.p, t);
+    const info = temporadaEn(t);
+    const pasos = pasosTemporada(tp.xp);
+    const camino = recompensasTemporada(this.p, t).filter((x) => x.grupo === 'temporada' && x.temporada === tp.id);
+    const sig = camino.find((x) => x.estado === 'disponible') || camino.find((x) => x.estado === 'bloqueada');
+    const enPaso = tp.xp - pasos * TEMPORADA.xpPorPaso;
+    const completo = pasos >= TEMPORADA.pasos;
+    const k = completo ? 1 : enPaso / TEMPORADA.xpPorPaso;
+    return el('section', { class: 'pz-bloque pz-col pz-temp-res', style: `--tema:${info.tema.color};--tema2:${info.tema.acento}`, 'aria-labelledby': 'pz-temp-h' },
+      el('div', { class: 'pz-bloque-cab' },
+        el('div', { class: 'pz-cab-tit' },
+          el('h2', { id: 'pz-temp-h', text: `Temporada ${info.n}` }),
+          el('small', { class: 'pz-reloj', 'data-fin': String(info.fin), 'data-txt': 'Termina en', text: `Termina en ${plazo(info.fin - t)}` })),
+        this._ver('Ver', 'temporada', this._cuantasEn('temporada'))),
+      el('button', { type: 'button', class: 'pz-temp-tarjeta', onclick: () => this.abrir('temporada') },
+        el('strong', { class: 'pz-temp-nombre', text: info.tema.nombre }),
+        el('span', { class: 'pz-temp-paso', text: `Paso ${Math.min(TEMPORADA.pasos, pasos)} de ${TEMPORADA.pasos}` }),
+        el('div', { class: 'pz-barra pz-barra-tema' }, el('span', { style: `--p:${k.toFixed(3)}` })),
+        el('small', { text: completo ? '¡Camino completo!' : `${num(enPaso)} / ${num(TEMPORADA.xpPorPaso)} XP para el siguiente paso` })),
+      sig
+        ? el('div', { class: `pz-temp-sig est-${sig.estado}` },
+          img(sig.icono || 'monedas', 48),
+          el('div', {}, el('small', { text: sig.estado === 'disponible' ? 'Listo para recoger' : `Premio del paso ${sig.paso}` }), el('strong', { text: sig.titulo })),
+          sig.estado === 'disponible' ? el('button', { type: 'button', class: 'pz-recoger pz-recoger-mini', onclick: (e) => this.reclamarUna(sig.ref, e.currentTarget) }, 'Recoger') : null)
+        : el('p', { class: 'pz-nota', text: 'Has recogido todo el camino de esta temporada.' }),
+      el('p', { class: 'pz-nota', text: 'La experiencia de cada partida avanza el camino.' }));
   }
 
   /** Cofres: el de suministros (cada 4 horas) y los que tienes por abrir. */
@@ -491,7 +590,7 @@ export class ProgresoUI {
     return el('section', { class: 'pz-bloque pz-gestas-bloque', 'aria-labelledby': 'pz-gc-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('h2', { id: 'pz-gc-h', text: 'Próximas gestas' }),
-        el('button', { type: 'button', class: 'pz-enlace', onclick: () => this.ir('gestas') }, `Ver las ${ACHIEVEMENTS.length} ›`)),
+        this._ver(`Ver las ${ACHIEVEMENTS.length}`, 'gestas', this._cuantasEn('gestas'))),
       ul);
   }
 
@@ -508,20 +607,6 @@ export class ProgresoUI {
         : g.estado === 'recogida' ? el('span', { class: 'pz-hecho-mini', text: '✓' }) : moneda(g.monedas));
   }
 
-  /** «Tienda rápida»: las ofertas de hoy y lo que hoy se vende y aún no tienes. */
-  _tiendaRapida() {
-    const lista = el('div', { class: 'pz-carrusel' });
-    for (const x of this._destacados()) lista.append(this._fichaTienda(x, { mini: true }));
-    const hoy = this._hoy();
-    this._diaRapida = hoy.dia;
-    return el('section', { class: 'pz-bloque pz-rapida', 'aria-labelledby': 'pz-tr-h' },
-      el('div', { class: 'pz-bloque-cab' },
-        el('h2', { id: 'pz-tr-h', text: 'Tienda del día' }),
-        el('span', { class: 'pz-reloj', 'data-fin': hoy.fin, 'data-txt': 'Cambia en', text: `Cambia en ${plazo(hoy.fin - ahora())}` }),
-        el('button', { type: 'button', class: 'pz-enlace', onclick: () => this.abrirTienda('ofertas') }, 'Ver la tienda ›')),
-      lista);
-  }
-
   /** La tienda de hoy (la misma para todos; cambia cada día). */
   _hoy() {
     return tiendaDelDia(diaTienda(ahora()));
@@ -533,29 +618,20 @@ export class ProgresoUI {
     return this._catalogo.get(key) || null;
   }
 
-  /** Lo destacado de hoy: las ofertas y lo que se vende hoy y aún no tienes. */
-  _destacados() {
-    const p = this.p;
-    const hoy = this._hoy();
-    const out = hoy.ofertas.map((o) => this._fichaOferta(o));
-    for (const k of hoy.enVenta) {
-      const e = this._entrada(k);
-      if (e && !isUnlocked(p, e.item)) out.push(this._fichaObjeto(e));
-    }
-    return out;
-  }
-
   _consumibles() {
     const out = [];
     for (const [tipo, precio] of Object.entries(COFRES_VENTA)) out.push(this._fichaCofre(tipo, { key: `cofre:${tipo}`, precio }));
-    for (const imp of IMPULSOS) out.push({ key: `impulso:${imp.id}`, nombre: imp.nombre, precio: imp.precio, kind: 'cohete', rareza: imp.mult >= 2 ? 'epico' : 'raro', grupo: 'impulsos', desc: 'Solo experiencia: no da ventaja en la partida' });
+    for (const imp of IMPULSOS) {
+      const horas = Math.round(imp.ms / 3600000);
+      out.push({ key: `impulso:${imp.id}`, nombre: imp.nombre, corto: `XP ×${String(imp.mult).replace('.', ',')} · ${horas} h`, tipo: 'Impulso', precio: imp.precio, kind: 'cohete', rareza: imp.mult >= 2 ? 'epico' : 'raro', grupo: 'impulsos', desc: `Toda la experiencia que ganes durante ${horas === 1 ? 'una hora' : `${horas} horas`} se multiplica por ${String(imp.mult).replace('.', ',')}. Solo experiencia: no da ventaja en la partida.` });
+    }
     return out;
   }
 
   /** Ficha de un cofre a la venta (con lo que puede traer). */
   _fichaCofre(tipo, campos) {
     const def = COFRES[tipo];
-    return { nombre: def.nombre, kind: `cofre-${tipo}`, rareza: tipo === 'comandante' ? 'epico' : 'raro', grupo: 'cofres', probs: def.probabilidades, desc: `${def.monedas[0]}–${def.monedas[1]} monedas y un objeto`, ...campos };
+    return { nombre: def.nombre, corto: mayus(def.nombre.replace(/^Cofre de /, '')), tipo: 'Cofre', kind: `cofre-${tipo}`, rareza: tipo === 'comandante' ? 'epico' : 'raro', grupo: 'cofres', probs: def.probabilidades, desc: `${def.monedas[0]}–${def.monedas[1]} monedas y un objeto`, ...campos };
   }
 
   /** Ficha de una oferta del día (un objeto o un cofre, con su descuento). */
@@ -572,13 +648,16 @@ export class ProgresoUI {
     return { key: e.key, nombre: e.item.name, precio: e.precio, item: e.item, rareza: e.rareza, cat: e.cat, cofre, desc: cofre ? `No se vende: sale en ${cofresTexto(e.rareza)}.` : undefined };
   }
 
-  /** Ficha de la tienda (grande en la tienda, pequeña en el carrusel; las ofertas, con su descuento). */
-  _fichaTienda(x, { mini = false } = {}) {
+  /**
+   * Ficha de la tienda: un botón con el dibujo, el nombre y el precio (las
+   * ofertas, con su descuento). Al pulsarla se abre su ventana, con la vista
+   * previa en grande, lo que es y «Comprar».
+   */
+  _fichaTienda(x, { tam = 64 } = {}) {
     const p = this.p;
     const tuyo = x.item ? isUnlocked(p, x.item) : false;
     const rar = RARITIES[x.rareza] || RARITIES.comun;
-    const tam = mini ? 64 : x.destacada ? 150 : x.descuento ? 116 : 96;
-    const arte = el('div', { class: 'pz-ft-arte' });
+    const arte = el('span', { class: 'td-arte' });
     if (x.item && x.item.cat === 'estandarte') arte.append(el('span', { class: `pz-ft-est ${estClass(x.item.id)}` }));
     else if (x.item) {
       try {
@@ -588,28 +667,22 @@ export class ProgresoUI {
       }
     } else arte.append(img(x.kind, tam));
     const caro = monedasDe(p) < x.precio;
-    const precio = el('button', { type: 'button', class: `pz-precio${caro ? ' caro' : ''}`, onclick: () => this.vistaPrevia(x) },
-      img('moneda', 16, {}, 'pz-moneda-ico'),
-      x.base ? el('s', { class: 'pz-antes', text: num(x.base) }) : null,
-      el('b', { text: num(x.precio) }));
-    const cls = ['pz-ficha-tienda', mini && 'mini', tuyo && 'tuya', x.descuento && 'oferta', x.destacada && !mini && 'destacada', x.comprada && 'comprada'].filter(Boolean).join(' ');
-    return el('article', { class: cls, style: `--rar:${rar.color}`, 'data-k': x.key },
-      x.destacada && !mini ? el('span', { class: 'pz-ft-rayos', 'aria-hidden': 'true' }) : null,
-      el('span', { class: 'pz-rareza', text: rar.name }),
-      x.descuento ? el('span', { class: 'pz-dto', text: `−${x.descuento} %` }) : null,
-      x.destacada && !mini ? el('span', { class: 'pz-cinta', text: 'Oferta del día' }) : null,
-      el('button', { type: 'button', class: 'pz-ft-vista', 'aria-label': `Ver ${x.nombre}`, onclick: () => this.vistaPrevia(x) }, arte),
-      el('strong', { class: 'pz-ft-nombre', text: x.nombre }),
-      x.cat && !mini ? el('small', { class: 'pz-ft-tipo', text: TIPO_OBJETO[x.cat] || '' }) : null,
-      x.desc && !mini && !x.cofre ? el('small', { class: 'pz-ft-desc', text: x.desc }) : null,
-      x.probs && !mini ? this._probsCofre(x.probs) : null,
-      x.comprada
-        ? el('span', { class: 'pz-hecho', text: '✓ Comprada hoy' })
-        : tuyo
-          ? el('span', { class: 'pz-hecho', text: 'Tuyo' })
-          : x.cofre
-            ? el('button', { type: 'button', class: 'pz-precio pz-solo-cofre', title: 'No se vende: sale en los cofres', onclick: () => this.vistaPrevia(x) }, el('span', { 'aria-hidden': 'true', text: '🎁' }), el('b', { text: 'Solo en cofres' }))
-            : precio);
+    const pie = x.comprada
+      ? el('span', { class: 'td-hecho', text: '✓ Comprada' })
+      : tuyo
+        ? el('span', { class: 'td-hecho', text: '✓ Tuyo' })
+        : x.cofre
+          ? el('span', { class: 'td-precio td-solo-cofre', title: 'No se vende: sale en los cofres' }, el('span', { 'aria-hidden': 'true', text: '🎁' }), el('b', { text: 'En cofres' }))
+          : el('span', { class: `td-precio${caro ? ' caro' : ''}` }, img('moneda', 16, {}, 'pz-moneda-ico'), x.base ? el('s', { text: num(x.base) }) : null, el('b', { text: num(x.precio) }));
+    const cls = ['td-ficha', tuyo && 'tuya', x.descuento && 'oferta', x.destacada && 'destacada', x.comprada && 'comprada'].filter(Boolean).join(' ');
+    const tipo = x.tipo || (x.cat ? TIPO_OBJETO[x.cat] : '') || '';
+    return el('button', { type: 'button', class: cls, style: `--rar:${rar.color}`, 'data-k': x.key, 'aria-label': `${x.nombre}${tipo ? ` (${tipo})` : ''}: ${x.comprada ? 'comprada hoy' : tuyo ? 'ya es tuyo' : x.cofre ? 'solo en cofres' : `${num(x.precio)} monedas`}`, onclick: () => this.vistaPrevia(x) },
+      el('span', { class: 'td-rar', text: rar.name }),
+      x.descuento ? el('span', { class: 'td-dto', text: `−${x.descuento} %` }) : null,
+      arte,
+      el('strong', { class: 'td-nombre', text: x.corto || x.nombre }),
+      tipo ? el('small', { class: 'td-tipo', text: mayus(tipo.replace(/^Aspecto de /, '').replace(/ de (emblema|territorio|nombre)$/, '').replace(/ para la partida$/, '')) }) : null,
+      pie);
   }
 
   /** Lo que puede traer un cofre: una pastilla por rareza con su probabilidad. */
@@ -625,69 +698,46 @@ export class ProgresoUI {
 
   // -------------------------------------------------------------- misiones
 
+  /** Ventana «Misiones»: las del día, las de la semana y las de la temporada, una tras otra. */
   _misiones() {
-    const seg = el('div', { class: 'pz-seg', role: 'radiogroup', 'aria-label': 'Misiones' });
-    for (const [id, name] of [['diarias', 'Del día'], ['semanales', 'De la semana'], ['especiales', 'De temporada']]) {
-      seg.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.misTab === id), onclick: () => { this.misTab = id; this._panel(); } }, name));
-    }
     const t = ahora();
-    let lista = [];
-    let titulo = '';
-    let reloj = '';
-    if (this.misTab === 'diarias') {
-      lista = recompensasDiarias(this.p, t);
-      const hoy = lista.find((x) => x.enCurso);
-      titulo = 'Tres misiones nuevas cada día';
-      reloj = hoy ? `Cambian en ${plazo(hoy.fin - t)}` : '';
-    } else if (this.misTab === 'semanales') {
-      lista = recompensasSemanales(this.p, t);
-      const act = lista.find((x) => x.enCurso);
-      titulo = 'Cinco misiones cada semana; completarlas da un cofre de campaña';
-      reloj = act ? `Cambian en ${plazo(act.fin - t)}` : '';
-    } else {
-      lista = recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial');
-      const tp = temporadaEn(t);
-      titulo = `Misiones especiales de la temporada ${tp.n}`;
-      reloj = `Termina en ${plazo(tp.fin - t)}`;
-    }
-    const ul = el('ul', { class: 'pz-misiones pz-misiones-grande' });
+    const tp = temporadaEn(t);
+    const grupos = [
+      ['Del día', 'Tres misiones nuevas cada día', recompensasDiarias(this.p, t), 'Cambian en'],
+      ['De la semana', 'Cinco cada semana; completarlas da un cofre de campaña', recompensasSemanales(this.p, t), 'Cambian en'],
+      [`De la temporada ${tp.n}`, 'Duran toda la temporada', recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial'), null],
+    ];
     const orden = { disponible: 0, bloqueada: 1, recogida: 2 };
     // Primero lo que se puede recoger (también de días anteriores), luego en curso y lo recogido; el bonus al final de su día
     const peso = (m) => (m.bonus ? 3 : orden[m.estado]) + (m.enCurso ? 0 : -10);
-    for (const m of [...lista].sort((a, b) => peso(a) - peso(b))) ul.append(m.bonus ? el('li', { class: 'pz-mision-bonus' }, this._filaBonus(m)) : this._filaMision(m));
-    return [
-      el('section', { class: 'pz-bloque pz-misiones-tab' },
-        el('div', { class: 'pz-bloque-cab' }, seg, el('small', { class: 'pz-reloj', text: reloj })),
-        el('p', { class: 'pz-nota', text: `${titulo}. Lo que completes se puede recoger hasta ${ECONOMIA.graciaDias} días después de que cambien.` }),
-        lista.length ? ul : el('p', { class: 'pz-vacio', text: 'No hay misiones aquí ahora.' })),
-    ];
+    const out = [];
+    for (const [titulo, sub, lista, txt] of grupos) {
+      const act = lista.find((x) => x.enCurso);
+      const fin = txt ? (act ? act.fin : 0) : tp.fin;
+      const ul = el('ul', { class: 'pz-misiones pz-misiones-grande' });
+      for (const m of [...lista].sort((a, b) => peso(a) - peso(b))) ul.append(m.bonus ? el('li', { class: 'pz-mision-bonus' }, this._filaBonus(m)) : this._filaMision(m));
+      out.push(el('section', { class: 'pz-bloque pz-misiones-tab' },
+        el('div', { class: 'pz-bloque-cab' },
+          el('div', { class: 'pz-cab-tit' }, el('h2', { text: titulo }), el('small', { class: 'pz-nota', text: sub })),
+          fin ? el('small', { class: 'pz-reloj', 'data-fin': String(fin), 'data-txt': txt || 'Termina en', text: `${txt || 'Termina en'} ${plazo(fin - t)}` }) : null),
+        lista.length ? ul : el('p', { class: 'pz-vacio', text: 'No hay misiones aquí ahora.' })));
+    }
+    out.push(el('p', { class: 'pz-nota', text: `Lo que completes se puede recoger hasta ${ECONOMIA.graciaDias} días después de que cambien.` }));
+    return out;
   }
 
   // ---------------------------------------------------------------- gestas
 
+  /** Ventana «Gestas»: todas, por categoría; en cada una, primero lo que hay por recoger y lo que está más cerca. */
   _gestas() {
     const todas = recompensasGestas(this.p);
     const hechas = todas.filter((g) => g.estado !== 'bloqueada').length;
     const porRecoger = todas.filter((g) => g.estado === 'disponible').length;
-    const cats = el('nav', { class: 'pz-cats', 'aria-label': 'Categorías' });
-    const chip = (id, nombre, n, total) => el('button', { type: 'button', class: 'pz-cat', 'aria-pressed': String(this.gestaCat === id), onclick: () => { this.gestaCat = id; this._panel(); } }, el('span', { text: nombre }), el('small', { text: `${n}/${total}` }));
-    cats.append(chip('todas', 'Todas', hechas, todas.length));
-    for (const c of CATEGORIAS_GESTAS) {
-      const de = todas.filter((g) => g.categoria === c.id);
-      cats.append(chip(c.id, c.nombre, de.filter((g) => g.estado !== 'bloqueada').length, de.length));
-    }
-    const seg = el('div', { class: 'pz-seg', role: 'radiogroup', 'aria-label': 'Mostrar' });
-    for (const [id, name] of [['todas', 'Todas'], ['recoger', 'Por recoger'], ['curso', 'En curso'], ['hechas', 'Conseguidas']]) {
-      seg.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.gestaFiltro === id), onclick: () => { this.gestaFiltro = id; this._panel(); } }, name));
-    }
-    const filtro = { todas: () => true, recoger: (g) => g.estado === 'disponible', curso: (g) => g.estado === 'bloqueada', hechas: (g) => g.estado === 'recogida' }[this.gestaFiltro];
     // Orden: para recoger, las que están cerca, el resto por bloquear y las ya conseguidas
     const peso = (g) => (g.estado === 'disponible' ? 3 : g.estado === 'bloqueada' ? 1 + g.cercania : 0);
-    const lista = todas.filter((g) => (this.gestaCat === 'todas' || g.categoria === this.gestaCat) && filtro(g)).sort((a, b) => peso(b) - peso(a));
-    const rejilla = el('ul', { class: 'pz-gestas' });
-    for (const g of lista) {
+    const ficha = (g) => {
       const k = g.progreso ? g.progreso.have / g.progreso.need : g.estado === 'bloqueada' ? 0 : 1;
-      rejilla.append(el('li', { class: `pz-gesta-ficha est-${g.estado}`, 'data-ref': g.ref },
+      return el('li', { class: `pz-gesta-ficha est-${g.estado}`, 'data-ref': g.ref },
         el('span', { class: 'pz-gesta-medalla', 'aria-hidden': 'true', text: g.emoji }),
         el('strong', { text: g.titulo }),
         el('small', { text: g.detalle }),
@@ -695,21 +745,31 @@ export class ProgresoUI {
         g.progreso && g.estado === 'bloqueada' ? el('small', { class: 'pz-mision-num', text: `${num(g.progreso.have)} / ${num(g.progreso.need)}` }) : null,
         g.estado === 'disponible'
           ? el('button', { type: 'button', class: 'pz-recoger', onclick: (e) => this.reclamarUna(g.ref, e.currentTarget) }, img('moneda', 16, {}, 'pz-moneda-ico'), el('b', { text: `Recoger ${num(g.monedas)}` }))
-          : g.estado === 'recogida' ? el('span', { class: 'pz-hecho', text: 'Conseguida' }) : moneda(g.monedas)));
-    }
-    return [
-      el('section', { class: 'pz-bloque pz-gestas-tab' },
-        el('div', { class: 'pz-bloque-cab' },
-          el('h2', { text: `Gestas · ${hechas}/${todas.length}` }),
-          porRecoger ? el('span', { class: 'pz-aviso-txt', text: `${porRecoger} por recoger` }) : null),
-        cats,
-        seg,
-        lista.length ? rejilla : el('p', { class: 'pz-vacio', text: 'Nada por aquí con este filtro.' })),
+          : g.estado === 'recogida' ? el('span', { class: 'pz-hecho', text: 'Conseguida' }) : moneda(g.monedas));
+    };
+    const out = [
+      el('div', { class: 'pz-gestas-total' },
+        el('strong', { text: `${hechas} de ${todas.length}` }),
+        el('div', { class: 'pz-barra pz-barra-oro' }, el('span', { style: `--p:${(hechas / Math.max(1, todas.length)).toFixed(3)}` })),
+        porRecoger ? el('span', { class: 'pz-aviso-txt', text: `${porRecoger} por recoger` }) : el('small', { text: 'conseguidas' })),
     ];
+    const cats = new Set(CATEGORIAS_GESTAS.map((c) => c.id));
+    const grupos = [...CATEGORIAS_GESTAS.map((c) => [c.nombre, todas.filter((g) => g.categoria === c.id)]), ['Otras', todas.filter((g) => !cats.has(g.categoria))]];
+    for (const [nombre, de] of grupos) {
+      if (!de.length) continue;
+      const n = de.filter((g) => g.estado !== 'bloqueada').length;
+      const rejilla = el('ul', { class: 'pz-gestas' });
+      for (const g of [...de].sort((a, b) => peso(b) - peso(a))) rejilla.append(ficha(g));
+      out.push(el('section', { class: 'pz-bloque pz-gestas-tab' },
+        el('div', { class: 'pz-bloque-cab' }, el('h2', { text: nombre }), el('span', { class: `pz-gestas-n${n === de.length ? ' completa' : ''}`, text: `${n}/${de.length}` })),
+        rejilla));
+    }
+    return out;
   }
 
   // ------------------------------------------------------------- temporada
 
+  /** Ventana «Temporada»: su cabecera, lo pendiente de otras, el camino entero y sus misiones. */
   _temporada() {
     const t = ahora();
     const tp = temporadaDe(this.p, t);
@@ -718,15 +778,18 @@ export class ProgresoUI {
     const lista = recompensasTemporada(this.p, t);
     const camino = lista.filter((x) => x.grupo === 'temporada' && x.temporada === tp.id);
     const anteriores = lista.filter((x) => x.grupo === 'temporada' && x.temporada !== tp.id);
-    const sig = camino.find((x) => x.estado === 'disponible') || camino.find((x) => x.estado === 'bloqueada');
-    const ol = el('ol', { class: 'pz-camino pz-camino-temp', 'data-centrar': sig ? sig.ref : '' });
-    for (const r of camino) {
-      ol.append(el('li', {}, this._tarjeta({ ...r, detalle: `Paso ${r.paso}` }, { siguiente: r === sig && r.estado === 'bloqueada', tam: 64 }), el('span', { class: `pz-nodo${r.paso <= pasos ? ' hecho' : ''}${r === sig ? ' actual' : ''}`, text: String(r.paso) })));
+    const sig = camino.find((x) => x.estado === 'disponible') || camino.find((x) => x.estado === 'bloqueada') || null;
+    const ol = this._listaCamino(camino.map((r) => ({ ...r, detalle: `Paso ${r.paso}` })), null, { hecho: (r) => r.paso <= pasos, cls: 'pz-camino-rejilla pz-camino-temp', tam: 64, etiqueta: (r) => r.paso });
+    if (sig) {
+      ol.dataset.centrar = sig.ref;
+      const li = ol.querySelector(`[data-ref="${CSS.escape(sig.ref)}"]`)?.closest('li');
+      li?.querySelector('.pz-nodo')?.classList.add('actual');
+      if (sig.estado === 'bloqueada') li?.querySelector('.pz-tarjeta')?.classList.add('siguiente');
     }
     const enPaso = tp.xp - pasos * TEMPORADA.xpPorPaso;
     const k = pasos >= TEMPORADA.pasos ? 1 : enPaso / TEMPORADA.xpPorPaso;
     const especiales = lista.filter((x) => x.grupo === 'especial' && x.temporada === tp.id);
-    const ul = el('ul', { class: 'pz-misiones' });
+    const ul = el('ul', { class: 'pz-misiones pz-misiones-grande' });
     for (const m of especiales) ul.append(this._filaMision(m));
     return [
       el('section', { class: 'pz-bloque pz-temp-cab', style: `--tema:${info.tema.color};--tema2:${info.tema.acento}` },
@@ -742,11 +805,13 @@ export class ProgresoUI {
         ? this._disponibles(anteriores.filter((x) => x.estado === 'disponible'))
         : null,
       el('section', { class: 'pz-bloque pz-camino-bloque' },
-        el('div', { class: 'pz-bloque-cab' }, el('h2', { text: 'Camino de la temporada' }), el('small', { class: 'pz-nota', text: 'La experiencia de cada partida avanza el camino. Al acabar la temporada solo se reinicia este camino.' })),
-        el('div', { class: 'pz-carril' }, ol)),
-      el('section', { class: 'pz-bloque' },
-        el('div', { class: 'pz-bloque-cab' }, el('h2', { text: 'Misiones especiales' })),
-        ul),
+        el('div', { class: 'pz-bloque-cab' }, el('div', { class: 'pz-cab-tit' }, el('h2', { text: 'Camino de la temporada' }), el('small', { class: 'pz-nota', text: 'La experiencia de cada partida lo avanza. Al acabar la temporada solo se reinicia este camino.' }))),
+        ol),
+      especiales.length
+        ? el('section', { class: 'pz-bloque' },
+          el('div', { class: 'pz-bloque-cab' }, el('h2', { text: 'Misiones de la temporada' })),
+          ul)
+        : null,
     ].filter(Boolean);
   }
 
@@ -1217,21 +1282,27 @@ export class ProgresoUI {
 
   // ----------------------------------------------------------------- tienda
 
-  /** Abre la página de la tienda en una sección («ofertas», «cofres», «venta» o «impulsos»). */
-  abrirTienda(seccion = 'ofertas') {
-    this.tiendaGrupo = SECCIONES_TIENDA.some((x) => x.id === seccion) ? seccion : 'ofertas';
+  /** Abre la tienda. */
+  abrirTienda() {
     this.home.go?.('tienda');
   }
 
   /**
-   * Pinta la tienda (página propia), por secciones: las ofertas del día (una
-   * grande y dos más, con descuento y una compra de cada una), los cofres (a
-   * la venta siempre), lo que hoy se vende a su precio y los impulsos. Todo
-   * lo del día cambia a la vez, con su cuenta atrás.
+   * Pinta la tienda: una sola pantalla, sin menú de secciones ni nada que
+   * desplazar. A la izquierda lo del día (las ofertas con descuento, una
+   * compra de cada una, y los seis objetos a su precio); a la derecha lo que
+   * se vende siempre (cofres e impulsos). Cada ficha abre su ventana con la
+   * vista previa y «Comprar». Con `siCambia`, solo si algo ha cambiado.
    */
-  renderTienda() {
+  renderTienda({ siCambia = false, oculto = false } = {}) {
     const root = $('tienda');
     if (!root) return;
+    const firma = this._firma();
+    if (siCambia && this._firmaTienda === firma && root.firstChild) {
+      if (!oculto) this._relojTienda(true);
+      return;
+    }
+    this._firmaTienda = firma;
     const p = this.p;
     const hoy = this._hoy();
     this._diaTienda = hoy.dia;
@@ -1240,59 +1311,59 @@ export class ProgresoUI {
     saldo._cifra = prev;
     contar(saldo, monedasDe(p), { formato: num });
     const falta = hoy.fin - ahora();
-    const reloj = (txt, cls = '') => el('span', { class: `pz-reloj td-reloj${cls}`, 'data-fin': hoy.fin, 'data-txt': txt, text: `${txt} ${plazo(falta)}` });
-    const hora = new Date(hoy.fin).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-    const nav = el('nav', { class: 'pz-cats td-nav', 'aria-label': 'Secciones de la tienda' });
-    for (const x of SECCIONES_TIENDA) nav.append(el('button', { type: 'button', class: 'pz-cat', 'data-sec': x.id, onclick: () => this._irSeccion(x.id) }, el('span', { text: x.nombre })));
-    const seccion = (id, titulo, sub, cuerpo, extra = null) => el('section', { class: `pz-bloque td-sec td-sec-${id}`, id: `td-${id}`, 'aria-labelledby': `td-${id}-h` },
-      el('header', { class: 'pz-bloque-cab td-sec-cab' },
-        el('div', { class: 'td-sec-tit' }, el('h2', { id: `td-${id}-h`, text: titulo }), sub ? el('small', { text: sub }) : null),
+    const seccion = (id, titulo, sub, cuerpo, extra = null) => el('section', { class: `td-sec td-sec-${id}`, id: `td-${id}`, 'aria-labelledby': `td-${id}-h` },
+      el('header', { class: 'td-sec-cab' },
+        el('h2', { id: `td-${id}-h`, text: titulo }),
+        sub ? el('small', { text: sub }) : null,
         extra),
       cuerpo);
-    // Ofertas: la del día, grande; las otras al lado
-    const [dest, ...resto] = hoy.ofertas;
-    const ofertas = el('div', { class: 'td-ofertas' });
-    if (dest) ofertas.append(this._fichaTienda(this._fichaOferta(dest, true)));
-    const otras = el('div', { class: 'td-ofertas-mas' });
-    for (const o of resto) otras.append(this._fichaTienda(this._fichaOferta(o)));
-    ofertas.append(otras);
-    const rejilla = (lista) => {
-      const r = el('div', { class: 'pz-tienda-rejilla td-rejilla' });
-      for (const x of lista) r.append(this._fichaTienda(x));
+    const fila = (cls, lista, tam) => {
+      const r = el('div', { class: `td-fila ${cls}` });
+      for (const x of lista) r.append(this._fichaTienda(x, { tam: typeof tam === 'function' ? tam(x) : tam }));
       return r;
     };
+    const ofertas = hoy.ofertas.map((o, i) => this._fichaOferta(o, i === 0));
     const venta = hoy.enVenta.map((k) => this._entrada(k)).filter(Boolean).map((e) => this._fichaObjeto(e));
     const tengo = venta.filter((x) => isUnlocked(p, x.item)).length;
+    const consumibles = this._consumibles();
     root.replaceChildren(
-      el('div', { class: 'pz-tienda-cab' },
-        el('div', { class: 'pz-bolsa' }, img('monedas', 44, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' }))),
-        el('div', { class: 'td-renueva', role: 'status' },
+      el('header', { class: 'td-cab' },
+        el('div', { class: 'td-titulos' },
+          el('h1', { id: 'pg-tienda-h1', text: 'Tienda' }),
+          el('small', { text: 'Todo es aspecto: nada da ventaja en la partida' })),
+        el('div', { class: 'td-renueva', role: 'status', title: 'La tienda cambia cada día: no todo está a la venta a la vez' },
           el('span', { class: 'td-renueva-ico', 'aria-hidden': 'true', text: '⏳' }),
-          el('span', {}, el('small', { text: 'Nueva tienda en' }), reloj('', ' td-reloj-grande')))),
-      nav,
-      seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', ofertas, reloj('Terminan en')),
-      seccion('venta', 'En venta hoy', tengo === venta.length && venta.length ? 'Ya lo tienes todo: mañana, otros' : 'Seis objetos a su precio · mañana, otros', rejilla(venta), reloj('Cambian en')),
-      el('div', { class: 'td-fila' },
-        seccion('cofres', 'Cofres', 'Siempre a la venta · monedas y un objeto', rejilla(this._consumibles().filter((x) => x.grupo === 'cofres'))),
-        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo · sin ventaja en la partida', rejilla(this._consumibles().filter((x) => x.grupo === 'impulsos')))),
-      el('p', { class: 'pz-nota nota-enlace td-pie' }, `La tienda cambia cada día a las ${hora}: no todo está a la venta a la vez. Todo es aspecto, nada da ventaja en la partida. Lo que compras (y lo que solo sale en cofres) lo ves y lo equipas en `, el('button', { type: 'button', class: 'btn-enlace', onclick: () => {
-        this.home._profileTab?.('aspecto', false);
-        this.home.go?.('perfil');
-      }, text: 'Perfil › Aspecto' }), '.'),
+          el('span', {}, el('small', { text: 'Cambia en' }), el('b', { class: 'pz-reloj td-reloj', 'data-fin': hoy.fin, 'data-txt': '', text: plazo(falta) }))),
+        el('div', { class: 'pz-bolsa td-bolsa' }, img('monedas', 36, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' })))),
+      el('div', { class: 'td-mesa' },
+        seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 104 : 84))),
+        seccion('venta', 'En venta hoy', tengo === venta.length && venta.length ? 'Ya lo tienes todo: mañana, otros' : 'Mañana, otros seis', fila('td-venta', venta, 64)),
+        seccion('cofres', 'Cofres', 'Monedas y un objeto', fila('td-siempre', consumibles.filter((x) => x.grupo === 'cofres'), 72),
+          el('button', { type: 'button', class: 'pz-enlace td-prob', 'aria-label': 'Probabilidades de los cofres', onclick: () => this._verProbabilidades() },
+            el('span', { class: 'td-prob-largo', text: 'Probabilidades' }), el('span', { class: 'td-prob-corto', 'aria-hidden': 'true', text: 'Ver %' }))),
+        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo', fila('td-siempre', consumibles.filter((x) => x.grupo === 'impulsos'), 72))),
+      el('p', { class: 'pz-nota td-pie' }, 'Lo que compras (y lo que sale en los cofres) lo equipas en ', el('button', { type: 'button', class: 'btn-enlace', onclick: () => this.home.go?.('apariencia'), text: 'tu aspecto ›' })),
     );
-    const ir = this.tiendaGrupo;
-    this.tiendaGrupo = null;
-    if (ir && ir !== 'ofertas') requestAnimationFrame(() => this._irSeccion(ir, false));
-    this._relojTienda();
+    if (!oculto) this._relojTienda();
   }
 
-  /** Lleva a una sección de la tienda. */
-  _irSeccion(id, suave = true) {
-    $(`td-${id}`)?.scrollIntoView({ behavior: suave && !sinMovimiento() ? 'smooth' : 'auto', block: 'start' });
-  }
-
-  /** Cada segundo, mientras se ve la tienda: cuentas atrás y, al cambiar el día, la tienda nueva. */
-  _relojTienda() {
+  /** Cada segundo, mientras se ve la tienda: la cuenta atrás y, al cambiar el día, la tienda nueva. */
+  _relojTienda(ya = false) {
+    const tic = () => {
+      const root = $('tienda');
+      if (!root) return false;
+      const t = ahora();
+      if (diaTienda(t) !== this._diaTienda) {
+        this.renderTienda();
+        return true;
+      }
+      for (const n of root.querySelectorAll('.td-reloj[data-fin]')) {
+        const txt = `${n.dataset.txt ? `${n.dataset.txt} ` : ''}${plazo(Number(n.dataset.fin) - t)}`;
+        if (n.textContent !== txt) n.textContent = txt;
+      }
+      return true;
+    };
+    if (ya) tic();
     if (this._timerTienda) return;
     this._timerTienda = setInterval(() => {
       const root = $('tienda');
@@ -1301,16 +1372,7 @@ export class ProgresoUI {
         this._timerTienda = null;
         return;
       }
-      if (document.hidden) return;
-      const t = ahora();
-      if (diaTienda(t) !== this._diaTienda) {
-        this.renderTienda();
-        return;
-      }
-      for (const n of root.querySelectorAll('.td-reloj[data-fin]')) {
-        const txt = `${n.dataset.txt ? `${n.dataset.txt} ` : ''}${plazo(Number(n.dataset.fin) - t)}`;
-        if (n.textContent !== txt) n.textContent = txt;
-      }
+      if (!document.hidden) tic();
     }, 1000);
   }
 
@@ -1339,6 +1401,7 @@ export class ProgresoUI {
         el('h2', { text: x.nombre }),
         x.descuento ? el('p', { class: 'pz-vista-oferta' }, el('span', { class: 'pz-dto', text: `−${x.descuento} %` }), ' Oferta de hoy · antes ', el('s', { text: num(x.base) }), x.recibe && x.recibe.startsWith('cofre:') ? ' · se compra una vez' : '') : null,
         el('p', { class: 'pz-nota', text: x.desc || (x.item ? `${(CATEGORIAS_TIENDA.find((c) => c.id === x.cat) || {}).nombre || ''}. Solo aspecto: también lo ven los demás en línea.` : '') }),
+        x.probs ? this._probsCofre(x.probs) : null,
         x.cofre ? null : el('div', { class: 'pz-vista-saldo' }, 'Tienes ', moneda(saldo), llega && !no ? el('span', { text: ` · te quedarán ${num(saldo - x.precio)}` }) : null),
         msg,
         el('div', { class: 'pz-abrir-botones' }, comprar, el('button', { type: 'button', class: 'pz-boton-sec', onclick: () => cerrar() }, 'Cerrar'))));
@@ -1369,11 +1432,13 @@ export class ProgresoUI {
         const c = cofresPendientes(p).filter((y) => y.tipo === recibe.slice(6)).pop();
         if (c) this.abrirCofre(c.ref);
       } else if (x.item) {
-        this.home._flash?.(`¡«${x.nombre}» ya es tuyo! Equípalo en Perfil › Aspecto.`, true);
+        this.home._flash?.(`¡«${x.nombre}» ya es tuyo! Equípalo en tu perfil, en «Cambiar aspecto».`, true);
         if (Object.keys(p.comprados).length >= 5) this.home._grantCollector?.();
       } else this.home._flash?.(`${x.nombre}: activado`, true);
       if ($('tienda')?.offsetParent) this.renderTienda();
       if ($('pz')?.offsetParent) this.refrescar();
+      // Lo comprado, ya en tu colección (por si está abierta)
+      this.home.renderAppearance?.();
     });
     document.body.append(capa);
     (no || !llega ? capa.querySelector('.pz-boton-sec') : comprar).focus();
@@ -1397,32 +1462,39 @@ export class ProgresoUI {
     }
   }
 
+  /** Pone al día los relojes y el cofre de suministros (o repinta, si algo ha cambiado de estado). */
+  _tic() {
+    const t = ahora();
+    for (const n of document.querySelectorAll('#pz .pz-reloj[data-fin], #pz-ventana .pz-reloj[data-fin]')) {
+      const txt = `${n.dataset.txt || 'Cambian en'} ${plazo(Number(n.dataset.fin) - t)}`;
+      if (n.textContent !== txt) n.textContent = txt;
+    }
+    const st = estadoSuministros(this.p);
+    const box = $('pz-sum');
+    if (box && st.full !== box.classList.contains('lleno')) {
+      this.refrescar();
+      return;
+    }
+    $('pz-sum-barra')?.style.setProperty('--p', st.fill.toFixed(4));
+    const rel = $('pz-sum-reloj');
+    if (rel) rel.textContent = st.full ? '¡Listo para abrir!' : `Listo en ${plazo(st.msLeft)}`;
+  }
+
   /** Cada segundo, mientras se ve Progreso: relojes, cofre y humo del fondo. */
   _reloj() {
     if (this._timer) return;
     let tick = 0;
     this._timer = setInterval(() => {
-      if (document.hidden || !$('pz') || !$('pz').offsetParent) return;
+      const root = $('pz');
+      if (!root || !root.offsetParent) {
+        // Fuera de Progreso no se trabaja: el reloj vuelve al entrar
+        clearInterval(this._timer);
+        this._timer = null;
+        return;
+      }
+      if (document.hidden) return;
       tick++;
-      const t = ahora();
-      for (const n of document.querySelectorAll('#pz .pz-reloj[data-fin]')) {
-        const txt = `${n.dataset.txt || 'Cambian en'} ${plazo(Number(n.dataset.fin) - t)}`;
-        if (n.textContent !== txt) n.textContent = txt;
-      }
-      // La tienda del día ha cambiado: la tienda rápida, con lo nuevo
-      if (this._diaRapida !== undefined && this._diaRapida !== diaTienda(t)) {
-        this.refrescar();
-        return;
-      }
-      const st = estadoSuministros(this.p);
-      const box = $('pz-sum');
-      if (box && st.full !== box.classList.contains('lleno')) {
-        this.refrescar();
-        return;
-      }
-      $('pz-sum-barra')?.style.setProperty('--p', st.fill.toFixed(4));
-      const rel = $('pz-sum-reloj');
-      if (rel) rel.textContent = st.full ? '¡Listo para abrir!' : `Listo en ${plazo(st.msLeft)}`;
+      this._tic();
       if (tick % 3 === 0 && !sinMovimiento()) this._pintarFondo();
     }, 1000);
   }

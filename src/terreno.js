@@ -13,7 +13,7 @@
 // conquistarla) lo decide src/suelo.js, y aquí se pinta ese mismo suelo.
 import { RES, TERRAIN } from './config.js';
 import { hash2 } from './noise.js';
-import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoil, soilClass, terrainSeed } from './suelo.js';
+import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoilRows, soilClass, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
 
@@ -120,9 +120,32 @@ let lastPaint = null; // el terreno pintado del último mapa (mismo mapa = mismo
 
 export function paintTerrain(map) {
   if (lastPaint && lastPaint.map === map) return lastPaint.result;
-  const result = paintTerrainNow(map);
+  const pasos = paintTerrainSteps(map);
+  let paso = pasos.next();
+  while (!paso.done) paso = pasos.next();
+  const result = paso.value;
   lastPaint = { map, result };
   return result;
+}
+
+/**
+ * Lo mismo que paintTerrain, pero soltando el hilo entre paso y paso
+ * (`pausa()` devuelve una promesa): el menú deja así pintado el mundo sin
+ * quedarse congelado. Si entre medias alguien lo pinta de golpe (empieza una
+ * partida), se deja: ya está hecho.
+ */
+export async function prepareTerrain(map, pausa) {
+  if (lastPaint && lastPaint.map === map) return;
+  const pasos = paintTerrainSteps(map);
+  for (;;) {
+    await pausa();
+    if (lastPaint && lastPaint.map === map) return;
+    const paso = pasos.next();
+    if (paso.done) {
+      lastPaint = { map, result: paso.value };
+      return;
+    }
+  }
 }
 
 /**
@@ -134,7 +157,8 @@ export function forgetTerrain() {
   lastPaint = null;
 }
 
-function paintTerrainNow(map) {
+/** El pintado, en pasos cortos: cada `yield` es un punto donde se puede soltar el hilo (el dibujo no cambia). */
+function* paintTerrainSteps(map) {
   const { width: W, height: H, size, terrain } = map;
   const S = terrainScale(map);
   const seed = terrainSeed(map);
@@ -151,7 +175,7 @@ function paintTerrainNow(map) {
   const G = new Uint8ClampedArray(size);
   const B = new Uint8ClampedArray(size);
   const rgb = [0, 0, 0];
-  const soil = scanSoil(map, (i, c, e, v, dry, cold, chill, speck) => {
+  const alPintar = (i, c, e, v, dry, cold, chill, speck) => {
     // Se sombrea la altura real (suave); las crestas y el grano (lo que la
     // «altura de color» añade a la altura, sin el clima) aclaran u oscurecen
     // la casilla: en lo abrupto se ven las cumbres, píxel a píxel
@@ -162,13 +186,21 @@ function paintTerrainNow(map) {
     R[i] = rgb[0] * b;
     G[i] = rgb[1] * b;
     B[i] = rgb[2] * b;
-  });
+  };
+  // (por tandas de filas: cada fila es independiente, así que da lo mismo que de una vez)
+  const soil = new Uint8Array(size);
+  for (let y = 0; y < H; y += 160) {
+    scanSoilRows(map, soil, alPintar, y, Math.min(H, y + 160));
+    yield;
+  }
   if (!map.soil) map.soil = soil;
   // La rejilla del relieve es algo más gruesa que las casillas: un suavizado
   // mínimo quita las facetas sin emborronar las cordilleras
   boxBlur(relief, W, H, 1);
+  yield;
   // Sombreado: luz del noroeste; las laderas al sureste, más oscuras
   for (let y = 1; y < H - 1; y++) {
+    if ((y & 255) === 0) yield;
     for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
       if (terrain[i] === WATER) continue;
@@ -195,7 +227,9 @@ function paintTerrainNow(map) {
   const edge = new Uint8Array(size);
   const isW = new Uint8Array(size);
   for (let i = 0; i < size; i++) isW[i] = terrain[i] === WATER && !(river && river[i]) ? 1 : 0;
+  yield;
   for (let y = 0; y < H; y++) {
+    if ((y & 255) === 255) yield;
     const up = y > 0;
     const down = y < H - 1;
     for (let x = 0; x < W; x++) {
@@ -236,7 +270,9 @@ function paintTerrainNow(map) {
   const lctx = land.getContext('2d');
   const img = lctx.createImageData(LW, LH);
   const px = new Uint32Array(img.data.buffer);
+  yield;
   for (let py = 0; py < LH; py++) {
+    if ((py & 127) === 127) yield;
     const ty = (py + 0.5) / S;
     const cy = Math.floor(ty);
     const fy = ty - cy;
@@ -273,7 +309,9 @@ function paintTerrainNow(map) {
       px[o] = ((255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
     }
   }
+  yield;
   lctx.putImageData(img, 0, 0);
+  yield;
 
   // ---- Mar: fondo real (si el mapa lo trae) y distancia a la costa → color
   const dist = new Uint8Array(size).fill(255);
@@ -288,7 +326,9 @@ function paintTerrainNow(map) {
     }
   }
   const reach = 60 * RES;
+  yield;
   while (head < tail) {
+    if ((head & 0x7ffff) === 0x7ffff) yield;
     const t = queue[head++];
     if (dist[t] >= reach) continue;
     const c = map.neighbors(t, nb);
@@ -304,8 +344,11 @@ function paintTerrainNow(map) {
   const sd = new Float32Array(size);
   for (let i = 0; i < size; i++) sd[i] = dist[i] === 255 ? reach : dist[i];
   const sr = Math.max(2, 2 * RES);
+  yield;
   boxBlur(sd, W, H, sr);
+  yield;
   boxBlur(sd, W, H, sr);
+  yield;
   const water = makeCanvas(W, H);
   const wctx = water.getContext('2d');
   const wimg = wctx.createImageData(W, H);
@@ -313,6 +356,7 @@ function paintTerrainNow(map) {
   const far = 26 * RES;
   const dep = map.depth;
   for (let y = 0; y < H; y++) {
+    if ((y & 255) === 255) yield;
     const gy = dep ? y / dep.step : 0;
     const y0 = dep ? Math.min(dep.h - 2, gy | 0) : 0;
     const ty = gy - y0;
@@ -359,7 +403,9 @@ function paintTerrainNow(map) {
       wd[o + 2] = b;
     }
   }
+  yield;
   wctx.putImageData(wimg, 0, 0);
+  yield;
   // Mar y tierra en una sola imagen opaca: en cada fotograma se dibuja una
   // vez (y solo la parte visible), en lugar de dos capas con transparencia
   const base = makeCanvas(W * S, H * S);

@@ -104,7 +104,7 @@ export class SocialUI {
     this._confirm = null;
     this.editing = false;
     this.draft = { nombre: '', tag: '', descripcion: '', abierto: true, insignia: { shape: 'escudo', symbol: 'corona', bg: '#8a1c1c', fg: '#ffd23f' } };
-    // Las pestañas del perfil avisan al cambiar (ver home.js, _profileTab)
+    // El inicio avisa de lo que se ve: la ventana «Amigos» del perfil o la página del clan (ver home.js, openWindow y setView)
     $('perfil-pestanas')?.addEventListener('pestana', (e) => this.show(e.detail));
     this.toast = el('div', { class: 'soc-aviso', role: 'status', 'aria-live': 'polite', hidden: true });
     document.body.append(this.toast);
@@ -178,7 +178,7 @@ export class SocialUI {
       return;
     }
     if (!d.amigos.length) {
-      note('Aún no tienes amigos: añádelos en Perfil → Amigos con su código de amigo.');
+      note('Aún no tienes amigos: añádelos en Perfil, en «Ver amigos», con su código de amigo.');
       return;
     }
     if (!this._invited || this._invited.code !== room.code) this._invited = { code: room.code, ids: new Set() };
@@ -206,7 +206,7 @@ export class SocialUI {
   update(data) {
     this._badges(data);
     this._invites(data);
-    this.onSummary(data ? { clan: data.clan, amigos: data.amigos.length, enLinea: data.amigos.filter((a) => a.estado !== 'fuera').length, codigo: data.yo?.codigo || '' } : null);
+    this.onSummary(data ? { clan: data.clan, amigos: data.amigos.length, enLinea: data.amigos.filter((a) => a.estado !== 'fuera').length, pendientes: (data.recibidas?.length || 0) + (data.invitaciones?.length || 0), codigo: data.yo?.codigo || '' } : null);
     // Con la pestaña del clan a la vista, sus miembros y solicitudes se recargan en cada sondeo
     if (this.tab === 'clan' && data?.clan && !this._clanLoading) this._loadClan(data.clan.id);
     this._softRender();
