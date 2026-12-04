@@ -12,7 +12,7 @@
 //    tocan.
 //  - Al activarse una compilación nueva se borran las cachés viejas.
 
-const BUILD = "9913579 2026-12-04 14:04 UTC";
+const BUILD = "d7788e8 2026-12-04 15:04 UTC";
 const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png"];
 const CACHE = `trinchera-${BUILD}`;
 const SCOPE = new URL('./', self.registration.scope);
