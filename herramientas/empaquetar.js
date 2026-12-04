@@ -33,7 +33,8 @@ const DIST = join(ROOT, 'dist');
 const MINI_WIDTH = 336;
 
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*'\.\/([\w-]+)\.js';?[ \t]*$/gm;
-const EXPORT_RE = /^export\s+(async\s+function|function|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
+// (también generadores: `export function* nombre`)
+const EXPORT_RE = /^export\s+(async\s+function\*?|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
 
 /**
  * Los módulos de src/ en un solo script. Con `externalMaps`, en mapas-reales.js
