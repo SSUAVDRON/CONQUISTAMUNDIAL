@@ -2,6 +2,9 @@
 // casillas (2-4 píxeles) con almenas en damero y un borde naranja
 // discontinuo que parecía otra frontera. Ahora:
 //
+//  - Desde doc-2.11 la muralla es un círculo a su radio (ringOutline, más
+//    abajo): lo que sigue describe el contorno casilla a casilla, que queda
+//    para las zonas sin radio.
 //  - `wallOutline(zone, isLand)` saca, una vez por zona (la simulación la
 //    recalcula de vez en cuando), el contorno de lo que hay dentro de las
 //    murallas: las aristas de casilla que dan a las afueras o a tierra de
@@ -16,8 +19,14 @@
 
 const STEP = 0.25; // separación de las muestras, en casillas
 
-/** Contorno de la muralla de una zona { n, m (2 = dentro), x0, y0 }; isLand(gx, gy). */
+/**
+ * Contorno de la muralla de una zona { n, m (2 = dentro), x0, y0 [, R, O] };
+ * isLand(gx, gy). Con el radio de las murallas (`R`, y `O` el de las afueras:
+ * la capital está en el centro de la ventana), la muralla es su círculo
+ * (ringOutline); sin él, el borde de lo que hay dentro, casilla a casilla.
+ */
 export function wallOutline(z, isLand) {
+  if (z.R > 0 && z.O >= z.R) return ringOutline(z, isLand);
   const { n, m } = z;
   const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
   const out = (x, y) => {
@@ -102,6 +111,110 @@ export function wallOutline(z, isLand) {
   // (sin torre encima de la puerta)
   const clearOfGate = gate ? towers.filter((t) => Math.hypot(t.x - gate.x, t.y - gate.y) > 2.2) : towers;
   return { lines, towers: clearOfGate, gate, len: total };
+}
+
+/**
+ * La muralla como círculo (doc-2.11): antes seguía el borde de tu tierra
+ * dentro del radio, así que al nacer abrazaba todo el país y cambiaba de
+ * forma a saltos mientras crecías. Ahora está siempre en su sitio, a `R`
+ * casillas del ayuntamiento: hay tramo donde la tierra de justo dentro es
+ * tuya (zona 2) y justo fuera hay tierra (tus afueras o la de otros). Donde
+ * aún no has llegado, o donde te han abierto brecha, falta el tramo; junto
+ * al mar la costa hace de borde. Los tramos son arcos del mismo círculo, con
+ * muestras cada cuarto de casilla. `sig` cambia solo si cambia el dibujo.
+ */
+function ringOutline(z, isLand) {
+  const { n, m, R, O } = z;
+  const c = O + 0.5;
+  const rad = R + 0.5;
+  const K = Math.max(48, Math.ceil((2 * Math.PI * rad) / STEP));
+  const at = (x, y) => (x < 0 || y < 0 || x >= n || y >= n ? 0 : m[y * n + x]);
+  let on = new Uint8Array(K);
+  let any = 0;
+  for (let i = 0; i < K; i++) {
+    const a = (i / K) * Math.PI * 2;
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    // Una casilla hacia dentro del muro y casilla y media hacia fuera
+    if (at(Math.floor(c + ux * (rad - 1.5)), Math.floor(c + uy * (rad - 1.5))) !== 2) continue;
+    const ox = Math.floor(c + ux * (rad + 1));
+    const oy = Math.floor(c + uy * (rad + 1));
+    const v = at(ox, oy);
+    if (v === 1 || (v === 0 && isLand(z.x0 + ox, z.y0 + oy))) {
+      on[i] = 1;
+      any++;
+    }
+  }
+  if (!any) return { lines: [], towers: [], gate: null, len: 0, sig: `${R}|` };
+  // Sin huecos de menos de casilla y media ni cabos sueltos de menos de tres
+  if (any < K) {
+    on = fillRuns(on, 0, Math.round(1.5 / STEP));
+    on = fillRuns(on, 1, Math.round(3 / STEP));
+  }
+  // Tramos: [inicio, fin) dando la vuelta (el primero empieza tras un hueco)
+  const runs = [];
+  const full = !on.includes(0);
+  if (full) runs.push([0, K]);
+  else if (on.includes(1)) {
+    let start = 0;
+    while (on[start] || !on[(start + 1) % K]) start++;
+    for (let i = start + 1, from = -1; i <= start + K; i++) {
+      const v = on[i % K];
+      if (v && from < 0) from = i;
+      if (!v && from >= 0) {
+        runs.push([from, i]);
+        from = -1;
+      }
+    }
+  }
+  const lines = [];
+  let total = 0;
+  for (const [a0, a1] of runs) {
+    const samples = [];
+    for (let i = a0; i < a1 + (full ? 0 : 1); i++) {
+      const a = (i / K) * Math.PI * 2;
+      const ux = Math.cos(a);
+      const uy = Math.sin(a);
+      samples.push({ x: c + ux * rad, y: c + uy * rad, tx: -uy, ty: ux, nx: ux, ny: uy });
+    }
+    const len = ((a1 - a0) / K) * 2 * Math.PI * rad;
+    total += len;
+    lines.push({ closed: full, pts: samples.map((q) => [q.x, q.y]), samples, len });
+  }
+  lines.sort((a, b) => b.len - a.len);
+  // Torres a trechos iguales (más cuanto más larga) y la puerta al sur
+  const towers = [];
+  const count = Math.max(3, Math.min(14, Math.round((2 * Math.PI * rad) / 9)));
+  for (const L of lines) {
+    const k = Math.round((count * L.len) / (2 * Math.PI * rad));
+    if (!k || L.len < 3) continue;
+    const step = L.samples.length / k;
+    for (let i = 0; i < k; i++) towers.push(L.samples[Math.floor((i + (L.closed ? 0.5 : 0.5)) * step) % L.samples.length]);
+  }
+  let gate = null;
+  for (const q of lines[0] ? lines[0].samples : []) if (!gate || q.y > gate.y) gate = q;
+  // (la puerta solo si su tramo llega al sur: un portón en un cabo suelto no pinta nada)
+  if (gate && gate.ny < 0.8) gate = null;
+  const clear = gate ? towers.filter((t) => Math.hypot(t.x - gate.x, t.y - gate.y) > 2.2) : towers;
+  return { lines, towers: clear, gate, len: total, ring: true, sig: `${R}|${runs.map(([a, b]) => `${a % K}-${b - a}`).join(',')}` };
+}
+
+/** Borra, en un anillo de ceros y unos, las rachas del valor `v` de menos de `min` muestras. */
+function fillRuns(on, v, min) {
+  const K = on.length;
+  if (!on.includes(v ? 0 : 1)) return on;
+  const out = on.slice();
+  let start = 0;
+  while (on[start] === v) start++; // empieza fuera de una racha
+  for (let i = start + 1, from = -1; i <= start + K; i++) {
+    const is = on[i % K] === v;
+    if (is && from < 0) from = i;
+    if (!is && from >= 0) {
+      if (i - from < min) for (let j = from; j < i; j++) out[j % K] = v ? 0 : 1;
+      from = -1;
+    }
+  }
+  return out;
 }
 
 /** Quita los puntos intermedios de los tramos rectos. */

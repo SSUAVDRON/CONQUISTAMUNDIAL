@@ -11,6 +11,52 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Barra de secciones nueva, Arsenal desplegable y murallas que crecen (4-dic-2026, `doc-2.11`).**
+
+- **Barra de secciones (el índice)**: cinco secciones —Jugar, Tienda,
+  Progreso, Perfil y Ajustes— en una **cápsula**, y la activa lleva una
+  **pastilla dorada que se desliza** de una a otra (`.ini-subrayado`, que
+  coloca `Home._moveUnderline`; se recoloca sola si una pestaña cambia de
+  ancho). En el ordenador va centrada en la cabecera (sin iconos hasta
+  1360 px, para que quepan siempre junto al logo, el clan y tu ficha); en
+  tableta ocupa su fila con las cinco a partes iguales; en el móvil es un
+  **dock flotante** abajo, con icono y nombre, y lo que pasa por debajo se
+  funde con el fondo. Si algún día no cupieran, se deslizan dentro de la
+  cápsula.
+- **Arsenal**: ya no es una sección de la barra. Es un **bloque desplegable
+  al final de la portada** (`<details id="arsenal-plegable">`): plegado
+  enseña el título, qué es y sus grupos; al abrirlo aparecen las fichas de
+  Economía, Defensa y Ataque y los puntos del mapa. El chip **Arsenal** de
+  la portada (junto a Tutorial y Guía) y la dirección `#/arsenal` lo
+  despliegan y lo traen a la vista (`Home.openArsenal`). Sus dibujos (una
+  veintena de lienzos) ya no se hacen al arrancar, sino la primera vez que
+  se abre.
+- **Murallas del ayuntamiento** (`doc-2.11`, perfiles `clasico-23` y
+  `trinchera-21`): antes medían 10·RES casillas de radio desde el primer
+  segundo y, como el país recién nacido es más pequeño que eso, la
+  empalizada se pegaba a toda su frontera y saltaba cada vez que crecía.
+  Ahora **nacen pequeñas y se amplían con cada nivel**: 3·RES de radio a
+  nivel 0, 4,25 · 5,5 · 6,75 · 8 · 9 y, al nivel 6 (cuando llegan las
+  bombas), las 10·RES de siempre; después 10,5 y, con el premio del nivel 8,
+  de 11 a 12 (`CONFIG.capitalWallRadii`, `Game.capitalRadiiAt`; tabla de
+  enteros, igual en todos los jugadores en línea). Las afueras no cambian
+  (17·RES, 20 desde el nivel 4). La muralla **solo se dibuja sobre su
+  círculo** (`ringOutline` en `src/muralla.js`): es un anillo alrededor del
+  edificio que aparece por tramos según vas teniendo ese suelo, con huecos
+  donde te han abierto brecha y sin muro en la costa; ya no recorre la
+  frontera del país. Al cambiar, el dibujo anterior se funde con el nuevo
+  (0,4 s) y, al subir de nivel, **el anillo se ensancha a la vista**
+  (0,9 s, con un destello). La ficha de la mejora dice el radio que ganas
+  («Radio de las murallas: 3 → 4,25 casillas»). Si tu país aún no llega al
+  círculo (ayuntamiento de nivel alto en un país diminuto), no se ve muro:
+  la zona se sigue marcando con su tinte.
+- **Medido** (`herramientas/duracion.js`, 14 partidas del mundo,
+  `docs/duracion.md`): mediana de fin **11:52** (de 10:49 a 16:10); con las
+  murallas grandes de antes, 13:01. Las capitales recién fundadas caen
+  antes, así que la partida **no se alarga** (se acorta algo más de un
+  minuto); a partir del nivel 6 el refugio contra las bombas es el mismo
+  que antes.
+
 **Menús integrados y más fluidos (4-dic-2026).**
 
 - **Sin sub-pestañas**: cada sección del menú es una sola página con lo
@@ -20,7 +66,8 @@ Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
   «atrás»). Ya no hay tiras ni carruseles que se deslicen de lado en ningún
   tamaño de pantalla (se retiró `src/tiras.js`, que les ponía el fundido).
 - **Tienda**: es una sección más de la barra (Jugar, **Tienda**, Progreso,
-  Perfil, Arsenal y Ajustes) y **cabe entera en una pantalla**, sin barra de
+  Perfil y Ajustes; el Arsenal pasó después a la portada, ver arriba) y
+  **cabe entera en una pantalla**, sin barra de
   secciones ni desplazamiento: Ofertas del día y Cofres arriba, En venta hoy
   e Impulsos debajo (en tableta de pie y móvil, ofertas y venta a lo ancho y
   cofres e impulsos lado a lado). Los dibujos de las fichas se ajustan a la
@@ -813,7 +860,8 @@ página**, sin desplegables en el menú: **Competitivo**, **Crear partida** y
 **Multijugador**. Cada página tiene arriba «← Volver»; el botón atrás del
 navegador o del móvil y la tecla Escape también vuelven, y cada una tiene su
 dirección (`#/competitivo`, `#/crear`, `#/multijugador`, `#/clasificacion`) para
-abrirla directamente. Las secciones (Jugar, Progreso, Perfil, Arsenal y Ajustes)
+abrirla directamente. Las secciones (Jugar, Tienda, Progreso, Perfil y Ajustes;
+el Arsenal es un desplegable de la portada desde el 4-dic-2026)
 van en la barra de arriba; **en el móvil, en una barra de iconos abajo** (en
 las páginas se oculta: tienen «Volver» y su propio pie). El historial también
 cubre lo que va encima del menú: «atrás» en Crear sala vuelve a la página de la
@@ -992,7 +1040,7 @@ Ajustes y la preferencia del sistema de reducir el movimiento.
 | Jugar | Portada animada con nuestro mapa del mundo (solo se anima mientras se ve), «Jugar ahora», **Guía** y Tutorial; los cuatro modos; misiones diarias con barras, la última partida y las novedades (fundido entre ellas y «Ver todas» en un diálogo); el arsenal por categorías. **Contra la IA** es un solo formulario: mapa (selector de tarjetas con miniatura, el mismo que en «Crear sala» y en el editor de la sala), rivales y dificultad arriba; «Reglas avanzadas» plegables con su resumen; y una barra fija abajo con el resumen de la partida y «Empezar partida». «Partida personalizada» abre el mismo formulario con las reglas desplegadas. **Multijugador** muestra tarjetas de carga al conectar, «Crea la primera» si no hay salas públicas y «Reintentar» si no hay conexión. |
 | Progreso | *(Desde el 4-dic-2026 sin sub-pestañas: lo de más abajo se reparte entre la página y sus ventanas; ver «Menús integrados» arriba.)* Con el estilo de la maqueta (azul marino y oro, fondo de trincheras; `src/progreso-ui.js` y el arte en `src/arte-progreso.js`). **Cabecera**: anillo de nivel, **rango militar** con su insignia (Recluta, Soldado, Cabo, Sargento, Teniente, Capitán, Comandante, Coronel, General, Mariscal y Leyenda, por nivel), barra de experiencia («110 / 180 XP · Te faltan 70 XP»), la siguiente recompensa, tus monedas y **Reclamar** con el número de cosas por recoger (un toque lo recoge todo). Pestañas: **Recompensas** (las disponibles con brillo dorado y «Recoger todo»; *Objetivos del día*; *Camino de recompensas*, tarjetas grandes centradas en tu siguiente nivel, con su pista numerada y el próximo rango; *¿Para qué sirven las monedas?*; *Cofres*: el de suministros, gratis cada 4 horas, los que tienes por abrir y sus probabilidades; las tres *gestas* más cercanas; y la *tienda rápida*), **Misiones** (del día, de la semana y de temporada, con lo que queda de plazo), **Gestas** (las 57 por categorías —Conquista, Guerra, Economía, Diplomacia, Clasificación y Trayectoria— y filtro Todas / Por recoger / En curso / Conseguidas; primero las que se pueden recoger y las más cercanas) y **Temporada** (tema, días que quedan, camino de 30 pasos y misiones especiales). Los cofres se abren con una animación de unos 3 s (cae, se carga con la luz de su mejor rareza, revienta y las cartas salen volando y se dan la vuelta; tocar la adelanta y «Saltar» la acaba; el premio ya está anotado antes de verlo); si sale un objeto nuevo, «Equipar». Las monedas vuelan al contador y cada cosa tiene su sonido (recoger, monedas, abrir cofre, compra, nivel, rango, misión y «no se puede»). En el móvil, una columna: disponibles, nivel, camino, misiones del día y gestas. |
 | Perfil | *(Desde el 4-dic-2026 sin sub-pestañas: lo de más abajo se reparte entre la página y sus ventanas; ver «Menús integrados» arriba.)* **Resumen**: el **nombre** se escribe en la propia cabecera (clic y escribir; Intro o salir lo guarda) y el punto de color de al lado abre la paleta del territorio; **ficha del comandante**: tu estandarte con el emblema y el marco en el centro, nombre, título, chapas de clan, amigos y liga, nivel con su barra y una escena con tus edificios, buque, barco y bomba tal como se ven en el mapa; a los lados, **diez huecos** con lo que llevas puesto (forma, símbolo, marco, estandarte y patrón; color del nombre, título, edificios, barcos y bombas), cada uno con el icono en un marco del color de su rareza, su ficha emergente y clic para abrir esa parte de la colección. Debajo, «Atributos» (estadísticas que suben al abrirlo: partidas, victorias, puesto medio y mejor puesto, clasificatorias, retos, monedas ganadas…), tu rango con la gráfica de tus PL y tus últimas partidas (cada una abre su ficha con la curva de tu territorio). **Aspecto** (la colección): pestañas Emblema, Marco, Estandarte, Patrón, Nombre, Título, **Edificios**, **Barcos**, **Bombas** y **Emojis** con «tienes/total», filtro Todo / Lo tengo / Me falta / En venta y el total de la colección; una vista previa fija de tu nación (estandarte, patrón y la escena del mapa) que cambia en directo. Emblema (9 formas, 27 símbolos y colores, o una **bandera**, que se elige por su dibujo en una rejilla —el nombre sale en su ficha— por pestañas: Comunidades (las 17 comunidades autónomas y Ceuta y Melilla), Euskal Herria (la ikurriña y sus territorios), Históricas (II República, Castilla, León, Aragón, Navarra, Borgoña…), Regiones (Escocia, Gales, Bretaña, Córcega…) y Países (casi todos los del mundo), o con el buscador, sin tildes; unas 300 en dos atlas: `src/banderas.js` (los países de los mapas) y `src/banderas-extra.js` (el resto, generado con `herramientas/banderas-extra.cjs`; fuentes en `herramientas/LICENCIAS.md`). La bandera elegida sale contigo en la partida —en el mapa, la clasificación y tus barcos, también en línea— y se valida igual en el perfil, las salas, la tabla y la API), marco (12), estandarte (20, algunos animados), patrón del territorio (15), color del nombre (14), títulos y los **aspectos de lo que pones en el mapa** (`src/skins.js`): 7 de edificios (estándar, piedra labrada, bronce bruñido, mármol y oro, obsidiana, imperial con laurel y arcano con anillo de runas: placa, aros, adornos y pictograma), 7 de barcos (roble, acero pavonado, rompehielos, corsario, armada real y flota espectral translúcida: casco, filete y puente de los barcos de desembarco y los buques) y 6 de bombas (camuflaje, carmesí, tormenta, ojiva dorada y plasma: cuerpo, ojiva, aletas, franja y color de la llama). **Emojis de partida** (`src/emojis.js`): 34, de ellos 10 de serie, 5 por nivel, 5 por gestas y 14 a la venta (de 150 a 300 monedas); no se equipan: todos los tuyos salen en el panel 😀 de la partida. El patrón y los aspectos de edificios, barcos y bombas los ven también los demás online (viajan con tu identidad de la sala y se limpian al recibirlos). **Rarezas**: común (gris), poco común (verde), rara (azul), épica (violeta) y legendaria (naranja), según cómo se consigue (nivel, precio o gesta) si el objeto no trae la suya. Cada objeto lleva el borde de su rareza (las épicas y legendarias con brillo) y, al pasar el ratón, enfocarlo con el teclado o mantenerlo pulsado en el móvil, una **ficha emergente**: nombre en el color de su rareza, rareza y tipo, qué es, y si es tuyo, su precio y lo que te falta, el nivel que pide o la gesta que lo da (con tu progreso). Se desbloquean con nivel, con gestas o **comprándolos con monedas**: al pulsar uno a la venta sale una ficha con la muestra, el precio y lo que te queda. |
-| Arsenal | Todo lo que se construye o lanza, con su precio, su tecla y, al pasar el ratón o enfocar la tarjeta, el detalle, en tres grupos (Economía —con la capital y su mejora—, Defensa y Ataque), con el nivel del ayuntamiento que desbloquea cada uno. Debajo, **Puntos de interés del mapa**: cada punto estratégico y cada lugar de interés con su medallón, lo que da en una etiqueta («+15 % oro»), la explicación y cuánto dura. |
+| Arsenal | *(Desde el 4-dic-2026 no es una sección de la barra: es un bloque desplegable al final de la portada, que también abren el chip «Arsenal» y `#/arsenal`.)* Todo lo que se construye o lanza, con su precio, su tecla y, al pasar el ratón o enfocar la tarjeta, el detalle, en tres grupos (Economía —con la capital y su mejora—, Defensa y Ataque), con el nivel del ayuntamiento que desbloquea cada uno. Debajo, **Puntos de interés del mapa**: cada punto estratégico y cada lugar de interés con su medallón, lo que da en una etiqueta («+15 % oro»), la explicación y cuánto dura. |
 | Clasificación | **Rangos** (tu rango y la tabla global de la temporada), Global (todos los jugadores del enlace), tus récords y tu historial (con puesto y la curva de tu territorio), en sub-pestañas. Pulsar a un jugador abre su ficha pública; pulsar una partida, su ficha. |
 | Ajustes | *(Desde el 4-dic-2026 sin sub-pestañas: lo de más abajo se reparte entre la página y sus ventanas; ver «Menús integrados» arriba.)* Por secciones (a la izquierda en el ordenador; pestañas arriba en el móvil; recuerda la última), cada opción en su fila con lo que hace y su control, y todo se aplica al momento (también en una partida en curso). **Gráficos**: calidad en un toque con cuatro preajustes (Ahorro, Rendimiento, Equilibrada —por defecto— y Máxima; si se toca una opción suelta, «Personalizada»), resolución del mapa (automática según los fps, alta, media o baja), límite de fotogramas (sin límite, 60 o 30; en el móvil, «sin límite» llega como mucho a 60, porque en pantallas de 90-120 Hz se pintaba el doble para nada), animaciones del mapa, partículas (muchas, normales o pocas), temblor y destellos de las explosiones, viñeta y contador de fps; debajo, la densidad de la pantalla, la del mapa y los fps medios de la última partida. **Mapa**: nombres de los países (todos, las 24 naciones más grandes o solo jugadores), banderas junto a los nombres, tropas de cada ataque, puntero, emojis y borde rojo. **Partida**: consejos, objetivos (tarjeta 🎯), información avanzada siempre a la vista (sin mantener Mayús) y minimapa. **Interfaz**: tamaño de los paneles de la partida (pequeño, normal, grande o muy grande; más grande solo hasta donde quepan) y animaciones de los menús. **Sonido**: volumen general, música y efectos con su volumen. **Controles**: velocidad de la cámara, zoom con la rueda, invertir la rueda y los atajos de teclado. **Más**: partida guiada, guía, «Restablecer ajustes» (con confirmación), créditos, versión y último error. Cada sección tiene su «Restablecer». Los valores, los preajustes y su descripción están en `src/ajustes.js`; la página, en `src/ajustes-ui.js`. |
 
@@ -1617,7 +1665,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.10` (`doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.11` (`doc-2.11`: las murallas de la capital nacen pequeñas, 3·RES de radio, y crecen con cada nivel del ayuntamiento hasta las 10·RES de siempre al nivel 6; perfiles `clasico-23` y `trinchera-21`; `doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -1640,7 +1688,8 @@ en `src/lugares.js`.
   empieza la conquista) y, **hasta tenerla, no puede construir nada** (las
   colonias no tienen). El punto estratégico de su capital va con ella. Desde
   `doc-1.7`, mucho más dura:
-  **murallas** hasta 10·RES casillas alrededor (antes 7), donde conquistarte
+  **murallas** hasta 10·RES casillas alrededor (antes 7; desde `doc-2.11`
+  empiezan en 3·RES y llegan a 10·RES al nivel 6), donde conquistarte
   cuesta ×6 de tiempo y bajas (+0,4 por nivel; antes ×4), y **afueras** hasta
   17·RES, a ×2,5 (+0,1 por nivel). Desde `doc-2.2` solo cuenta como zona tu
   territorio unido a la capital por tierra, y antes hay que vaciar su banco

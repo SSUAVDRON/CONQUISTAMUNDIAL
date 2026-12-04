@@ -1845,7 +1845,7 @@ export class Renderer {
       if (sx < -m || sy < -m || sx > camera.viewW + m || sy > camera.viewH + m) continue;
       // Murallas en píxeles (doc-1.8): la tuya, en cuanto se distingue; las
       // demás, solo de cerca (con decenas de capitales a la vista recargaban)
-      if (wallR >= (mine ? 12 : 40)) this._drawCapitalWalls(b, p, radii);
+      if (wallR >= (mine ? 12 : 40)) this._drawCapitalWalls(b, p, radii, now);
       const lvl = b.up || 0;
       // Emblema: medallón de su metal (más dorado cuanto más nivel) con su
       // resplandor, el brillo que lo cruza, chispas y rayos a nivel 12
@@ -1925,7 +1925,7 @@ export class Renderer {
    * material de su nivel (madera, piedra, piedra con torres altas, oro), más
    * gruesa cuantas más tropas guarda el banco y apagada si está vacío.
    */
-  _drawCapitalWalls(b, p, radii) {
+  _drawCapitalWalls(b, p, radii, now = 0) {
     const { ctx, game, camera } = this;
     const z = b.zone;
     if (!z || !z.tiles) return;
@@ -1954,7 +1954,24 @@ export class Renderer {
       g.putImageData(img, 0, 0);
       const map = game.map;
       const outline = wallOutline(z, (gx, gy) => map.inBounds(gx, gy) && map.isLand(map.index(gx, gy)));
-      e = { key, canvas: c, outline };
+      // La zona se recalcula a menudo, pero la muralla solo cambia si cambia
+      // su dibujo (`sig`: radio y tramos): si es el mismo, sigue valiendo la
+      // ya pintada. Si cambia, la de antes se funde con la nueva (y, si es
+      // que ha subido de nivel, crece hasta su radio nuevo)
+      const place = `${z.x0 + z.O}|${z.y0 + z.O}`;
+      const same = e && outline.sig !== undefined && e.sig === outline.sig && e.place === place;
+      const ne = { key, canvas: c, outline, sig: outline.sig, place, R: z.R, x0: z.x0, y0: z.y0, span: 0, wallCanvas: null, wallKey: '', prev: null, t0: 0 };
+      if (same) {
+        ne.wallCanvas = e.wallCanvas;
+        ne.wallKey = e.wallKey;
+        ne.span = e.span;
+        ne.prev = e.prev;
+        ne.t0 = e.t0;
+      } else if (e && e.wallCanvas && e.place === place && this.anim && now) {
+        ne.prev = { canvas: e.wallCanvas, x0: e.x0, y0: e.y0, span: e.span, R: e.R };
+        ne.t0 = now;
+      }
+      e = ne;
       this._wallCache.set(b.id, e);
       if (this._wallCache.size > 400) this._wallCache.clear();
     }
@@ -1964,7 +1981,21 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(e.canvas, x0, y0, sz, sz);
     ctx.imageSmoothingEnabled = smooth;
-    // La muralla, en caché por zona y por escalón de zoom (×1,25): se dibuja
+    if (!e.outline.lines.length && !e.prev) return;
+    // Transición: 0 → 1 (más larga cuando crece el radio)
+    let k = 1;
+    let grow = false;
+    if (e.prev) {
+      grow = e.prev.R > 0 && e.R > 0 && e.prev.R !== e.R;
+      k = Math.min(1, Math.max(0, (now - e.t0) / (grow ? 900 : 420)));
+      if (k >= 1) {
+        e.prev = null;
+        grow = false;
+      }
+    }
+    const ease = 1 - (1 - k) * (1 - k) * (1 - k);
+    const [cx, cy] = camera.worldToScreen(z.x0 + z.O + 0.5, z.y0 + z.O + 0.5);
+    // La muralla, en caché por dibujo y por escalón de zoom (×1,25): se pinta
     // una vez en un lienzo aparte y cada fotograma solo se copia (de cerca,
     // una empalizada grande son cientos de troncos)
     const opts = { level: b.up || 0, thick, empty, owner: p.color };
@@ -1973,27 +2004,52 @@ export class Renderer {
     const pad = 3; // (torres y almenas asoman por fuera de la zona)
     const span = z.n + 2 * pad;
     const side = Math.ceil(span * zs * this.dpr);
-    if (side <= 2048) {
-      const wkey = `${key}|${opts.level}|${thick}|${empty ? 1 : 0}|${step}|${p.color}|${this.dpr}`;
+    const cached = side <= 2048;
+    if (cached) {
+      const wkey = `${e.sig ?? key}|${z.n}|${opts.level}|${thick}|${empty ? 1 : 0}|${step}|${p.color}|${this.dpr}`;
       if (e.wallKey !== wkey) {
-        e.wallCanvas = e.wallCanvas && e.wallCanvas.width === side ? e.wallCanvas : makeCanvas(side, side);
+        // (el lienzo de antes no se reutiliza mientras se está fundiendo)
+        const reuse = e.wallCanvas && e.wallCanvas.width === side && !(e.prev && e.prev.canvas === e.wallCanvas);
+        e.wallCanvas = reuse ? e.wallCanvas : makeCanvas(side, side);
         const g = e.wallCanvas.getContext('2d');
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, side, side);
-        const k = side / span;
-        g.setTransform(k, 0, 0, k, pad * k, pad * k);
+        const q = side / span;
+        g.setTransform(q, 0, 0, q, pad * q, pad * q);
         drawWall(g, e.outline, { ...opts, scale: zs });
         e.wallKey = wkey;
+        e.span = span;
       }
-      const sp = span * camera.zoom;
-      ctx.drawImage(e.wallCanvas, x0 - pad * camera.zoom, y0 - pad * camera.zoom, sp, sp);
-      return;
     }
-    ctx.save();
-    ctx.translate(x0, y0);
-    ctx.scale(camera.zoom, camera.zoom);
-    drawWall(ctx, e.outline, { ...opts, scale: camera.zoom });
-    ctx.restore();
+    /** Copia una muralla ya pintada, a escala `sc` desde el ayuntamiento y con opacidad `alpha`. */
+    const blit = (canvas, wx0, wy0, wspan, sc, alpha) => {
+      const [px, py] = camera.worldToScreen(wx0 - pad, wy0 - pad);
+      const sp = wspan * camera.zoom;
+      ctx.globalAlpha = alpha;
+      if (sc === 1) ctx.drawImage(canvas, px, py, sp, sp);
+      else ctx.drawImage(canvas, cx + (px - cx) * sc, cy + (py - cy) * sc, sp * sc, sp * sc);
+      ctx.globalAlpha = 1;
+    };
+    // Al subir de nivel las dos (la de antes y la nueva) van juntas del radio viejo al nuevo
+    const rNow = grow ? e.prev.R + (e.R - e.prev.R) * ease : e.R;
+    if (e.prev) blit(e.prev.canvas, e.prev.x0, e.prev.y0, e.prev.span, grow ? rNow / e.prev.R : 1, 1 - ease);
+    if (cached) blit(e.wallCanvas, z.x0, z.y0, span, grow ? rNow / e.R : 1, e.prev ? ease : 1);
+    else {
+      ctx.save();
+      ctx.globalAlpha = e.prev ? ease : 1;
+      ctx.translate(x0, y0);
+      ctx.scale(camera.zoom, camera.zoom);
+      drawWall(ctx, e.outline, { ...opts, scale: camera.zoom });
+      ctx.restore();
+    }
+    if (grow && k < 1) {
+      // Un destello dorado que acompaña a la muralla mientras crece
+      ctx.beginPath();
+      ctx.arc(cx, cy, (rNow + 0.5) * camera.zoom, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(2, camera.zoom * 1.6);
+      ctx.strokeStyle = `rgba(255, 224, 138, ${(0.55 * (1 - k)).toFixed(3)})`;
+      ctx.stroke();
+    }
   }
 
   /**

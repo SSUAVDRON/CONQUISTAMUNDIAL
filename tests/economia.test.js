@@ -165,12 +165,45 @@ test('capital: premios de nivel (escudo, afueras y murallas más amplias, crecim
   game._refreshMods(h);
   const pk = capitalPerks(12);
   assert.equal(game.samShots(cap), shots0 + 4, '+1 disparo en los niveles 3, 6, 9 y 12');
+  // Las murallas crecen con el nivel (doc-2.11) y los premios de los niveles 4 y 8 amplían afueras y murallas
   const r12 = game.capitalRadii(cap);
-  assert.equal(r12.outer, r0.outer + 3 * RES);
-  assert.equal(r12.wall, r0.wall + 2 * RES);
+  assert.deepEqual(r0, { wall: CONFIG.capitalWallRadius, outer: CONFIG.capitalOuterRadius }, 'a nivel 0, las más pequeñas');
+  assert.equal(r12.outer, CONFIG.capitalOuterRadius + 3 * RES);
+  assert.equal(r12.wall, CONFIG.capitalWallRadiusMax + 2 * RES);
   assert.equal(h.maxBoats(), boats0 + 1);
   assert.ok(Math.abs(h.mods.growth - growth0 - pk.growth) < 1e-9);
   assert.ok(Math.abs(game.wallDefense(h) - (MECH.capital.wallMult + MECH.capital.wallMultPerLevel * 12) * 1.25) < 1e-9, 'murallas ×1,25 a nivel 12');
+});
+
+test('capital: las murallas crecen en cada nivel, de pequeñas a las de siempre (doc-2.11)', () => {
+  const { game, h } = play();
+  const cap = h.capital;
+  assert.ok(CONFIG.capitalWallRadius * 3 <= CONFIG.capitalWallRadiusMax, 'al principio, mucho más pequeña');
+  let prev = game.capitalRadiiAt(0);
+  assert.equal(prev.wall, CONFIG.capitalWallRadius);
+  for (let lvl = 1; lvl <= MECH.capital.maxLevel; lvl++) {
+    const r = game.capitalRadiiAt(lvl);
+    assert.ok(r.wall > prev.wall, `murallas más amplias al nivel ${lvl}`);
+    assert.ok(r.outer >= prev.outer, `las afueras no encogen al nivel ${lvl}`);
+    assert.ok(Number.isInteger(r.wall) && Number.isInteger(r.outer), 'en casillas enteras');
+    assert.ok(r.outer > r.wall);
+    prev = r;
+  }
+  // Cuando llegan las bombas (nivel 6) ya son las de antes del cambio, y a nivel máximo también (10 y 17 · RES más los premios)
+  assert.equal(game.capitalRadiiAt(6).wall, 10 * RES);
+  assert.deepEqual({ ...prev }, { wall: 12 * RES, outer: 20 * RES });
+  assert.equal(game.capitalRadiiAt(99), prev, 'no pasa del nivel máximo');
+  // La zona de la capital sigue al nivel: al subir, lo que era afueras queda dentro de las murallas
+  const c = cap.tile;
+  ownAround(game, h, c, game.capitalRadiiAt(3).outer + 4);
+  game._computeCapitalZone(cap);
+  const t = c + game.capitalRadiiAt(0).wall + 2;
+  assert.equal(game.capitalZone(h, t), 1, 'a nivel 0, afueras');
+  cap.up = 3;
+  cap.zoneDirty = true;
+  game._updateCapitalZones();
+  assert.equal(game.capitalZone(h, t), 2, 'a nivel 3, dentro de las murallas');
+  assert.equal(cap.zone.R, game.capitalRadiiAt(3).wall);
 });
 
 /** Hace de `p` todo el círculo de radio `r` alrededor de `c` que sea tierra (y recalcula la zona de su capital). */

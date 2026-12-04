@@ -2081,7 +2081,7 @@ export class UI {
     const items = [
       ['💰', `+${Math.round((gold - (C.gold * (lvl - 1) + prev.gold)) * 100)} % de oro pasivo`, lvl > 1 ? `ahora +${Math.round(gold * 100)} %` : ''],
       ['🏦', `Banco de ${fmtTroops(human.maxTroops() * bankShare(lvl))} tropas`, `el ${Math.round(bankShare(lvl) * 100)} % de tu techo`],
-      ['🧱', `Murallas ×${(Math.round(wall * 10) / 10).toString().replace('.', ',')}`, ''],
+      ['🧱', `Murallas ×${(Math.round(wall * 10) / 10).toString().replace('.', ',')}`, lvl > 0 ? 'y más amplias' : ''],
     ];
     let box = document.getElementById('subida-nivel');
     if (!box) {

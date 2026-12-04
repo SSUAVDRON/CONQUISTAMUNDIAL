@@ -71,7 +71,7 @@ export function buildingCard(game, p, kind) {
       card.time = 0;
       card.summary = 'Elige dónde fundarla, dentro de tu territorio. Hasta que la tengas no puedes construir nada más.';
       card.gives.push(
-        { icon: 'muralla', label: 'Murallas', value: `×${dec(C.wallMult)}`, note: 'defensa dentro; también refuerza las afueras' },
+        { icon: 'muralla', label: 'Murallas', value: `×${dec(C.wallMult)}`, note: 'defensa dentro; pequeñas al principio, crecen con cada nivel' },
         { icon: 'banco', label: 'Banco de tropas', value: '', note: 'guarnición: hay que vaciarlo antes de entrar en su zona' },
         { icon: 'escudo', label: 'Escudo antimisiles', value: '', note: 'derriba bombas que vengan a por ella' },
         { icon: 'oro', label: 'Mejoras', value: '', note: '«Mejorar la capital»: más oro, banco y murallas' },
@@ -96,12 +96,14 @@ export function buildingCard(game, p, kind) {
       const wall = (lvl) => (C.wallMult + C.wallMultPerLevel * lvl) * capitalPerks(lvl).wallX;
       const outer = (lvl) => C.outerMult + C.outerMultPerLevel * lvl;
       const shots = (lvl) => CONFIG.capitalSamShots + capitalPerks(lvl).shield;
+      // Radio de las murallas (crece en cada nivel, doc-2.11), en las casillas de las fichas
+      const ring = (lvl) => `${dec(game.capitalRadiiAt(lvl).wall / RES)} casillas`;
       const next = Math.min(C.maxLevel, up + 1);
       card.givesTitle = `El nivel ${next} te da`;
       card.gives = [
         { icon: 'oro', label: 'Oro pasivo', value: `+${pct(C.gold)}`, note: `≈ +${formatNumber(passive * C.gold)}/s más` },
         { icon: 'banco', label: 'Banco de tropas', value: `+${fmtTroops(bank(next) - bank(up))}`, note: `cabrán ${fmtTroops(bank(next))} (el ${pct(bankShare(next))} de tu techo)` },
-        { icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: 'una vez vaciado el banco' },
+        { icon: 'muralla', label: 'Murallas', value: `×${dec(wall(next))}`, note: up < C.maxLevel ? `y más amplias: ${ring(next)} de radio` : 'una vez vaciado el banco' },
       ];
       const perk = C.perks.find((x) => x.level === next);
       if (perk && up < C.maxLevel) card.gives.push({ icon: 'estrella', label: 'Premio', value: '', note: perk.text });
@@ -131,6 +133,7 @@ export function buildingCard(game, p, kind) {
             { label: 'Oro pasivo', from: `+${pct(C.gold * up + capitalPerks(up).gold)}`, to: `+${pct(C.gold * next + capitalPerks(next).gold)}` },
             { label: 'Banco de tropas', from: fmtTroops(bank(up)), to: fmtTroops(bank(next)) },
             { label: 'Murallas', from: `×${dec(wall(up))}`, to: `×${dec(wall(next))}` },
+            { label: 'Radio de las murallas', from: ring(up), to: ring(next) },
             { label: 'Afueras', from: `×${dec(outer(up))}`, to: `×${dec(outer(next))}` },
             { label: 'Escudo antimisiles', from: `${shots(up)} por salva`, to: `${shots(next)} por salva` },
           ].filter((r) => r.from !== r.to),

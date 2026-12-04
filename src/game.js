@@ -987,10 +987,32 @@ export class Game {
     if (lx >= 0 && ly >= 0 && lx < z.n && ly < z.n) z.touched = true;
   }
 
-  /** Radios de las murallas y de las afueras de una capital (los premios de nivel los amplían). */
+  /** Radios de las murallas y de las afueras de una capital: crecen con su nivel (solo lectura). */
   capitalRadii(cap) {
-    const pk = capitalPerks(cap ? cap.up || 0 : 0);
-    return { wall: CONFIG.capitalWallRadius + pk.wall * RES, outer: CONFIG.capitalOuterRadius + pk.outer * RES };
+    return this.capitalRadiiAt(cap ? cap.up || 0 : 0);
+  }
+
+  /**
+   * Radios (en casillas) de las murallas y de las afueras a un nivel del
+   * ayuntamiento (doc-2.11): las murallas, de CONFIG.capitalWallRadii
+   * (pequeñas a nivel 0, las de siempre desde el 6); las afueras, fijas
+   * (CONFIG.capitalOuterRadius); más los premios de los niveles 4 y 8. Tabla
+   * de enteros: igual en todos los jugadores en línea. Devuelve un objeto
+   * compartido por nivel: no modificarlo.
+   */
+  capitalRadiiAt(level) {
+    const M = MECH.capital.maxLevel;
+    const L = level > M ? M : level > 0 ? level | 0 : 0;
+    const cache = (this._radiiAt ??= []);
+    let r = cache[L];
+    if (!r) {
+      const pk = capitalPerks(L);
+      r = cache[L] = Object.freeze({
+        wall: CONFIG.capitalWallRadii[L] + pk.wall * RES,
+        outer: CONFIG.capitalOuterRadius + pk.outer * RES,
+      });
+    }
+    return r;
   }
 
   /**

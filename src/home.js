@@ -109,7 +109,7 @@ const SWATCHES = [
 /** Lo que se muestra en el arsenal: dibujo del juego, nombre y para qué sirve (según las reglas). */
 const ARSENAL = {
   capital: { name: 'Capital', text: 'Tu ayuntamiento: murallas, banco de tropas y escudo antimisiles. Se funda solo al empezar', price: 'Gratis', detail: 'Al empezar la conquista ya la tienes, donde te desplegaste; si prefieres otro sitio, múdala con «Mover» (gratis, conserva nivel y banco). Lejos de la frontera es más difícil de tomar; si cae, la corte se traslada con la mitad de sus mejoras.' },
-  capUp: { name: 'Mejorar la capital', text: '+20 % de oro, más banco y murallas más fuertes por nivel (hasta 12)', price: '150k oro + tropas' },
+  capUp: { name: 'Mejorar la capital', text: '+20 % de oro, más banco y murallas más fuertes y más amplias por nivel (hasta 12)', price: '150k oro + tropas' },
   city: { text: '+25 000 de techo de tropas por nivel' },
   port: { text: 'Mercantes: oro para ti y para el puerto de destino' },
   factory: { text: 'Vías y trenes: 10 000 de oro por tren (35 000 si es aliado)' },
@@ -131,6 +131,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Novedad', title: 'Menú más limpio y murallas que crecen', text: 'El menú va más ligero: cada sección es una sola página (lo demás se abre en una ventana), la tienda cabe en una pantalla y la barra de secciones es nueva, con cinco apartados. El Arsenal ahora se despliega aquí, en la portada. En la partida, las murallas de tu ayuntamiento nacen pequeñas, alrededor del edificio, y se amplían con cada nivel.', art: 1 },
   { tag: 'Competitivo', title: 'Presume de tu rango', text: 'La página de Competitivo es más vistosa: tu insignia entra con un fogonazo, tus PL suben a la vista y tus cifras van en fichas (con tu racha 🔥). «Presumir» crea una tarjeta con tu rango para compartirla o guardarla. Lo demás (ligas, temporada, partidas, mejores, recompensas y cómo se ganan los PL) va plegado con un resumen: tócalo para abrirlo.', art: 0 },
   { tag: 'Web', title: 'Instálala y juega sin conexión', text: 'Trinchera se instala como una aplicación (Ajustes › Más › Instalar; en el iPhone, Compartir › Añadir a pantalla de inicio): icono propio, carga al momento y contra la IA se juega sin internet. Logo nuevo, murallas de verdad alrededor de tu ayuntamiento (madera, piedra, torres y oro según su nivel) y, en el ordenador, la tecla ? con todos los atajos.', art: 2 },
   { tag: 'Partida', title: 'Directo a jugar', text: 'Tu ayuntamiento se funda solo al empezar, donde te despliegas (si prefieres otro sitio, «Mover» en su panel, la primera vez sin esperar). Una tarjeta 🎯 te dice el siguiente objetivo, quien llega al 50 % tiene que aguantarlo 30 s con todos avisados, la previsión de ataque dice el botín y en el móvil ya no se tapan los paneles. Y la primera partida es una guiada en el Mediterráneo.', art: 1 },
@@ -945,13 +946,18 @@ export class Home {
     }
     for (const sec of document.querySelectorAll('.vista[data-vista]')) sec.id ||= `vista-${sec.dataset.vista}`;
     teclasGrupo(nav, '[role="tab"]');
-    // Subrayado de la pestaña activa: se desliza de una a otra
+    // Pastilla de la pestaña activa: se desliza de una a otra (arriba en el ordenador, abajo en el móvil)
     this._underline = el('span', { class: 'ini-subrayado', 'aria-hidden': 'true' });
     nav.append(this._underline);
     nav.classList.add('con-subrayado');
     requestAnimationFrame(() => this._moveUnderline(false));
     document.fonts?.ready.then(() => this._moveUnderline(false));
     window.addEventListener('resize', () => this._moveUnderline(false));
+    // La pastilla mide lo que su pestaña: si esta cambia de ancho (aparece un contador), se recoloca
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => this._moveUnderline(false));
+      for (const tab of nav.querySelectorAll('[data-vista]')) ro.observe(tab);
+    }
     $('chip-perfil').addEventListener('click', () => this.go('perfil'));
     // Páginas: «← Volver», enlaces a otras páginas y el botón atrás del navegador o del móvil
     for (const b of document.querySelectorAll('#inicio [data-volver]')) b.addEventListener('click', () => this.back());
@@ -967,7 +973,11 @@ export class Home {
     });
     // Dirección de entrada (#/competitivo…): esa página; la entrada actual del historial es la base
     const first = viewFromHash();
-    if (first && first !== 'jugar') this.view = first;
+    // #/arsenal: la portada con el Arsenal desplegado (se recoloca cuando las fuentes dan a la página su alto final)
+    if (first === 'arsenal') {
+      requestAnimationFrame(() => this.openArsenal({ smooth: false }));
+      document.fonts?.ready.then(() => setTimeout(() => this.openArsenal({ smooth: false }), 400));
+    } else if (first && first !== 'jugar') this.view = first;
     this.playerCode = playerFromHash();
     histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, this._slug(this.view) ?? '');
 
@@ -1185,7 +1195,10 @@ export class Home {
     for (const b of document.querySelectorAll('[data-ir]')) {
       if (b.id !== 'chip-perfil') b.addEventListener('click', () => this.go(b.dataset.ir));
     }
-    this._buildArsenal();
+    // El Arsenal va plegado en la portada: sus dibujos se hacen al desplegarlo
+    $('arsenal-plegable').addEventListener('toggle', () => {
+      if ($('arsenal-plegable').open) this._fillArsenal();
+    });
     this._buildNews();
     this._buildSwatches();
 
@@ -1348,6 +1361,8 @@ export class Home {
       view = 'perfil';
     }
     if (view === 'online') view = 'multijugador';
+    // «Arsenal» ya no es una sección: es el bloque desplegable de la portada
+    const fold = view === 'arsenal';
     if (!document.querySelector(`.vista[data-vista="${view}"]`)) view = 'jugar';
     const cur = history.state && history.state.trinchera ? history.state : null;
     // Desde una ventana abierta, la nueva sección ocupa su entrada del historial (la ventana se cierra)
@@ -1357,6 +1372,19 @@ export class Home {
     histOp(replace || same ? 'replaceState' : 'pushState', { trinchera: true, vista: view, n: replace || same ? n : n + 1 }, this._slug(view));
     this.setView(view);
     if (win) this.openWindow(win);
+    if (fold) this.openArsenal();
+  }
+
+  /**
+   * Despliega el Arsenal de la portada y lo trae a la vista (el chip
+   * «Arsenal», la dirección #/arsenal y quien antes iba a su sección).
+   */
+  openArsenal({ smooth = true } = {}) {
+    const box = $('arsenal-plegable');
+    if (!box) return;
+    this._fillArsenal();
+    box.open = true;
+    requestAnimationFrame(() => box.scrollIntoView({ block: 'start', behavior: smooth && !sinMovimiento() ? 'smooth' : 'auto' }));
   }
 
   /** Dirección de una sección o página (el perfil público, con su código). */
@@ -1808,7 +1836,14 @@ export class Home {
     return c;
   }
 
-  /** Arsenal: tres categorías en la portada y la lista completa en su vista. */
+  /** Pinta el Arsenal la primera vez que se despliega (dibuja una veintena de imágenes). */
+  _fillArsenal() {
+    if (this._arsenalDone) return;
+    this._arsenalDone = true;
+    this._buildArsenal();
+  }
+
+  /** Arsenal: lo que se construye y se lanza, por grupos, y los puntos del mapa. */
   _buildArsenal() {
     const nameOf = (kind) => ARSENAL[kind].name || BUILDINGS[kind]?.name || kind;
     // Precio y, si lo tiene, el nivel del ayuntamiento que lo desbloquea (doc-2.5)
@@ -1822,30 +1857,9 @@ export class Home {
       if (short) return k || 'Clic';
       return k ? `Tecla ${k} en la partida` : 'Clic en otra costa';
     };
-    $('arsenal-cats')?.replaceChildren(
-      ...ARSENAL_CATS.map((cat, i) =>
-        el(
-          'article',
-          { class: `arsenal-cat cat-${cat.id}`, style: `--i:${i}` },
-          el(
-            'header',
-            {},
-            el('span', { class: 'arsenal-cat-icono' }, this._weaponArt(cat.icon, 72)),
-            el('div', {}, el('strong', { text: cat.name }), el('small', { text: cat.text })),
-          ),
-          el(
-            'div',
-            { class: 'arsenal-cat-fichas' },
-            ...cat.items.filter((k) => k !== 'capUp').slice(0, 4).map((kind) => el('span', { class: 'ficha-arma', title: `${nameOf(kind)}: ${ARSENAL[kind].text}` }, this._weaponArt(kind, 72), el('small', { text: nameOf(kind) }))),
-          ),
-          el('button', { type: 'button', class: 'enlace-ini', onclick: () => this.setView('arsenal') }, 'Ver todo ', el('span', { 'aria-hidden': 'true', text: '›' })),
-        ),
-      ),
-    );
     let n = 0;
     $('arsenal').replaceChildren(
-      el('h2', { class: 'titulo-seccion' }, el('span', { text: 'Arsenal' })),
-      el('p', { class: 'arsenal-intro', text: 'Todo lo que puedes construir y lanzar en una partida, con su precio inicial, en los mismos grupos que la barra de la partida. Tu capital se funda sola al empezar. Subir de nivel cuesta lo mismo que uno nuevo.' }),
+      el('p', { class: 'arsenal-intro', text: 'Con su precio inicial y en los mismos grupos que la barra de la partida. Tu capital se funda sola al empezar. Subir de nivel cuesta lo mismo que uno nuevo.' }),
       // Cada familia en su bloque: Economía y Defensa lado a lado, Ataque a lo ancho
       ...ARSENAL_CATS.map((cat) =>
         el(
@@ -2228,6 +2242,11 @@ export class Home {
       win = 'aspecto';
       view = 'perfil';
     }
+    // «Arsenal» (una dirección o una entrada antigua del historial): la portada con su bloque desplegado
+    if (view === 'arsenal') {
+      view = 'jugar';
+      requestAnimationFrame(() => this.openArsenal());
+    }
     const prev = this.view;
     this.view = view;
     // Al cambiar de sección, la ventana que hubiera abierta se cierra
@@ -2343,7 +2362,7 @@ export class Home {
     setTimeout(() => idle(run), 900);
   }
 
-  /** Coloca el subrayado bajo la pestaña activa (deslizándose si `anim`). */
+  /** Coloca la pastilla de la barra de secciones tras la pestaña activa (deslizándose si `anim`). */
   _moveUnderline(anim) {
     const u = this._underline;
     if (!u) return;
@@ -2352,10 +2371,9 @@ export class Home {
       u.style.opacity = '0';
       return;
     }
-    const inset = Math.min(12, tab.offsetWidth * 0.12);
     u.classList.toggle('sin-transicion', !anim || sinMovimiento());
-    u.style.width = `${tab.offsetWidth - inset * 2}px`;
-    u.style.transform = `translateX(${tab.offsetLeft + inset}px)`;
+    u.style.width = `${tab.offsetWidth}px`;
+    u.style.transform = `translateX(${tab.offsetLeft}px)`;
     u.style.opacity = '1';
     // Si la pestaña queda fuera (barra con scroll en pantallas estrechas), se trae a la vista
     const nav = tab.parentElement;

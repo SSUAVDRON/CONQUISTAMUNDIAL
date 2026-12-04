@@ -330,7 +330,7 @@ export class CapitalPanel {
         break;
       case 'murallas':
         title = 'Murallas';
-        lines = [`Conquistar dentro de ellas cuesta ×${dec(game.wallDefense(human))} de tiempo y bajas, una vez vaciado el banco.`];
+        lines = [`Conquistar dentro de ellas cuesta ×${dec(game.wallDefense(human))} de tiempo y bajas, una vez vaciado el banco.`, lvl < C.maxLevel ? 'Rodean el ayuntamiento y se amplían con cada nivel.' : 'Rodean el ayuntamiento: a nivel máximo, las más amplias.'];
         break;
       default:
         return;

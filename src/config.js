@@ -27,6 +27,13 @@ export const TERRAIN = { WATER: 0, PLAINS: 1, HIGHLAND: 2, MOUNTAIN: 3 };
 /** Nombre del suelo de cada casilla (Game.soil, doc-2.5: lo que se ve en el mapa). */
 export const TERRAIN_NAMES = ['Agua', 'Hierba', 'Tierra', 'Roca', 'Nieve'];
 
+
+// Radio de las murallas de la capital por nivel del ayuntamiento (0-12), en
+// casillas del documento (× RES en CONFIG). Pequeñas al nacer y deprisa en los
+// primeros niveles: al 6, cuando llegan las bombas, ya son las de siempre. El
+// premio del nivel 8 (+2, MECH.capital.perks) se suma aparte, y por eso la
+// tabla baja ahí: con él, 11, 11,25… hasta 12
+const CAP_WALL = [3, 4.25, 5.5, 6.75, 8, 9, 10, 10.5, 9, 9.25, 9.5, 9.75, 10];
 export const CONFIG = {
   // Fase inicial: los jugadores eligen dónde aparecer
   spawnTicks: 300, // 30 s para elegir dónde empezar (la cuenta atrás del despliegue)
@@ -124,8 +131,14 @@ export const CONFIG = {
   buildSnap: 3 * RES, // al tocar donde no cabe, el edificio se coloca en el hueco libre más cercano (hasta esta distancia)
   portSnap: 6 * RES, // el puerto se coloca en la orilla propia más cercana al clic (hasta esta distancia)
   fortRadius: 12 * RES,
-  capitalWallRadius: 10 * RES, // murallas de la capital (casillas; mecánica en MECH.capital; doc-1.7: antes 7)
-  capitalOuterRadius: 17 * RES, // afueras: menos defensa que dentro de las murallas, pero más que el campo
+  // Murallas y afueras de la capital (casillas; mecánica en MECH.capital).
+  // doc-2.11: las murallas crecen con el nivel del ayuntamiento
+  // (Game.capitalRadiiAt); antes eran fijas (10 · RES) desde el principio y
+  // la muralla abrazaba medio país recién nacido. Las afueras, como siempre
+  capitalWallRadii: CAP_WALL.map((x) => Math.round(x * RES)), // una entrada por nivel, de 0 a 12 (el premio del nivel 8 va aparte)
+  capitalWallRadius: Math.round(CAP_WALL[0] * RES), // (a nivel 0…
+  capitalWallRadiusMax: Math.round(CAP_WALL[12] * RES), // …y a nivel 12)
+  capitalOuterRadius: 17 * RES, // afueras: menos defensa que dentro de las murallas, pero más que el campo (el premio del nivel 4, aparte)
   // Escudo antimisiles propio de la capital (doc-1.7): como una batería, sin construirla
   capitalSamRange: 26 * RES,
   capitalSamHit: 0.8,
