@@ -33,6 +33,7 @@ const SVG = {
   clan: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.5 4v4c0 3.2-2.4 5.3-5.5 6.4C4.9 13.3 2.5 11.2 2.5 8V4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7L10.6 6.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   corona: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 12V5l3 2.5L8 3l3 4.5L14 5v7z" fill="currentColor"/></svg>',
   estrella: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.9 5.9l4.4.5-3.3 3 .9 4.4L8 11.6l-3.9 2.2.9-4.4-3.3-3 4.4-.5z" fill="currentColor"/></svg>',
+  hecho: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   sala: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5V6l5.5-3.5L13.5 6v7.5M6 13.5V9h4v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
 };
 const icon = (name) => {
@@ -138,6 +139,7 @@ export class SocialUI {
   setAvailable(on) {
     this.available = !!on;
     this.render();
+    this._renderSide();
   }
 
   /** La pestaña del perfil que se ve ('resumen', 'amigos', 'clan' o 'aspecto'). */
@@ -202,6 +204,164 @@ export class SocialUI {
     );
   }
 
+  /**
+   * Competitivo, columna de la derecha: tus amigos (o los miembros de tu
+   * clan), los conectados primero, con un «+» para invitarles a tu escuadra.
+   * `o`: { tab: 'amigos' | 'clan', asegurarSala() (crea la escuadra si no la
+   * hay), abrirAmigos(), abrirClan(), invitarEnlace(), avisar(texto, bien) }.
+   */
+  renderSidePanel(box, o = {}) {
+    this._side = { box, o };
+    const clan = o.tab === 'clan';
+    const pie = () => el('div', { class: 'cp-am-pie' }, el('button', { type: 'button', class: 'cp-am-enlace', onclick: () => o.invitarEnlace?.() }, icon('copiar'), el('span', { text: 'Invitar con enlace o código' })));
+    const vacio = (ic, title, text, ...actions) => box.replaceChildren(el('div', { class: 'cp-am-vacio' }, el('span', { class: 'cp-am-vacio-ic' }, icon(ic)), el('strong', { text: title }), el('p', { text }), actions.length ? el('div', { class: 'cp-am-vacio-botones' }, ...actions) : null), pie());
+    const boton = (text, cls, fn) => el('button', { type: 'button', class: cls, text, onclick: fn });
+    if (!this.available || !this.social) {
+      vacio(clan ? 'clan' : 'amigos', clan ? 'Los clanes están en la web' : 'Los amigos están en la web', 'Juega en la web de Trinchera con tu cuenta para ver quién está en línea. Mientras, puedes invitar a quien quieras con un enlace.');
+      return;
+    }
+    if (!this.social.ready) {
+      vacio(clan ? 'clan' : 'amigos', clan ? 'Entra para ver tu clan' : 'Entra para ver a tus amigos', 'Con tu cuenta ves quién está en línea y le invitas a tu escuadra con un toque.', boton('Entrar', 'principal', () => this.accountUI?.open?.('entrar')), boton('Crear cuenta', 'btn-sec', () => this.accountUI?.open?.('crear')));
+      return;
+    }
+    const d = this.social.data;
+    if (!d) {
+      box.replaceChildren(el('div', { class: 'soc-cargando', text: this.social.error || 'Cargando…' }), pie());
+      // (como mucho, un intento cada 10 s: si la red falla, no se entra en bucle)
+      if (!this._sideAt || Date.now() - this._sideAt > 10000) {
+        this._sideAt = Date.now();
+        this.social.refresh?.();
+      }
+      return;
+    }
+    const now = (d.ahora || Date.now() / 1000) * 1000;
+    let list = d.amigos;
+    let cab = null;
+    if (clan) {
+      if (!d.clan) {
+        vacio('clan', 'Aún no tienes clan', 'Únete a uno o funda el tuyo: aquí verás a sus miembros en línea para jugar juntos.', boton('Buscar un clan', 'principal', () => o.abrirClan?.()));
+        return;
+      }
+      const v = this._sideClan && this._sideClan.id === d.clan.id ? this._sideClan.vista : null;
+      if (!v) {
+        box.replaceChildren(el('div', { class: 'soc-cargando', text: 'Cargando tu clan…' }), pie());
+        this._loadSideClan(d.clan.id);
+        return;
+      }
+      list = (v.miembros || []).filter((m) => m.id !== d.yo.id);
+      cab = el('button', { type: 'button', class: 'cp-am-clan', title: 'Ir a la página de tu clan', onclick: () => o.abrirClan?.() }, el('span', { class: 'soc-tag', text: `[${d.clan.tag}]` }), el('strong', { text: d.clan.nombre }), el('span', { 'aria-hidden': 'true', text: '›' }));
+    }
+    if (!this._sideSent) this._sideSent = new Set();
+    const sent = this._sideSent;
+    const fila = (p) => {
+      const f = p.ficha || {};
+      const pres = presence(p, now);
+      const off = !p.estado || p.estado === 'fuera';
+      const done = sent.has(p.id);
+      const b = el('button', { type: 'button', class: `cp-am-mas${done ? ' hecho' : ''}`, disabled: off || done || null, title: done ? 'Invitación enviada' : off ? `${p.nombre} no está en línea` : `Invitar a ${p.nombre} a tu escuadra`, 'aria-label': done ? `Invitación enviada a ${p.nombre}` : `Invitar a ${p.nombre} a tu escuadra` }, icon(done ? 'hecho' : 'mas'));
+      b.addEventListener('click', async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        b.classList.add('enviando');
+        try {
+          let room = this.getRoom();
+          if (!room) {
+            o.asegurarSala?.();
+            room = await this._roomSoon();
+          }
+          if (!room) throw new Error('Tu escuadra aún no admite invitaciones: prueba con el enlace.');
+          await this.social.invite(p.id, room.code, room.red);
+          sent.add(p.id);
+          b.classList.add('hecho');
+          b.replaceChildren(icon('hecho'));
+          b.title = 'Invitación enviada';
+          o.avisar?.(`Invitación enviada a ${p.nombre}.`, true);
+        } catch (err) {
+          b.disabled = false;
+          o.avisar?.(err.message || 'No se pudo enviar la invitación.', false);
+        } finally {
+          b.classList.remove('enviando');
+        }
+      });
+      return el(
+        'li',
+        { class: `cp-am-fila ${pres.cls}`, 'data-n': String(p.nombre || '').toLowerCase() },
+        el('span', { class: 'soc-emb' }, emblemImg(f.emblema, f.marco, 40), el('span', { class: `soc-punto ${pres.cls}`, title: pres.text })),
+        el('span', { class: 'cp-am-textos' }, this._nameLink(p, 'cp-am-nombre', nameColor(f)), el('small', { class: `cp-am-estado ${pres.cls}`, text: pres.text })),
+        b,
+      );
+    };
+    const on = list.filter((p) => p.estado && p.estado !== 'fuera');
+    const offs = list.filter((p) => !p.estado || p.estado === 'fuera');
+    // Buscar en la lista (y «+»: añadir amigos, en su ventana)
+    const input = el('input', { type: 'search', class: 'cp-am-buscar', placeholder: clan ? 'Buscar miembro…' : 'Buscar amigo…', 'aria-label': clan ? 'Buscar en tu clan' : 'Buscar entre tus amigos', value: this._sideFilter || '', maxlength: 30 });
+    const filtrar = () => {
+      const q = input.value.trim().toLowerCase();
+      for (const li of box.querySelectorAll('.cp-am-fila')) li.hidden = !!q && !li.dataset.n.includes(q);
+    };
+    input.addEventListener('input', () => {
+      this._sideFilter = input.value;
+      filtrar();
+    });
+    const barra = el('div', { class: 'cp-am-barra' }, el('label', { class: 'cp-am-campo' }, icon('buscar'), input), clan ? null : el('button', { type: 'button', class: 'cp-am-anadir', title: 'Añadir amigos', 'aria-label': 'Añadir amigos', onclick: () => o.abrirAmigos?.() }, icon('mas')));
+    const pend = clan ? 0 : (d.recibidas?.length || 0) + (d.invitaciones?.length || 0);
+    const grupo = (title, cls, rows, plegado) => {
+      const cabecera = el('summary', {}, el('span', { class: `cp-am-punto ${cls}`, 'aria-hidden': 'true' }), el('span', { text: `${title} (${rows.length})` }));
+      const det = el('details', { class: 'cp-am-grupo', open: plegado ? null : true }, cabecera, el('ul', { class: 'cp-am-lista' }, ...rows.map(fila)));
+      if (plegado) {
+        if (this._sideOff) det.open = true;
+        det.addEventListener('toggle', () => (this._sideOff = det.open));
+      }
+      return det;
+    };
+    if (!list.length) {
+      vacio(clan ? 'clan' : 'amigos', clan ? 'Tu clan aún no tiene más miembros' : 'Aún no tienes amigos', clan ? 'Invita a gente a tu clan desde su página.' : 'Añádelos con su código de amigo o buscando el nombre de su nación.', clan ? boton('Ir a mi clan', 'btn-sec', () => o.abrirClan?.()) : boton('Añadir amigos', 'principal', () => o.abrirAmigos?.()));
+      return;
+    }
+    box.replaceChildren(
+      barra,
+      cab,
+      pend ? el('button', { type: 'button', class: 'cp-am-aviso', onclick: () => o.abrirAmigos?.() }, el('b', { text: String(pend) }), el('span', { text: pend === 1 ? 'solicitud o invitación pendiente' : 'solicitudes o invitaciones pendientes' }), el('span', { 'aria-hidden': 'true', text: '›' })) : null,
+      el('div', { class: 'cp-am-rollo' }, on.length ? grupo('En línea', 'linea', on, false) : el('p', { class: 'cp-am-nadie', text: clan ? 'Ahora mismo no hay nadie de tu clan en línea.' : 'Ahora mismo no hay ningún amigo en línea.' }), offs.length ? grupo('Desconectados', 'fuera', offs, true) : null),
+      pie(),
+    );
+    filtrar();
+  }
+
+  /** Espera (hasta 8 s) a que tu escuadra recién creada admita invitaciones. */
+  async _roomSoon() {
+    for (let i = 0; i < 32; i++) {
+      await new Promise((ok) => setTimeout(ok, 250));
+      const room = this.getRoom();
+      if (room) return room;
+    }
+    return null;
+  }
+
+  /** Los miembros de tu clan, para la lista de Competitivo. */
+  async _loadSideClan(id) {
+    if (this._sideClanBusy) return;
+    this._sideClanBusy = true;
+    try {
+      this._sideClan = { id, vista: await this.social.clan(id), at: Date.now() };
+    } catch {
+      this._sideClan = { id, vista: { miembros: [] }, at: Date.now() };
+    } finally {
+      this._sideClanBusy = false;
+    }
+    this._renderSide();
+  }
+
+  /** Repinta la lista de Competitivo si se ve (y no estás escribiendo en su buscador). */
+  _renderSide() {
+    const sd = this._side;
+    if (!sd || !sd.box.isConnected || sd.box.offsetParent === null) return;
+    if (sd.box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    // Los miembros del clan se refrescan cada minuto mientras se ve la lista
+    if (sd.o.tab === 'clan' && this._sideClan && Date.now() - this._sideClan.at > 60000 && this.social?.data?.clan) this._loadSideClan(this.social.data.clan.id);
+    this.renderSidePanel(sd.box, sd.o);
+  }
+
   /** Datos nuevos de la API (o un error). */
   update(data) {
     this._badges(data);
@@ -210,6 +370,7 @@ export class SocialUI {
     // Con la pestaña del clan a la vista, sus miembros y solicitudes se recargan en cada sondeo
     if (this.tab === 'clan' && data?.clan && !this._clanLoading) this._loadClan(data.clan.id);
     this._softRender();
+    this._renderSide();
   }
 
   // ------------------------------------------------------------------ pintar

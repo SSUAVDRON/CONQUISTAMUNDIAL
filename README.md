@@ -11,6 +11,53 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo en panel, portón más lento y zona de los puestos defensivos (4-dic-2026).**
+
+Solo interfaz y dibujo: las reglas (`doc-2.11`) y la simulación no cambian.
+
+- **Zona de los puestos defensivos** (`render.js` › `_syncForts`,
+  `_fortified`, `_drawFortRings`, `_drawFortTag`). No se veía qué defendía un
+  puesto. Ahora las casillas de su dueño dentro del radio (las mismas que
+  cuenta `game.fortMultiplier`: mismo radio, con la tecnología que lo amplía)
+  van en un tono más oscuro (`FORT_SHADE`) en la propia capa del territorio,
+  así que no cuesta nada en cada fotograma: una vez por turno se compara la
+  lista de puestos (`_fortList`) y solo se marcan para repintar los bloques
+  que toca el que cambia (obra terminada, mejora, conquista, derribo o
+  radio). Encima va el aro del radio (claro en los tuyos, verde en los de
+  aliados, oscuro en los demás; a trazos mientras está en obras; de lejos
+  solo los tuyos y los de tus aliados) y, bajo el icono, un escudo con su
+  defensa («×3», «×3,4»…). Al colocarlo, el círculo va relleno en oscuro con
+  «Defensa ×3 dentro del círculo»; al mejorarlo, «Defensa ×3 → ×3,4 y más
+  radio». La ficha del edificio, la franja de colocación del móvil y la guía
+  lo cuentan.
+- **Competitivo en panel** (`index.html` › `#cp-panel`, `home.js` ›
+  `renderCompetitive`, `_renderSeasonCard`, `_renderTop`, `_renderLastGames`,
+  `_renderLeagueTrack`, `_renderFriendsPanel`, `_openCp`; `social-ui.js` ›
+  `renderSidePanel`). Fuera los seis desplegables: una rejilla de 24 columnas
+  con la ficha de la temporada (cartel, cifras y curva de puntos), la
+  escuadra en el centro (insignia, estandarte, cuatro huecos para invitar,
+  «Buscar partida» y «Jugar con amigos») y el panel de amigos y clan (en
+  línea y desconectados, buscar, invitar con un toque: si no hay sala, la
+  crea). Debajo, tres fichas: los cinco mejores de la tabla, tus últimas
+  partidas y el camino de ligas con el siguiente objetivo y el premio de la
+  temporada. Arriba, las dos colas y tres atajos (Historial, Ligas, Cómo
+  funcionan los PL) que abren el detalle en una ventana (`cp-historial`,
+  `cp-ligas`, `cp-guia`). «Presumir» sube a la cabecera de la escuadra. En
+  pantallas medianas la escuadra va arriba a todo el ancho y lo demás en dos
+  columnas; en portátiles bajos (menos de 800 px de alto) se encoge para que
+  «Buscar partida» quede a la vista; en el móvil, una columna (jugar,
+  últimas partidas, ligas, temporada, tabla y amigos) y los huecos vacíos se
+  esconden si juegas solo.
+- **Portón de Competitivo** (`porton.js`, `sonido.js`). Dura ~2,4 s (antes
+  ~1,8 s): las hojas tardan más en juntarse, un cerrojo gira antes de abrir
+  (sonido nuevo `portonCerrojo`) y se abren más despacio, con haces de luz,
+  motas y polvo. Las etapas arrancan cuando la animación de cierre termina de
+  verdad (`finished`), no con un temporizador desde el clic: en equipos
+  lentos ya no se abre antes de haberse cerrado. Diseño nuevo de las hojas
+  (cuarterones con filete de latón, herrajes con gema de la liga, zócalo) y
+  del sello (corona dentada, pasadores, rayos). Se sigue saltando con un
+  toque y no sale con «reducir movimiento».
+
 **HUD ligero cuando el equipo va justo, anillo de la portada y limpieza (4-dic-2026).**
 
 Solo rendimiento y limpieza: ni las reglas (`doc-2.11`) ni el aspecto cambian,

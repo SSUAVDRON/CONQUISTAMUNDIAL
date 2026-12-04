@@ -2074,6 +2074,8 @@ const home = new Home(profile, {
     copyText(link, () => home.flash('Enlace a tu perfil copiado: compártelo con quien quieras.', true), () => home.flash(`Copia este enlace: ${link}`));
   },
   onInvitePicker: (box) => socialUI.renderInvitePicker(box),
+  /** Competitivo: la lista de amigos (o del clan) de la derecha, con «+» para invitar a la escuadra. */
+  onSidePanel: (box, o) => socialUI.renderSidePanel(box, o),
   /** «Jugar clasificatoria» (contra la IA) o «Sala clasificatoria» (multijugador). */
   onRanked(kind) {
     if (kind === 'sala') startRankedGroup();

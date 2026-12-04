@@ -41,7 +41,7 @@ const MAX_SAME = { hover: 1, click: 2, tick: 2, cuenta: 2, boom: 4, boomGrande: 
 /** Importancia: 3, fanfarrias y avisos; 2, la interfaz; 1 (el resto), la batalla de fondo. */
 const PRIO = {
   victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
-  portonCierra: 3, portonAbre: 3,
+  portonCierra: 3, portonCerrojo: 3, portonAbre: 3,
   alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, cofreRaro: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
   click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
   tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2, cofreCae: 2, cofreCarga: 2,
@@ -770,7 +770,7 @@ function atWar(game, human) {
 }
 
 /** Segundos que la música se aparta para estos efectos. */
-const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8, portonAbre: 1.7 };
+const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8, portonAbre: 1.9 };
 
 /** Tintineo de una moneda: parciales inarmónicos de metal y el roce del canto. */
 function tink(s, t, f, v, reverb = 0) {
@@ -823,8 +823,8 @@ export const SFX = {
   // Portón de Competitivo (porton.js). Se cierra: portazo de madera gruesa, el
   // golpe grave que deja en el suelo y el pestillo de hierro
   portonCierra: (s, t, v) => {
-    const k = t + 0.25; // las hojas tardan 0,28 s en juntarse
-    s._noiseBurst(t, 'bandpass', 500, 1500, 0.26, 0.05 * v, { q: 1.2, attack: 0.12 });
+    const k = t + 0.31; // las hojas tardan 0,34 s en juntarse
+    s._noiseBurst(t, 'bandpass', 460, 1500, 0.32, 0.05 * v, { q: 1.2, attack: 0.16 });
     s.ins.drum(s.sfxBus, k, 'grande', 0.95 * v);
     s._tone(k, 'sine', 72, 38, 0.45, 0.3 * v, { reverb: 0.3 });
     s._noiseBurst(k, 'lowpass', 420, 140, 0.22, 0.3 * v, { reverb: 0.35 });
@@ -832,17 +832,31 @@ export const SFX = {
     s._noiseBurst(k + 0.09, 'highpass', 3600, 3000, 0.03, 0.1 * v);
     s._tone(k + 0.09, 'triangle', 640, 520, 0.09, 0.05 * v, { reverb: 0.3 });
   },
+  // El cerrojo: dos dientes de la corona que saltan y los pasadores, que se
+  // recogen con un golpe de hierro (0,24 s antes de que el portón ceda)
+  portonCerrojo: (s, t, v) => {
+    for (const d of [0, 0.075]) {
+      s._noiseBurst(t + d, 'highpass', 3800, 3200, 0.022, 0.09 * v);
+      s._tone(t + d, 'triangle', 980, 760, 0.05, 0.035 * v, { reverb: 0.25 });
+    }
+    const k = t + 0.16;
+    s.ins.drum(s.sfxBus, k, 'madera', 0.42 * v);
+    s._tone(k, 'sine', 150, 84, 0.2, 0.16 * v, { reverb: 0.3 });
+    s._noiseBurst(k, 'bandpass', 1500, 700, 0.07, 0.09 * v, { q: 2.5, reverb: 0.3 });
+    s._tone(k + 0.01, 'triangle', 520, 400, 0.12, 0.04 * v, { reverb: 0.35 });
+  },
   // Se abre: los goznes crujen, sube el coro y entra la llamada de cuernos en
-  // re (la misma quinta con la que empieza el tema de Competitivo)
+  // re (la misma quinta con la que empieza el tema de Competitivo). Las hojas
+  // tardan 0,94 s en girar: el acorde cae cuando ya dejan ver la página
   portonAbre: (s, t, v) => {
-    s._noiseBurst(t, 'bandpass', 260, 620, 0.7, 0.07 * v, { q: 7, attack: 0.2 });
-    s._noiseBurst(t + 0.12, 'bandpass', 900, 380, 0.5, 0.035 * v, { q: 9, attack: 0.15 });
+    s._noiseBurst(t, 'bandpass', 250, 620, 0.86, 0.07 * v, { q: 7, attack: 0.24 });
+    s._noiseBurst(t + 0.16, 'bandpass', 900, 380, 0.6, 0.035 * v, { q: 9, attack: 0.18 });
     s.ins.drum(s.sfxBus, t + 0.04, 'grande', 0.6 * v);
-    s.ins.choir(s.sfxBus, t + 0.05, [midi('D3'), midi('A3'), midi('D4')], 2.3, 0.15 * v, { attack: 0.5, rev: 0.65 });
-    [['D4', 0.1, 0.2], ['A4', 0.3, 0.2], ['D5', 0.5, 1.4]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.15 * v, { rev: 0.55 }));
-    s.ins.horn(s.sfxBus, t + 0.5, midi('A4'), 1.4, 0.09 * v, { rev: 0.55 });
-    s.ins.drum(s.sfxBus, t + 0.5, 'grande', 0.7 * v);
-    s.ins.bell(s.sfxBus, t + 0.5, midi('D5'), 0.14 * v, { dur: 2.4 });
+    s.ins.choir(s.sfxBus, t + 0.05, [midi('D3'), midi('A3'), midi('D4')], 2.4, 0.15 * v, { attack: 0.55, rev: 0.65 });
+    [['D4', 0.12, 0.22], ['A4', 0.34, 0.22], ['D5', 0.56, 1.4]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.15 * v, { rev: 0.55 }));
+    s.ins.horn(s.sfxBus, t + 0.56, midi('A4'), 1.4, 0.09 * v, { rev: 0.55 });
+    s.ins.drum(s.sfxBus, t + 0.56, 'grande', 0.7 * v);
+    s.ins.bell(s.sfxBus, t + 0.56, midi('D5'), 0.14 * v, { dur: 2.4 });
   },
 
   // ---- menú

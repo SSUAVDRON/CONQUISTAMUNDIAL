@@ -52,15 +52,15 @@
       "./src/estandarte-rango.js": "./src/estandarte-rango.js?v=21915511b8",
       "./src/estandartes.js": "./src/estandartes.js?v=6f8446d709",
       "./src/estrategia.js": "./src/estrategia.js?v=0802cc40e6",
-      "./src/ficha-ui.js": "./src/ficha-ui.js?v=d78099ee09",
-      "./src/fichas.js": "./src/fichas.js?v=67cf5b51d1",
+      "./src/ficha-ui.js": "./src/ficha-ui.js?v=ea0ca204c0",
+      "./src/fichas.js": "./src/fichas.js?v=36aef93ccb",
       "./src/fin.js": "./src/fin.js?v=a220a4b58a",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=1a9dc2f33f",
       "./src/game.js": "./src/game.js?v=09503b2250",
-      "./src/guia.js": "./src/guia.js?v=385d267293",
+      "./src/guia.js": "./src/guia.js?v=50839e279f",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=1ed9999753",
+      "./src/home.js": "./src/home.js?v=d008784289",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -69,7 +69,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=8a86e06ba6",
+      "./src/main.js": "./src/main.js?v=c3e0f3014e",
       "./src/map.js": "./src/map.js?v=e7cfa8e2b3",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -88,7 +88,7 @@
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=57df185ec3",
       "./src/player.js": "./src/player.js?v=5c12dbf79c",
       "./src/portada.js": "./src/portada.js?v=c1153c7374",
-      "./src/porton.js": "./src/porton.js?v=f4f481881b",
+      "./src/porton.js": "./src/porton.js?v=40c8bb1c4a",
       "./src/presentacion.js": "./src/presentacion.js?v=a2e37e14bc",
       "./src/presumir.js": "./src/presumir.js?v=2716672bb9",
       "./src/profile.js": "./src/profile.js?v=31631675c7",
@@ -99,7 +99,7 @@
       "./src/rango-fin.js": "./src/rango-fin.js?v=43272e8165",
       "./src/rangos.js": "./src/rangos.js?v=66a1177a9f",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=7f848d9709",
+      "./src/render.js": "./src/render.js?v=8fec7b191b",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
       "./src/resumen.js": "./src/resumen.js?v=817e0a7041",
@@ -110,9 +110,9 @@
       "./src/rpg.js": "./src/rpg.js?v=6d8bbfee1b",
       "./src/salida.js": "./src/salida.js?v=e58982c21b",
       "./src/skins.js": "./src/skins.js?v=424b5cd8e3",
-      "./src/social-ui.js": "./src/social-ui.js?v=cd63cf689c",
+      "./src/social-ui.js": "./src/social-ui.js?v=74f370dc2d",
       "./src/social.js": "./src/social.js?v=449ef7c63d",
-      "./src/sonido.js": "./src/sonido.js?v=c83d177d0a",
+      "./src/sonido.js": "./src/sonido.js?v=ad6eab7bd9",
       "./src/suelo.js": "./src/suelo.js?v=924b0f1524",
       "./src/tecnologias.js": "./src/tecnologias.js?v=e5f4d0a332",
       "./src/telemetria.js": "./src/telemetria.js?v=fffae5126c",
@@ -125,7 +125,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=4260a2c364">
+  <link rel="stylesheet" href="css/estilo.css?v=e94974df53">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -370,17 +370,35 @@
           <div class="pagina-titulos"><small id="cp-temporada"></small><h1 id="pg-comp-h1">Competitivo</h1></div>
           <span class="pagina-extra" id="cp-fin"></span>
         </header>
-        <!-- Vestíbulo: tu escuadra (tú en el centro y hasta 4 amigos), la cola y «Buscar partida» -->
-        <div class="cp-portada cp-vestibulo" id="cp-vestibulo">
-          <span class="cp-fondo-luz" aria-hidden="true"></span>
-          <div class="cp-vest-cab">
-            <div class="cp-modo">
-              <small class="cp-modo-tit">Clasificatoria</small>
-              <div class="segmentos cp-colas" id="cp-colas" role="radiogroup" aria-label="Cola"></div>
-            </div>
-            <p id="cp-cola-nota" class="cp-cola-nota"></p>
-            <button type="button" class="cp-info" id="cp-info" aria-label="Cómo se puntúa">?</button>
+        <!-- La barra: las dos colas y, a la derecha, lo que se consulta de vez en cuando (se abre en una ventana) -->
+        <nav class="cp-modos" aria-label="Competitivo">
+          <div class="segmentos cp-colas" id="cp-colas" role="radiogroup" aria-label="Cola"></div>
+          <div class="cp-atajos">
+            <button type="button" class="cp-atajo" id="cp-ver-historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3.5V8h4.5M12 7.5V12l3 2"/></svg><span>Historial</span></button>
+            <button type="button" class="cp-atajo" id="cp-ver-ligas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h4v-4h4v-4h4V8h4V4M15 4h4v4"/></svg><span>Ligas</span></button>
+            <button type="button" class="cp-atajo" id="cp-ver-pl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5M12 16.8v.1"/></svg><span>Cómo funcionan los PL</span></button>
           </div>
+        </nav>
+        <!-- El panel: la temporada a la izquierda, tu escuadra en el centro, tus amigos a la derecha y, debajo, tres fichas. Todo a la vista, sin desplegables -->
+        <div class="cp-panel" id="cp-panel">
+          <!-- La temporada y tus cifras -->
+          <aside class="cp-ficha cp-temp" aria-labelledby="cp-temp-tit">
+            <div class="cp-temp-arte">
+              <canvas id="cp-temp-arte" aria-hidden="true"></canvas>
+              <div class="cp-temp-titulos"><strong id="cp-temp-tit"></strong><span id="cp-temp-meses"></span></div>
+            </div>
+            <p class="cp-temp-fin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg><span id="cp-temp-fin"></span></p>
+            <dl class="cp-temp-cifras" id="cp-temp-cifras"></dl>
+            <div class="cp-temp-curva" id="cp-temp-curva"></div>
+          </aside>
+          <!-- Vestíbulo: tu escuadra (tú en el centro y hasta 4 amigos) y «Buscar partida» -->
+          <div class="cp-portada cp-vestibulo" id="cp-vestibulo">
+            <span class="cp-fondo-luz" aria-hidden="true"></span>
+            <div class="cp-vest-cab">
+              <button type="button" class="cp-presumir" id="cp-presumir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3.5V15M7.5 8 12 3.5 16.5 8"/></svg><span>Presumir</span></button>
+              <p id="cp-cola-nota" class="cp-cola-nota"></p>
+              <button type="button" class="cp-info" id="cp-info" aria-label="Cómo se puntúa">?</button>
+            </div>
           <div class="cp-escuadra" aria-label="Tu escuadra">
             <ol class="cp-huecos izq" id="cp-huecos-izq"></ol>
             <article class="cp-yo" id="cp-yo">
@@ -401,7 +419,6 @@
                 <span id="cp-pl" class="cp-pl"></span>
                 <div class="cp-barra" aria-hidden="true"><span id="cp-barra"></span></div>
                 <small id="cp-vd" class="cp-vd"></small>
-                <button type="button" class="cp-presumir" id="cp-presumir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6M12 3.5V15M7.5 8 12 3.5 16.5 8"/></svg><span>Presumir</span></button>
               </div>
             </article>
             <ol class="cp-huecos der" id="cp-huecos-der"></ol>
@@ -411,10 +428,12 @@
               <span class="cp-radar" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="cp-busca-textos"><strong><span id="cp-busca-titulo">Buscando partida</span> <b id="cp-busca-tiempo">0:00</b></strong><small id="cp-busca-info"></small></span>
             </div>
-            <button type="button" class="principal grande btn-brillo cp-buscar" id="cp-buscar">Buscar partida</button>
+            <div class="cp-botones">
+              <button type="button" class="principal grande btn-brillo cp-buscar" id="cp-buscar">Buscar partida</button>
+              <button type="button" class="cp-con-amigos" id="cp-con-amigos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4M2.5 19.5c.4-3.4 2.8-5.3 6-5.3s5.6 1.9 6 5.3M16.5 11.2a2.7 2.7 0 1 0-.9-5.2M17.5 14.4c2.3.5 3.7 2.2 4 5.1"/></svg><span>Jugar con amigos</span></button>
+            </div>
             <small id="cp-cola-extra" class="cp-cola-extra"></small>
             <div class="cp-pie-enlaces">
-              <button type="button" class="enlace-ini" id="cp-ver-pl">¿Cómo funcionan los PL? <span aria-hidden="true">›</span></button>
               <button type="button" class="enlace-ini cp-salir-grupo" id="cp-salir-grupo" hidden>Salir de la escuadra</button>
             </div>
           </div>
@@ -427,57 +446,29 @@
             </div>
             <div class="cp-invitar-amigos" id="cp-invitar-amigos"></div>
           </div>
-        </div>
-        <!-- Lo demás, plegado: cada apartado enseña en su cabecera un resumen y una vista previa, y se abre al pulsarla (se recuerda cuáles dejas abiertos) -->
-        <div class="cp-secciones" id="cp-secciones">
-        <section class="bloque cp-pleg cp-escalera" data-pleg="ligas" aria-labelledby="cp-ligas-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-ligas"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h4v-4h4v-4h4V8h4V4M15 4h4v4"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-ligas-tit">Ligas</span><small class="cp-pleg-res" id="cp-res-ligas"></small></span><span class="cp-pleg-vista" id="cp-vista-ligas" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-ligas"><div class="cp-pleg-dentro">
-            <ol id="cp-ligas" class="cp-ligas"></ol>
-          </div></div>
-        </section>
-        <section class="bloque cp-pleg cp-temporada" data-pleg="temporada" aria-labelledby="cp-stats-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-temporada"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-6M2 20h20"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-stats-tit">Esta temporada</span><small class="cp-pleg-res" id="cp-res-temporada"></small></span><span class="cp-pleg-vista" id="cp-vista-temporada" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-temporada"><div class="cp-pleg-dentro">
-            <div id="cp-stats" class="cp-cifras"></div>
-            <div id="cp-grafica" class="cp-grafica"></div>
-          </div></div>
-        </section>
-        <section class="bloque cp-pleg cp-historial" data-pleg="partidas" aria-labelledby="cp-hist-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-partidas"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3.5V8h4.5M12 7.5V12l3 2"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-hist-tit">Partidas clasificatorias</span><small class="cp-pleg-res" id="cp-res-partidas"></small></span><span class="cp-pleg-vista" id="cp-vista-partidas" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-partidas"><div class="cp-pleg-dentro">
-            <ol id="cp-historial" class="cp-partidas"></ol>
-          </div></div>
-        </section>
-        <section class="bloque cp-pleg cp-top" data-pleg="mejores" aria-labelledby="cp-top-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-mejores"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20h18M4 20v-6h5v6M9 20V9h6v11M15 20v-8h5v8M12 3.5l.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3z"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-top-tit">Mejores de la temporada</span><small class="cp-pleg-res" id="cp-res-mejores"></small></span><span class="cp-pleg-vista" id="cp-vista-mejores" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-mejores"><div class="cp-pleg-dentro">
-            <div id="cp-top"></div>
-            <div class="cp-pleg-pie"><button type="button" class="enlace-ini" data-pagina="clasificacion">Clasificación completa <span aria-hidden="true">›</span></button></div>
-          </div></div>
-        </section>
-        <section class="bloque cp-pleg cp-recompensas" data-pleg="recompensas" aria-labelledby="cp-rec-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-recompensas"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 16.5V21M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5a2.5 2.5 0 0 0 2.6 3.6M17 6h2.5a2.5 2.5 0 0 1-2.6 3.6"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-rec-tit">Recompensas de la temporada</span><small class="cp-pleg-res" id="cp-res-recompensas"></small></span><span class="cp-pleg-vista" id="cp-vista-recompensas" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-recompensas"><div class="cp-pleg-dentro">
-            <p class="nota" id="cp-rec-nota"></p>
-            <ol id="cp-recompensas" class="cp-premios"></ol>
-            <div id="cp-anteriores" class="cp-anteriores"></div>
-          </div></div>
-        </section>
-        <section class="bloque cp-pleg cp-guia" data-pleg="guia" id="cp-pl-guia" aria-labelledby="cp-guia-tit">
-          <h2 class="cp-pleg-h"><button type="button" class="cp-pleg-cab" aria-expanded="false" aria-controls="cp-pleg-guia"><span class="cp-pleg-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5M12 16.8v.1"/></svg></span><span class="cp-pleg-textos"><span class="cp-pleg-tit" id="cp-guia-tit">Cómo funcionan los PL</span><small class="cp-pleg-res" id="cp-res-guia"></small></span><span class="cp-pleg-vista" id="cp-vista-guia" aria-hidden="true"></span><span class="cp-pleg-flecha" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button></h2>
-          <div class="cp-pleg-cuerpo" id="cp-pleg-guia"><div class="cp-pleg-dentro">
-            <!-- Lo que te daría tu próxima partida (calculado con tu rango) y las reglas -->
-            <small class="cp-guia-cola" id="cp-guia-cola"></small>
-            <div class="cp-guia-arriba">
-              <div class="cp-guia-ejemplos" id="cp-guia-ejemplos"></div>
-              <div class="cp-guia-meta" id="cp-guia-meta"></div>
+          </div>
+          <!-- Amigos y clan: quién está en línea, con un «+» para invitarle a tu escuadra (lo pinta social-ui.js) -->
+          <aside class="cp-ficha cp-am" aria-label="Amigos y clan">
+            <div class="segmentos cp-am-pestanas" id="cp-am-pestanas" role="radiogroup" aria-label="Lista"></div>
+            <div class="cp-am-cuerpo" id="cp-amigos"></div>
+          </aside>
+          <!-- Tres fichas: la tabla, tus últimas partidas y las ligas con su premio -->
+          <section class="cp-ficha cp-f-top" aria-labelledby="cp-top-tit">
+            <header class="cp-ficha-cab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 20v-6h5v6M9 20V9h6v11M15 20v-8h5v8M12 3.5l.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3z"/></svg><h2 id="cp-top-tit">Clasificación general</h2><button type="button" class="cp-ficha-ver" data-pagina="clasificacion">Ver completa <span aria-hidden="true">→</span></button></header>
+            <div id="cp-top" class="cp-ficha-cuerpo"></div>
+          </section>
+          <section class="cp-ficha cp-f-ult" aria-labelledby="cp-ult-tit">
+            <header class="cp-ficha-cab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3.5V8h4.5M12 7.5V12l3 2"/></svg><h2 id="cp-ult-tit">Últimas partidas</h2><button type="button" class="cp-ficha-ver" data-cp-ventana="historial">Ver historial <span aria-hidden="true">→</span></button></header>
+            <ol id="cp-ultimas" class="cp-ficha-cuerpo cp-ult"></ol>
+          </section>
+          <section class="cp-ficha cp-f-ligas" aria-labelledby="cp-lr-tit">
+            <header class="cp-ficha-cab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3.6-6-3.4-5 0M12 7c1.5-3.6 6-3.4 5 0"/></svg><h2 id="cp-lr-tit">Ligas y recompensas</h2><button type="button" class="cp-ficha-ver" data-cp-ventana="ligas">Ver todas <span aria-hidden="true">→</span></button></header>
+            <div class="cp-ficha-cuerpo">
+              <ol id="cp-pista" class="cp-pista"></ol>
+              <div id="cp-meta" class="cp-meta-caja"></div>
+              <div id="cp-premio" class="cp-premio-caja"></div>
             </div>
-            <ol class="cp-guia-reglas" id="cp-guia-reglas"></ol>
-            <p id="cp-como" class="cp-como-texto" hidden></p>
-            <div id="cp-historico" class="cp-historico" hidden></div>
-          </div></div>
-        </section>
+          </section>
         </div>
       </section>
 
@@ -653,6 +644,29 @@
           <div id="perfil-historial" class="perfil-panel pf-historial vn-panel" data-vn="historial" hidden></div>
           <!-- Amigos y clan (en la web, con cuenta): los pinta social-ui.js -->
           <div id="perfil-amigos" class="perfil-panel perfil-social vn-panel" data-vn="amigos" hidden></div>
+          <!-- Competitivo: lo que antes eran apartados plegados de la página se abre aquí -->
+          <div class="vn-panel cp-vn" data-vn="cp-historial" hidden>
+            <div id="cp-stats" class="cp-cifras"></div>
+            <div id="cp-grafica" class="cp-grafica"></div>
+            <ol id="cp-historial" class="cp-partidas"></ol>
+          </div>
+          <div class="vn-panel cp-vn" data-vn="cp-ligas" hidden>
+            <ol id="cp-ligas" class="cp-ligas"></ol>
+            <p class="nota" id="cp-rec-nota"></p>
+            <ol id="cp-recompensas" class="cp-premios"></ol>
+            <div id="cp-anteriores" class="cp-anteriores"></div>
+          </div>
+          <div class="vn-panel cp-vn cp-guia" data-vn="cp-guia" hidden>
+            <!-- Lo que te daría tu próxima partida (calculado con tu rango) y las reglas -->
+            <small class="cp-guia-cola" id="cp-guia-cola"></small>
+            <div class="cp-guia-arriba">
+              <div class="cp-guia-ejemplos" id="cp-guia-ejemplos"></div>
+              <div class="cp-guia-meta" id="cp-guia-meta"></div>
+            </div>
+            <ol class="cp-guia-reglas" id="cp-guia-reglas"></ol>
+            <p id="cp-como" class="cp-como-texto" hidden></p>
+            <div id="cp-historico" class="cp-historico" hidden></div>
+          </div>
           <div id="perfil-aspecto" class="perfil-panel asp vn-panel" data-vn="aspecto" hidden>
             <div class="asp-rejilla">
               <!-- Vista previa: tu tarjeta con el escudo y el marco a lo grande, lo que llevas puesto y tu territorio -->
@@ -1634,6 +1648,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=8a86e06ba6"></script>
+  <script type="module" src="./src/main.js?v=c3e0f3014e"></script>
 </body>
 </html>

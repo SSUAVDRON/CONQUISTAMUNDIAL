@@ -326,7 +326,9 @@ export class FichaUI {
           ? 'Toca el mar donde patrullará'
           : def.coastal
             ? 'Toca tu costa o arrástralo al mapa'
-            : 'Toca tu territorio o arrástralo al mapa';
+            : c.kind === 'fort'
+              ? 'Tócalo en tu territorio: defiende lo que quede en su círculo'
+              : 'Toca tu territorio o arrástralo al mapa';
     const price = c.kind === 'capital' ? 'Gratis' : c.maxed ? 'Máx.' : formatNumber(c.cost);
     return `
       <div class="dock-fila">

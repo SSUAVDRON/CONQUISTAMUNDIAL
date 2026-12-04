@@ -191,7 +191,7 @@ export function buildingCard(game, p, kind) {
       card.summary = 'Protege una zona: quien te ataque ahí tarda y pierde mucho más.';
       card.gives = [
         { icon: 'escudo', label: 'Defensa', value: `×${dec(CONFIG.fortDefenseMult)}`, note: 'tiempo y bajas del atacante' },
-        { icon: 'alcance', label: 'Radio', value: `${dist(r)} casillas` },
+        { icon: 'alcance', label: 'Radio', value: `${dist(r)} casillas`, note: 'en el mapa, tu territorio dentro del círculo se ve más oscuro' },
       ];
       card.have = count ? `${count} ${count === 1 ? 'puesto' : 'puestos'}${levels > count ? ` (${levels} niveles)` : ''}.` : 'Ningún puesto todavía.';
       card.next = { title: 'Cada nivel', rows: [

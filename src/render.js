@@ -54,6 +54,7 @@ function drawCapitalLevelBadge(g, x, y, r, level) {
 // casilla es un cuadrado nítido
 const COLONY_ALPHA = 168; // las colonias, más tenues
 const FILL_ALPHA = 198;
+const FORT_SHADE = 0.7; // zona de un puesto defensivo: el color de la nación, a este brillo
 const LABEL_INTERVAL_MS = 500;
 const FLASH_N = 16384;
 const FLASH_DRAW_MAX = 3000; // destellos dibujados como mucho por fotograma (los más recientes)
@@ -290,6 +291,10 @@ export class Renderer {
     // repintan enteros al acercarse a la vista
     this._stale = new Uint8Array(this._chunkDirty.length);
     this._staleList = [];
+    // Zonas de los puestos defensivos (ver _syncForts)
+    this._fortCells = null;
+    this._fortList = [];
+    this._fortTick = -1;
     this._allySig = this._allySignature();
     this._spawnStyle = game.phase === 'spawn';
     this._paintAllTerritory();
@@ -486,6 +491,8 @@ export class Renderer {
     this.glowCol = GLOW_MIX.map(() => [new Uint32Array(n), new Uint32Array(n)]);
     this.spawnFill = new Uint32Array(n);
     this.spawnEdge = new Uint32Array(n);
+    this.fortFill = new Uint32Array(n); // zona de un puesto defensivo: el relleno, un tono más oscuro
+    this.fortAlt = new Uint32Array(n);
     const human = this.game.human;
     for (const p of this.game.players) {
       if (!p) continue;
@@ -505,6 +512,11 @@ export class Renderer {
       this.patterns[p.id] = PATTERN_FNS[p.pattern] || null;
       const [ar, ag, ab] = ally ? ALLY_STRIPE : shadeRgb(pale, 0.8);
       this.alt[p.id] = pack(ar, ag, ab, ally ? 215 : Math.min(255, fa + 30));
+      // Dentro del radio de un puesto defensivo: el mismo color, más oscuro y algo más opaco
+      const [dr, dg, db] = shadeRgb(pale, FORT_SHADE);
+      this.fortFill[p.id] = pack(dr, dg, db, Math.min(255, fa + 26));
+      const [er, eg, eb] = shadeRgb(pale, FORT_SHADE * 0.8);
+      this.fortAlt[p.id] = pack(er, eg, eb, Math.min(255, fa + 44));
       // Frontera de píxel: la casilla del borde, entera, en el tono de la
       // nación bien oscuro (blanca la tuya, verde la de tus aliados), y la de
       // justo detrás, a medio camino: un borde de dos casillas en dos tonos,
@@ -581,11 +593,92 @@ export class Renderer {
     const P = this.pixels;
     if (!inner) P[i] = this.border[o];
     else if (this.ring2[o] && this._nearEdge(i, o, x, y)) P[i] = this.border2[o];
-    else if (this.allied[o]) P[i] = (x + y) % 7 < 2 ? this.alt[o] : this.fill[o];
     else {
-      const pattern = this.patterns[o];
-      P[i] = pattern && pattern(x, y) ? this.alt[o] : this.fill[o];
+      // Dentro del radio de un puesto defensivo de su dueño: un tono más oscuro
+      const fort = this._fortCells !== null && this._fortified(o, x, y);
+      if (this.allied[o]) P[i] = (x + y) % 7 < 2 ? this.alt[o] : fort ? this.fortFill[o] : this.fill[o];
+      else {
+        const pattern = this.patterns[o];
+        P[i] = pattern && pattern(x, y) ? (fort ? this.fortAlt[o] : this.alt[o]) : fort ? this.fortFill[o] : this.fill[o];
+      }
     }
+  }
+
+  /** ¿Está la casilla (x, y) dentro del radio de un puesto defensivo terminado de `o`? (ver _syncForts) */
+  _fortified(o, x, y) {
+    const cell = this._fortCells[((y / CHUNK) | 0) * this._cw + ((x / CHUNK) | 0)];
+    if (!cell) return false;
+    for (let k = 0; k < cell.length; k += 4) {
+      if (cell[k] !== o) continue;
+      const dx = cell[k + 1] - x;
+      const dy = cell[k + 2] - y;
+      if (dx * dx + dy * dy <= cell[k + 3]) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Zonas de los puestos defensivos (4-dic-2026): no se veía qué defendía un
+   * puesto. Las casillas de su dueño dentro del radio (las mismas que cuenta
+   * `game.fortMultiplier`) van en un tono más oscuro en la propia capa del
+   * territorio, así que no cuesta nada en cada fotograma. Una vez por turno
+   * se mira si ha cambiado algún puesto (obra terminada, mejora, conquista,
+   * derribo o la tecnología que amplía el radio) y solo se repintan los
+   * bloques que toca. `_fortList`: [casilla, dueño, radio, nivel] por puesto
+   * (nivel 0: en obras, aún sin zona); `_fortCells`: por bloque, los puestos
+   * terminados que lo tocan ([dueño, x, y, radio²]…).
+   */
+  _syncForts() {
+    const game = this.game;
+    if (game.ticks === this._fortTick) return;
+    this._fortTick = game.ticks;
+    const next = (this._fortNext ??= []);
+    next.length = 0;
+    for (const b of game.buildings) {
+      if (b.kind !== 'fort') continue;
+      const p = game.players[b.owner];
+      if (!p) continue;
+      const lvl = b.level > 0 ? b.level : 0;
+      next.push(b.tile, b.owner, game.fortRadius(lvl || 1) * (1 + (p.mods?.fortRadius || 0)), lvl);
+    }
+    const prev = this._fortList;
+    let same = prev.length === next.length;
+    for (let k = 0; same && k < next.length; k++) same = prev[k] === next[k];
+    if (same) return;
+    // Lo que cambia: los puestos (terminados) que estaban y ya no, y los nuevos
+    const map = game.map;
+    const key = (l, k) => `${l[k]}|${l[k + 1]}|${l[k + 2]}`;
+    const before = new Set();
+    const after = new Set();
+    for (let k = 0; k < prev.length; k += 4) if (prev[k + 3]) before.add(key(prev, k));
+    for (let k = 0; k < next.length; k += 4) if (next[k + 3]) after.add(key(next, k));
+    const cw = this._cw;
+    const chh = this._stale.length / cw;
+    const each = (l, k, fn) => {
+      const x = map.x(l[k]);
+      const y = map.y(l[k]);
+      const r = l[k + 2];
+      const cx1 = Math.min(cw - 1, ((x + r) / CHUNK) | 0);
+      const cy1 = Math.min(chh - 1, ((y + r) / CHUNK) | 0);
+      for (let cy = Math.max(0, ((y - r) / CHUNK) | 0); cy <= cy1; cy++) for (let cx = Math.max(0, ((x - r) / CHUNK) | 0); cx <= cx1; cx++) fn(cy * cw + cx, x, y, r);
+    };
+    const stale = (c) => {
+      if (this._stale[c]) return;
+      this._stale[c] = 1;
+      this._staleList.push(c);
+    };
+    for (let k = 0; k < prev.length; k += 4) if (prev[k + 3] && !after.has(key(prev, k))) each(prev, k, stale);
+    for (let k = 0; k < next.length; k += 4) if (next[k + 3] && !before.has(key(next, k))) each(next, k, stale);
+    let cells = null;
+    for (let k = 0; k < next.length; k += 4) {
+      if (!next[k + 3]) continue;
+      cells ??= new Array(this._stale.length).fill(null);
+      const o = next[k + 1];
+      each(next, k, (c, x, y, r) => (cells[c] ??= []).push(o, x, y, r * r));
+    }
+    this._fortCells = cells;
+    this._fortList = next;
+    this._fortNext = prev;
   }
 
   /** Bloques (de CHUNK casillas) cerca de la vista: la pantalla y un bloque de margen. */
@@ -1425,6 +1518,7 @@ export class Renderer {
     this._flushDirty(now);
     // Cada 3 turnos (0,3 s): el frente avanza despacio y así se repinta menos
     if (this._hotTick === undefined || game.ticks - this._hotTick >= 3 || game.ticks < this._hotTick) this._updateHot();
+    this._syncForts();
     this._refreshStale();
     this._updateGlowsAndUpload(now);
     // Nombres: el cálculo se reparte en tres fotogramas seguidos. Si cambias
@@ -1500,6 +1594,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     this.fx.drawDecals(ctx, camera);
     this._drawRails();
+    this._drawFortRings();
     this._drawBuildings(now);
     this._drawCapitals(now);
     this._actHits = null;
@@ -1798,6 +1893,7 @@ export class Renderer {
         // Recarga y nivel solo cuando el icono se ve (de lejos no se leen)
         if ((b.kind === 'sam' || b.kind === 'silo') && b.level > 0) this._drawReload(sx, sy, size, b);
         if (b.level > 1) this._drawLevel(sx, sy, size, b.level);
+        if (b.kind === 'fort' && b.level > 0) this._drawFortTag(sx, sy, size, b.level);
       }
     }
     if (dots) {
@@ -1814,6 +1910,116 @@ export class Renderer {
         ctx.stroke();
       }
     }
+  }
+
+  /**
+   * El aro de cada puesto defensivo (su radio): fino y oscuro, claro en los
+   * tuyos y verde en los de tus aliados; a trazos mientras está en obras. De
+   * lejos solo se ven los tuyos y los de tus aliados (la zona oscura del
+   * territorio se ve siempre).
+   */
+  _drawFortRings() {
+    const list = this._fortList;
+    const { ctx, game, camera } = this;
+    const z = camera.zoom;
+    if (!list.length || z * RES < 1.1) return;
+    const far = z * RES < 2.6;
+    const human = game.human;
+    const map = game.map;
+    // 0: en obras · 1: de otros · 2: de aliados · 3: tuyos
+    const groups = (this._fortPaths ??= [[], [], [], []]);
+    for (const g of groups) g.length = 0;
+    for (let k = 0; k < list.length; k += 4) {
+      const o = list[k + 1];
+      const mine = !!human && o === human.id;
+      const ally = !!human && !mine && human.allies.has(o);
+      if (far && !mine && !ally) continue;
+      const r = list[k + 2] * z;
+      const [sx, sy] = camera.worldToScreen(map.x(list[k]) + 0.5, map.y(list[k]) + 0.5);
+      if (sx < -r || sy < -r || sx > camera.viewW + r || sy > camera.viewH + r) continue;
+      groups[!list[k + 3] ? 0 : mine ? 3 : ally ? 2 : 1].push(sx, sy, r);
+    }
+    const path = (g) => {
+      ctx.beginPath();
+      for (let i = 0; i < g.length; i += 3) {
+        ctx.moveTo(g[i] + g[i + 2], g[i + 1]);
+        ctx.arc(g[i], g[i + 1], g[i + 2], 0, Math.PI * 2);
+      }
+    };
+    const STYLE = ['rgba(255, 255, 255, 0.5)', 'rgba(6, 8, 14, 0.5)', 'rgba(110, 240, 160, 0.6)', 'rgba(255, 255, 255, 0.62)'];
+    for (let n = 0; n < 4; n++) {
+      const g = groups[n];
+      if (!g.length) continue;
+      path(g);
+      if (n !== 1) {
+        // Sombra por debajo: el aro claro se lee sobre cualquier color
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(6, 8, 14, 0.3)';
+        ctx.stroke();
+      }
+      if (n === 0) ctx.setLineDash([5, 5]);
+      ctx.lineWidth = n === 1 ? 1.5 : 1.25;
+      ctx.strokeStyle = STYLE[n];
+      ctx.stroke();
+      if (n === 0) ctx.setLineDash([]);
+    }
+  }
+
+  /** Defensa que da un puesto de nivel `lvl` dentro de su zona («×3», «×3,4»…). */
+  _fortMult(lvl) {
+    const m = CONFIG.fortDefenseMult + CONFIG.fortMultPerLevel * (Math.max(1, lvl) - 1);
+    return `×${String(Math.round(m * 10) / 10).replace('.', ',')}`;
+  }
+
+  /** Bajo el icono de un puesto: un escudo y su defensa («×3»). */
+  _drawFortTag(sx, sy, size, level) {
+    const fs = Math.round(Math.min(12, Math.max(9, size * 0.42)));
+    const text = this._fortMult(level);
+    const key = `puesto|${text}|${fs}|${this.dpr}`;
+    this._sprites ??= new Map();
+    let c = this._sprites.get(key);
+    if (!c) {
+      if (this._sprites.size > 600) this._sprites.clear();
+      const d = this.dpr;
+      const m = makeCanvas(1, 1).getContext('2d');
+      const font = `800 ${fs}px system-ui, sans-serif`;
+      m.font = font;
+      const ic = fs * 0.86; // el escudo
+      const h = fs + 6;
+      const w = Math.ceil(m.measureText(text).width + ic + 13);
+      c = makeCanvas(Math.ceil((w + 2) * d), Math.ceil((h + 2) * d));
+      const g = c.getContext('2d');
+      g.scale(d, d);
+      g.translate(1, 1);
+      g.beginPath();
+      g.roundRect(0, 0, w, h, h / 2);
+      g.fillStyle = 'rgba(12, 15, 24, 0.86)';
+      g.fill();
+      g.lineWidth = 1;
+      g.strokeStyle = 'rgba(255, 224, 150, 0.55)';
+      g.stroke();
+      // Escudo
+      const x0 = 5;
+      const y0 = (h - ic) / 2;
+      g.beginPath();
+      g.moveTo(x0, y0 + ic * 0.08);
+      g.lineTo(x0 + ic * 0.84, y0 + ic * 0.08);
+      g.lineTo(x0 + ic * 0.84, y0 + ic * 0.5);
+      g.quadraticCurveTo(x0 + ic * 0.84, y0 + ic * 0.86, x0 + ic * 0.42, y0 + ic);
+      g.quadraticCurveTo(x0, y0 + ic * 0.86, x0, y0 + ic * 0.5);
+      g.closePath();
+      g.fillStyle = '#ffd98a';
+      g.fill();
+      g.font = font;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#fff3d6';
+      g.fillText(text, x0 + ic + 2, h / 2 + 0.5);
+      c.w = w + 2;
+      c.h = h + 2;
+      this._sprites.set(key, c);
+    }
+    this.ctx.drawImage(c, Math.round(sx - c.w / 2), Math.round(sy + size * 0.5 + 1), c.w, c.h);
   }
 
   /**
@@ -3785,9 +3991,14 @@ export class Renderer {
     }
     if (kind === 'fort' || kind === 'sam') {
       const lvl = check.upgrade ? check.upgrade.level + 1 : 1;
-      const r = kind === 'sam' ? game.samRange?.(lvl) ?? CONFIG.samRange : game.fortRadius?.(lvl) ?? CONFIG.fortRadius;
+      const r = kind === 'sam' ? game.samRange?.(lvl) ?? CONFIG.samRange : (game.fortRadius?.(lvl) ?? CONFIG.fortRadius) * (1 + (game.human?.mods?.fortRadius || 0));
       ctx.beginPath();
       ctx.arc(sx, sy, r * camera.zoom, 0, Math.PI * 2);
+      if (kind === 'fort') {
+        // La zona que defenderá: un círculo en un tono más oscuro
+        ctx.fillStyle = ok ? 'rgba(6, 9, 16, 0.3)' : 'rgba(60, 10, 10, 0.2)';
+        ctx.fill();
+      }
       ctx.setLineDash([6, 5]);
       ctx.lineWidth = 2;
       ctx.strokeStyle = color;
@@ -3833,6 +4044,8 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.fillText(text, sx, top + 9.5, w - 8);
+      // Puesto defensivo: cuánto aguanta lo que quede dentro del círculo (encima: debajo lo tapan el dedo o el cursor)
+      if (kind === 'fort' && ok) this._previewNote(`Defensa ${this._fortMult(1)} dentro del círculo`, sx, top - 21);
     }
     if (check.upgrade) {
       // Flecha de «subir de nivel»
@@ -3852,7 +4065,28 @@ export class Renderer {
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.fillText(text, sx, sy - size - 5);
+      if (kind === 'fort' && !check.upgrade.target && check.upgrade.level < CONFIG.maxLevel) {
+        this._previewNote(`Defensa ${this._fortMult(check.upgrade.level)} → ${this._fortMult(check.upgrade.level + 1)} y más radio`, sx, sy - size - 35);
+      }
     }
+  }
+
+  /** Nota junto al edificio fantasma (píldora oscura, letra clara). */
+  _previewNote(text, cx, top) {
+    const { ctx, camera } = this;
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(camera.viewW - 16, ctx.measureText(text).width + 16);
+    ctx.beginPath();
+    ctx.roundRect(cx - w / 2, top, w, 18, 9);
+    ctx.fillStyle = 'rgba(12, 15, 24, 0.9)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 224, 150, 0.5)';
+    ctx.stroke();
+    ctx.fillStyle = '#fff3d6';
+    ctx.fillText(text, cx, top + 9.5, w - 10);
   }
 
   // ---------------------------------------------------------- nombres y HUD

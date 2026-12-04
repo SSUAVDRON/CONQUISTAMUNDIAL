@@ -133,6 +133,8 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Partida', title: 'Se ve qué defiende cada puesto', text: 'Al levantar un puesto defensivo, tu territorio dentro de su círculo queda en un tono más oscuro: eso es lo que protege. Bajo el edificio, un escudo dice cuánto aguanta (×3, y más con cada nivel), y al colocarlo o mejorarlo ves el círculo y la cifra antes de pagar. También se ven las zonas de los rivales: sabrás dónde atacar sale caro.', art: 1 },
+  { tag: 'Competitivo', title: 'Competitivo, de un vistazo', text: 'La página de Competitivo es ahora un panel, sin desplegables: la temporada y tus cifras a la izquierda, tu estandarte con los huecos para invitar y «Buscar partida» en el centro, y tus amigos y tu clan a la derecha, para invitarlos con un toque. Debajo, los mejores de la tabla, tus últimas partidas y el camino de ligas con tu premio. Y el portón de la entrada va un poco más despacio y luce más: cuarterones, herrajes, cerrojo que gira y haces de luz al abrirse.', art: 0 },
   { tag: 'Partida', title: 'Más fotogramas en equipos justos', text: 'Si tu móvil u ordenador no llega a los fotogramas, la partida ahora aligera sola los paneles (las cifras se refrescan algo menos y las barras avanzan sin transición): era casi un tercio de cada fotograma y el mapa se ve igual. En un equipo que va sobrado no cambia nada. Además, la portada trabaja menos en reposo y hemos limpiado código y estilos que ya no se usaban.', art: 2 },
   { tag: 'Competitivo', title: 'Estandartes de cada liga', text: 'En Competitivo tu insignia va arriba y de ella cuelga tu estandarte, ahora con un marco del material de tu liga: hierro forjado, bronce batido, plata, oro, platino, diamante… con brillos que van a más con el rango, hasta las llamas de Challenger (también en tu escuadra). «Sin clasificar» estrena emblema y cada insignia tiene su propia animación. Además, el menú va más suelto: lo pesado se prepara a ratos, sin tirones, y en el móvil ya no sale el recuadro azul al pulsar.', art: 0 },
   { tag: 'Competitivo', title: 'El portón de Competitivo', text: 'Tu rango ya se ve en la portada, en una placa con tu insignia, tus PL y lo que te falta para subir. Al entrar en Competitivo se cierra un portón con tu insignia en el sello y se abre de par en par, y dentro suena una banda sonora nueva, más épica, con cuerdas, timbales y metales (también en las clasificatorias). Y la tienda estrena aspecto: se desliza hacia abajo por categorías, con cintas de color, fichas grandes con relieve, pegatinas de descuento y todo con más vida.', art: 0 },
@@ -234,18 +236,56 @@ function haceTiempo(t) {
 }
 
 /** Curva pequeña de tus PL para la cabecera de «Esta temporada». */
-function miniCurve(pts) {
-  const W = 84;
-  const H = 26;
+/** Icono de trazo (viewBox 24) para las fichas de Competitivo. */
+function trazo(d) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'trazo');
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return svg;
+}
+const CP_ICO = {
+  maquina: 'M8 8h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3zM12 8V4.5M9.5 13v1.5M14.5 13v1.5M2.5 12.5v3M21.5 12.5v3',
+  mundo: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M3 12h18M12 3c3.2 3.2 3.2 14.8 0 18M12 3c-3.2 3.2-3.2 14.8 0 18',
+  amigos: 'M8.5 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4M2.5 19.5c.4-3.4 2.8-5.3 6-5.3s5.6 1.9 6 5.3M16.5 11.2a2.7 2.7 0 1 0-.9-5.2M17.5 14.4c2.3.5 3.7 2.2 4 5.1',
+  clan: 'M12 3l7 3v5c0 4.4-3 7.8-7 9-4-1.2-7-4.6-7-9V6zM9 12l2 2 4-4',
+  copa: 'M8 21h8M12 16.5V21M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5a2.5 2.5 0 0 0 2.6 3.6M17 6h2.5a2.5 2.5 0 0 1-2.6 3.6',
+  espadas: 'M4 4l11 11M4 4v3.2M4 4h3.2M12.5 16.5l4-4M15.5 15.5l4 4M20 4L9 15M20 4v3.2M20 4h-3.2M11.5 16.5l-4-4M8.5 15.5l-4 4',
+  bandera: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  barras: 'M4 20V11M10 20V5M16 20v-6M2 20h20',
+  diana: 'M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18M12 16.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9M12 12.6v-1.2',
+  cima: 'M3 19l6-10 3.5 5.5L15 11l6 8zM9 9V4.5M9 4.5h4l-1.2 1.6L13 7.7H9',
+  regalo: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3.6-6-3.4-5 0M12 7c1.5-3.6 6-3.4 5 0',
+  racha: 'M12 21c-3.6 0-6-2.4-6-5.6 0-2.6 1.6-4.2 2.8-5.8.9-1.2 1.4-2.6 1.2-4.6 2.6 1.2 4.2 3.4 4.4 5.8.8-.6 1.3-1.5 1.5-2.6 1.4 1.6 2.1 3.6 2.1 5.6 0 4-2.6 7.2-6 7.2z',
+};
+
+/**
+ * La curva de tus puntos (de la partida más antigua a la última): la
+ * cabecera con lo que has ganado o perdido y el dibujo. `id` distingue el
+ * relleno de cada copia (la ficha de la temporada y la ventana del historial).
+ */
+function plChart(pts, id) {
+  const W = 320;
+  const H = 90;
   const lo = Math.min(...pts);
-  const span = Math.max(30, Math.max(...pts) - lo);
-  const line = pts.map((v, i) => `${(2 + (i / (pts.length - 1)) * (W - 4)).toFixed(1)},${(H - 3 - ((v - lo) / span) * (H - 6)).toFixed(1)}`).join(' ');
-  const up = pts[pts.length - 1] >= pts[0];
+  const hi = Math.max(...pts);
+  const span = Math.max(40, hi - lo);
+  const y = (v) => H - 8 - ((v - lo) / span) * (H - 18);
+  const x = (i) => 6 + (i / (pts.length - 1)) * (W - 12);
+  const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('class', `cp-minicurva ${up ? 'sube' : 'baja'}`);
-  svg.innerHTML = `<polyline points="${line}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  return svg;
+  svg.setAttribute('class', 'cp-curva');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `Tus puntos en las últimas ${pts.length} partidas: de ${pts[0]} a ${pts[pts.length - 1]}`);
+  // Estirada a todo el ancho; el trazo, del mismo grosor
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.innerHTML = `<defs><linearGradient id="cp-relleno-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(242,179,61,0.35)"/><stop offset="1" stop-color="rgba(242,179,61,0)"/></linearGradient></defs>
+      <polygon points="${x(0)},${H} ${line} ${x(pts.length - 1)},${H}" fill="url(#cp-relleno-${id})"/>
+      <polyline points="${line}" fill="none" stroke="#f2b33d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const dif = pts[pts.length - 1] - pts[0];
+  return [el('div', { class: 'cp-curva-cab' }, el('small', { text: 'Tus puntos' }), el('small', { class: dif >= 0 ? 'sube' : 'baja', text: `${dif >= 0 ? '+' : '−'}${Math.abs(dif)} en ${pts.length - 1} partidas` })), svg];
 }
 
 /**
@@ -1186,26 +1226,22 @@ export class Home {
     this.queue = this.profile.ajustes.colaClasif === 'sala' ? 'sala' : 'ia';
     this.party = null;
     segmented($('cp-colas'), [['ia', 'Contra la IA'], ['sala', 'En línea']], this.queue, (v) => this._setQueue(v));
+    // (cada cola, con su icono: la máquina y el mundo)
+    [...$('cp-colas').children].forEach((btn, i) => btn.prepend(trazo(i ? CP_ICO.mundo : CP_ICO.maquina)));
     $('cp-buscar').addEventListener('click', () => this._findMatch());
-    $('cp-ver-pl').addEventListener('click', () => {
-      const ya = this._cpOpen.has('guia');
-      this._toggleSection('guia', true);
-      // Si se acaba de abrir, se baja cuando ha crecido (es el último apartado y la página aún no da para subirlo)
-      const ir = () => $('cp-pl-guia').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' });
-      if (ya || sinMovimiento()) ir();
-      else setTimeout(ir, 340);
+    $('cp-con-amigos').addEventListener('click', () => this._openInvite());
+    // Lo que se consulta de vez en cuando se abre en una ventana: el historial, las ligas con sus premios y la guía de los PL
+    $('cp-ver-historial').addEventListener('click', () => this._openCp('historial'));
+    $('cp-ver-ligas').addEventListener('click', () => this._openCp('ligas'));
+    $('cp-ver-pl').addEventListener('click', () => this._openCp('guia'));
+    for (const btn of document.querySelectorAll('[data-cp-ventana]')) btn.addEventListener('click', () => this._openCp(btn.dataset.cpVentana));
+    // A la derecha, tus amigos o tu clan (los pinta social-ui.js)
+    this.cpList = 'amigos';
+    segmented($('cp-am-pestanas'), [['amigos', 'Amigos'], ['clan', 'Clan']], this.cpList, (v) => {
+      this.cpList = v;
+      this._renderFriendsPanel();
     });
-    // El resto de la página, plegado: cada apartado se abre con su cabecera y se recuerda abierto
-    this._cpOpen = new Set();
-    try {
-      for (const k of JSON.parse(localStorage.getItem('trinchera.cpAbiertos') || '[]')) if (typeof k === 'string') this._cpOpen.add(k);
-    } catch {
-      /* sin almacenamiento */
-    }
-    for (const sec of document.querySelectorAll('.cp-pleg')) {
-      this._paintSection(sec, this._cpOpen.has(sec.dataset.pleg));
-      sec.querySelector('.cp-pleg-cab').addEventListener('click', () => this._toggleSection(sec.dataset.pleg));
-    }
+    [...$('cp-am-pestanas').children].forEach((btn, i) => btn.prepend(trazo(i ? CP_ICO.clan : CP_ICO.amigos)));
     $('cp-presumir').addEventListener('click', () => this._openBrag());
     $('dp-compartir').addEventListener('click', () => this._shareBrag());
     $('dp-guardar').addEventListener('click', () => this._saveBrag());
@@ -1443,8 +1479,8 @@ export class Home {
     const k = rankOf(r ? r.puntos : 0);
     this._gateEntering = true;
     // El tema de Competitivo entra cuando acaba la llamada de cuernos del portón
-    // (se abre a los 0,72 s y la llamada dura algo menos de dos)
-    this.h.menuMood?.('liga', { en: 2.6 });
+    // (se abre a los 1,04 s y la llamada dura algo menos de dos)
+    this.h.menuMood?.('liga', { en: 3 });
     abrirPorton({
       color: placing ? UNRANKED.color : k.league.color,
       titulo: 'Competitivo',
@@ -2673,110 +2709,148 @@ export class Home {
     this._renderSquad();
     this.renderQueue();
     this._renderHow(r);
-    // Los apartados: el resumen de su cabecera siempre; el contenido, solo si están abiertos
-    this._sectionSummaries(r);
-    for (const key of this._cpOpen) this._renderSection(key, r);
-  }
-
-  /** Abre o pliega un apartado de Competitivo (y lo recuerda). */
-  _toggleSection(key, open) {
-    const sec = document.querySelector(`.cp-pleg[data-pleg="${key}"]`);
-    if (!sec) return;
-    const want = open ?? !this._cpOpen.has(key);
-    if (want === this._cpOpen.has(key)) return;
-    if (want) this._cpOpen.add(key);
-    else this._cpOpen.delete(key);
-    try {
-      localStorage.setItem('trinchera.cpAbiertos', JSON.stringify([...this._cpOpen]));
-    } catch {
-      /* sin almacenamiento */
-    }
-    if (want) this._renderSection(key, this._queueRank());
-    this._paintSection(sec, want);
-  }
-
-  _paintSection(sec, open) {
-    sec.classList.toggle('abierto', open);
-    sec.querySelector('.cp-pleg-cab').setAttribute('aria-expanded', String(open));
-    // Plegado no se lee ni se recorre con el tabulador
-    sec.querySelector('.cp-pleg-cuerpo').inert = !open;
-  }
-
-  /** Pinta el contenido de un apartado abierto. */
-  _renderSection(key, r) {
-    if (!r) return;
-    if (key === 'ligas') this._renderLeagues(r);
-    else if (key === 'temporada') this._renderSeasonStats(r);
-    else if (key === 'partidas') this._renderRankedHistory(r);
-    else if (key === 'mejores') this._renderTop(r);
-    else if (key === 'recompensas') this._renderRewards(r);
-    else if (key === 'guia') renderPlGuide(r, this.queue);
+    // El panel: la temporada, la tabla, tus últimas partidas, las ligas con su premio y tus amigos
+    this._renderSeasonCard(r, days);
+    this._renderTop(r);
+    this._renderLastGames(r);
+    this._renderLeagueTrack(r);
+    this._renderFriendsPanel();
   }
 
   /**
-   * La cabecera de cada apartado plegado: una línea con lo importante y una
-   * vista previa (la escalera de ligas, la curva de tus PL, tus últimos
-   * resultados, el podio, tu premio y lo que te daría la próxima partida).
+   * Abre una ventana de Competitivo: 'historial' (tus cifras, la curva de tus
+   * puntos y las partidas), 'ligas' (la escalera y los premios de cada una) o
+   * 'guia' (cómo funcionan los PL, con lo que te daría tu próxima partida).
    */
-  _sectionSummaries(r) {
-    if (!$('cp-res-ligas')) return;
-    const placing = inPlacement(r);
-    const k = rankOf(r.puntos);
-    const set = (key, text, ...vista) => {
-      $(`cp-res-${key}`).textContent = text;
-      $(`cp-vista-${key}`).replaceChildren(...vista.filter(Boolean));
-    };
-    // Ligas: ocho escalones, los superados encendidos y el tuyo latiendo
-    const cur = placing ? -1 : k.index;
-    const goal = placing ? null : nextGoal(r);
-    set(
-      'ligas',
-      placing ? `Juega la colocación (${r.colocacion}/${PLACEMENT_GAMES}) para entrar en tu liga` : goal ? `${k.label} · faltan ${goal.need} PL para ${goal.label}` : `${k.label} · la liga más alta`,
-      el('span', { class: 'cp-pips' }, ...LEAGUES.map((L, i) => el('i', { class: i === cur ? 'actual' : i < cur ? 'hecha' : '', style: `--c: ${L.color.join(', ')}` }))),
-    );
-    // Esta temporada: victorias y porcentaje, con la curva de tus PL
+  _openCp(name) {
+    const r = this._queueRank();
+    if (!r) return;
+    const cola = this.queue === 'sala' ? 'en línea' : 'contra la IA';
+    const w = {
+      historial: { panel: 'cp-historial', titulo: 'Historial', sub: `Tus clasificatorias ${cola}`, pintar: () => (this._renderSeasonStats(r), this._renderRankedHistory(r)) },
+      ligas: { panel: 'cp-ligas', titulo: 'Ligas y recompensas', sub: seasonName(r.temporada), ancha: true, pintar: () => (this._renderLeagues(r), this._renderRewards(r)) },
+      guia: { panel: 'cp-guia', titulo: 'Cómo funcionan los PL', sub: `Cola ${cola}`, ancha: true, pintar: () => renderPlGuide(r, this.queue) },
+    }[name];
+    if (!w || !this.openPanel(w.panel, { titulo: w.titulo, sub: w.sub, ancha: !!w.ancha })) return;
+    w.pintar();
+  }
+
+  /** La ficha de la temporada: su cartel, cuándo acaba, tus cifras y la curva de tus puntos. */
+  _renderSeasonCard(r, days) {
+    const [, n] = String(r.temporada).split('-').map(Number);
+    const meses = seasonName(r.temporada).split(' · ')[1] || '';
+    $('cp-temp-tit').textContent = `Temporada ${n || ''}`.trim();
+    $('cp-temp-meses').textContent = meses.charAt(0).toUpperCase() + meses.slice(1);
+    $('cp-temp-fin').textContent = `Acaba en ${days} día${days === 1 ? '' : 's'}`;
+    // El cartel (la fortaleza al atardecer) se pinta una vez
+    const art = $('cp-temp-arte');
+    if (!art._escala) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      art.width = Math.round(360 * dpr);
+      art.height = Math.round(190 * dpr);
+      art._escala = dpr;
+      drawModeArt('competitivo', art, {});
+    }
+    // Solo las de esta cola y temporada: ni las del rango mixto de antes ni las anuladas (DEV07)
     const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
-    const streak = rankedStreak(hist);
+    const games = hist.filter((h) => !h.abandono && h.de > 0);
+    const avg = games.length ? games.reduce((a, h) => a + h.puesto, 0) / games.length : 0;
+    const losses = Math.max(0, r.partidas - r.victorias);
     const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
-    const pts = hist.slice(0, 12).map((h) => h.puntos).reverse();
-    set(
-      'temporada',
-      r.partidas ? `${r.victorias} ${r.victorias === 1 ? 'victoria' : 'victorias'} en ${r.partidas} · ${pct} %${streak.n >= 2 ? (streak.sign > 0 ? ` · 🔥 ${streak.n} seguidas` : ` · ${streak.n} seguidas a la baja`) : ''}` : 'Aún no has jugado esta temporada',
-      pts.length >= 2 ? miniCurve(pts) : null,
+    const streak = rankedStreak(hist);
+    const row = (ico, label, value, cls = '') => el('div', { class: `cp-temp-fila ${cls}` }, el('dt', {}, trazo(ico), el('span', { text: label })), el('dd', { text: value }));
+    $('cp-temp-cifras').replaceChildren(
+      row(CP_ICO.copa, 'Partidas jugadas', formatNumber(r.partidas)),
+      row(CP_ICO.espadas, 'Victorias', formatNumber(r.victorias), 'bien'),
+      row(CP_ICO.bandera, 'Derrotas', formatNumber(losses), 'mal'),
+      row(CP_ICO.barras, 'Victorias (%)', r.partidas ? `${pct} %` : '—'),
+      row(CP_ICO.diana, 'Puesto medio', avg ? `${avg.toFixed(1).replace('.', ',')}.º` : '—'),
+      row(CP_ICO.racha, 'Racha', streak.n ? `${streak.n} ${streak.sign > 0 ? (streak.n === 1 ? 'buena' : 'buenas') : streak.n === 1 ? 'mala' : 'malas'}` : '—', streak.n >= 2 ? (streak.sign > 0 ? 'bien' : 'mal') : ''),
+      row(CP_ICO.cima, 'Mejor rango', r.partidas && !inPlacement(r) ? rankOf(Math.max(r.mejor, r.puntos)).label : '—'),
     );
-    // Partidas: la última y los cinco últimos resultados en color
-    const last = hist[0];
-    set(
-      'partidas',
-      last ? `Última: ${last.abandono ? '🏳️ ' : ''}${last.puesto ? `${last.puesto}.º de ${last.de}` : '—'} · ${last.delta ? `${last.delta > 0 ? '+' : '−'}${Math.abs(last.delta)} PL` : 'colocación'} · ${haceTiempo(last.fecha)}` : 'Tus partidas aparecerán aquí',
-      hist.length ? el('span', { class: 'cp-ultimas' }, ...hist.slice(0, 5).reverse().map((h) => el('i', { class: resultClass(h), title: h.delta ? `${h.delta > 0 ? '+' : '−'}${Math.abs(h.delta)} PL` : '' }))) : null,
+    const pts = hist.slice(0, 20).map((h) => h.puntos).reverse();
+    $('cp-temp-curva').replaceChildren(...(pts.length >= 2 ? plChart(pts, 'ficha') : [el('p', { class: 'nota', text: 'Juega un par de clasificatorias y verás aquí la curva de tus puntos.' })]));
+  }
+
+  /** Tus últimas clasificatorias, en la ficha: insignia tras la partida, resultado, ±PL y cuándo. */
+  _renderLastGames(r) {
+    const hist = (r.historial || []).slice(0, 4);
+    const list = $('cp-ultimas');
+    if (!hist.length) {
+      list.replaceChildren(el('li', { class: 'cp-vacio' }, emptyState('⚔', 'Aún no hay clasificatorias', 'Tus partidas aparecerán aquí con el puesto y los puntos que ganes o pierdas.')));
+      return;
+    }
+    list.replaceChildren(
+      ...hist.map((h) => {
+        const won = !h.abandono && !h.anulada && h.puesto === 1;
+        const where = h.puesto ? `${h.puesto}.º de ${h.de}` : '—';
+        const title = h.anulada ? 'Anulada' : won ? 'Victoria' : h.abandono ? `Retirada · ${where}` : where;
+        const delta = h.anulada ? 'No cuenta' : h.delta ? `${h.delta > 0 ? '+' : '−'}${Math.abs(h.delta)} PL` : 'Colocación';
+        return el('li', { class: `cp-ult-fila ${resultClass(h)}` },
+          el('span', { class: 'cp-ult-insignia' }, badgeCanvas(h.puntos, 40)),
+          el('span', { class: 'cp-ult-textos' }, el('strong', { text: title }), el('b', { text: delta })),
+          el('span', { class: 'cp-ult-cuando' }, el('span', { text: h.tipo === 'sala' ? 'En línea' : 'Contra la IA' }), el('small', { text: haceTiempo(h.fecha) })));
+      }),
     );
-    // Mejores: tu puesto en la tabla de la temporada, o quién la lidera, y el podio
-    const L = this.ladder;
-    const rows = L.available ? L.rows.filter((x) => x.temporada === r.temporada) : [];
-    const mine = rows.findIndex((x) => x.id === L.myId);
-    set(
-      'mejores',
-      mine >= 0 ? `Vas ${mine + 1}.º de la temporada${this.queue === 'sala' ? ' (contra la IA)' : ''}` : rows.length ? `Líder: ${rows[0].nombre} · ${rankOf(rows[0].puntos).label}` : L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla aún no está disponible',
-      rows.length ? el('span', { class: 'cp-podio' }, ...rows.slice(0, 3).map((row) => badgeCanvas(row.puntos, 22))) : null,
+  }
+
+  /** Las ligas en una pista (las superadas, encendidas; la tuya, destacada) y el premio de la temporada. */
+  _renderLeagueTrack(r) {
+    const placing = inPlacement(r);
+    const cur = placing ? -1 : rankOf(r.puntos).index;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const node = (L, state, tip) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = Math.round(44 * dpr);
+      c.setAttribute('aria-hidden', 'true');
+      paintBadgeIn(c, L, 0);
+      const li = el('li', { class: `cp-pista-liga ${state}`, style: `--liga: ${(L ? L.color : UNRANKED.color).join(', ')}`, tabindex: '0', 'aria-label': tip }, c, el('i', { 'aria-hidden': 'true' }));
+      attachTip(li, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:rgb(${(L ? L.color : UNRANKED.color).join(',')})">${esc(L ? L.name : 'Sin clasificar')}</strong></div><p class="rt-linea ${state === 'superada' ? 'bien' : state === 'actual' ? 'oro' : ''}">${esc(tip)}</p>`);
+      return li;
+    };
+    $('cp-pista').replaceChildren(
+      node(null, placing ? 'actual' : 'superada', placing ? `Colocación: ${r.colocacion} de ${PLACEMENT_GAMES} partidas` : 'Colocación hecha'),
+      ...LEAGUES.map((L, i) => node(L, i === cur ? 'actual' : i < cur ? 'superada' : 'pendiente', i === cur ? 'Estás aquí' : i < cur ? `Superada · 🪙 ${formatNumber(seasonReward(L.base).coins)}` : `Por alcanzar · 🪙 ${formatNumber(seasonReward(L.base).coins)}`)),
     );
-    // Recompensas: lo que te llevas ahora mismo al acabar la temporada
+    // Tu siguiente objetivo: la colocación, la división de arriba o la cima
+    const k = rankOf(r.puntos);
+    const goal = placing ? null : nextGoal(r);
+    const frac = placing ? r.colocacion / PLACEMENT_GAMES : k.league.apex ? 1 : k.pl / 100;
+    const box = $('cp-meta');
+    box.style.setProperty('--liga', (placing ? UNRANKED.color : k.league.color).join(', '));
+    box.replaceChildren(
+      el('div', { class: 'cp-meta-linea' }, el('strong', { text: placing ? 'Colocación' : k.label }), el('span', { text: placing ? `${r.colocacion} de ${PLACEMENT_GAMES} partidas para entrar en tu liga` : goal ? `Faltan ${goal.need} PL para ${goal.label}` : 'La liga más alta: cada victoria suma' })),
+      el('div', { class: 'cp-meta-barra', 'aria-hidden': 'true' }, el('span', { style: `transform: scaleX(${Math.min(1, frac).toFixed(3)})` })),
+    );
+    // El premio: lo que te llevas ahora mismo al acabar la temporada (y lo que da la liga siguiente)
     const best = r.partidas && !placing ? rankOf(Math.max(r.mejor, r.puntos)) : null;
-    set(
-      'recompensas',
-      best ? `Te llevas 🪙 ${formatNumber(seasonReward(Math.max(r.mejor, r.puntos)).coins)} por llegar a ${best.league.name}` : placing ? 'Acaba la colocación y sabrás tu premio de temporada' : 'Monedas al acabar la temporada según tu mejor liga',
-      best ? el('span', { class: 'cp-premio-mini', style: `--liga: ${best.league.color.join(', ')}`, text: best.league.name }) : null,
+    const next = LEAGUES[best ? best.index + 1 : 0];
+    const text = best
+      ? `Por llegar a ${best.league.name}${next ? ` · en ${next.name}, 🪙 ${formatNumber(seasonReward(next.base).coins)}` : ''}`
+      : placing
+        ? 'Acaba la colocación y sabrás tu premio'
+        : 'Monedas según la mejor liga que alcances';
+    $('cp-premio').replaceChildren(
+      el('span', { class: 'cp-premio-ico', 'aria-hidden': 'true' }, trazo(CP_ICO.regalo)),
+      el('span', { class: 'cp-premio-textos' }, el('strong', { text: 'Recompensa de temporada' }), el('small', { text })),
+      el('b', { class: 'cp-premio-monedas', text: `🪙 ${formatNumber(seasonReward(best ? Math.max(r.mejor, r.puntos) : 0).coins)}`, title: best ? 'Lo que recibirás al acabar la temporada' : 'Lo que da la primera liga' }),
     );
-    // Cómo funcionan los PL: lo que te daría ganar y quedar el último
-    const prev = previewResults(r, this.queue === 'sala' ? 'sala' : 'ia');
-    const win = prev.rows[0].delta;
-    const lose = prev.rows[prev.rows.length - 1].delta;
-    const sg = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0');
-    set(
-      'guia',
-      placing ? `Colocación: con tu nivel de ahora entrarías en ${prev.estimate}` : `Si ganas ${sg(win)} PL · si quedas el último ${sg(lose)} PL`,
-      placing ? null : el('span', { class: 'cp-deltas' }, el('b', { class: 'sube', text: sg(win) }), el('b', { class: 'baja', text: sg(lose) })),
-    );
+  }
+
+  /** Amigos o clan, a la derecha: quién está en línea y un «+» para invitarle a tu escuadra. */
+  _renderFriendsPanel() {
+    const box = $('cp-amigos');
+    if (!box) return;
+    const o = { tab: this.cpList, asegurarSala: () => this._ensureParty(), abrirAmigos: () => this.openWindow('amigos'), abrirClan: () => this.go('clan'), invitarEnlace: () => this._openInvite(), avisar: (text, ok) => this._flash(text, ok) };
+    if (this.h.onSidePanel) this.h.onSidePanel(box, o);
+    else box.replaceChildren(el('p', { class: 'nota', text: 'Los amigos y los clanes están en la web de Trinchera, con tu cuenta.' }));
+  }
+
+  /** Crea tu escuadra en línea si aún no la hay (sin abrir la ventana de invitar). */
+  _ensureParty() {
+    if (this.party) return;
+    if (this.queue !== 'sala') this._setQueue('sala');
+    this.h.onPartyCreate?.();
   }
 
   /** Datos de tu tarjeta para presumir. */
@@ -2939,6 +3013,8 @@ export class Home {
       ia.title = sala ? 'En escuadra se juega en línea' : '';
     }
     $('cp-salir-grupo').hidden = !sala;
+    // «Jugar con amigos» crea tu escuadra (en línea) y abre la invitación; con escuadra o buscando, sobra
+    $('cp-con-amigos').hidden = !!sala || (this.queue === 'sala' && !!this.search);
     btn.hidden = false;
     const setBtn = (text, { primary = true, disabled = false } = {}) => {
       btn.textContent = text;
@@ -2951,7 +3027,7 @@ export class Home {
     if (this.queue === 'ia') {
       this._queueNote = `${mapLabel(RANKED_AI.mapSize)}, ${RANKED_AI.bots} naciones, perfil Clásico, contra la IA ${dif}. Cuenta tu puesto final; si te rindes, el puesto en que te retiras.`;
       $('cp-cola-nota').textContent = `🗺 ${mapLabel(RANKED_AI.mapSize)} · ${RANKED_AI.bots} naciones · IA ${dif}`;
-      extra(inPlacement(r) ? `Partidas de colocación: ${r.colocacion} de ${PLACEMENT_GAMES}` : 'La IA se ajusta a tu liga. Para ir con amigos, pulsa «+».');
+      extra(inPlacement(r) ? `Partidas de colocación: ${r.colocacion} de ${PLACEMENT_GAMES}` : 'La IA se ajusta a tu liga.');
       $('cp-buscando').hidden = true;
       setBtn('Buscar partida');
       return;
@@ -3151,9 +3227,9 @@ export class Home {
     const net = this.netKind;
     const netOk = net === 'claude' || net === 'mqtt' || net === 'local';
     $('cp-lider').hidden = !(sala && sala.isHost && others.length);
-    // En la cola contra la IA (sin escuadra) no hay huecos que invitar: la escuadra juega en línea
-    const soloIa = this.queue === 'ia' && !sala;
-    const key = JSON.stringify([soloIa, !!sala, !!hunt, netOk, net, others.map((p) => [p.peer, p.name, p.stale, p.host, p.level, p.banner, p.frame, p.title, p.nameColor, claims.get(p.peer)?.puntos ?? null])]);
+    // Los huecos se ven en las dos colas: desde la de la IA, invitar pasa a la de en línea (la escuadra juega en línea)
+    $('cp-huecos-izq').closest('.cp-escuadra')?.classList.toggle('sin-escuadra', !others.length);
+    const key = JSON.stringify([!!sala, !!hunt, netOk, net, others.map((p) => [p.peer, p.name, p.stale, p.host, p.level, p.banner, p.frame, p.title, p.nameColor, claims.get(p.peer)?.puntos ?? null])]);
     if (key === this._squadKey) return;
     this._squadKey = key;
     const seen = this._squadPeers;
@@ -3164,7 +3240,7 @@ export class Home {
       return memberCard(p, { points: pts, leader: !!p.host, fresh: !!seen && !seen.has(p.peer), onOpen: () => this.openPlayerCard({ ...p, rank: pts != null ? rankOf(pts).label : '' }, 'sala') });
     });
     const hint = !netOk ? (net === 'connecting' || net === undefined ? 'Conectando…' : 'Sin conexión') : hunt ? 'Buscando rivales' : '';
-    if (!soloIa) for (let i = cards.length; i < SQUAD - 1; i++) cards.push(emptySlot({ onInvite: () => this._openInvite(), disabled: !!hint, hint }));
+    for (let i = cards.length; i < SQUAD - 1; i++) cards.push(emptySlot({ onInvite: () => this._openInvite(), disabled: !!hint, hint }));
     // Los dos primeros, a tu izquierda (el primero, a tu lado); el resto, a tu derecha
     $('cp-huecos-izq').replaceChildren(...cards.slice(0, 2).reverse());
     $('cp-huecos-der').replaceChildren(...cards.slice(2));
@@ -3265,30 +3341,7 @@ export class Home {
     );
     // Gráfica: tus puntos tras cada partida (de la más antigua a la última)
     const pts = hist.slice(0, 20).map((h) => h.puntos).reverse();
-    const box = $('cp-grafica');
-    if (pts.length < 2) {
-      box.replaceChildren(el('p', { class: 'nota', text: 'Juega un par de clasificatorias para ver cómo evolucionan tus puntos.' }));
-      return;
-    }
-    const W = 320;
-    const H = 90;
-    const lo = Math.min(...pts);
-    const hi = Math.max(...pts);
-    const span = Math.max(40, hi - lo);
-    const y = (v) => H - 8 - ((v - lo) / span) * (H - 18);
-    const x = (i) => 6 + (i / (pts.length - 1)) * (W - 12);
-    const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('class', 'cp-curva');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Tus puntos en las últimas ${pts.length} partidas: de ${pts[0]} a ${pts[pts.length - 1]}`);
-    // Estirada a todo el ancho; el trazo, del mismo grosor
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.innerHTML = `<defs><linearGradient id="cp-relleno" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(242,179,61,0.35)"/><stop offset="1" stop-color="rgba(242,179,61,0)"/></linearGradient></defs>
-      <polygon points="${x(0)},${H} ${line} ${x(pts.length - 1)},${H}" fill="url(#cp-relleno)"/>
-      <polyline points="${line}" fill="none" stroke="#f2b33d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
-    box.replaceChildren(el('div', { class: 'cp-curva-cab' }, el('small', { text: 'Tus puntos' }), el('small', { text: `${pts[pts.length - 1] - pts[0] >= 0 ? '+' : '−'}${Math.abs(pts[pts.length - 1] - pts[0])} en ${pts.length - 1} partidas` })), svg);
+    $('cp-grafica').replaceChildren(...(pts.length >= 2 ? plChart(pts, 'ventana') : [el('p', { class: 'nota', text: 'Juega un par de clasificatorias para ver cómo evolucionan tus puntos.' })]));
   }
 
   /** Historial de clasificatorias: franja de color por resultado, puesto, cola y ±PL. */
@@ -3319,28 +3372,30 @@ export class Home {
     );
   }
 
-  /** Los mejores de la temporada (de la tabla global) con tu fila marcada. */
+  /** Los mejores de la temporada (de la tabla global): los cinco primeros y, si vas más abajo, tu fila. */
   _renderTop(r) {
     const box = $('cp-top');
     const L = this.ladder;
-    const rows = L.available ? L.rows.filter((x) => x.temporada === r.temporada).slice(0, 8) : [];
+    const all = L.available ? L.rows.filter((x) => x.temporada === r.temporada) : [];
+    const rows = all.slice(0, 5).map((row, i) => [row, i]);
+    const mine = all.findIndex((x) => x.id === L.myId);
+    if (mine >= 5) rows.push([all[mine], mine]);
     // La tabla global es la de la cola contra la IA (DEV07); la de en línea, cuando su resultado esté validado
-    const note = this.queue === 'sala' ? el('p', { class: 'nota cp-top-nota', text: 'Esta es la tabla de la cola contra la IA. La de en línea se publicará cuando su resultado se pueda validar en todos los clientes; tu rango en línea se guarda en tu perfil.' }) : null;
+    const note = this.queue === 'sala' ? el('p', { class: 'nota cp-top-nota', text: 'Tabla de la cola contra la IA: la de en línea se publicará cuando su resultado se pueda validar.' }) : null;
     if (!rows.length) {
-      box.replaceChildren(note || '', emptyState('🏅', L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla de la temporada aún no está disponible', L.available ? 'Juega una clasificatoria para estrenarla.' : L.error || 'Tu rango se guarda y sube a la tabla en cuanto haya conexión.'));
+      box.replaceChildren(emptyState('🏅', L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla de la temporada aún no está disponible', L.available ? 'Juega una clasificatoria para estrenarla.' : L.error || 'Tu rango se guarda y sube a la tabla en cuanto haya conexión.'));
       return;
     }
     box.replaceChildren(
-      note || '',
       el('ol', { class: 'cp-mejores' },
-        ...rows.map((row, i) => {
+        ...rows.map(([row, i]) => {
           const rk = rankOf(row.puntos);
-          return el('li', { class: row.id === L.myId ? 'yo' : '' },
+          return el('li', { class: `${row.id === L.myId ? 'yo' : ''}${i < 3 ? ` top${i + 1}` : ''}` },
             el('span', { class: 'cp-puesto', text: String(i + 1) }),
-            el('button', { type: 'button', class: 'celda-nacion celda-boton', title: 'Ver su ficha', onclick: () => this.openPlayerCard(row, 'rango') }, emblemCanvas(row.emblema, 22), el('strong', { text: row.nombre })),
-            el('span', { class: 'celda-rango' }, badgeCanvas(row.puntos, 18), el('span', { text: rk.label, style: `color: rgb(${rk.league.color.join(',')})` })),
-            el('span', { class: 'num', text: `${rk.pl} PL` }));
+            el('button', { type: 'button', class: 'celda-nacion celda-boton', title: 'Ver su ficha', onclick: () => this.openPlayerCard(row, 'rango') }, emblemCanvas(row.emblema, 26), el('strong', { text: row.nombre })),
+            el('span', { class: 'celda-rango', title: rk.label }, badgeCanvas(row.puntos, 20), el('span', { class: 'num', text: `${formatNumber(row.puntos)} PL` })));
         })),
+      note || '',
     );
   }
 
@@ -3365,11 +3420,7 @@ export class Home {
   setLadder(state) {
     this.ladder = { ...this.ladder, ...state };
     if (this.view === 'clasificacion' && this.table === 'rangos') this.renderTable();
-    if (this.view === 'competitivo') {
-      const r = this._queueRank();
-      this._sectionSummaries(r);
-      if (this._cpOpen.has('mejores')) this._renderTop(r);
-    }
+    if (this.view === 'competitivo') this._renderTop(this._queueRank());
   }
 
   _ranksTable() {
