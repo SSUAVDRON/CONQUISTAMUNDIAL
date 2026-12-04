@@ -332,6 +332,38 @@ export function rodar(box) {
 }
 
 /**
+ * El contorno de foco solo se enseña a quien navega con el teclado. Se marca
+ * `html.con-teclado` al usar Tab (o las flechas dentro de un control) y se
+ * quita al tocar o al pulsar con el ratón: así un toque en el móvil nunca deja
+ * el recuadro de foco del navegador (el azul), ni siquiera cuando el foco lo
+ * mueve el código (un diálogo que se abre, una ficha que se repinta). El resto
+ * lo hace el bloque «Toque limpio» de `css/estilo.css`.
+ */
+export function focoSoloConTeclado() {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  let on = false;
+  const set = (v) => {
+    if (v === on) return;
+    on = v;
+    root.classList.toggle('con-teclado', v);
+  };
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Tab') return set(true);
+      // Las flechas mueven el foco dentro de pestañas, filtros y listas (no en un campo de texto)
+      const k = e.key || '';
+      if (!(k.startsWith('Arrow') || k === 'Home' || k === 'End')) return;
+      const a = document.activeElement;
+      if (a && a !== document.body && !a.matches?.('input, textarea, select, canvas')) set(true);
+    },
+    true,
+  );
+  for (const ev of ['pointerdown', 'touchstart']) window.addEventListener(ev, () => set(false), { capture: true, passive: true });
+}
+
+/**
  * Onda al pulsar: un círculo que se abre desde el punto del toque, recortado
  * a la forma del botón. Va en una capa fija aparte (no toca los estilos del
  * botón: muchos están colocados con position o recortan sus brillos) y se

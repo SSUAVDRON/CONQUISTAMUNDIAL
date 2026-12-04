@@ -2,11 +2,12 @@
 // insignia, o «+» para invitar), la guía «Cómo funcionan los PL» con lo que te
 // daría tu próxima partida (calculado con tu rango) y el destello que cruza
 // tu insignia de vez en cuando.
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, UNRANKED, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
 import { drawEmblemFramed } from './icons.js';
 import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
 import { estClass } from './estandartes.js';
+import { TURNO, revestir } from './estandarte-rango.js';
 
 /** Plazas de una escuadra: tú y hasta 4 amigos. */
 export const SQUAD = 5;
@@ -76,29 +77,35 @@ function crestCanvas(points, px) {
 }
 
 /**
- * Tarjeta de un compañero de escuadra: su estandarte con emblema, nombre,
- * título y nivel; debajo, su insignia. `points` (o null, sin rango firmado).
+ * Tarjeta de un compañero de escuadra: su insignia y, colgando de ella, su
+ * estandarte (emblema, nombre, título y nivel) revestido con el metal de su
+ * liga. `points` (o null, sin rango firmado).
  */
 export function memberCard(p, { points = null, leader = false, fresh = false, onOpen = null } = {}) {
   // Sin puntos (aún en colocación, o sin rango firmado): medallón «?»
   const k = Number.isFinite(points) && points > 0 ? rankOf(points) : null;
   const banner = /^[a-z0-9-]{1,24}$/.test(p.banner || '') ? p.banner : 'noche';
   const state = p.stale ? ['Reconectando…', 'aviso'] : leader ? ['Líder', 'lider'] : ['En la escuadra', 'listo'];
+  const pano = el(
+    'div',
+    { class: `cp-hueco-est ${estClass(banner)}` },
+    leader ? el('span', { class: 'cp-hueco-corona', title: 'Líder de la escuadra', text: 'Líder' }) : null,
+    emblemCanvas(p.emblem, p.frame, 74),
+    el('strong', { class: 'cp-hueco-nombre', text: p.name, style: `color: ${nameColorOf({ colorNombre: p.nameColor, color: p.color })}` }),
+    p.title ? el('small', { class: 'cp-hueco-titulo', text: p.title }) : null,
+    el('span', { class: 'cp-hueco-nivel', text: `Nv ${p.level || 1}` }),
+  );
+  const rev = el('canvas', { class: 'cp-revestido', 'aria-hidden': 'true' });
   const li = el(
     'li',
-    { class: `cp-hueco miembro marco-liga liga-${k ? k.league.id : 'sin'}${fresh ? ' entra' : ''}${p.stale ? ' desconectado' : ''}`, style: `--liga: ${(k ? k.league.color : [196, 170, 120]).join(', ')}; --liga-osc: ${(k ? k.league.dark : [80, 66, 40]).join(', ')}`, tabindex: '0' },
-    el(
-      'div',
-      { class: `cp-hueco-est ${estClass(banner)}` },
-      leader ? el('span', { class: 'cp-hueco-corona', title: 'Líder de la escuadra', text: 'Líder' }) : null,
-      emblemCanvas(p.emblem, p.frame, 74),
-      el('strong', { class: 'cp-hueco-nombre', text: p.name, style: `color: ${nameColorOf({ colorNombre: p.nameColor, color: p.color })}` }),
-      p.title ? el('small', { class: 'cp-hueco-titulo', text: p.title }) : null,
-      el('span', { class: 'cp-hueco-nivel', text: `Nv ${p.level || 1}` }),
-    ),
-    el('div', { class: 'cp-hueco-rango' }, crestCanvas(points, 84), el('strong', { text: k ? k.label : 'Sin clasificar' })),
+    { class: `cp-hueco miembro marco-liga liga-${k ? k.league.id : 'sin'}${fresh ? ' entra' : ''}${p.stale ? ' desconectado' : ''}`, style: `--liga: ${(k ? k.league.color : UNRANKED.color).join(', ')}; --liga-osc: ${(k ? k.league.dark : UNRANKED.dark).join(', ')}`, tabindex: '0' },
+    // Su insignia arriba y, colgando de ella, su estandarte revestido con el metal de su liga
+    el('div', { class: 'cp-hueco-rango' }, crestCanvas(points, 84)),
+    el('div', { class: 'cp-asta' }, pano, rev),
+    el('strong', { class: 'cp-hueco-liga', text: k ? k.label : 'Sin clasificar' }),
     el('span', { class: `cp-hueco-estado ${state[1]}`, text: state[0] }),
   );
+  revestir(pano, rev, k ? LEAGUES.indexOf(k.league) : -1);
   if (onOpen) {
     li.classList.add('fila-boton');
     li.addEventListener('click', onOpen);
@@ -261,8 +268,10 @@ export class BadgeShine {
         this._wait(1500);
         return;
       }
-      if (now - this.last >= 32) {
-        this.last = now;
+      // (en el mismo turno que los brillos del estandarte: la pantalla se recompone una vez para los dos)
+      const turno = Math.floor(now / TURNO);
+      if (turno !== this.last) {
+        this.last = turno;
         // El destello: 1,1 s cada 4-6 s (entra despacio, cruza rápido y sale despacio)
         let shine = NaN;
         const k = (now - this.next) / 1100;

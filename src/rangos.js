@@ -8,10 +8,13 @@
 //   siguen sumando).
 // Así subir o bajar de división es solo sumar o restar.
 //
-// Las insignias son los emblemas de src/arte-rangos.js (uno por liga), con su
-// luz, su flotar y sus chispas cuando se animan (drawBadge con opts.t).
+// Las insignias son los emblemas de src/arte-rangos.js (uno por liga) y, sin
+// clasificar, el escudo del interrogante de src/insignia-fx.js. Cuando se
+// animan (drawBadge con opts.t) flotan, respira su luz y cada liga tiene sus
+// efectos propios (rayos, runas, ojos que arden…: los de insignia-fx.js).
 
 import { RANK_SPRITE, RANK_TILE } from './arte-rangos.js';
+import { SIN_TILE, arteSinClasificar, fxDelante, fxDetras } from './insignia-fx.js';
 
 export const LEAGUES = [
   { id: 'hierro', name: 'Hierro', base: 0, color: [150, 154, 162], dark: [62, 66, 74] },
@@ -24,6 +27,8 @@ export const LEAGUES = [
   { id: 'challenger', name: 'Challenger', base: 2800, apex: true, color: [255, 214, 120], dark: [34, 66, 150] },
 ];
 export const DIVISIONS = ['IV', 'III', 'II', 'I'];
+/** Colores de «sin clasificar» (colocación): el acero frío de su emblema. */
+export const UNRANKED = { color: [158, 186, 228], dark: [40, 50, 72] };
 export const PLACEMENT_GAMES = 5;
 export const SHIELD_GAMES = 3;
 export const MMR_START = 1000;
@@ -481,28 +486,23 @@ export function whenRankArt(fn) {
 // Lienzo de trabajo para el destello (solo sobre el dibujo, no sobre el fondo)
 let shineCanvas = null;
 
-// Chispas por liga: cuántas, sus colores y cómo suben (Oro en adelante)
-const SPARKS = [null, null, null, { n: 5, cols: [[255, 220, 120]] }, { n: 7, cols: [[120, 255, 220]] }, { n: 9, cols: [[150, 200, 255], [230, 245, 255]] }, { n: 12, cols: [[200, 130, 255], [255, 140, 250]] }, { n: 16, cols: [[255, 214, 110], [90, 180, 255], [255, 245, 200]] }];
-const hash = (i) => {
-  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-
 /**
  * Dibuja la insignia de una liga en (cx, cy) con alto `size`: el emblema de
  * la liga (Hierro… Challenger) y, si tiene división, una cinta con ella.
- * `league` null = sin rango (colocación: medallón gris con «?»).
+ * `league` null = sin clasificar (colocación): el escudo del interrogante y,
+ * con `opts.placement` (partidas de colocación jugadas), una cinta con cinco
+ * rombos que se van encendiendo.
  * `opts.shine` (0-1): una franja de luz que cruza el emblema (se repinta para
- * animarla). `opts.t` (segundos): insignia viva, que flota, respira su luz y,
- * desde Oro, suelta chispas; cuanto más alta la liga, más.
+ * animarla). `opts.t` (segundos): insignia viva, que flota, respira su luz y
+ * despliega los efectos de su liga (insignia-fx.js).
  */
 export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
   const s = size / 100;
   const tier = league ? Math.max(0, LEAGUES.indexOf(league)) : -1;
-  const img = league ? rankArt() : null;
+  const img = league ? rankArt() : arteSinClasificar();
   const t = Number(opts.t);
   const live = Number.isFinite(t);
-  const L = league || { color: [150, 158, 174], dark: [52, 58, 72] };
+  const L = league || UNRANKED;
   const C = L.color;
   const lite = mix(C, 0.55);
   ctx.save();
@@ -510,8 +510,8 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
   ctx.scale(s, s);
 
   // ---- Luz detrás (respira si está viva)
-  if (league) {
-    const k = 0.1 + tier * 0.045 + (live ? 0.08 * Math.sin(t * 2.1) : 0);
+  {
+    const k = (league ? 0.1 + tier * 0.045 : 0.07) + (live ? 0.08 * Math.sin(t * 2.1) : 0);
     const g = ctx.createRadialGradient(0, -6, 6, 0, -6, 74);
     g.addColorStop(0, rgb(C, Math.max(0, k)));
     g.addColorStop(1, rgb(C, 0));
@@ -521,61 +521,54 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
     ctx.fill();
   }
   const bob = live ? Math.sin(t * 1.7) * 2.2 : 0;
+  if (live && img) fxDetras(ctx, tier, t);
+  // ---- Sombra de la pieza sobre el fondo (insignias grandes: `opts.sombra`)
+  if (opts.sombra && img) {
+    const g = ctx.createRadialGradient(0, 6, 20, 0, 6, 66);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+    g.addColorStop(0.7, 'rgba(0, 0, 0, 0.3)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 6, 66, 0, TAU);
+    ctx.fill();
+  }
 
   if (img) {
-    // ---- Emblema
-    const T = RANK_TILE;
+    // ---- Emblema (una casilla de la tira de ligas, o el de «sin clasificar»)
+    const T = league ? RANK_TILE : SIN_TILE;
+    const sx = league ? tier * T : 0;
     const box = 128;
     const x = -box / 2;
     const y = -70 + bob;
-    ctx.drawImage(img, tier * T, 0, T, T, x, y, box, box);
+    ctx.drawImage(img, sx, 0, T, T, x, y, box, box);
     // ---- Destello (solo sobre el dibujo)
     const shine = Number(opts.shine);
     if (shine >= 0 && shine <= 1 && typeof document !== 'undefined') {
+      const S = RANK_TILE;
       if (!shineCanvas) {
         shineCanvas = document.createElement('canvas');
-        shineCanvas.width = shineCanvas.height = T;
+        shineCanvas.width = shineCanvas.height = S;
       }
       const sc = shineCanvas.getContext('2d');
       sc.globalCompositeOperation = 'source-over';
-      sc.clearRect(0, 0, T, T);
-      sc.drawImage(img, tier * T, 0, T, T, 0, 0, T, T);
+      sc.clearRect(0, 0, S, S);
+      sc.drawImage(img, sx, 0, T, T, 0, 0, S, S);
       sc.globalCompositeOperation = 'source-in';
-      const bx = -0.35 * T + shine * 1.7 * T;
-      const g = sc.createLinearGradient(bx - T * 0.2, 0, bx + T * 0.2, T * 0.6);
+      const bx = -0.35 * S + shine * 1.7 * S;
+      const g = sc.createLinearGradient(bx - S * 0.2, 0, bx + S * 0.2, S * 0.6);
       g.addColorStop(0, 'rgba(255, 255, 255, 0)');
       g.addColorStop(0.5, 'rgba(255, 250, 235, 0.55)');
       g.addColorStop(1, 'rgba(255, 255, 255, 0)');
       sc.fillStyle = g;
-      sc.fillRect(0, 0, T, T);
+      sc.fillRect(0, 0, S, S);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(shineCanvas, x, y, box, box);
       ctx.restore();
     }
-    // ---- Chispas que suben (Oro en adelante, si está viva)
-    const sp = live ? SPARKS[tier] : null;
-    if (sp) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < sp.n; i++) {
-        const speed = 0.16 + hash(i) * 0.14;
-        const ph = (hash(i + 50) + t * speed) % 1;
-        const px = (hash(i + 9) - 0.5) * 104 + Math.sin(t * 1.3 + i) * 5;
-        const py = 44 - ph * 112;
-        const a = Math.sin(ph * Math.PI) * (0.55 + 0.35 * hash(i + 3));
-        const r = 1.1 + hash(i + 7) * (tier >= 6 ? 2.4 : 1.6);
-        const col = sp.cols[i % sp.cols.length];
-        const g = ctx.createRadialGradient(px, py, 0, px, py, r * 3);
-        g.addColorStop(0, rgb(col, a));
-        g.addColorStop(1, rgb(col, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(px, py, r * 3, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    // ---- Lo propio de cada liga, por delante (chispas, centelleos, ojos, órbitas)
+    if (live) fxDelante(ctx, tier, t, bob);
   } else {
     // ---- Medallón sencillo (colocación, o mientras cargan los emblemas)
     const D = L.dark;
@@ -623,8 +616,63 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
     ctx.fillText(mark, 0, -2 + bob);
   }
 
-  // ---- Cinta con la división
+  // ---- Cinta: la división o, sin clasificar, las partidas de colocación jugadas
   const label = league && div ? DIVISIONS[4 - div] : '';
+  const hechas = league ? NaN : Number(opts.placement);
+  if (Number.isFinite(hechas)) {
+    const y = 47;
+    const half = 34;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.moveTo(-half, y - 1);
+    ctx.lineTo(half, y - 1);
+    ctx.lineTo(half + 4, y + 6);
+    ctx.lineTo(half, y + 13);
+    ctx.lineTo(-half, y + 13);
+    ctx.lineTo(-half - 4, y + 6);
+    ctx.closePath();
+    const rib = ctx.createLinearGradient(0, y - 1, 0, y + 13);
+    rib.addColorStop(0, 'rgb(46, 55, 76)');
+    rib.addColorStop(1, 'rgb(16, 20, 31)');
+    ctx.fillStyle = rib;
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(196, 210, 236, 0.75)';
+    ctx.stroke();
+    for (let i = 0; i < PLACEMENT_GAMES; i++) {
+      const px = (i - (PLACEMENT_GAMES - 1) / 2) * 12.4;
+      const on = i < hechas;
+      // La siguiente por jugar late (si la insignia está viva)
+      const next = live && i === hechas ? 0.5 + 0.5 * Math.sin(t * 3.2) : 0;
+      ctx.beginPath();
+      ctx.moveTo(px, y + 1.6);
+      ctx.lineTo(px + 4.2, y + 6);
+      ctx.lineTo(px, y + 10.4);
+      ctx.lineTo(px - 4.2, y + 6);
+      ctx.closePath();
+      if (on) {
+        const g = ctx.createLinearGradient(px, y + 1.6, px, y + 10.4);
+        g.addColorStop(0, 'rgb(255, 255, 255)');
+        g.addColorStop(1, 'rgb(150, 200, 255)');
+        ctx.save();
+        ctx.shadowColor = 'rgba(150, 205, 255, 0.95)';
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = `rgba(${Math.round(9 + 120 * next)}, ${Math.round(12 + 150 * next)}, ${Math.round(20 + 190 * next)}, 1)`;
+        ctx.fill();
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = `rgba(150, 166, 196, ${0.55 + 0.4 * next})`;
+        ctx.stroke();
+      }
+    }
+  }
   if (label) {
     const D = L.dark;
     const y = 47;
@@ -675,7 +723,7 @@ export function badgeCanvas(r, px = 48, doc = typeof document !== 'undefined' ? 
 export function paintBadge(c, r) {
   const placing = typeof r === 'object' && r && inPlacement(r);
   const k = rankOf(typeof r === 'number' ? r : r ? r.puntos : 0);
-  paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div);
+  paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div, placing && c.width >= 96 ? { placement: r.colocacion } : {});
 }
 
 /**

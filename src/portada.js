@@ -2,7 +2,7 @@
 // el relieve del juego y nada encima (como un cartel). Cada vista (un recorte
 // del mundo) se pinta una vez y se guarda; con setCrop pasa a otra región con
 // un fundido. No hay animación continua: solo se dibuja al cambiar.
-import { paintMapPreview, SEA } from './terreno.js';
+import { paintMapPreviewSteps, SEA } from './terreno.js';
 
 /**
  * Lo mínimo de la región que se ve a lo largo (fracción): el mapa de la
@@ -82,6 +82,7 @@ export class CoverArt {
     this.on = false; // ¿se ve el inicio? (si no, sin fundidos)
     this.views = new Map(); // recorte → lienzo ya pintado (los últimos)
     this.fade = null; // { from: lienzo, t0 } mientras se funde con la anterior
+    this._prep = null; // { key, it }: la vista que se está pintando a ratos, de fondo
     this.crop = crop || { x0: 0.415, x1: 0.655, y0: 0.085 };
     this.view = this._viewFor(this.crop);
     this.draw();
@@ -96,6 +97,7 @@ export class CoverArt {
     this.canvas.width = W;
     this.canvas.height = H;
     this.views.clear();
+    this._prep = null;
     this.fade = null;
     if (crop) this.crop = crop;
     this.view = this._viewFor(this.crop);
@@ -117,16 +119,47 @@ export class CoverArt {
       this.views.set(key, v);
       return v;
     }
-    v = this._build(crop);
+    // Si se estaba pintando de fondo, se acaba ahora lo que le falte
+    const prep = this._prep && this._prep.key === key ? this._prep : null;
+    if (prep) this._prep = null;
+    const it = prep ? prep.it : this._buildSteps(crop, 1 << 30);
+    let r;
+    do r = it.next();
+    while (!r.done);
+    return this._keep(key, r.value);
+  }
+
+  _keep(key, v) {
     this.views.set(key, v);
     // Se guardan las 3 últimas (la que se ve, la anterior y la siguiente)
     while (this.views.size > 3) this.views.delete(this.views.keys().next().value);
     return v;
   }
 
-  /** Pinta ya la vista de un recorte, sin enseñarla (para que el cambio luego sea instantáneo). */
+  /**
+   * Pinta la vista de un recorte sin enseñarla (para que el cambio luego sea
+   * instantáneo), a ratos y cuando el navegador no tiene nada que hacer: de
+   * golpe eran un par de fotogramas perdidos en un móvil.
+   */
   prepare(crop) {
-    if (crop) this._viewFor(crop);
+    if (!crop) return;
+    const key = this._key(crop);
+    if (this.views.has(key) || this._prep?.key === key) return;
+    const prep = { key, it: this._buildSteps(crop) };
+    this._prep = prep;
+    const rato = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 300 }) : setTimeout(fn, 16));
+    const sigue = (dl) => {
+      if (this._prep !== prep) return; // ya hay otra, o la acabó `_viewFor`
+      const tope = dl && typeof dl.timeRemaining === 'function' && !dl.didTimeout ? Math.max(3, Math.min(10, dl.timeRemaining() - 1)) : 6;
+      const t0 = performance.now();
+      let r;
+      do r = prep.it.next();
+      while (!r.done && performance.now() - t0 < tope);
+      if (!r.done) return rato(sigue);
+      this._prep = null;
+      this._keep(key, r.value);
+    };
+    rato(sigue);
   }
 
   /** Pasa a otro recorte con un fundido de la imagen anterior. */
@@ -146,8 +179,8 @@ export class CoverArt {
     this._kick();
   }
 
-  /** El relieve del recorte (lo que cae fuera del mundo es el mismo mar, sin costura). */
-  _build(crop) {
+  /** El relieve del recorte (lo que cae fuera del mundo es el mismo mar, sin costura); para cada `filas` filas. */
+  *_buildSteps(crop, filas = 8) {
     const { canvas, data } = this;
     const W = canvas.width;
     const H = canvas.height;
@@ -171,9 +204,9 @@ export class CoverArt {
       const part = document.createElement('canvas');
       part.width = Math.max(1, Math.round((ix1 - ix0) * k));
       part.height = Math.max(1, Math.round((iy1 - iy0) * k));
-      paintMapPreview(part, data, [ix0, iy0, ix1, iy1]);
+      yield* paintMapPreviewSteps(part, data, [ix0, iy0, ix1, iy1], filas);
       ctx.drawImage(part, Math.round((ix0 - x0) * k), Math.round((iy0 - y0) * k));
-    } else paintMapPreview(base, data, [x0, y0, x1, y0 + cropH]);
+    } else yield* paintMapPreviewSteps(base, data, [x0, y0, x1, y0 + cropH], filas);
     return base;
   }
 

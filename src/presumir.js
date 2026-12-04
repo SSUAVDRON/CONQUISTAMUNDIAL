@@ -2,7 +2,7 @@
 // las historias y los chats del móvil) para compartirla o guardarla. Lleva tu
 // insignia grande con la luz de tu liga, tu liga y tus PL, tu emblema, tu
 // nombre y las cifras de la temporada. Se dibuja en el momento (no se guarda).
-import { PLACEMENT_GAMES, drawBadge, inPlacement, rankOf, rankArtReady, whenRankArt } from './rangos.js';
+import { PLACEMENT_GAMES, UNRANKED, drawBadge, inPlacement, rankOf, rankArtReady, whenRankArt } from './rangos.js';
 import { drawEmblemFramed } from './icons.js';
 
 const W = 1080;
@@ -62,7 +62,7 @@ export async function rankCard(d) {
   const placing = inPlacement(r);
   const k = rankOf(r.puntos);
   await ready(!placing);
-  const col = placing ? [196, 170, 120] : k.league.color;
+  const col = placing ? UNRANKED.color : k.league.color;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -139,7 +139,7 @@ export async function rankCard(d) {
   text(ctx, d.temporada, cx, 212, { font: '600 {px} system-ui, sans-serif', size: 24, color: 'rgba(225, 218, 245, 0.8)' });
 
   // La insignia, grande (con su cinta de división debajo)
-  drawBadge(ctx, cx, cy, 470, placing ? null : k.league, placing ? 0 : k.div, { shine: NaN, t: 0 });
+  drawBadge(ctx, cx, cy, 470, placing ? null : k.league, placing ? 0 : k.div, { shine: NaN, t: 0, ...(placing ? { placement: r.colocacion } : {}) });
 
   // Tu liga y tus PL, con su barra
   const label = placing ? 'SIN CLASIFICAR' : k.label.toUpperCase();

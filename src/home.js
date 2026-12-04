@@ -8,7 +8,7 @@ import { loadMapData, mapReady } from './mapas-carga.js';
 import { configSummary, replayPlan } from './repeticion.js';
 import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
-import { paintMapPreview } from './terreno.js';
+import { paintMapPreview, paintMapPreviewSteps } from './terreno.js';
 import { CoverArt, coverSpot, regionCrop } from './portada.js';
 import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
@@ -25,7 +25,7 @@ import { abrirPorton, portonActivo, saltarPorton } from './porton.js';
 import { abrirGuia } from './guia.js';
 import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
@@ -47,6 +47,7 @@ import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
 import { estClass } from './estandartes.js';
+import { revestir } from './estandarte-rango.js';
 import { PublicasUI } from './publicas-ui.js';
 import { publicCounts, publicNow } from './publicas.js';
 
@@ -132,6 +133,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Competitivo', title: 'Estandartes de cada liga', text: 'En Competitivo tu insignia va arriba y de ella cuelga tu estandarte, ahora con un marco del material de tu liga: hierro forjado, bronce batido, plata, oro, platino, diamante… con brillos que van a más con el rango, hasta las llamas de Challenger (también en tu escuadra). «Sin clasificar» estrena emblema y cada insignia tiene su propia animación. Además, el menú va más suelto: lo pesado se prepara a ratos, sin tirones, y en el móvil ya no sale el recuadro azul al pulsar.', art: 0 },
   { tag: 'Competitivo', title: 'El portón de Competitivo', text: 'Tu rango ya se ve en la portada, en una placa con tu insignia, tus PL y lo que te falta para subir. Al entrar en Competitivo se cierra un portón con tu insignia en el sello y se abre de par en par, y dentro suena una banda sonora nueva, más épica, con cuerdas, timbales y metales (también en las clasificatorias). Y la tienda estrena aspecto: se desliza hacia abajo por categorías, con cintas de color, fichas grandes con relieve, pegatinas de descuento y todo con más vida.', art: 0 },
   { tag: 'Novedad', title: 'Menú más limpio y murallas que crecen', text: 'El menú va más ligero: cada sección es una sola página (lo demás se abre en una ventana), la tienda cabe en una pantalla y la barra de secciones es nueva, con cinco apartados. El Arsenal ahora se despliega aquí, en la portada. En la partida, las murallas de tu ayuntamiento nacen pequeñas, alrededor del edificio, y se amplían con cada nivel.', art: 1 },
   { tag: 'Competitivo', title: 'Presume de tu rango', text: 'La página de Competitivo es más vistosa: tu insignia entra con un fogonazo, tus PL suben a la vista y tus cifras van en fichas (con tu racha 🔥). «Presumir» crea una tarjeta con tu rango para compartirla o guardarla. Lo demás (ligas, temporada, partidas, mejores, recompensas y cómo se ganan los PL) va plegado con un resumen: tócalo para abrirlo.', art: 0 },
@@ -257,18 +259,30 @@ function whenMaps(fn, id = 'mundo') {
   loadMapData(id).then(fn, () => setTimeout(() => whenMaps(fn, id), 2000));
 }
 function decodePreview(id) {
+  const it = decodePreviewSteps(id);
+  let r;
+  do r = it.next();
+  while (!r.done);
+  return r.value;
+}
+/** Lo mismo, con una parada tras cada parte (terreno, relieve y ríos): para hacerlo de fondo sin tirón. */
+function* decodePreviewSteps(id) {
   const data = REAL_MAP_DATA[id];
   const { w, h } = data;
   const terrain = new Uint8Array(w * h);
   const bin = atob(data.rle);
+  yield;
   for (let k = 0, i = 0; k < bin.length; k++) {
     const b = bin.charCodeAt(k);
     terrain.fill(b >> 6, i, i + (b & 63) + 1);
     i += (b & 63) + 1;
   }
+  yield;
   const mid = data.lat ? (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180 : 0;
   const tileKm = data.lon ? ((data.lon[1] - data.lon[0]) * 111 * Math.max(0.3, Math.cos(mid))) / w : 5;
-  return { w, h, terrain, relief: data.relief ? decodeRelief(data.relief) : null, tileKm, countries: data.countries, lat: data.lat || null, river: markRivers(w, h, terrain, RIVERS[id] || []) };
+  const relief = data.relief ? decodeRelief(data.relief) : null;
+  yield;
+  return { w, h, terrain, relief, tileKm, countries: data.countries, lat: data.lat || null, river: markRivers(w, h, terrain, RIVERS[id] || []) };
 }
 function realPreviewData(id) {
   let d = realCache.get(id);
@@ -346,18 +360,45 @@ function landTilesOf(id) {
 }
 
 /** Miniatura de un mapa (real o aleatorio con semilla fija) con el mismo estilo que la partida. */
+function thumbData(id) {
+  if (REAL_MAP_DATA[id]) return realCache.get(id) || decodePreview(id);
+  const size = MAP_SIZES[id];
+  const map = generateMap(Math.round(size.w / (3 * RES)), Math.round(size.h / (3 * RES)), 7 + Object.keys(MAP_SIZES).indexOf(id));
+  return { w: map.width, h: map.height, terrain: map.terrain, relief: map.relief, tileKm: map.tileKm * 3, river: map.river };
+}
 function mapThumb(id, width = 168) {
-  let data;
-  if (REAL_MAP_DATA[id]) data = realCache.get(id) || decodePreview(id);
-  else {
-    const size = MAP_SIZES[id];
-    const map = generateMap(Math.round(size.w / (3 * RES)), Math.round(size.h / (3 * RES)), 7 + Object.keys(MAP_SIZES).indexOf(id));
-    data = { w: map.width, h: map.height, terrain: map.terrain, relief: map.relief, tileKm: map.tileKm * 3, river: map.river };
-  }
-  const height = Math.round((width * data.h) / data.w);
-  const c = el('canvas', { width, height, 'aria-hidden': 'true' });
+  const data = thumbData(id);
+  const c = el('canvas', { width, height: Math.round((width * data.h) / data.w), 'aria-hidden': 'true' });
   paintMapPreview(c, data);
   return c;
+}
+/** Un rato libre del navegador: resuelve con los milisegundos que se pueden gastar. */
+const freeTime = () =>
+  new Promise((resolve) => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback((d) => resolve(d.didTimeout ? 6 : Math.max(3, Math.min(10, d.timeRemaining() - 1))), { timeout: 300 });
+    else setTimeout(() => resolve(6), 16);
+  });
+/**
+ * La miniatura pintada a ratos (las que se hacen de fondo, sin prisa): primero
+ * los datos del mapa y luego el pintado, unas filas en cada rato libre. Sale
+ * la misma imagen que de golpe.
+ */
+async function mapThumbIdle(id, width) {
+  let data = REAL_MAP_DATA[id] ? realCache.get(id) : thumbData(id);
+  if (!data) {
+    const pasos = decodePreviewSteps(id);
+    for (let r = pasos.next(); !(data = r.value); r = pasos.next()) await freeTime();
+  }
+  const c = el('canvas', { width, height: Math.round((width * data.h) / data.w), 'aria-hidden': 'true' });
+  const it = paintMapPreviewSteps(c, data, null, 6);
+  for (;;) {
+    const ms = await freeTime();
+    const t0 = performance.now();
+    let r;
+    do r = it.next();
+    while (!r.done && performance.now() - t0 < ms);
+    if (r.done) return c;
+  }
 }
 
 /**
@@ -395,18 +436,26 @@ function thumbSource(id, width) {
   }
   return src;
 }
+/** Como `thumbSource`, pero si hay que pintarla se pinta a ratos (y si entre tanto alguien la pintó de golpe, vale esa). */
+async function thumbSourceIdle(id, width) {
+  const key = `${id}:${width}`;
+  if (thumbCache.has(key)) return thumbCache.get(key);
+  const c = await mapThumbIdle(REAL_MAP_DATA[id] || MAP_SIZES[id] ? id : 'mundo', width);
+  if (!thumbCache.has(key)) thumbCache.set(key, c);
+  return thumbCache.get(key);
+}
 /**
  * La miniatura, cuando se pueda: con el mapa ya en memoria (o uno aleatorio)
  * se pinta; si no, se escala la ya hecha del paquete; y si tampoco hay, se
  * espera al mapa.
  */
 async function thumbSourceAsync(id, width) {
-  if (thumbNow(id, width)) return thumbSource(id, width);
+  if (thumbNow(id, width)) return thumbSourceIdle(id, width);
   const img = await miniImage(id);
-  if (thumbNow(id, width)) return thumbSource(id, width);
+  if (thumbNow(id, width)) return thumbSourceIdle(id, width);
   if (!img) {
     await new Promise((resolve) => whenMaps(resolve, id));
-    return thumbSource(id, width);
+    return thumbSourceIdle(id, width);
   }
   const c = el('canvas', { width, height: Math.round(width * thumbRatio(id)), 'aria-hidden': 'true' });
   const ctx = c.getContext('2d');
@@ -1396,10 +1445,10 @@ export class Home {
     // (se abre a los 0,72 s y la llamada dura algo menos de dos)
     this.h.menuMood?.('liga', { en: 2.6 });
     abrirPorton({
-      color: placing ? [233, 185, 85] : k.league.color,
+      color: placing ? UNRANKED.color : k.league.color,
       titulo: 'Competitivo',
       sub: placing ? 'Colocación' : k.label,
-      pintar: (c) => paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div, { y: 0.53, h: 0.9 }),
+      pintar: (c) => paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div, { y: placing ? 0.5 : 0.53, h: placing ? 0.84 : 0.9, ...(placing ? { placement: r.colocacion } : {}) }),
       alCerrar: enter,
       alAbrir: () => {
         this._gateEntering = false;
@@ -2486,7 +2535,7 @@ export class Home {
     if (!box || !r || !$('plr-liga')) return;
     const placing = inPlacement(r);
     const k = rankOf(r.puntos);
-    const col = placing ? [196, 170, 120] : k.league.color;
+    const col = placing ? UNRANKED.color : k.league.color;
     box.style.setProperty('--liga', col.join(', '));
     box.classList.toggle('en-colocacion', placing);
     paintBadgeIn($('plr-insignia'), placing ? null : k.league, placing ? 0 : k.div, { y: 0.53, h: 0.92 });
@@ -2527,7 +2576,7 @@ export class Home {
     const r = this.profile.rango;
     const placing = inPlacement(r);
     const k = rankOf(r.puntos);
-    return (ctx, cx, cy, size) => drawBadge(ctx, cx, cy, size, placing ? null : k.league, placing ? 0 : k.div);
+    return (ctx, cx, cy, size) => drawBadge(ctx, cx, cy, size, placing ? null : k.league, placing ? 0 : k.div, placing ? { placement: r.colocacion } : {});
   }
 
   // ------------------------------------------------------- competitivo
@@ -2559,10 +2608,11 @@ export class Home {
     $('cp-nivel').textContent = `Nivel ${levelInfo(p.xp).level}`;
     // El rango: insignia grande con su luz (y un destello que la cruza), liga, PL y victorias
     const big = $('cp-insignia');
-    this._shine.set((ctx, shine, t) => drawBadge(ctx, big.width / 2, big.height * 0.54, big.height * 0.72, placing ? null : k.league, placing ? 0 : k.div, { shine: placing ? NaN : shine, t }));
+    // (el lienzo es 1,6 veces la caja de la insignia: los rayos y las chispas tienen sitio alrededor)
+    this._shine.set((ctx, shine, t) => drawBadge(ctx, big.width / 2, big.height * 0.525, big.height * 0.45, placing ? null : k.league, placing ? 0 : k.div, { shine, t, sombra: true, ...(placing ? { placement: r.colocacion } : {}) }));
     if (!placing) whenRankArt(() => this._shine.set(this._shine.draw));
     this._rankMotion(r, placing, k);
-    const col = placing ? [196, 170, 120] : k.league.color;
+    const col = placing ? UNRANKED.color : k.league.color;
     const band = document.querySelector('.cp-portada');
     band.style.setProperty('--liga', col.join(', '));
     // (doc-2.4) Tu tarjeta con el marco de tu liga, como las de tu escuadra
@@ -2570,6 +2620,8 @@ export class Home {
     yo.className = `cp-yo marco-liga liga-${placing ? 'sin' : k.league.id}`;
     yo.style.setProperty('--liga', col.join(', '));
     yo.style.setProperty('--liga-osc', (placing ? [80, 66, 40] : k.league.dark).join(', '));
+    // El estandarte, revestido con el metal y los adornos de la liga (cuelga bajo la insignia)
+    revestir($('cp-comandante'), $('cp-revestido'), placing ? -1 : LEAGUES.indexOf(k.league));
     band.classList.toggle('en-colocacion', placing);
     $('cp-cola-rango').textContent = this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA';
     $('cp-liga').textContent = placing ? 'Sin clasificar' : k.label;
@@ -4608,7 +4660,7 @@ export class Home {
         {
           // (doc-2.4) En la sala clasificatoria, cada fila con el marco de su liga
           class: `${p.isMe ? 'yo' : ''}${p.stale ? ' desconectado' : ''}${fresh ? ' entra' : ''}${pop ? ' pop' : ''}${rankedRoom ? ` marco-liga liga-${rk ? rk.league.id : 'sin'}` : ''} fila-boton`,
-          style: rankedRoom ? `--liga: ${(rk ? rk.league.color : [196, 170, 120]).join(', ')}; --liga-osc: ${(rk ? rk.league.dark : [80, 66, 40]).join(', ')}` : null,
+          style: rankedRoom ? `--liga: ${(rk ? rk.league.color : UNRANKED.color).join(', ')}; --liga-osc: ${(rk ? rk.league.dark : UNRANKED.dark).join(', ')}` : null,
           tabindex: '0',
           onclick: card,
           onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), card()),

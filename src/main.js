@@ -41,7 +41,7 @@ import { Sound } from './sonido.js';
 import { Minimap } from './minimapa.js';
 import { PARTICLES, applyPreset, fixedDpr } from './ajustes.js';
 import { presetPicker, syncPresetPicker } from './ajustes-ui.js';
-import { abrirDialogo, cerrarDialogo, hayDialogo, ondasAlPulsar } from './movimiento.js';
+import { abrirDialogo, cerrarDialogo, focoSoloConTeclado, hayDialogo, ondasAlPulsar } from './movimiento.js';
 import { TAP_RADIUS_MAX, TAP_RADIUS_PX, nearestTileOf, resolveTap } from './toque.js';
 import { installGlobalHandlers, reportError, setErrorContext, setErrorNotifier } from './errores.js';
 import { abrirGuia } from './guia.js';
@@ -3277,6 +3277,7 @@ function whenBooted(fn) {
 }
 async function boot() {
   const loader = bootLoader();
+  focoSoloConTeclado(); // sin recuadro de foco al tocar: solo con el teclado
   ondasAlPulsar(); // la onda dorada al pulsar los botones
   // Sonido: la música espera al menú; si el navegador ya deja sonar (o hay un
   // toque durante la carga), suena el tono de carga
@@ -3373,7 +3374,12 @@ if (typeof window !== 'undefined') {
 function prewarmWorld() {
   const free = () => !state.game && !state.loading;
   const STOP = Symbol('parar');
-  /** Hasta el siguiente rato libre (y con el menú quieto un momento). */
+  /**
+   * Hasta el siguiente rato libre (y con el menú quieto un momento). Se cumple
+   * con los milisegundos que se pueden gastar en él: lo que le sobra al
+   * fotograma (entre 3 y 10); si el navegador no encuentra hueco, un rato
+   * corto cada 300 ms, para que en un equipo justo también se acabe.
+   */
   const pausa = () =>
     new Promise((ok, no) => {
       const go = () => {
@@ -3381,8 +3387,8 @@ function prewarmWorld() {
         const busy = () => document.hidden || performance.now() - lastTouch < 600;
         if (busy()) return setTimeout(go, 250);
         // (se vuelve a mirar al llegar el rato libre: puede haberse tocado algo mientras se esperaba)
-        const run = () => (!free() ? no(STOP) : busy() ? go() : ok());
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1200 });
+        const run = (d) => (!free() ? no(STOP) : busy() ? go() : ok(d && !d.didTimeout ? Math.max(3, Math.min(10, d.timeRemaining() - 1)) : 6));
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 300 });
         else setTimeout(run, 50);
       };
       go();

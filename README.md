@@ -11,6 +11,63 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Estandartes de liga, insignias animadas, toque limpio y portada sin tirones (4-dic-2026).**
+
+Solo interfaz y rendimiento: las reglas (`doc-2.11`) y la simulación no cambian
+(el mapa sale idéntico bit a bit; ver abajo).
+
+- **Competitivo: la insignia arriba y el estandarte revestido**
+  (`src/estandarte-rango.js`, `Home.renderCompetitive`, `memberCard`): tu
+  insignia va arriba, algo más pequeña, y de ella cuelga el estandarte con tu
+  emblema y tu nombre, ahora con un **revestimiento del material de tu liga**
+  dibujado en un lienzo encima: marco, cenefa superior, remates, punta y joyas
+  propios de cada una (`LIGAS`: sin clasificar en acero, hierro forjado con
+  picaduras y óxido, bronce batido con pátina, plata pulida con filete grabado,
+  oro bruñido, platino satinado, diamante en facetas, amatista con vetas y, en
+  Challenger, oro con esmalte azul). Los cantos se biselan desde la máscara de
+  la pieza (`pieza`) y la textura sale de un generador con semilla fija
+  (`textura`), así que cada estandarte es siempre igual. Se guarda por liga,
+  forma (banderín en el ordenador, ficha en el móvil), tamaño y densidad de
+  pantalla. Las tarjetas de la escuadra llevan lo mismo.
+- **Brillos que crecen con el rango** (`BRILLOS`): una capa animada encima del
+  revestimiento, recortada con su máscara para que la luz solo toque el metal.
+  En las ligas bajas, un barrido de luz de vez en cuando y algún guiño; en las
+  altas, además, luces que recorren el marco, joyas que laten, escarcha, runas,
+  ascuas y, en Challenger, llamas y fogonazos. Va a 30 fotogramas por segundo
+  en el mismo turno que el destello de la insignia (`TURNO`), solo cuando se
+  ve (IntersectionObserver), baja sola a la mitad si el equipo va justo y se
+  queda quieta con las animaciones apagadas.
+- **Insignias** (`src/insignia-fx.js`, `src/rangos.js`): «Sin clasificar»
+  estrena emblema (un escudo de acero con una interrogación; las cinco
+  partidas de colocación se ven como muescas) y cada liga tiene su propia
+  animación en la insignia grande.
+- **Toque limpio en el móvil** (`css/estilo.css`, `src/movimiento.js`): fuera
+  el recuadro azul del navegador al pulsar (`-webkit-tap-highlight-color`) y el
+  anillo de foco solo sale al navegar con el teclado (`focoSoloConTeclado`).
+- **Portada sin tirones** (misma calidad, mismo resultado):
+  - El mapa del mundo que se prepara de fondo al abrir el juego
+    (`prepareRealMap`, `prepareTerrain`) se hace **a ratos**, con el tiempo
+    libre que dice el navegador: la decodificación, la sombra, los ríos, la
+    costa, el relieve y las masas de tierra van en pasos de pocos milisegundos
+    (generadores; no cambia el orden de las operaciones). Si empiezas una
+    partida a medias, `loadRealMap` retoma donde iba. Los doce mapas reales
+    salen **idénticos bit a bit** de golpe y a ratos
+    (`tests/mapa-a-ratos.test.js`), y el pintado del terreno, píxel a píxel
+    (`tests/terreno-desenfoque.test.js`).
+  - Las miniaturas de mapas del menú y la vista siguiente del mapa de la
+    portada (`paintMapPreviewSteps`, `Cover.prepare`, `mapThumbIdle`) también
+    se pintan a ratos; si hacen falta ya, se acaban en el momento.
+  - Medido en esta máquina (`docs/rendimiento-perfil.md`), 10 s de portada en
+    reposo: en el ordenador, de 12 tareas largas (la peor, 122 ms) a
+    **ninguna**; en el móvil con la CPU 4 veces más lenta, de 38 a 52-59
+    fotogramas por segundo y de 29 tareas largas (la peor, 457 ms) a entre 1 y
+    6 según la pasada (la peor, de 53 a 118 ms). Los pasos de preparar el mapa
+    pasan de hasta 171 ms (440 ms en el móvil lento) a menos de 9 ms (21 ms).
+    Dentro de la partida no cambia nada (ni la simulación ni el dibujo se han
+    tocado): medido el código anterior y el nuevo uno detrás de otro, el
+    móvil lento da 28-31 y 31-35 fotogramas por segundo; las filas de partida
+    del informe varían de una pasada a otra con la carga de la máquina.
+
 **Competitivo en la portada con su portón, banda sonora épica y tienda de feria (4-dic-2026).**
 
 Solo interfaz y sonido: las reglas (`doc-2.11`) y la simulación no cambian.

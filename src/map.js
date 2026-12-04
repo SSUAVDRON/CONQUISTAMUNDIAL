@@ -88,15 +88,25 @@ export class GameMap {
 
   /** Agua navegable, costas y listas de casillas (tercer paso). */
   _deriveCoast() {
+    const pasos = this._coastSteps(0x7fffffff);
+    while (!pasos.next().done);
+  }
+
+  /** Lo mismo, a trozos de `tope` casillas (un `next()` por trozo): mismas cuentas en el mismo orden. */
+  *_coastSteps(tope) {
     const { size, terrain, river, width: w } = this;
     const wl = this.waterBody;
     // Masas de agua navegables: las que tienen mar o lago (no solo río). Un río
     // que no llega a ninguno es solo frontera: ni puertos ni barcos
     const open = new Uint8Array(this.waterBodySizes.length);
     let landCount = 0;
-    for (let i = 0; i < size; i++) {
-      if (terrain[i] !== WATER) landCount++;
-      else if (!river[i]) open[wl[i]] = 1;
+    for (let a = 0; a < size; a += tope) {
+      const b = Math.min(size, a + tope);
+      for (let i = a; i < b; i++) {
+        if (terrain[i] !== WATER) landCount++;
+        else if (!river[i]) open[wl[i]] = 1;
+      }
+      yield;
     }
     this.waterOpen = open;
     // Costa = tierra junto a agua navegable (puertos, desembarcos, comercio)
@@ -105,17 +115,26 @@ export class GameMap {
     const landTiles = new Int32Array(landCount);
     let li = 0;
     let coastCount = 0;
-    for (let i = 0; i < size; i++) {
-      if (terrain[i] === WATER) continue;
-      landTiles[li++] = i;
-      const x = i % w;
-      if ((x > 0 && nav(i - 1)) || (x < w - 1 && nav(i + 1)) || (i >= w && nav(i - w)) || (i < size - w && nav(i + w))) {
-        coastal[i] = 1;
-        coastCount++;
+    for (let a = 0; a < size; a += tope) {
+      const b = Math.min(size, a + tope);
+      for (let i = a; i < b; i++) {
+        if (terrain[i] === WATER) continue;
+        landTiles[li++] = i;
+        const x = i % w;
+        if ((x > 0 && nav(i - 1)) || (x < w - 1 && nav(i + 1)) || (i >= w && nav(i - w)) || (i < size - w && nav(i + w))) {
+          coastal[i] = 1;
+          coastCount++;
+        }
       }
+      yield;
     }
     const coastTiles = new Int32Array(coastCount);
-    for (let k = 0, c = 0; k < landCount; k++) if (coastal[landTiles[k]]) coastTiles[c++] = landTiles[k];
+    let c = 0;
+    for (let a = 0; a < landCount; a += tope) {
+      const b = Math.min(landCount, a + tope);
+      for (let k = a; k < b; k++) if (coastal[landTiles[k]]) coastTiles[c++] = landTiles[k];
+      yield;
+    }
     this.landCount = landCount;
     this.landTiles = landTiles;
     this.coastal = coastal;
@@ -133,30 +152,46 @@ function labelComponents(map, wantLand, queue = new Int32Array(map.size)) {
 /** Empieza un etiquetado que se puede hacer a trozos (labelSome). */
 function labelBegin(map, wantLand, queue = new Int32Array(map.size)) {
   const { size, terrain, width: w } = map;
-  const labels = new Int32Array(size).fill(-1);
-  const want = wantLand ? 1 : 0;
-  // 1 = del tipo buscado (tierra o agua)
-  const kind = new Uint8Array(size);
-  for (let i = 0; i < size; i++) kind[i] = (terrain[i] !== WATER ? 1 : 0) === want ? 1 : 0;
-  return { size, w, labels, sizes: [], kind, queue, s: 0, head: 0, tail: 0, id: -1 };
+  // kind: 1 = del tipo buscado (tierra o agua); lo rellena labelSome, a trozos, antes de empezar (p)
+  return { size, w, terrain, want: wantLand ? 1 : 0, labels: new Int32Array(size), sizes: [], kind: new Uint8Array(size), queue, p: 0, s: 0, head: 0, tail: 0, id: -1 };
 }
 
 /**
  * Sigue el etiquetado `st` hasta recorrer `tope` casillas más; devuelve true
  * al acabar. El orden es siempre el mismo (cada masa, desde su primera
- * casilla, en anchura), se haga de una vez o a trozos.
+ * casilla, en anchura), se haga de una vez o a trozos. Lo de antes de empezar
+ * (todas sin etiqueta y de qué tipo es cada una) y el barrido en busca de la
+ * masa siguiente también van contra el tope: ningún trozo se alarga.
  */
 function labelSome(st, tope) {
   const { size, w, labels, sizes, kind, queue } = st;
+  if (st.p < size) {
+    const { terrain, want } = st;
+    const end = Math.min(size, st.p + tope * 2);
+    labels.fill(-1, st.p, end);
+    for (let i = st.p; i < end; i++) kind[i] = (terrain[i] !== WATER ? 1 : 0) === want ? 1 : 0;
+    st.p = end;
+    return false;
+  }
   let { s, head, tail, id } = st;
   let left = tope;
   for (;;) {
     if (id < 0) {
-      while (s < size && (labels[s] !== -1 || !kind[s])) s++;
+      // (barrer es mucho más barato que etiquetar: cuatro casillas por una)
+      const s0 = s;
+      const stop = Math.min(size, s + (left > 1 ? left : 1) * 4);
+      while (s < stop && (labels[s] !== -1 || !kind[s])) s++;
+      left -= (s - s0) >> 2;
       if (s >= size) {
         st.s = s;
         st.id = -1;
         return true;
+      }
+      if (s >= stop) {
+        // Tope gastado barriendo: se sigue desde aquí en la llamada siguiente
+        st.s = s;
+        st.id = -1;
+        return false;
       }
       id = sizes.length;
       head = 0;
@@ -310,15 +345,40 @@ const RIVER_SLIVER = 12;
  * Devuelve cuántos tramos se quedaron sin salida (solo frontera).
  */
 export function riversToWater(w, h, terrain, river, shade) {
+  const pasos = riversToWaterSteps(w, h, terrain, river, shade, 0x7fffffff);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * Lo mismo que riversToWater, a trozos: cada `next()` hace como mucho unas
+ * `tope` casillas de trabajo (las mismas cuentas en el mismo orden, así que el
+ * mapa sale idéntico). El generador devuelve al acabar los tramos sin salida.
+ */
+export function* riversToWaterSteps(w, h, terrain, river, shade, tope) {
   const size = w * h;
   const tmp = { width: w, height: h, size, terrain, neighbors: GameMap.prototype.neighbors };
   const nb = new Int32Array(4);
-  const lab = new Int32Array(size).fill(-1);
+  const lab = new Int32Array(size);
+  yield;
+  for (let a = 0; a < size; a += tope * 4) {
+    lab.fill(-1, a, Math.min(size, a + tope * 4));
+    yield;
+  }
   const seen = new Uint8Array(size);
+  yield;
   // Solo se recorren las casillas de río (no todo el mapa en cada vuelta)
   const list = [];
-  for (let i = 0; i < size; i++) if (river[i]) list.push(i);
+  for (let a = 0; a < size; a += tope * 2) {
+    const b = Math.min(size, a + tope * 2);
+    for (let i = a; i < b; i++) if (river[i]) list.push(i);
+    yield;
+  }
   let stranded = 0;
+  // Trabajo hecho desde la última pausa (en casillas, más o menos)
+  let hecho = 0;
   // Tramos que no encontraron salida, por su primera casilla y tamaño: si no
   // han cambiado, no se vuelven a buscar en la vuelta siguiente
   const dry = new Map();
@@ -345,6 +405,10 @@ export function riversToWater(w, h, terrain, river, shade) {
         }
       }
       comps.push({ tiles, touch });
+      if ((hecho += tiles.length) >= tope) {
+        hecho = 0;
+        yield;
+      }
     }
     // Grupos ya unidos en esta vuelta (para no unir dos veces lo mismo)
     const group = comps.map((_, i) => i);
@@ -356,6 +420,10 @@ export function riversToWater(w, h, terrain, river, shade) {
     let linked = 0;
     stranded = 0;
     for (let id = 0; id < comps.length; id++) {
+      if (hecho >= tope) {
+        hecho = 0;
+        yield;
+      }
       if (wet[find(id)]) continue;
       const me = find(id);
       const tiles = comps[id].tiles;
@@ -400,6 +468,11 @@ export function riversToWater(w, h, terrain, river, shade) {
           if (hit >= 0) break;
         }
         frontier = next;
+        // (un tramo largo abre una búsqueda grande: también se puede soltar entre anillo y anillo)
+        if ((hecho += next.length * 4) >= tope) {
+          hecho = 0;
+          yield;
+        }
       }
       const path = [];
       if (hit >= 0) {
@@ -410,6 +483,7 @@ export function riversToWater(w, h, terrain, river, shade) {
         }
       }
       for (const t of visited) seen[t] = 0;
+      hecho += tiles.length;
       if (hit < 0) {
         dry.set(tiles[0], tiles.length);
         stranded++;
@@ -426,6 +500,7 @@ export function riversToWater(w, h, terrain, river, shade) {
       } else wet[me] = true;
       linked++;
     }
+    yield;
     if (!linked) break;
   }
   // Los ríos pasan a ser agua
@@ -433,12 +508,18 @@ export function riversToWater(w, h, terrain, river, shade) {
     terrain[i] = WATER;
     shade[i] = 0;
   }
+  yield;
+  hecho = 0;
   // Islotes que dejan los ríos → río: desde cada orilla se rellena la tierra
   // hasta RIVER_SLIVER casillas; si se acaba antes, es un islote
   // (seen: 1 = ya mirada, forma parte de una tierra grande)
   const region = [];
   const nb2 = new Int32Array(4);
   for (const r of list) {
+    if ((hecho += 4) >= tope) {
+      hecho = 0;
+      yield;
+    }
     const c0 = tmp.neighbors(r, nb);
     for (let k0 = 0; k0 < c0; k0++) {
       const s = nb[k0];
@@ -462,6 +543,7 @@ export function riversToWater(w, h, terrain, river, shade) {
           if (region.length >= RIVER_SLIVER) big = true;
         }
       }
+      hecho += region.length * 4;
       if (!big) {
         for (const t of region) {
           terrain[t] = WATER;
@@ -660,66 +742,113 @@ function markEdge(id, arr) {
  */
 /** El último mapa real cargado: el terreno no cambia y así no se recalcula (el del menú y la partida rápida son el mismo). */
 let lastReal = null;
+/** El mapa que el menú está preparando a ratos ({ id, plan, i }): si una partida lo pide antes de acabar, se remata desde donde iba. */
+let enCurso = null;
 
 export function loadRealMap(id) {
   if (lastReal && lastReal.id === id) return { map: lastReal.map, countries: lastReal.countries.map((c) => ({ ...c })) };
-  const plan = realMapPlan(id, 0x7fffffff);
-  for (const paso of plan.pasos) while (paso() === false);
+  const medio = enCurso && enCurso.id === id ? enCurso : null;
+  if (medio) enCurso = null;
+  const plan = medio ? medio.plan : realMapPlan(id, 0x7fffffff);
+  for (let i = medio ? medio.i : 0; i < plan.pasos.length; i++) while (plan.pasos[i]() === false);
   return plan.fin();
 }
 
 /**
- * Lo mismo que loadRealMap, pero soltando el hilo entre paso y paso
- * (`pausa()` devuelve una promesa): el menú lo usa para tener el mundo listo
- * sin quedarse congelado mientras se calcula. Son los mismos pasos en el mismo
- * orden, así que el mapa sale idéntico. Si entre medias alguien lo carga de
- * golpe (empieza una partida), se deja: ya está hecho.
+ * Lo mismo que loadRealMap, pero soltando el hilo cada pocos milisegundos
+ * (`pausa()` devuelve una promesa que se cumple en el siguiente rato libre,
+ * si quiere con los milisegundos que se pueden gastar en él; si no, `ms`): el
+ * menú lo usa para tener el mundo listo sin quedarse congelado mientras se
+ * calcula. Son los mismos pasos en el mismo orden, así que el mapa sale
+ * idéntico; cada paso va a trozos de pocas casillas, de modo que en un equipo
+ * lento hay más ratos, no ratos más largos. Si entre medias alguien lo carga
+ * de golpe (empieza una partida), loadRealMap remata lo que falte. (`trozo`,
+ * las casillas por trozo, solo lo cambian las pruebas.)
  */
-export async function prepareRealMap(id, pausa) {
+export async function prepareRealMap(id, pausa, ms = 6, trozo = TROZO) {
   if (lastReal && lastReal.id === id) return;
-  const plan = realMapPlan(id, TROZO);
-  for (const paso of plan.pasos) {
-    for (;;) {
-      await pausa();
-      if (lastReal && lastReal.id === id) return;
-      if (paso() !== false) break;
+  const mio = { id, plan: realMapPlan(id, trozo), i: 0 };
+  const { pasos } = mio.plan;
+  enCurso = mio;
+  try {
+    while (mio.i < pasos.length) {
+      const libre = await pausa();
+      if (enCurso !== mio) return; // lo remató una partida (u otro lo está preparando)
+      const tope = Number.isFinite(libre) ? libre : ms;
+      const t0 = performance.now();
+      do {
+        if (pasos[mio.i]() !== false) mio.i++;
+      } while (mio.i < pasos.length && performance.now() - t0 < tope);
     }
+    enCurso = null;
+    mio.plan.fin();
+  } finally {
+    // Si se deja a medias (el menú ya no está libre), no se queda con la memoria del mapa
+    if (enCurso === mio) enCurso = null;
   }
-  if (lastReal && lastReal.id === id) return;
-  plan.fin();
 }
 
-/** Casillas por trozo cuando el mapa se prepara a ratos (unos 10-25 ms por trozo en un ordenador). */
-const TROZO = 1 << 19;
+/**
+ * Casillas por trozo cuando el mapa se prepara a ratos: pocas, para que un
+ * trozo sea corto incluso recién cargada la página (el código aún sin
+ * optimizar va diez veces más lento) y en un móvil; prepareRealMap junta los
+ * que quepan en cada rato.
+ */
+const TROZO = 1 << 13;
 
 /**
  * Los pasos de cargar un mapa real, en orden, y `fin()`, que lo guarda y lo
  * devuelve. Un paso que devuelve false pide que se le llame otra vez (va a
- * trozos de `tope` casillas); con un tope enorme, cada paso acaba a la primera.
+ * trozos de `tope` casillas); con un tope enorme, cada paso acaba a la segunda
+ * como mucho.
  */
 function realMapPlan(id, tope) {
   const data = REAL_MAP_DATA[id];
   if (!data) throw new Error(`Mapa desconocido: ${id}`);
   const { w, h } = data;
   const size = w * h;
-  const c = { terrain: null, st: null, shade: null, river: null, map: null, queue: null, lab: null, countries: null };
+  const c = { terrain: null, bin: null, k: 0, i: 0, st: null, shade: null, river: null, lineas: null, li: 0, rios: null, map: null, queue: null, lab: null, costa: null, relieve: null, countries: null };
+  // (reservar las tablas grandes también cuesta: cada una va en su propia llamada)
+  /** Un generador que se sigue llamada a llamada; al acabar, `listo(valor)`. */
+  const sigue = (clave, crea, listo) => () => {
+    if (!c[clave]) {
+      c[clave] = crea();
+      return false;
+    }
+    const r = c[clave].next();
+    if (!r.done) return false;
+    c[clave] = null;
+    listo?.(r.value);
+    return true;
+  };
   const pasos = [
     () => {
-      const terrain = new Uint8Array(size);
-      const bin = atob(data.rle);
-      let i = 0;
-      for (let k = 0; k < bin.length; k++) {
+      // El terreno viene en tramos (2 bits de tipo y 6 de longitud)
+      if (!c.terrain) {
+        c.terrain = new Uint8Array(size);
+        c.bin = atob(data.rle);
+      }
+      const { terrain, bin } = c;
+      let { k, i } = c;
+      for (const end = i + tope * 4; k < bin.length && i < end; k++) {
         const b = bin.charCodeAt(k);
         const n = (b & 63) + 1;
         terrain.fill(b >> 6, i, i + n);
         i += n;
       }
+      c.k = k;
+      c.i = i;
+      if (k < bin.length) return false;
       if (i !== size) throw new Error(`Mapa ${id} dañado`);
+      c.bin = null;
       carveStraits(data, terrain);
-      c.terrain = terrain;
+      return true;
     },
     () => {
-      if (!c.st) c.st = shadeBegin(w, h, c.terrain);
+      if (!c.st) {
+        c.st = shadeBegin(w, h, c.terrain);
+        return false;
+      }
       return shadeSeed(c.st, tope);
     },
     () => shadeSpread(c.st, tope),
@@ -730,20 +859,32 @@ function realMapPlan(id, tope) {
       return true;
     },
     () => {
-      // Ríos: se marcan sobre la tierra…
-      c.river = markRivers(w, h, c.terrain, [...(RIVERS[id] || []), ...mouthLines(data)]);
+      // Ríos: se marcan sobre la tierra (línea a línea, en el orden de los datos)…
+      if (!c.lineas) {
+        c.lineas = [...(RIVERS[id] || []), ...mouthLines(data)];
+        c.river = new Uint8Array(size);
+        return false;
+      }
+      const hasta = Math.min(c.lineas.length, c.li + Math.max(1, tope >> 10));
+      markRivers(w, h, c.terrain, c.lineas.slice(c.li, hasta), c.river);
+      c.li = hasta;
+      if (hasta < c.lineas.length) return false;
+      c.lineas = null;
+      return true;
     },
-    () => {
-      // …y pasan a ser agua antes de calcular costas y masas
-      riversToWater(w, h, c.terrain, c.river, c.shade);
-    },
+    // …y pasan a ser agua antes de calcular costas y masas
+    sigue('rios', () => riversToWaterSteps(w, h, c.terrain, c.river, c.shade, tope)),
     () => {
       if (!c.map) {
         c.map = new GameMap(w, h, c.terrain, c.shade, c.river, false);
         c.queue = new Int32Array(size);
+        return false;
       }
       // Masas de tierra y de agua (lo mismo que hace el mapa al crearse, pero a trozos)
-      if (!c.lab) c.lab = labelBegin(c.map, true, c.queue);
+      if (!c.lab) {
+        c.lab = labelBegin(c.map, true, c.queue);
+        return false;
+      }
       if (!labelSome(c.lab, tope)) return false;
       c.map.landBody = c.lab.labels;
       c.map.landBodySizes = c.lab.sizes;
@@ -751,7 +892,10 @@ function realMapPlan(id, tope) {
       return true;
     },
     () => {
-      if (!c.lab) c.lab = labelBegin(c.map, false, c.queue);
+      if (!c.lab) {
+        c.lab = labelBegin(c.map, false, c.queue);
+        return false;
+      }
       if (!labelSome(c.lab, tope)) return false;
       c.map.waterBody = c.lab.labels;
       c.map.waterBodySizes = c.lab.sizes;
@@ -759,14 +903,17 @@ function realMapPlan(id, tope) {
       c.queue = null;
       return true;
     },
+    sigue('costa', () => c.map._coastSteps(tope * 2)),
     () => {
-      c.map._deriveCoast();
+      c.map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
+      c.map.relief = null;
+      c.map.depth = null;
     },
+    ...(data.relief ? [sigue('relieve', () => decodeReliefSteps(data.relief, RELIEF_MAX_M, tope * 4), (v) => (c.map.relief = v))] : []),
+    // Fondo del mar (solo para el dibujo)
+    ...(data.depth ? [sigue('relieve', () => decodeReliefSteps(data.depth, DEPTH_MAX_M, tope * 4), (v) => (c.map.depth = v))] : []),
     () => {
       const map = c.map;
-      map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
-      map.relief = data.relief ? decodeRelief(data.relief) : null;
-      map.depth = data.depth ? decodeDepth(data.depth) : null; // fondo del mar (solo para el dibujo)
       // Kilómetros por casilla (a media latitud): para la fuerza del sombreado del relieve
       if (data.lon && data.lat) {
         const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
@@ -940,20 +1087,34 @@ const DEPTH_MAX_M = 8000;
  * del valor); un 0 va seguido de cuántos ceros repite. Con `d`, cada byte
  * guarda la diferencia con la muestra anterior (se comprime mucho mejor).
  */
-export function decodeRelief({ w, h, step, d, data }, maxM = RELIEF_MAX_M) {
+export function decodeRelief(relief, maxM = RELIEF_MAX_M) {
+  const pasos = decodeReliefSteps(relief, maxM, 0x7fffffff);
+  for (;;) {
+    const r = pasos.next();
+    if (r.done) return r.value;
+  }
+}
+
+/** Lo mismo, a trozos de `tope` bytes (un `next()` por trozo); el generador devuelve el relieve al acabar. */
+function* decodeReliefSteps({ w, h, step, d, data }, maxM, tope) {
   const bin = atob(data);
   const out = new Float32Array(w * h);
+  yield;
   let o = 0;
   let prev = 1;
-  for (let k = 0; k < bin.length; k++) {
-    let b = bin.charCodeAt(k);
-    if (b === 0) {
-      o += bin.charCodeAt(++k); // ya son ceros
-      continue;
+  for (let k = 0; k < bin.length; ) {
+    // (un cero y su cuenta van siempre en el mismo trozo: el tope se mira entre muestras)
+    for (const end = k + tope; k < bin.length && k < end; k++) {
+      let b = bin.charCodeAt(k);
+      if (b === 0) {
+        o += bin.charCodeAt(++k); // ya son ceros
+        continue;
+      }
+      if (d) prev = b = ((prev + b - 2) % 255) + 1;
+      const q = (b - 1) / 254;
+      out[o++] = q * q * maxM;
     }
-    if (d) prev = b = ((prev + b - 2) % 255) + 1;
-    const q = (b - 1) / 254;
-    out[o++] = q * q * maxM;
+    yield;
   }
   return { w, h, step, data: out };
 }
@@ -974,8 +1135,8 @@ function shadeBegin(w, h, terrain) {
     w,
     size,
     terrain,
-    // Distancia al tipo de terreno distinto (agua→costa, montaña→falda)
-    dist: new Uint8Array(size).fill(255),
+    // Distancia al tipo de terreno distinto (agua→costa, montaña→falda); 255 = sin calcular (lo pone shadeSeed al pasar)
+    dist: new Uint8Array(size),
     queue: new Int32Array(size),
     nb: new Int32Array(4),
     tmp: { width: w, size, neighbors: GameMap.prototype.neighbors },
@@ -992,6 +1153,7 @@ function shadeSeed(st, tope = 0x7fffffff) {
   const { size, terrain, dist, queue, nb, tmp } = st;
   let tail = st.tail;
   const end = Math.min(size, st.t + tope);
+  dist.fill(255, st.t, end);
   for (let t = st.t; t < end; t++) {
     const c = tmp.neighbors(t, nb);
     for (let k = 0; k < c; k++) {

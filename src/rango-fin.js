@@ -5,8 +5,8 @@
 // acabarla, se descubre tu liga. Solo interfaz: el rango ya está aplicado.
 import { PLACEMENT_GAMES, drawBadge, inPlacement, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
+import { rayosDeLiga } from './insignia-fx.js';
 
-const TAU = Math.PI * 2;
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const ease = (k) => 1 - (1 - k) ** 3;
 
@@ -102,32 +102,14 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
       const cx = W / 2;
       const cy = W * 0.52;
       // Rayos que giran (al subir)
-      if (fx.rays > 0.01 && fx.league) {
-        const c = fx.league.color;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(t * 0.6);
-        for (let i = 0; i < 14; i++) {
-          const a = (i / 14) * TAU;
-          const g = ctx.createLinearGradient(0, 0, Math.cos(a) * W * 0.5, Math.sin(a) * W * 0.5);
-          g.addColorStop(0, `rgba(${c.join(',')}, ${0.45 * fx.rays})`);
-          g.addColorStop(1, `rgba(${c.join(',')}, 0)`);
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, W * 0.5, a - 0.07, a + 0.07);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
-      }
+      if (fx.rays > 0.01 && fx.league) rayosDeLiga(ctx, fx.league.color, cx, cy, W * 0.5, 0.6 * fx.rays, t * 0.6);
       ctx.save();
       const sx = fx.shake ? Math.sin(t * 70) * fx.shake * W * 0.03 : 0;
       ctx.translate(cx + sx, cy);
       const sc = 1 + fx.pop * 0.22;
       ctx.scale(sc, sc);
       if (fx.dim > 0) ctx.globalAlpha = 1 - fx.dim * 0.55;
-      drawBadge(ctx, 0, 0, W * 0.6, fx.league, fx.div, { t: still ? NaN : t });
+      drawBadge(ctx, 0, 0, W * 0.6, fx.league, fx.div, { t: still ? NaN : t, ...(fx.league ? {} : { placement: r.colocacion }) });
       ctx.restore();
       // Destello blanco al cambiar
       if (fx.flash > 0.01) {

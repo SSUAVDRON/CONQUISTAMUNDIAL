@@ -31,11 +31,18 @@ function makeCanvas(w, h) {
   return c;
 }
 
-/** Desenfoque de caja (radio r) en el sitio, por filas y luego por columnas. */
-function boxBlur(a, W, H, r) {
-  const line = new Float32Array(Math.max(W, H));
+/**
+ * Desenfoque de caja (radio r) en el sitio, por filas y luego por columnas,
+ * en pasos (cada `yield`, un punto donde soltar el hilo). La pasada vertical
+ * también recorre la matriz fila a fila (las sumas de todas las columnas a la
+ * vez), que es como está en memoria: da exactamente los mismos números que
+ * hacerlo columna a columna y tarda bastante menos.
+ */
+export function* boxBlurSteps(a, W, H, r, cada = 24) {
+  const line = new Float32Array(W);
   const n = 2 * r + 1;
   for (let y = 0; y < H; y++) {
+    if (y % cada === cada - 1) yield;
     const o = y * W;
     let sum = 0;
     for (let x = -r; x <= r; x++) sum += a[o + clamp(x, 0, W - 1)];
@@ -43,17 +50,37 @@ function boxBlur(a, W, H, r) {
       line[x] = sum / n;
       sum += a[o + Math.min(W - 1, x + r + 1)] - a[o + Math.max(0, x - r)];
     }
-    a.set(line.subarray(0, W), o);
+    a.set(line, o);
   }
-  for (let x = 0; x < W; x++) {
-    let sum = 0;
-    for (let y = -r; y <= r; y++) sum += a[clamp(y, 0, H - 1) * W + x];
-    for (let y = 0; y < H; y++) {
-      line[y] = sum / n;
-      sum += a[Math.min(H - 1, y + r + 1) * W + x] - a[Math.max(0, y - r) * W + x];
+  yield;
+  // Vertical: `sum[x]` es la suma de la ventana de la columna x. Las filas ya
+  // escritas hacen falta sin desenfocar para restarlas: se guardan las r + 1 últimas
+  const sum = new Float64Array(W);
+  for (let y = -r; y <= r; y++) {
+    const o = clamp(y, 0, H - 1) * W;
+    for (let x = 0; x < W; x++) sum[x] += a[o + x];
+  }
+  const keep = r + 1;
+  const old = new Float32Array(keep * W);
+  for (let y = 0; y < H; y++) {
+    if (y % cada === cada - 1) yield;
+    const o = y * W;
+    const mine = (y % keep) * W; // la fila y, tal como estaba
+    old.set(a.subarray(o, o + W), mine);
+    const add = Math.min(H - 1, y + r + 1);
+    const addO = add === y ? -1 : add * W; // (la última fila se lee de la copia)
+    const sub = (Math.max(0, y - r) % keep) * W;
+    for (let x = 0; x < W; x++) {
+      a[o + x] = sum[x] / n;
+      sum[x] += (addO < 0 ? old[mine + x] : a[addO + x]) - old[sub + x];
     }
-    for (let y = 0; y < H; y++) a[y * W + x] = line[y];
   }
+}
+
+/** Lo mismo, de una vez. */
+export function boxBlur(a, W, H, r) {
+  const pasos = boxBlurSteps(a, W, H, r);
+  while (!pasos.next().done);
 }
 
 // Paleta: cada suelo va de un tono (al empezar su franja de altura) a otro
@@ -117,10 +144,13 @@ export function terrainScale(map) {
  * `scale` veces mayor que el mapa.
  */
 let lastPaint = null; // el terreno pintado del último mapa (mismo mapa = mismo dibujo)
+let enCurso = null; // el pintado a medias del menú: { map, pasos }
 
 export function paintTerrain(map) {
   if (lastPaint && lastPaint.map === map) return lastPaint.result;
-  const pasos = paintTerrainSteps(map);
+  // Si el menú lo estaba pintando a ratos, se remata aquí (no se empieza de cero)
+  const pasos = enCurso && enCurso.map === map ? enCurso.pasos : paintTerrainSteps(map);
+  enCurso = null;
   let paso = pasos.next();
   while (!paso.done) paso = pasos.next();
   const result = paso.value;
@@ -129,22 +159,32 @@ export function paintTerrain(map) {
 }
 
 /**
- * Lo mismo que paintTerrain, pero soltando el hilo entre paso y paso
- * (`pausa()` devuelve una promesa): el menú deja así pintado el mundo sin
- * quedarse congelado. Si entre medias alguien lo pinta de golpe (empieza una
- * partida), se deja: ya está hecho.
+ * Lo mismo que paintTerrain, pero soltando el hilo cada pocos milisegundos
+ * (`pausa()` devuelve una promesa que se cumple en el siguiente rato libre,
+ * si quiere con los milisegundos que se pueden gastar en él): el menú deja
+ * así pintado el mundo sin tirones. Cada rato trabaja como mucho ese tiempo
+ * (o `ms`); los pasos del pintado son de unas pocas filas, así que en un
+ * equipo lento simplemente hay más ratos. Si entre medias empieza una
+ * partida, paintTerrain remata lo que falte.
  */
-export async function prepareTerrain(map, pausa) {
+export async function prepareTerrain(map, pausa, ms = 6) {
   if (lastPaint && lastPaint.map === map) return;
-  const pasos = paintTerrainSteps(map);
+  const mio = { map, pasos: paintTerrainSteps(map) };
+  enCurso = mio;
   for (;;) {
-    await pausa();
+    const libre = await pausa();
     if (lastPaint && lastPaint.map === map) return;
-    const paso = pasos.next();
-    if (paso.done) {
-      lastPaint = { map, result: paso.value };
-      return;
-    }
+    if (enCurso !== mio) return; // otro mapa, o lo remató una partida
+    const tope = Number.isFinite(libre) ? libre : ms;
+    const t0 = performance.now();
+    do {
+      const paso = mio.pasos.next();
+      if (paso.done) {
+        lastPaint = { map, result: paso.value };
+        enCurso = null;
+        return;
+      }
+    } while (performance.now() - t0 < tope);
   }
 }
 
@@ -155,9 +195,14 @@ export async function prepareTerrain(map, pausa) {
  */
 export function forgetTerrain() {
   lastPaint = null;
+  enCurso = null;
 }
 
-/** El pintado, en pasos cortos: cada `yield` es un punto donde se puede soltar el hilo (el dibujo no cambia). */
+/**
+ * El pintado, en pasos muy cortos (unas pocas filas cada uno): cada `yield` es
+ * un punto donde se puede soltar el hilo (el dibujo no cambia). Quien lo
+ * recorre decide cuántos pasos seguidos da (prepareTerrain: unos milisegundos).
+ */
 function* paintTerrainSteps(map) {
   const { width: W, height: H, size, terrain } = map;
   const S = terrainScale(map);
@@ -171,9 +216,11 @@ function* paintTerrainSteps(map) {
   // exagerada según los km por casilla
   const kz = 30 / (Math.max(0.5, map.tileKm || 4) * 1000);
   const relief = new Float32Array(size);
+  yield;
   const R = new Uint8ClampedArray(size);
   const G = new Uint8ClampedArray(size);
   const B = new Uint8ClampedArray(size);
+  yield;
   const rgb = [0, 0, 0];
   const alPintar = (i, c, e, v, dry, cold, chill, speck) => {
     // Se sombrea la altura real (suave); las crestas y el grano (lo que la
@@ -189,18 +236,18 @@ function* paintTerrainSteps(map) {
   };
   // (por tandas de filas: cada fila es independiente, así que da lo mismo que de una vez)
   const soil = new Uint8Array(size);
-  for (let y = 0; y < H; y += 160) {
-    scanSoilRows(map, soil, alPintar, y, Math.min(H, y + 160));
+  for (let y = 0; y < H; y += 6) {
+    scanSoilRows(map, soil, alPintar, y, Math.min(H, y + 6));
     yield;
   }
   if (!map.soil) map.soil = soil;
   // La rejilla del relieve es algo más gruesa que las casillas: un suavizado
   // mínimo quita las facetas sin emborronar las cordilleras
-  boxBlur(relief, W, H, 1);
+  yield* boxBlurSteps(relief, W, H, 1);
   yield;
   // Sombreado: luz del noroeste; las laderas al sureste, más oscuras
   for (let y = 1; y < H - 1; y++) {
-    if ((y & 255) === 0) yield;
+    if ((y & 15) === 0) yield;
     for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
       if (terrain[i] === WATER) continue;
@@ -226,10 +273,13 @@ function* paintTerrainSteps(map) {
   const river = map.river && map.river.some((v) => v) ? map.river : null;
   const edge = new Uint8Array(size);
   const isW = new Uint8Array(size);
-  for (let i = 0; i < size; i++) isW[i] = terrain[i] === WATER && !(river && river[i]) ? 1 : 0;
+  for (let i = 0; i < size; i++) {
+    if ((i & 0x3ffff) === 0x3ffff) yield;
+    isW[i] = terrain[i] === WATER && !(river && river[i]) ? 1 : 0;
+  }
   yield;
   for (let y = 0; y < H; y++) {
-    if ((y & 255) === 255) yield;
+    if ((y & 31) === 31) yield;
     const up = y > 0;
     const down = y < H - 1;
     for (let x = 0; x < W; x++) {
@@ -268,11 +318,18 @@ function* paintTerrainSteps(map) {
   const LH = H * S;
   const land = makeCanvas(LW, LH);
   const lctx = land.getContext('2d');
-  const img = lctx.createImageData(LW, LH);
+  yield;
+  // Por franjas de BH filas, con un solo búfer que se reutiliza: se pintan y
+  // se vuelcan sobre la marcha (antes, una imagen entera del tamaño del mapa:
+  // decenas de megas y un volcado largo de una vez)
+  const BH = Math.min(64, LH);
+  const img = lctx.createImageData(LW, BH);
   const px = new Uint32Array(img.data.buffer);
   yield;
   for (let py = 0; py < LH; py++) {
-    if ((py & 127) === 127) yield;
+    const by = py % BH; // fila dentro de la franja
+    if (by === 0 && py) px.fill(0);
+    else if ((py & 7) === 0) yield;
     const ty = (py + 0.5) / S;
     const cy = Math.floor(ty);
     const fy = ty - cy;
@@ -281,7 +338,7 @@ function* paintTerrainSteps(map) {
       const cx = Math.floor(tx);
       const fx = tx - cx;
       const i = cy * W + cx;
-      const o = py * LW + pxl;
+      const o = by * LW + pxl;
       const m = edge[i];
       const rv = river ? river[i] : 0;
       if (terrain[i] === WATER && !rv) continue; // el mar va en su propia capa
@@ -308,10 +365,13 @@ function* paintTerrainSteps(map) {
       }
       px[o] = ((255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
     }
+    // Franja completa (o la última, más corta): a la imagen
+    if (by === BH - 1 || py === LH - 1) {
+      yield;
+      lctx.putImageData(img, 0, py - by, 0, 0, LW, by + 1);
+      yield;
+    }
   }
-  yield;
-  lctx.putImageData(img, 0, 0);
-  yield;
 
   // ---- Mar: fondo real (si el mapa lo trae) y distancia a la costa → color
   const dist = new Uint8Array(size).fill(255);
@@ -319,7 +379,9 @@ function* paintTerrainSteps(map) {
   const nb = new Int32Array(4);
   let head = 0;
   let tail = 0;
+  yield;
   for (let i = 0; i < size; i++) {
+    if ((i & 0x3ffff) === 0x3ffff) yield;
     if (!isW[i]) {
       dist[i] = 0;
       queue[tail++] = i;
@@ -328,7 +390,7 @@ function* paintTerrainSteps(map) {
   const reach = 60 * RES;
   yield;
   while (head < tail) {
-    if ((head & 0x7ffff) === 0x7ffff) yield;
+    if ((head & 0x3fff) === 0x3fff) yield;
     const t = queue[head++];
     if (dist[t] >= reach) continue;
     const c = map.neighbors(t, nb);
@@ -342,29 +404,41 @@ function* paintTerrainSteps(map) {
   }
   // Distancia suavizada (sin los rombos de la distancia por casillas)
   const sd = new Float32Array(size);
-  for (let i = 0; i < size; i++) sd[i] = dist[i] === 255 ? reach : dist[i];
+  yield;
+  for (let i = 0; i < size; i++) {
+    if ((i & 0x3ffff) === 0x3ffff) yield;
+    sd[i] = dist[i] === 255 ? reach : dist[i];
+  }
   const sr = Math.max(2, 2 * RES);
   yield;
-  boxBlur(sd, W, H, sr);
+  yield* boxBlurSteps(sd, W, H, sr);
   yield;
-  boxBlur(sd, W, H, sr);
+  yield* boxBlurSteps(sd, W, H, sr);
   yield;
   const water = makeCanvas(W, H);
   const wctx = water.getContext('2d');
-  const wimg = wctx.createImageData(W, H);
+  yield;
+  const WB = Math.min(96, H);
+  const wimg = wctx.createImageData(W, WB);
+  yield;
   const wd = wimg.data;
   const far = 26 * RES;
   const dep = map.depth;
   for (let y = 0; y < H; y++) {
-    if ((y & 255) === 255) yield;
+    if ((y & 15) === 15) yield;
     const gy = dep ? y / dep.step : 0;
     const y0 = dep ? Math.min(dep.h - 2, gy | 0) : 0;
     const ty = gy - y0;
+    const wy = y % WB; // fila dentro de la franja
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      const o = i * 4;
+      const o = (wy * W + x) * 4;
       wd[o + 3] = 255;
-      if (!isW[i]) continue; // debajo de la tierra no se ve
+      if (!isW[i]) {
+        // debajo de la tierra no se ve (negro: el búfer viene de la franja anterior)
+        wd[o] = wd[o + 1] = wd[o + 2] = 0;
+        continue;
+      }
       // Junto a la costa, siempre una franja clara; mar adentro manda el fondo
       const near = 1 - smooth(0, far, sd[i]);
       let deep; // 0 plataforma … 1 fosa
@@ -402,17 +476,25 @@ function* paintTerrainSteps(map) {
       wd[o + 1] = g;
       wd[o + 2] = b;
     }
+    if (wy === WB - 1 || y === H - 1) {
+      yield;
+      wctx.putImageData(wimg, 0, y - wy, 0, 0, W, wy + 1);
+      yield;
+    }
   }
-  yield;
-  wctx.putImageData(wimg, 0, 0);
-  yield;
   // Mar y tierra en una sola imagen opaca: en cada fotograma se dibuja una
   // vez (y solo la parte visible), en lugar de dos capas con transparencia
   const base = makeCanvas(W * S, H * S);
   const bctx = base.getContext('2d');
   bctx.imageSmoothingEnabled = false;
-  bctx.drawImage(water, 0, 0, W * S, H * S);
-  bctx.drawImage(land, 0, 0);
+  yield;
+  // (por franjas: lo mismo que de una vez, sin escalado suave y con S entero)
+  for (let y = 0; y < H; y += 128) {
+    const h = Math.min(128, H - y);
+    bctx.drawImage(water, 0, y, W, h, 0, y * S, W * S, h * S);
+    bctx.drawImage(land, 0, y * S, W * S, h * S, 0, y * S, W * S, h * S);
+    yield;
+  }
   return { base, scale: S };
 }
 
@@ -424,6 +506,16 @@ function* paintTerrainSteps(map) {
  * `data`: { w, h, terrain, relief, tileKm }; `crop`: [x0, y0, x1, y1] en casillas.
  */
 export function paintMapPreview(canvas, data, crop = null) {
+  const it = paintMapPreviewSteps(canvas, data, crop, 1 << 30);
+  while (!it.next().done);
+}
+
+/**
+ * Lo mismo que `paintMapPreview`, a ratos: para cada `filas` filas (el
+ * resultado es el mismo píxel a píxel; solo se reparte el trabajo). Lo usan
+ * los pintados que se hacen de fondo en el inicio, para no dar tirones.
+ */
+export function* paintMapPreviewSteps(canvas, data, crop = null, filas = 12) {
   const { w, h, terrain, relief } = data;
   const [x0, y0, x1, y1] = crop || [0, 0, w, h];
   const ctx = canvas.getContext('2d');
@@ -505,6 +597,7 @@ export function paintMapPreview(canvas, data, crop = null) {
       d[o + 1] = clamp(rgb[1] * m, 0, 255);
       d[o + 2] = clamp(rgb[2] * m, 0, 255);
     }
+    if ((py + 1) % filas === 0 && py + 1 < H) yield;
   }
   ctx.putImageData(img, 0, 0);
 }

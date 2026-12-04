@@ -4304,18 +4304,11 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .cp-rango { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; min-width: 0; }
 .cp-halo { position: relative; width: 210px; height: 210px; display: grid; place-items: center; }
 .cp-halo::before { content: ""; position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle, rgba(var(--liga), 0.5), rgba(var(--liga), 0) 70%); }
-.cp-rayos {
-  position: absolute;
-  inset: -12%;
-  border-radius: 50%;
-  background: repeating-conic-gradient(rgba(var(--liga), 0.24) 0deg 4deg, transparent 4deg 18deg);
-  -webkit-mask: radial-gradient(circle, #000 28%, transparent 68%);
-  mask: radial-gradient(circle, #000 28%, transparent 68%);
-  animation: cpGira 48s linear infinite;
-}
 @keyframes cpGira { to { transform: rotate(1turn); } }
-.cp-halo canvas { position: relative; width: 210px; height: 210px; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55)); animation: cpFlota 5s ease-in-out infinite; }
-@keyframes cpFlota { 50% { transform: translateY(-5px); } }
+/* El lienzo es 1,6 veces la caja: los rayos, las órbitas y las chispas de cada liga (insignia-fx.js)
+   tienen sitio alrededor sin cortarse. La sombra, el flotar y los rayos se pintan dentro del lienzo
+   (antes eran un filtro y dos capas animadas encima de un lienzo que ya se repinta 30 veces por segundo). */
+.cp-halo canvas { position: absolute; left: -30%; top: -30%; width: 160%; height: 160%; max-width: none; pointer-events: none; }
 .cp-liga { font-family: var(--serif); font-size: 30px; font-weight: 800; letter-spacing: 0.03em; color: rgb(var(--liga)); text-shadow: 0 0 18px rgba(var(--liga), 0.45); }
 .cp-pl { font-weight: 700; color: var(--texto-1); font-variant-numeric: tabular-nums; }
 .cp-barra { width: min(280px, 90%); height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
@@ -4393,7 +4386,7 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .cp-anteriores ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .cp-anteriores li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--texto-2); }
 .cp-anteriores li strong { margin-left: auto; color: var(--texto-1); }
-@media (prefers-reduced-motion: reduce) { .cp-rayos, .cp-halo canvas { animation: none; } }
+
 
 /* ---------- Crear partida ---------- */
 .crear-pagina { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -5671,16 +5664,6 @@ body #hud.hud3 #clasificacion.lb-valor .lb-barra span { background: linear-gradi
 .cp-halo { isolation: isolate; }
 .cp-halo::before { animation: cpRespira 3.2s ease-in-out infinite; }
 @keyframes cpRespira { 0%, 100% { opacity: 0.7; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.06); } }
-.cp-chispas { position: absolute; inset: 0; pointer-events: none; }
-.cp-chispas i { position: absolute; bottom: 22%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--liga)); box-shadow: 0 0 8px rgb(var(--liga)); opacity: 0; animation: cpChispa 3.6s ease-out infinite; }
-.cp-chispas i:nth-child(1) { --dx: -60px; animation-delay: 0s; }
-.cp-chispas i:nth-child(2) { --dx: 48px; animation-delay: 0.6s; }
-.cp-chispas i:nth-child(3) { --dx: -24px; animation-delay: 1.2s; }
-.cp-chispas i:nth-child(4) { --dx: 70px; animation-delay: 1.8s; }
-.cp-chispas i:nth-child(5) { --dx: -78px; animation-delay: 2.4s; }
-.cp-chispas i:nth-child(6) { --dx: 20px; animation-delay: 3s; }
-@keyframes cpChispa { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -150px) scale(1.2); } }
-.en-colocacion .cp-chispas { display: none; }
 /* Ascenso: la insignia estalla en luz y la liga late */
 .cp-rango.ascenso .cp-halo canvas { animation: cpAscenso 1.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .cp-rango.ascenso .cp-halo::after { content: ""; position: absolute; inset: -10%; border-radius: 50%; border: 3px solid rgb(var(--liga)); box-shadow: 0 0 30px rgb(var(--liga)); animation: cpOnda 1.6s ease-out both; pointer-events: none; }
@@ -5695,7 +5678,7 @@ body #hud.hud3 #clasificacion.lb-valor .lb-barra span { background: linear-gradi
 .cp-liga-item.pendiente canvas { filter: grayscale(0.7) brightness(0.7); }
 .cp-partida { cursor: help; }
 @media (prefers-reduced-motion: reduce) {
-  .cp-halo::before, .cp-chispas i, .cp-liga-item.actual canvas, .cp-rango.ascenso * { animation: none !important; }
+  .cp-halo::before, .cp-liga-item.actual canvas, .cp-rango.ascenso * { animation: none !important; }
 }
 
 /* ---------- Sala clasificatoria: espera, amigos y rango de cada jugador ---------- */
@@ -6083,7 +6066,7 @@ label.aj-fila { cursor: pointer; }
 .cp-hueco-corona { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding: 1px 8px; border-radius: 999px; background: linear-gradient(180deg, #ffe08a, #c08a1e); color: #2a1a00; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; }
 .cp-hueco-rango { display: flex; flex-direction: column; align-items: center; margin-top: -36px; }
 .cp-hueco-rango canvas { width: 84px; height: 84px; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 10px rgba(var(--liga), 0.35)); }
-.cp-hueco-rango strong { margin-top: -2px; font-size: 12px; color: rgb(var(--liga)); text-shadow: 0 0 10px rgba(var(--liga), 0.4); white-space: nowrap; }
+.cp-hueco-liga { margin-top: 12px; font-size: 12px; color: rgb(var(--liga)); text-shadow: 0 0 10px rgba(var(--liga), 0.4); white-space: nowrap; }
 .cp-hueco-estado { margin-top: 5px; padding: 1px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em; background: rgba(255, 255, 255, 0.06); color: var(--texto-2); }
 .cp-hueco-estado.listo { color: var(--ok); background: rgba(95, 211, 141, 0.12); }
 .cp-hueco-estado.lider { color: var(--oro-claro); background: rgba(233, 185, 85, 0.14); }
@@ -6148,7 +6131,7 @@ label.aj-fila { cursor: pointer; }
 .cp-nivel { margin-top: 4px; padding: 2px 11px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: var(--oro-claro); font-size: 12px; font-weight: 800; }
 .cp-lider { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); padding: 1px 9px; border-radius: 999px; background: linear-gradient(180deg, #ffe08a, #c08a1e); color: #2a1a00; font-size: 10px; font-weight: 900; letter-spacing: 0.1em; text-transform: uppercase; }
 .cp-yo .cp-rango { gap: 4px; margin-top: -56px; }
-.cp-yo .cp-halo, .cp-yo .cp-halo canvas { width: 176px; height: 176px; }
+.cp-yo .cp-halo { width: 176px; height: 176px; }
 .cp-yo .cp-liga { font-size: 27px; line-height: 1.1; }
 .cp-yo .cp-cola-rango { margin: 0; }
 .cp-yo .cp-barra { width: min(220px, 90%); }
@@ -6370,7 +6353,7 @@ label.aj-fila { cursor: pointer; }
   .cp-yo .cp-titulo { grid-area: tit; max-width: 150px; font-size: 11.5px; }
   .cp-yo .cp-nivel { grid-area: niv; margin: 0; padding: 0 8px; font-size: 11px; }
   .cp-yo .cp-rango { margin-top: 0; }
-  .cp-yo .cp-halo, .cp-yo .cp-halo canvas { width: 170px; height: 170px; }
+  .cp-yo .cp-halo { width: 170px; height: 170px; }
   .cp-yo .cp-liga { font-size: 26px; }
   /* Tu escuadra: los cuatro huecos en una fila de fichas pequeñas */
   .cp-huecos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; }
@@ -6387,7 +6370,7 @@ label.aj-fila { cursor: pointer; }
   .cp-huecos .cp-hueco.miembro .cp-hueco-est { width: auto; height: 100%; flex-direction: row; align-items: center; gap: 6px; padding: 0 4px 0 6px; clip-path: none; box-shadow: none; }
   .cp-huecos .cp-hueco-est canvas { width: 30px; height: 30px; }
   .cp-hueco-nombre { margin: 0; font-size: 12px; }
-  .cp-huecos .cp-hueco-titulo, .cp-huecos .cp-hueco-nivel, .cp-huecos .cp-hueco-corona, .cp-hueco-estado, .cp-hueco-rango strong { display: none; }
+  .cp-huecos .cp-hueco-titulo, .cp-huecos .cp-hueco-nivel, .cp-huecos .cp-hueco-corona, .cp-hueco-estado, .cp-hueco-liga { display: none; }
   .cp-huecos .cp-hueco-rango { margin: 0 4px 0 0; }
   .cp-huecos .cp-hueco-rango canvas { width: 34px; height: 34px; }
   /* Apartados plegados: la vista previa, bajo el resumen */
@@ -10199,3 +10182,76 @@ body.sin-animaciones :is(.td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > 
 body.sin-animaciones :is(.td-chispa, .td-brillo) { display: none; }
 body.sin-animaciones .td-entra .td-sec { visibility: visible; }
 body.sin-animaciones #inicio .td-ficha, body.sin-animaciones .td-arte { transition: none; }
+
+/* ===================================================== Toque limpio (4-dic-2026)
+   En el móvil, al pulsar un botón el navegador pintaba encima su propio
+   recuadro: el resalte de toque (azul en Android) o su contorno de foco (azul
+   en iOS, cuando el foco lo mueve el código al abrir un diálogo o repintar).
+   - El resalte de toque se quita en toda la página: la respuesta al pulsar ya
+     la dan los botones (se hunden y sueltan su onda dorada).
+   - El contorno de foco solo aparece navegando con el teclado
+     (`html.con-teclado`, que pone `focoSoloConTeclado` de movimiento.js) y es
+     siempre el de oro del juego. Los campos de texto conservan el suyo.
+   - Lo que se selecciona en un campo y los controles nativos, en oro. */
+html { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; accent-color: var(--oro-500, #e9b955); }
+html:not(.con-teclado) :focus:not(input, textarea, select) { outline: none !important; }
+:where([tabindex="-1"]):focus { outline: none; }
+:where([tabindex]:not([tabindex="-1"]), canvas, details, dialog, textarea, video, [contenteditable]):focus-visible { outline: 2px solid var(--oro-200, #e3c27a); outline-offset: 2px; }
+::selection { background: rgba(233, 185, 85, 0.38); color: inherit; }
+img { -webkit-user-drag: none; }
+
+/* ===================================================================
+   (4-dic-2026) Competitivo: la insignia arriba y, colgando de ella, el
+   estandarte revestido con el metal de la liga (src/estandarte-rango.js
+   pinta el travesaño, la cenefa, el marco, los remates y la joya de la
+   punta en un lienzo que va encima del paño y sobresale por los lados)
+   =================================================================== */
+.cp-asta { position: relative; display: flex; justify-content: center; width: 100%; }
+.cp-revestido { position: absolute; left: 0; top: 0; z-index: 2; max-width: none; pointer-events: none; }
+.cp-yo::before, .cp-hueco.miembro::before { display: none; } /* el travesaño es el del revestimiento */
+/* Tú */
+.cp-yo { padding-top: 0; }
+.cp-yo .cp-rango { margin-top: 0; }
+.cp-yo .cp-halo { z-index: 3; width: 150px; height: 150px; margin-bottom: -20px; }
+.cp-yo .cp-asta { margin-bottom: 20px; }
+.cp-yo .cp-comandante { height: 250px; padding: 36px 12px 44px; }
+.cp-yo .cp-comandante canvas { width: 96px; height: 96px; }
+.cp-yo .cp-comandante > .cp-lider { top: 121px; z-index: 2; }
+.cp-rango.cp-entra .cp-asta { transform-origin: 50% 0; animation: cpDespliega 0.7s 0.1s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+/* Tu escuadra: cada compañero, igual (insignia arriba, estandarte revestido debajo) */
+.cp-huecos { padding-top: 70px; }
+.cp-hueco { padding-top: 0; }
+.cp-hueco.vacio { padding-top: 58px; }
+.cp-hueco.vacio::before { top: 53px; }
+.cp-hueco-rango { position: relative; z-index: 3; height: 58px; margin-top: 0; }
+.cp-hueco-rango canvas { width: 76px; height: 76px; }
+.cp-hueco-est { padding-top: 28px; padding-bottom: 30px; }
+.cp-hueco-est canvas { width: 68px; height: 68px; }
+.cp-hueco-corona { top: 82px; z-index: 2; }
+@media (max-width: 1100px) {
+  .cp-huecos { padding-top: 40px; }
+  .cp-huecos .cp-hueco-est { height: 156px; padding-top: 26px; padding-bottom: 26px; }
+  .cp-huecos .cp-hueco-est canvas { width: 50px; height: 50px; }
+  .cp-huecos .cp-hueco-rango canvas { width: 68px; height: 68px; }
+  .cp-huecos .cp-hueco-rango { height: 50px; }
+  .cp-hueco.vacio { padding-top: 50px; }
+  .cp-hueco.vacio::before { top: 45px; }
+  .cp-huecos .cp-hueco-corona { top: 66px; }
+}
+@media (max-width: 720px) {
+  /* Tú: la insignia y, debajo, tu ficha (emblema, nombre, título y nivel) con el marco de la liga */
+  .cp-yo .cp-halo { width: 150px; height: 150px; margin-bottom: -4px; }
+  .cp-yo .cp-asta { margin: 0 0 16px; }
+  .cp-yo .cp-comandante { height: auto; padding: 6px 20px 6px 7px; }
+  .cp-yo .cp-comandante canvas { width: 44px; height: 44px; }
+  .cp-rango.cp-entra .cp-asta { animation: cpEntraTexto 0.6s 0.15s ease-out both; }
+  /* Tu escuadra, en fichas pequeñas: sin revestimiento (no cabe) y con la insignia a la derecha */
+  .cp-huecos { padding-top: 0; }
+  .cp-hueco.vacio { padding-top: 0; }
+  .cp-huecos .cp-asta { display: contents; }
+  .cp-huecos .cp-revestido { display: none; }
+  .cp-huecos .cp-hueco-rango { order: 2; height: auto; }
+  .cp-huecos .cp-hueco-est { height: 100%; padding: 0 4px 0 6px; }
+  .cp-huecos .cp-hueco-est canvas { width: 30px; height: 30px; }
+  .cp-huecos .cp-hueco-rango canvas { width: 34px; height: 34px; }
+}
