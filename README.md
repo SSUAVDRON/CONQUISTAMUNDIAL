@@ -11,6 +11,65 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo en la portada con su portón, banda sonora épica y tienda de feria (4-dic-2026).**
+
+Solo interfaz y sonido: las reglas (`doc-2.11`) y la simulación no cambian.
+
+- **Tu rango, en la portada** (`.placa-rango`, `Home._renderRankPlate`): junto a
+  «Jugar rápido» hay una placa con tu insignia, tu liga y división, tus PL, la
+  barra hasta la siguiente división y lo que te falta («Faltan 55 PL para
+  Oro II»), del color de tu liga. En colocación enseña las cinco partidas como
+  muescas. Es el rango de la cola elegida (contra la IA o en línea) y es el
+  botón que lleva a Competitivo. En una placa estrecha la racha (🔥) se quita
+  para que el texto no se corte (consultas de contenedor).
+- **Portón de Competitivo** (`src/porton.js`): al entrar, dos hojas de puerta
+  (tablones, herrajes y remaches) cierran la pantalla de golpe, tu insignia
+  aparece en el sello del centro con tu liga debajo y el portón se abre hacia
+  dentro dejando pasar la luz; la página se cambia por debajo mientras está
+  cerrado. Dura 1,8 s, solo anima `transform` y `opacity`, se salta con un
+  toque o una tecla, no se repite al ir atrás o adelante en el historial y con
+  «sin animaciones» no sale. Suena a portazo (`portonCierra`) y a goznes, coro
+  y llamada de cuernos re–la–re (`portonAbre`).
+- **Banda sonora de Competitivo** (`src/musica.js`): tres ambientes nuevos sobre
+  el mismo re menor del juego, con orquesta sintetizada —cuerdas con arco y en
+  *spiccato*, timbales afinados, metales a octavas, platillos y campana—:
+  - `liga`, la página: marcha heroica (92 ppm) con dos temas nuevos, «gloria»
+    (re m – si♭ – fa – do, que empieza con la misma quinta re–la–re del portón)
+    y «juramento» (re m – si♭ – sol m – la). Frases de cuatro en cuatro:
+    respiro, el tema en un cuerno solo mientras crece la caja y dos frases con
+    toda la orquesta. Con el portón entra **justo al acabar la llamada de
+    cuernos** (`setMood('liga', { en: 2.6 })` corta el compás que suene con un
+    fundido);
+  - `duelo`, la clasificatoria en calma: cuerdas graves que laten, coro y cuerno;
+  - `gesta`, la clasificatoria en guerra (108 ppm): galope de cuerdas, timbales
+    y el tema «carga» en los metales, con las cuerdas agudas contestando.
+  Medido con un render sin pantalla: `liga` queda 1 dB por encima de la música
+  del menú y `gesta` igual que la de guerra (más instrumentos, no más volumen).
+  **La música cuesta ahora la mitad de procesar**: los tambores se renderizan
+  una vez (tres versiones de cada golpe) y los golpes de arco y los timbales se
+  calculan una vez por registro, como ya hacía el laúd; también se nota en la
+  música de siempre (un compás de guerra, de 680 a ~350 ms en la máquina de
+  pruebas).
+- **Tienda de feria** (`ProgresoUI.renderTienda` y el bloque «Tienda de feria»
+  de `css/estilo.css`): el lenguaje de las tiendas de los juegos de arena para
+  móvil con la estética de Trinchera. Cada sección es una bandeja con su
+  **cinta de color** (ofertas, venta, cofres e impulsos; la cuenta atrás va en
+  la de ofertas); las fichas son **gordas, con relieve y del color de su
+  rareza**, con rayos tras el dibujo; el precio es un **botón de oro con
+  canto** (la cifra, en rojo si no te llega) y el descuento, una **pegatina en
+  estrella que late**. Con vida: al entrar las cintas se despliegan y las
+  fichas saltan a su sitio una detrás de otra, los cofres se menean, los
+  cohetes flotan, las ofertas brillan, lo legendario y lo épico destella, y al
+  comprar la ficha salta, se enciende y cae su sello «✓ Tuyo» mientras la
+  bolsa acusa el gasto. **Ya no se encoge para caber en una pantalla**: es una
+  página que se desliza hacia abajo **por categorías** (ofertas, en venta hoy,
+  cofres e impulsos), con dibujos grandes (128 px la oferta destacada y 88–108
+  el resto en ordenador; en móvil la destacada ocupa todo el ancho y debajo van
+  filas de dos y de tres). Los cofres dicen lo que traen («150–250 monedas y un
+  objeto») y cada categoría se anima **cuando asoma al deslizar**
+  (`entradaTienda`, con `IntersectionObserver`; sin él, o con «sin
+  animaciones», se enseña todo de golpe).
+
 **Barra de secciones nueva, Arsenal desplegable y murallas que crecen (4-dic-2026, `doc-2.11`).**
 
 - **Barra de secciones (el índice)**: cinco secciones —Jugar, Tienda,

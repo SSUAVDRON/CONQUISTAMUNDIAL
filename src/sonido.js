@@ -41,6 +41,7 @@ const MAX_SAME = { hover: 1, click: 2, tick: 2, cuenta: 2, boom: 4, boomGrande: 
 /** Importancia: 3, fanfarrias y avisos; 2, la interfaz; 1 (el resto), la batalla de fondo. */
 const PRIO = {
   victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
+  portonCierra: 3, portonAbre: 3,
   alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, cofreRaro: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
   click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
   tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2, cofreCae: 2, cofreCarga: 2,
@@ -280,9 +281,19 @@ export class Sound {
     this.music?.setEnabled(o.music && !o.muted && !this._hold);
   }
 
-  /** Ambiente de la música: 'menu', 'calma' o 'guerra'. */
-  setMood(m) {
-    this.music?.setMood(m);
+  /** Ambiente de la música: 'menu', 'calma', 'guerra' o los de Competitivo ('liga', 'duelo', 'gesta'). */
+  setMood(m, opts) {
+    this.music?.setMood(m, opts);
+  }
+
+  /**
+   * Música del menú: 'menu', o 'liga' en la página de Competitivo (suena
+   * mientras no hay partida). Con `en` (segundos) entra justo entonces (ver
+   * Musica.setMood): el tema de Competitivo, al acabar la llamada del portón.
+   */
+  setMenuMood(m, opts) {
+    this._menuMood = m === 'liga' ? 'liga' : 'menu';
+    if (!this._inGame) this.setMood(this._menuMood, opts);
   }
 
   // -------------------------------------------------------------- efectos
@@ -605,10 +616,11 @@ export class Sound {
    * Lo lejano suena flojo, apagado y con más eco; lo que queda muy fuera de
    * la vista, nada. Lo de la izquierda de la pantalla, por la izquierda.
    */
-  update(game, camera, human, demo) {
+  update(game, camera, human, demo, ranked = false) {
+    this._inGame = !!game && !demo;
     if (!this.ctx) return;
-    if (!game || demo) {
-      this.setMood('menu');
+    if (!this._inGame) {
+      this.setMood(this._menuMood || 'menu');
       return;
     }
     const now = performance.now();
@@ -620,13 +632,15 @@ export class Sound {
     }
     // Música: en guerra mientras luchas contra una nación (o te atacan), y
     // un rato después; si no, calma
-    if (game.phase === 'spawn' || !human) this.setMood('calma');
+    // (las clasificatorias, con la orquesta de Competitivo: 'duelo' y 'gesta')
+    const calm = ranked ? 'duelo' : 'calma';
+    if (game.phase === 'spawn' || !human) this.setMood(calm);
     else {
       if (now > this._warCheck) {
         this._warCheck = now + 500;
         if (human.alive && atWar(game, human)) this._warUntil = Math.max(this._warUntil, now + 20000);
       }
-      this.setMood(now < this._warUntil && game.phase !== 'ended' ? 'guerra' : 'calma');
+      this.setMood(now < this._warUntil && game.phase !== 'ended' ? (ranked ? 'gesta' : 'guerra') : calm);
     }
     // (doc-2.8) Cuenta atrás de la victoria por dominio: un aviso al empezar
     // (campanas si eres tú) y un tambor por segundo en los 10 últimos
@@ -756,7 +770,7 @@ function atWar(game, human) {
 }
 
 /** Segundos que la música se aparta para estos efectos. */
-const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8 };
+const DUCK = { conquer: 2.2, victory: 4.5, defeat: 4, start: 2, nivel: 2.5, alliance: 1.2, betray: 1.4, apertura: 3.2, presentacion: 2, nivelSube: 1.8, rango: 2.8, portonAbre: 1.7 };
 
 /** Tintineo de una moneda: parciales inarmónicos de metal y el roce del canto. */
 function tink(s, t, f, v, reverb = 0) {
@@ -804,6 +818,31 @@ export const SFX = {
     [['D4', 0.22, 0.16], ['A4', 0.4, 0.16], ['D5', 0.58, 1.5]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.16 * v, { rev: 0.5 }));
     s.ins.choir(s.sfxBus, t + 0.58, [midi('D3'), midi('A3'), midi('D4'), midi('F#4')], 2.2, 0.17 * v, { attack: 0.35, rev: 0.6 });
     s.ins.bell(s.sfxBus, t + 0.58, midi('D5'), 0.2 * v, { dur: 2.6 });
+  },
+
+  // Portón de Competitivo (porton.js). Se cierra: portazo de madera gruesa, el
+  // golpe grave que deja en el suelo y el pestillo de hierro
+  portonCierra: (s, t, v) => {
+    const k = t + 0.25; // las hojas tardan 0,28 s en juntarse
+    s._noiseBurst(t, 'bandpass', 500, 1500, 0.26, 0.05 * v, { q: 1.2, attack: 0.12 });
+    s.ins.drum(s.sfxBus, k, 'grande', 0.95 * v);
+    s._tone(k, 'sine', 72, 38, 0.45, 0.3 * v, { reverb: 0.3 });
+    s._noiseBurst(k, 'lowpass', 420, 140, 0.22, 0.3 * v, { reverb: 0.35 });
+    s.ins.drum(s.sfxBus, k + 0.02, 'madera', 0.5 * v);
+    s._noiseBurst(k + 0.09, 'highpass', 3600, 3000, 0.03, 0.1 * v);
+    s._tone(k + 0.09, 'triangle', 640, 520, 0.09, 0.05 * v, { reverb: 0.3 });
+  },
+  // Se abre: los goznes crujen, sube el coro y entra la llamada de cuernos en
+  // re (la misma quinta con la que empieza el tema de Competitivo)
+  portonAbre: (s, t, v) => {
+    s._noiseBurst(t, 'bandpass', 260, 620, 0.7, 0.07 * v, { q: 7, attack: 0.2 });
+    s._noiseBurst(t + 0.12, 'bandpass', 900, 380, 0.5, 0.035 * v, { q: 9, attack: 0.15 });
+    s.ins.drum(s.sfxBus, t + 0.04, 'grande', 0.6 * v);
+    s.ins.choir(s.sfxBus, t + 0.05, [midi('D3'), midi('A3'), midi('D4')], 2.3, 0.15 * v, { attack: 0.5, rev: 0.65 });
+    [['D4', 0.1, 0.2], ['A4', 0.3, 0.2], ['D5', 0.5, 1.4]].forEach(([n, d, l]) => s.ins.horn(s.sfxBus, t + d, midi(n), l, 0.15 * v, { rev: 0.55 }));
+    s.ins.horn(s.sfxBus, t + 0.5, midi('A4'), 1.4, 0.09 * v, { rev: 0.55 });
+    s.ins.drum(s.sfxBus, t + 0.5, 'grande', 0.7 * v);
+    s.ins.bell(s.sfxBus, t + 0.5, midi('D5'), 0.14 * v, { dur: 2.4 });
   },
 
   // ---- menú

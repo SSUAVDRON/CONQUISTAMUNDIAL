@@ -653,7 +653,7 @@ export class ProgresoUI {
    * ofertas, con su descuento). Al pulsarla se abre su ventana, con la vista
    * previa en grande, lo que es y «Comprar».
    */
-  _fichaTienda(x, { tam = 64 } = {}) {
+  _fichaTienda(x, { tam = 64, n = 0, k = 0, detalle = false } = {}) {
     const p = this.p;
     const tuyo = x.item ? isUnlocked(p, x.item) : false;
     const rar = RARITIES[x.rareza] || RARITIES.comun;
@@ -674,14 +674,23 @@ export class ProgresoUI {
         : x.cofre
           ? el('span', { class: 'td-precio td-solo-cofre', title: 'No se vende: sale en los cofres' }, el('span', { 'aria-hidden': 'true', text: '🎁' }), el('b', { text: 'En cofres' }))
           : el('span', { class: `td-precio${caro ? ' caro' : ''}` }, img('moneda', 16, {}, 'pz-moneda-ico'), x.base ? el('s', { text: num(x.base) }) : null, el('b', { text: num(x.precio) }));
-    const cls = ['td-ficha', tuyo && 'tuya', x.descuento && 'oferta', x.destacada && 'destacada', x.comprada && 'comprada'].filter(Boolean).join(' ');
+    // Lo que más luce (lo legendario, lo épico, la oferta del día y los cofres) lleva destellos
+    const luce = x.destacada || x.rareza === 'legendario' || x.rareza === 'epico' || x.grupo === 'cofres';
+    const cls = ['td-ficha', `td-r-${rar.id || 'comun'}`, x.grupo && `td-g-${x.grupo}`, luce && 'luce', tuyo && 'tuya', x.descuento && 'oferta', x.destacada && 'destacada', x.comprada && 'comprada'].filter(Boolean).join(' ');
     const tipo = x.tipo || (x.cat ? TIPO_OBJETO[x.cat] : '') || '';
-    return el('button', { type: 'button', class: cls, style: `--rar:${rar.color}`, 'data-k': x.key, 'aria-label': `${x.nombre}${tipo ? ` (${tipo})` : ''}: ${x.comprada ? 'comprada hoy' : tuyo ? 'ya es tuyo' : x.cofre ? 'solo en cofres' : `${num(x.precio)} monedas`}`, onclick: () => this.vistaPrevia(x) },
+    // Fondo de la ficha (recortado a su borde): rayos tras el dibujo, el brillo que la cruza y los destellos
+    const fondo = el('span', { class: 'td-fondo', 'aria-hidden': 'true' }, el('i', { class: 'td-rayos' }), el('i', { class: 'td-brillo' }));
+    if (luce) for (let i = 0; i < 3; i++) fondo.append(el('i', { class: 'td-chispa' }));
+    return el('button', { type: 'button', class: cls, style: `--rar:${rar.color};--n:${n};--k:${k}`, 'data-k': x.key, 'aria-label': `${x.nombre}${tipo ? ` (${tipo})` : ''}: ${x.comprada ? 'comprada hoy' : tuyo ? 'ya es tuyo' : x.cofre ? 'solo en cofres' : `${num(x.precio)} monedas`}`, onclick: () => this.vistaPrevia(x) },
+      fondo,
       el('span', { class: 'td-rar', text: rar.name }),
-      x.descuento ? el('span', { class: 'td-dto', text: `−${x.descuento} %` }) : null,
+      x.descuento ? el('span', { class: 'td-dto' }, el('b', { text: `−${x.descuento}%` })) : null,
       arte,
       el('strong', { class: 'td-nombre', text: x.corto || x.nombre }),
-      tipo ? el('small', { class: 'td-tipo', text: mayus(tipo.replace(/^Aspecto de /, '').replace(/ de (emblema|territorio|nombre)$/, '').replace(/ para la partida$/, '')) }) : null,
+      // En su categoría (cofres), lo que trae; en las demás, de qué tipo es
+      detalle && x.grupo === 'cofres' && x.desc
+        ? el('small', { class: 'td-tipo', text: x.desc })
+        : tipo ? el('small', { class: 'td-tipo', text: mayus(tipo.replace(/^Aspecto de /, '').replace(/ de (emblema|territorio|nombre)$/, '').replace(/ para la partida$/, '')) }) : null,
       pie);
   }
 
@@ -1288,11 +1297,11 @@ export class ProgresoUI {
   }
 
   /**
-   * Pinta la tienda: una sola pantalla, sin menú de secciones ni nada que
-   * desplazar. A la izquierda lo del día (las ofertas con descuento, una
-   * compra de cada una, y los seis objetos a su precio); a la derecha lo que
-   * se vende siempre (cofres e impulsos). Cada ficha abre su ventana con la
-   * vista previa y «Comprar». Con `siCambia`, solo si algo ha cambiado.
+   * Pinta la tienda: una página que se desliza hacia abajo, por categorías
+   * (sin menú de secciones): las ofertas del día (con descuento, una compra
+   * de cada una), los seis objetos de hoy a su precio y lo que se vende
+   * siempre, cofres e impulsos. Cada ficha abre su ventana con la vista
+   * previa y «Comprar». Con `siCambia`, solo si algo ha cambiado.
    */
   renderTienda({ siCambia = false, oculto = false } = {}) {
     const root = $('tienda');
@@ -1303,6 +1312,11 @@ export class ProgresoUI {
       return;
     }
     this._firmaTienda = firma;
+    // Si se repinta a media entrada (una compra), las categorías nuevas se ven ya
+    clearTimeout(this._entraTienda);
+    this._ojoTienda?.disconnect();
+    this._ojoTienda = null;
+    root.classList.remove('td-entra');
     const p = this.p;
     const hoy = this._hoy();
     this._diaTienda = hoy.dia;
@@ -1317,9 +1331,11 @@ export class ProgresoUI {
         sub ? el('small', { text: sub }) : null,
         extra),
       cuerpo);
+    // `n`: el orden de la ficha en la tienda; `k`, dentro de su categoría (entran una detrás de otra)
+    let n = 0;
     const fila = (cls, lista, tam) => {
       const r = el('div', { class: `td-fila ${cls}` });
-      for (const x of lista) r.append(this._fichaTienda(x, { tam: typeof tam === 'function' ? tam(x) : tam }));
+      lista.forEach((x, k) => r.append(this._fichaTienda(x, { tam: typeof tam === 'function' ? tam(x) : tam, n: n++, k, detalle: cls === 'td-siempre' })));
       return r;
     };
     const ofertas = hoy.ofertas.map((o, i) => this._fichaOferta(o, i === 0));
@@ -1331,20 +1347,85 @@ export class ProgresoUI {
         el('div', { class: 'td-titulos' },
           el('h1', { id: 'pg-tienda-h1', text: 'Tienda' }),
           el('small', { text: 'Todo es aspecto: nada da ventaja en la partida' })),
-        el('div', { class: 'td-renueva', role: 'status', title: 'La tienda cambia cada día: no todo está a la venta a la vez' },
-          el('span', { class: 'td-renueva-ico', 'aria-hidden': 'true', text: '⏳' }),
-          el('span', {}, el('small', { text: 'Cambia en' }), el('b', { class: 'pz-reloj td-reloj', 'data-fin': hoy.fin, 'data-txt': '', text: plazo(falta) }))),
         el('div', { class: 'pz-bolsa td-bolsa' }, img('monedas', 36, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' })))),
       el('div', { class: 'td-mesa' },
-        seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 104 : 84))),
-        seccion('venta', 'En venta hoy', tengo === venta.length && venta.length ? 'Ya lo tienes todo: mañana, otros' : 'Mañana, otros seis', fila('td-venta', venta, 64)),
-        seccion('cofres', 'Cofres', 'Monedas y un objeto', fila('td-siempre', consumibles.filter((x) => x.grupo === 'cofres'), 72),
+        seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 128 : 104)),
+          // Cuándo cambia la tienda: en la cinta de las ofertas
+          el('span', { class: 'td-cinta-reloj', role: 'status', title: 'La tienda cambia cada día: no todo está a la venta a la vez' },
+            el('span', { 'aria-hidden': 'true', text: '⏳' }),
+            el('small', { text: 'Cambia en' }),
+            el('b', { class: 'td-reloj', 'data-fin': hoy.fin, 'data-txt': '', text: plazo(falta) }))),
+        seccion('venta', 'En venta hoy', tengo === venta.length && venta.length ? 'Ya lo tienes todo: mañana, otros' : 'Mañana, otros seis', fila('td-venta', venta, 88)),
+        seccion('cofres', 'Cofres', 'Monedas y un objeto', fila('td-siempre', consumibles.filter((x) => x.grupo === 'cofres'), 108),
           el('button', { type: 'button', class: 'pz-enlace td-prob', 'aria-label': 'Probabilidades de los cofres', onclick: () => this._verProbabilidades() },
             el('span', { class: 'td-prob-largo', text: 'Probabilidades' }), el('span', { class: 'td-prob-corto', 'aria-hidden': 'true', text: 'Ver %' }))),
-        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo', fila('td-siempre', consumibles.filter((x) => x.grupo === 'impulsos'), 72))),
+        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo', fila('td-siempre', consumibles.filter((x) => x.grupo === 'impulsos'), 108))),
       el('p', { class: 'pz-nota td-pie' }, 'Lo que compras (y lo que sale en los cofres) lo equipas en ', el('button', { type: 'button', class: 'btn-enlace', onclick: () => this.home.go?.('apariencia'), text: 'tu aspecto ›' })),
     );
     if (!oculto) this._relojTienda();
+  }
+
+  /**
+   * Al abrir la Tienda, cada categoría se anima cuando asoma por primera vez
+   * (al deslizar hacia abajo): su cinta se despliega y sus fichas saltan a su
+   * sitio una detrás de otra. Si el navegador no avisa de lo que se ve, o
+   * pasados unos segundos, todo queda a la vista sin más.
+   */
+  entradaTienda() {
+    const root = $('tienda');
+    if (!root) return;
+    clearTimeout(this._entraTienda);
+    this._ojoTienda?.disconnect();
+    this._ojoTienda = null;
+    root.classList.remove('td-entra');
+    const secs = Array.from(root.querySelectorAll('.td-sec'));
+    for (const sec of secs) sec.classList.remove('td-visto');
+    if (sinMovimiento() || !secs.length) return;
+    void root.offsetWidth;
+    root.classList.add('td-entra');
+    const fin = () => {
+      this._ojoTienda?.disconnect();
+      this._ojoTienda = null;
+      root.classList.remove('td-entra');
+    };
+    if (typeof IntersectionObserver !== 'function') {
+      for (const sec of secs) sec.classList.add('td-visto');
+      this._entraTienda = setTimeout(fin, 1200);
+      return;
+    }
+    let quedan = secs.length;
+    this._ojoTienda = new IntersectionObserver((entradas) => {
+      for (const e of entradas) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.add('td-visto');
+        this._ojoTienda?.unobserve(e.target);
+        // Vistas todas: fuera el modo de entrada cuando acabe la última
+        if (--quedan <= 0) {
+          clearTimeout(this._entraTienda);
+          this._entraTienda = setTimeout(fin, 1200);
+        }
+      }
+    }, { rootMargin: '0px 0px -12% 0px' });
+    for (const sec of secs) this._ojoTienda.observe(sec);
+    // Por si no se llega a deslizar (o la página no está a la vista): a los 8 s, todo visible
+    this._entraTienda = setTimeout(fin, 8000);
+  }
+
+  /** Recién comprada: la ficha salta, se enciende y cae su sello; la bolsa acusa el gasto. */
+  _celebraCompra(key) {
+    const root = $('tienda');
+    if (!root || sinMovimiento()) return;
+    const bolsa = root.querySelector('.td-bolsa');
+    if (bolsa) {
+      bolsa.classList.remove('gasta');
+      void bolsa.offsetWidth;
+      bolsa.classList.add('gasta');
+    }
+    for (const ficha of root.querySelectorAll('.td-ficha')) {
+      if (ficha.dataset.k !== key) continue;
+      ficha.classList.add('td-recien');
+      setTimeout(() => ficha.classList.remove('td-recien'), 1300);
+    }
   }
 
   /** Cada segundo, mientras se ve la tienda: la cuenta atrás y, al cambiar el día, la tienda nueva. */
@@ -1435,7 +1516,10 @@ export class ProgresoUI {
         this.home._flash?.(`¡«${x.nombre}» ya es tuyo! Equípalo en tu perfil, en «Cambiar aspecto».`, true);
         if (Object.keys(p.comprados).length >= 5) this.home._grantCollector?.();
       } else this.home._flash?.(`${x.nombre}: activado`, true);
-      if ($('tienda')?.offsetParent) this.renderTienda();
+      if ($('tienda')?.offsetParent) {
+        this.renderTienda();
+        this._celebraCompra(x.key);
+      }
       if ($('pz')?.offsetParent) this.refrescar();
       // Lo comprado, ya en tu colección (por si está abierta)
       this.home.renderAppearance?.();

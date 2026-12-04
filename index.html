@@ -59,7 +59,7 @@
       "./src/game.js": "./src/game.js?v=3dea1b83e3",
       "./src/guia.js": "./src/guia.js?v=385d267293",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=9736a5bb67",
+      "./src/home.js": "./src/home.js?v=f181877056",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
       "./src/ilustraciones.js": "./src/ilustraciones.js?v=baacff43f1",
@@ -67,7 +67,7 @@
       "./src/ladder.js": "./src/ladder.js?v=fae0703183",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=250427f0c8",
+      "./src/main.js": "./src/main.js?v=b33a8936f1",
       "./src/map.js": "./src/map.js?v=d653b94723",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -77,7 +77,7 @@
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
       "./src/multiplayer.js": "./src/multiplayer.js?v=9b8ba5c442",
       "./src/muralla.js": "./src/muralla.js?v=0340ab31df",
-      "./src/musica.js": "./src/musica.js?v=a2c6d17b7f",
+      "./src/musica.js": "./src/musica.js?v=a971bd90e9",
       "./src/names.js": "./src/names.js?v=700e2cf33d",
       "./src/net.js": "./src/net.js?v=a82a87c3c8",
       "./src/noise.js": "./src/noise.js?v=142ffe2f2b",
@@ -86,10 +86,11 @@
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=57df185ec3",
       "./src/player.js": "./src/player.js?v=5c12dbf79c",
       "./src/portada.js": "./src/portada.js?v=268ed07b15",
+      "./src/porton.js": "./src/porton.js?v=f4f481881b",
       "./src/presentacion.js": "./src/presentacion.js?v=a2e37e14bc",
       "./src/presumir.js": "./src/presumir.js?v=0c82b52d18",
       "./src/profile.js": "./src/profile.js?v=31631675c7",
-      "./src/progreso-ui.js": "./src/progreso-ui.js?v=74d8a275f6",
+      "./src/progreso-ui.js": "./src/progreso-ui.js?v=d558c1a638",
       "./src/publicas-ui.js": "./src/publicas-ui.js?v=405e75c1db",
       "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
@@ -109,7 +110,7 @@
       "./src/skins.js": "./src/skins.js?v=424b5cd8e3",
       "./src/social-ui.js": "./src/social-ui.js?v=cd63cf689c",
       "./src/social.js": "./src/social.js?v=449ef7c63d",
-      "./src/sonido.js": "./src/sonido.js?v=718f33d854",
+      "./src/sonido.js": "./src/sonido.js?v=c83d177d0a",
       "./src/suelo.js": "./src/suelo.js?v=924b0f1524",
       "./src/tecnologias.js": "./src/tecnologias.js?v=e5f4d0a332",
       "./src/telemetria.js": "./src/telemetria.js?v=fffae5126c",
@@ -122,7 +123,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=887b804892">
+  <link rel="stylesheet" href="css/estilo.css?v=b1a0777c8d">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -280,9 +281,19 @@
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="currentColor"/></svg>
                 Jugar rápido
               </button>
-              <!-- Una acción principal (Jugar rápido) y tres accesos: Competitivo, Multijugador y Crear partida (plan de pulido P1) -->
+              <!-- Competitivo tiene su hueco: una placa con tu insignia, tu liga, tus PL y lo que falta para subir (home.js renderRanked). Al entrar se abre el portón (src/porton.js) -->
+              <button type="button" class="placa-rango" id="btn-competitivo" data-ir="competitivo">
+                <span class="plr-insignia" aria-hidden="true"><canvas id="plr-insignia" width="168" height="168"></canvas></span>
+                <span class="plr-cuerpo">
+                  <span class="plr-ante"><span class="plr-modo">Competitivo</span><span class="plr-temp" id="plr-temp"></span></span>
+                  <span class="plr-liga"><strong id="plr-liga">Sin clasificar</strong><span class="plr-pl" id="plr-pl"></span></span>
+                  <span class="plr-barra" id="plr-barra" aria-hidden="true"><span id="plr-llena"></span></span>
+                  <span class="plr-meta" id="plr-meta"></span>
+                </span>
+                <span class="plr-ir" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              </button>
+              <!-- Una acción principal (Jugar rápido), la placa de Competitivo y dos accesos: Multijugador y Crear partida -->
               <div class="portada-accesos">
-                <button type="button" class="secundario btn-heroe btn-entrada" id="btn-competitivo" data-ir="competitivo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5 h7 v3 a3.5 3.5 0 0 1 -7 0 z M4.5 3.5 H2.5 a2 2 0 0 0 2.4 2.6 M11.5 3.5 h2 a2 2 0 0 1 -2.4 2.6 M8 9 v3 M5.5 13.5 h5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="be-txt"><span class="be-tit">Competitivo</span><small class="be-sub" id="modo-corto-competitivo">Tu rango</small></span></button>
                 <button type="button" class="secundario btn-heroe btn-entrada" id="btn-multijugador" data-ir="multijugador"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.2" cy="5.6" r="1.8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.5 13.2c0-2.6 1.8-4.1 4-4.1s4 1.5 4 4.1M9.6 9.4c.5-.2 1-.3 1.6-.3 1.9 0 3.3 1.3 3.3 3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="be-txt"><span class="be-tit">Multijugador</span><small class="be-sub">Salas y amigos</small></span></button>
                 <button type="button" class="secundario btn-heroe btn-entrada" id="btn-personalizar" data-ir="crear"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M10.5 2.3v3.4M5.5 10.3v3.4M2 8h4M9 8h5M7.5 6.3v3.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="be-txt"><span class="be-tit">Crear partida</span><small class="be-sub">Mapa y reglas</small></span></button>
               </div>
@@ -1618,6 +1629,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=250427f0c8"></script>
+  <script type="module" src="./src/main.js?v=b33a8936f1"></script>
 </body>
 </html>

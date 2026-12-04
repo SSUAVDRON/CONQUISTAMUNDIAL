@@ -9464,9 +9464,9 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .ventana .pz-bloque { padding: 16px 18px 18px; box-shadow: none; }
 .ventana .pz-gestas { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 10px; }
 
-/* --- Tienda: una sola pantalla --- */
+/* --- Tienda: una página que se desliza, por categorías --- */
 #inicio .vista-tienda:not([hidden]) { width: 100%; }
-.pz.pz-tienda { gap: 12px; }
+.pz.pz-tienda { gap: 16px; width: 100%; max-width: 1180px; margin: 0 auto; }
 .td-cab { display: flex; align-items: center; gap: 10px 14px; }
 .td-titulos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .td-titulos h1 { margin: 0; font-family: var(--serif); font-size: clamp(24px, 2.6vw, 32px); line-height: 1.05; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pz-oro-claro); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 0 18px rgba(242, 196, 90, 0.25); }
@@ -9477,7 +9477,7 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .td-cab .td-bolsa { flex: none; cursor: default; padding: 6px 14px 6px 10px; gap: 8px; }
 .td-cab .td-bolsa .pz-bolsa-ico { width: 34px; height: 34px; }
 .td-cab .td-bolsa .pz-monedas-n { font-size: 20px; }
-.td-mesa { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); grid-template-areas: "ofertas cofres" "venta impulsos"; gap: 12px; }
+.td-mesa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "ofertas ofertas" "venta venta" "cofres impulsos"; gap: 18px; }
 .td-sec { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-radius: 14px; background: var(--pz-fondo); border: 1px solid var(--pz-borde); box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.08), 0 10px 26px rgba(0, 0, 0, 0.3); scroll-margin-top: 0; }
 .td-sec-ofertas { grid-area: ofertas; border-color: rgba(255, 150, 90, 0.5); background: radial-gradient(90% 80% at 0% 0%, rgba(255, 127, 82, 0.13), transparent 65%), var(--pz-fondo); }
 .td-sec-cofres { grid-area: cofres; }
@@ -9488,11 +9488,11 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .td-sec-cab small { flex: 1; min-width: 0; color: var(--texto-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .td-sec-cab .pz-enlace { flex: none; min-height: 0; padding: 0 2px; font-size: 12.5px; }
 .td-prob-corto { display: none; }
-.td-mesa .td-fila { flex: 1; display: grid; gap: 10px; align-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.td-mesa .td-fila.td-ofertas { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
-.td-mesa .td-fila.td-venta { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.td-mesa .td-fila { flex: 1; display: grid; gap: 14px; align-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.td-mesa .td-fila.td-ofertas { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
+.td-mesa .td-fila.td-venta { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 #inicio .td-ficha {
-  position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 8px 8px; border-radius: 12px; text-align: center; cursor: pointer; color: var(--texto-1); font: inherit;
+  position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 10px 11px; border-radius: 14px; text-align: center; cursor: pointer; color: var(--texto-1); font: inherit;
   background: radial-gradient(100% 70% at 50% 0%, color-mix(in srgb, var(--rar) 22%, transparent), transparent 70%), linear-gradient(180deg, rgba(30, 40, 68, 0.96), rgba(14, 20, 38, 0.96));
   border: 1px solid color-mix(in srgb, var(--rar) 55%, transparent); box-shadow: none; transition: transform 0.12s ease-out, border-color 0.12s;
 }
@@ -9504,11 +9504,12 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .td-arte > * { max-width: 100%; max-height: 100%; }
 .td-arte :is(canvas, img) { height: auto; }
 .td-arte .pz-ft-est { max-width: 132px; }
-.td-nombre { max-width: 100%; font-size: 13.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-tipo { max-width: 100%; color: var(--texto-3); font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-precio, .td-hecho { align-self: stretch; margin-top: 5px; min-height: 30px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 8px; font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.td-nombre { max-width: 100%; font-size: 15px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-tipo { max-width: 100%; color: var(--texto-3); font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-precio, .td-hecho { align-self: stretch; margin-top: 7px; min-height: 36px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; font-size: 15px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .td-precio { color: #2a1a02; border: 1px solid #fff0b8; background: linear-gradient(180deg, #ffe58f 0%, #f5b93a 55%, #d18a1c 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 2px 0 #7a4a0c; }
-.td-precio s { color: rgba(42, 26, 2, 0.6); font-size: 11.5px; font-weight: 700; }
+.td-precio s { color: rgba(42, 26, 2, 0.6); font-size: 12.5px; font-weight: 700; }
+.td-precio .pz-moneda-ico { width: 19px; height: 19px; }
 .td-precio.caro { filter: saturate(0.5) brightness(0.82); }
 .td-precio.td-solo-cofre { color: var(--texto-2); border-color: rgba(255, 255, 255, 0.14); background: rgba(0, 0, 0, 0.35); box-shadow: none; font-size: 12px; }
 .td-hecho { color: #8fe3a8; border: 1px solid rgba(95, 211, 141, 0.4); background: rgba(95, 211, 141, 0.1); font-size: 12.5px; }
@@ -9516,18 +9517,19 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .td-ficha.comprada .td-arte, .td-ficha.comprada .td-dto { filter: saturate(0.45) brightness(0.85); }
 .td-ficha.oferta { border-color: color-mix(in srgb, var(--rar) 70%, #ffd36b); }
 #inicio .td-ficha.destacada {
-  border-width: 2px; padding-top: 26px;
+  border-width: 2px; padding-top: 30px;
   background: radial-gradient(90% 60% at 50% 36%, color-mix(in srgb, var(--rar) 40%, transparent), transparent 72%), linear-gradient(180deg, rgba(34, 44, 76, 0.98), rgba(12, 18, 36, 0.98));
   box-shadow: 0 0 26px color-mix(in srgb, var(--rar) 26%, transparent);
 }
-.td-ficha.destacada .td-nombre { font-family: var(--serif); font-size: 17px; color: var(--pz-oro-claro); }
+.td-ficha.destacada .td-nombre { font-family: var(--serif); font-size: 21px; color: var(--pz-oro-claro); }
 .td-ficha.destacada .td-dto { font-size: 15px; padding: 4px 10px; }
-.td-ficha.destacada .td-precio { min-height: 36px; font-size: 15px; }
-.td-ficha.destacada .td-arte .pz-ft-est { max-width: 190px; }
-.td-ofertas .td-arte { min-height: 100px; }
-.td-venta .td-arte { min-height: 68px; }
-.td-siempre .td-arte { min-height: 76px; }
-.pz-nota.td-pie { margin: -2px 0 0; text-align: center; color: var(--texto-3); font-size: 12.5px; }
+.td-ficha.destacada .td-precio { min-height: 42px; font-size: 17px; }
+.td-ficha.destacada .td-arte .pz-ft-est { max-width: 240px; }
+.td-ofertas .td-arte { min-height: 136px; }
+.td-venta .td-arte { min-height: 100px; }
+.td-siempre .td-arte { min-height: 124px; }
+.td-ofertas .td-arte .pz-ft-est, .td-siempre .td-arte .pz-ft-est { max-width: 170px; }
+.pz-nota.td-pie { margin: 2px 0 8px; text-align: center; color: var(--texto-3); font-size: 12.5px; }
 #inicio .td-pie .btn-enlace { display: inline; padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: var(--pz-oro); font: inherit; font-weight: 700; cursor: pointer; }
 #inicio .td-pie .btn-enlace:hover { color: var(--pz-oro-claro); text-decoration: underline; transform: none; }
 
@@ -9563,45 +9565,16 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .aj-tarjeta .aj-nav-txt small { font-size: 12px; }
 .aj-tarjeta-flecha { color: var(--oro-400); font-size: 22px; line-height: 1; }
 
-/* Pantallas bajas (portátiles): los dibujos encogen para que la tienda siga cabiendo entera */
-@media (min-width: 1001px) and (max-height: 760px) {
-  .pz-tienda { --td-ico: clamp(40px, calc((100vh - 596px) / 2), 64px); }
-  .td-arte, .td-ofertas .td-arte, .td-venta .td-arte, .td-siempre .td-arte { min-height: calc(var(--td-ico) + 6px); }
-  .td-ofertas .td-arte { min-height: calc(var(--td-ico) + 22px); }
-  .td-arte :is(canvas, img, .est-icono) { width: var(--td-ico) !important; height: var(--td-ico) !important; object-fit: contain; }
-  .td-ofertas .td-arte :is(canvas, img, .est-icono) { width: calc(var(--td-ico) + 16px) !important; height: calc(var(--td-ico) + 16px) !important; }
-  .td-arte .titulo-icono { font-size: calc(var(--td-ico) * 0.8) !important; line-height: 1.1; }
-  .td-ofertas .td-arte .titulo-icono { font-size: calc((var(--td-ico) + 16px) * 0.8) !important; }
-  .td-arte .pz-ft-est, .td-ficha.destacada .td-arte .pz-ft-est { max-width: calc(var(--td-ico) * 1.7); }
-  .td-titulos small { display: none; }
-}
-@media (min-width: 1001px) and (max-height: 690px) {
-  .td-tipo { display: none; }
-  #inicio .td-ficha, #inicio .td-ficha.destacada { padding-top: 20px; }
-  .td-precio, .td-hecho, .td-ficha.destacada .td-precio { min-height: 28px; }
-  .pz-tienda { --td-ico: clamp(40px, calc((100vh - 536px) / 2), 64px); }
-}
-
 /* --- Pantallas medianas --- */
 @media (max-width: 1180px) {
   .pz-rejilla .pz-temp-res { order: 3; }
   .pf-rejilla > .pf-ultimas, .pf-rejilla > .pf-estilo, .pf-rejilla > .pf-amigos-bloque { grid-column: 1 / -1; grid-row: auto; }
   .aj-nav.aj-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* Tableta de pie: ofertas y venta a lo ancho, cofres e impulsos debajo */
+/* Tableta de pie: lo de hoy, de tres en tres */
 @media (max-width: 1000px) {
-  .td-mesa { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "ofertas ofertas" "venta venta" "cofres impulsos"; }
-  .td-mesa .td-fila.td-siempre { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 721px) and (max-width: 1000px) and (max-height: 1040px) {
-  .pz-tienda { --td-ico: clamp(36px, calc((100vh - 832px) / 3), 64px); }
-  .td-arte, .td-ofertas .td-arte, .td-venta .td-arte, .td-siempre .td-arte { min-height: calc(var(--td-ico) + 6px); }
-  .td-ofertas .td-arte { min-height: calc(var(--td-ico) + 22px); }
-  .td-arte :is(canvas, img, .est-icono) { width: var(--td-ico) !important; height: var(--td-ico) !important; object-fit: contain; }
-  .td-ofertas .td-arte :is(canvas, img, .est-icono) { width: calc(var(--td-ico) + 16px) !important; height: calc(var(--td-ico) + 16px) !important; }
-  .td-arte .titulo-icono { font-size: calc(var(--td-ico) * 0.8) !important; line-height: 1.1; }
-  .td-ofertas .td-arte .titulo-icono { font-size: calc((var(--td-ico) + 16px) * 0.8) !important; }
-  .td-arte .pz-ft-est, .td-ficha.destacada .td-arte .pz-ft-est { max-width: calc(var(--td-ico) * 1.7); }
+  .td-mesa .td-fila.td-venta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .td-venta .td-arte { min-height: 112px; }
 }
 /* Aspecto, en su ventana estrecha: las cinco categorías caben sin deslizar */
 @media (min-width: 721px) and (max-width: 1180px) {
@@ -9656,49 +9629,52 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   .vn-panel, .vn-panel.pz, .vn-panel.pf-estadisticas:not([hidden]), .vn-panel.perfil-panel { gap: 12px; }
   .ventana .pz-bloque { padding: 12px; }
   .ventana .vista-previa { top: -12px; }
-  /* Tienda */
-  .pz.pz-tienda { gap: 6px; }
+  /* Tienda: las cuatro categorías, una debajo de otra */
+  .pz.pz-tienda { gap: 12px; }
   .td-cab { gap: 8px; }
-  .td-titulos small { display: none; }
-  .td-titulos h1 { font-size: 22px; }
-  .td-cab .td-renueva { padding: 4px 10px 4px 6px; gap: 6px; }
-  .td-cab .td-renueva-ico { font-size: 16px; }
-  .td-cab .td-renueva small { font-size: 10.5px; }
-  .td-cab .td-reloj { font-size: 13px; }
-  .td-cab .td-bolsa { padding: 4px 10px 4px 6px; gap: 6px; }
-  .td-cab .td-bolsa .pz-bolsa-ico { width: 26px; height: 26px; }
-  .td-cab .td-bolsa .pz-monedas-n { font-size: 16px; }
+  .td-titulos small { font-size: 12px; }
+  .td-titulos h1 { font-size: 24px; }
+  .td-cab .td-bolsa { padding: 5px 13px 5px 8px; gap: 7px; }
+  .td-cab .td-bolsa .pz-bolsa-ico { width: 30px; height: 30px; }
+  .td-cab .td-bolsa .pz-monedas-n { font-size: 18px; }
   .td-cab .td-bolsa small { display: none; }
-  .td-mesa { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "ofertas ofertas" "venta venta" "cofres impulsos"; gap: 6px; }
-  .td-sec { padding: 6px; gap: 5px; border-radius: 12px; }
-  .td-sec-cab { padding: 0 2px; }
-  .td-sec-cab h2 { font-size: 14.5px; }
-  .td-sec-cab small { font-size: 11px; }
-  .td-sec-cofres .td-sec-cab small, .td-sec-impulsos .td-sec-cab small { display: none; }
-  .td-sec-cofres .td-sec-cab { justify-content: space-between; }
+  .td-mesa { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ofertas" "venta" "cofres" "impulsos"; gap: 14px; }
+  .td-sec { padding: 8px 9px 11px; gap: 9px; border-radius: 14px; }
+  .td-sec-cab h2 { font-size: 16px; }
+  .td-sec-cab small { font-size: 11.5px; }
   .td-prob-largo { display: none; }
   .td-prob-corto { display: inline; }
-  .td-mesa .td-fila, .td-mesa .td-fila.td-venta { gap: 6px; }
-  .td-mesa .td-fila.td-ofertas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .td-mesa .td-fila, .td-mesa .td-fila.td-venta { gap: 9px; }
+  /* La oferta del día, a lo ancho; las otras dos, debajo */
+  .td-mesa .td-fila.td-ofertas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .td-ofertas .td-ficha.destacada { grid-column: 1 / -1; }
   .td-mesa .td-fila.td-venta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #inicio .td-ficha, #inicio .td-ficha.destacada { padding: 14px 4px 4px; gap: 2px; border-radius: 10px; }
-  .td-rar { font-size: 8.5px; padding: 0 7px 1px; }
-  .td-ficha.oferta .td-rar { left: -1px; transform: none; border-radius: 9px 0 8px 0; }
-  .td-siempre .td-nombre { font-size: 10.5px; letter-spacing: -0.01em; }
-  .td-dto, .td-ficha.destacada .td-dto { top: 4px; right: 3px; font-size: 10px; padding: 1px 5px; }
-  /* Los dibujos se ajustan a la altura del móvil para que la tienda quepa en una pantalla */
-  .pz-tienda { --td-ico: clamp(30px, calc((100vh - 622px) / 4), 62px); --td-ico: clamp(30px, calc((100dvh - 622px) / 4), 62px); }
-  .td-arte, .td-ofertas .td-arte, .td-venta .td-arte, .td-siempre .td-arte { min-height: calc(var(--td-ico) + 4px); padding: 0 0 2px; }
+  #inicio .td-ficha { padding: 21px 6px 8px; gap: 3px; border-radius: 12px; }
+  #inicio .td-ficha.destacada { padding: 26px 10px 10px; }
+  .td-rar { font-size: 9.5px; padding: 1px 9px 2px; }
+  /* El tamaño de los dibujos, por categoría */
+  .td-ofertas { --td-ico: 84px; }
+  .td-ofertas .td-ficha.destacada { --td-ico: 112px; }
+  .td-venta { --td-ico: 68px; }
+  .td-siempre { --td-ico: 92px; }
+  .td-arte, .td-ofertas .td-arte, .td-venta .td-arte, .td-siempre .td-arte { min-height: calc(var(--td-ico) + 8px); padding: 0 0 2px; }
   .td-arte :is(canvas, img, .est-icono) { width: var(--td-ico) !important; height: var(--td-ico) !important; object-fit: contain; }
   .td-arte .titulo-icono { font-size: calc(var(--td-ico) * 0.8) !important; line-height: 1.1; }
-  .td-arte .pz-ft-est, .td-ficha.destacada .td-arte .pz-ft-est { max-width: min(100%, calc(var(--td-ico) * 1.6)); }
-  .td-nombre, .td-ficha.destacada .td-nombre { font-family: inherit; font-size: 11.5px; color: var(--texto-1); }
-  .td-tipo { display: none; }
-  .td-precio, .td-hecho, .td-ficha.destacada .td-precio { min-height: 24px; margin-top: 1px; font-size: 12px; gap: 3px; padding: 0 3px; }
-  .td-precio s { font-size: 10px; }
-  .td-precio .pz-moneda-ico { width: 13px; height: 13px; }
-  .td-hecho { font-size: 11px; }
-  .pz-nota.td-pie { display: none; }
+  .td-arte .pz-ft-est, .td-ficha.destacada .td-arte .pz-ft-est, .td-ofertas .td-arte .pz-ft-est, .td-siempre .td-arte .pz-ft-est { max-width: min(100%, calc(var(--td-ico) * 1.7)); }
+  .td-nombre { font-size: 13px; }
+  .td-ficha.destacada .td-nombre { font-size: 19px; }
+  /* En las fichas pequeñas el nombre puede ocupar dos renglones (no se corta) */
+  .td-venta .td-nombre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.4em; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; }
+  .td-tipo { font-size: 11px; }
+  .td-venta .td-tipo { display: none; }
+  /* Lo que trae cada cofre se lee entero: dos renglones */
+  .td-siempre .td-tipo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.5em; white-space: normal; }
+  .td-precio, .td-hecho { min-height: 32px; margin-top: 4px; font-size: 14px; gap: 4px; padding: 0 4px; border-radius: 9px; }
+  .td-ficha.destacada .td-precio { min-height: 38px; font-size: 16px; }
+  .td-precio s { font-size: 11px; }
+  .td-precio .pz-moneda-ico { width: 16px; height: 16px; }
+  .td-hecho { font-size: 12.5px; }
+  .pz-nota.td-pie { font-size: 12px; }
   /* Perfil */
   .pf-amigo-dato strong { font-size: 20px; }
   /* Aspecto, en su ventana: las cinco categorías caben sin desplazar */
@@ -9873,3 +9849,353 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
 @media (prefers-reduced-motion: reduce) {
   .arsenal-plegable > .arsenal-vista { animation: none; }
 }
+
+/* ==========================================================================
+   Competitivo en la portada: la placa de tu rango (4-dic-2026)
+   Su hueco entre «Jugar rápido» y los accesos: insignia con su luz, liga,
+   PL, barra hasta la siguiente división y lo que falta. `--liga` es el
+   color de tu liga (home.js, _renderRankPlate).
+   ========================================================================== */
+.placa-rango {
+  --liga: 196, 170, 120;
+  position: relative;
+  display: flex;
+  flex: 1 1 268px; /* junto a «Jugar rápido» si caben los dos; si no, en su fila */
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px 12px 8px 8px;
+  container-type: inline-size;
+  border: 1px solid rgba(var(--liga), 0.55);
+  border-radius: 14px;
+  background:
+    radial-gradient(130% 170% at 0% 50%, rgba(var(--liga), 0.3), transparent 56%),
+    linear-gradient(180deg, rgba(17, 24, 43, 0.94), rgba(7, 10, 20, 0.95));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 0 0 1px rgba(0, 0, 0, 0.35);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2), box-shadow var(--dur-2);
+}
+/* Un destello cruza la placa de vez en cuando */
+.placa-rango::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.13) 50%, transparent 60%);
+  transform: translateX(-120%);
+  animation: plrDestello 6s ease-in-out 1.4s infinite;
+  pointer-events: none;
+}
+.placa-rango:hover { transform: translateY(-2px); border-color: rgba(var(--liga), 0.95); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 26px rgba(var(--liga), 0.28); }
+.placa-rango:active { transform: scale(0.985); }
+.placa-rango:focus-visible { outline: 2px solid var(--oro-200); outline-offset: 2px; }
+.plr-insignia { position: relative; display: grid; place-items: center; flex: none; width: 66px; height: 66px; }
+.plr-insignia::before { content: ""; position: absolute; inset: -8px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--liga), 0.55), transparent 66%); animation: plrLate 3.8s ease-in-out infinite; }
+#inicio .plr-insignia canvas { position: relative; width: 66px; height: 66px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55)); }
+.plr-cuerpo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
+.plr-ante { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.plr-modo { color: var(--oro); font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+.plr-temp { min-width: 0; overflow: hidden; color: var(--texto-2); font-size: 11px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.plr-liga { display: flex; align-items: baseline; gap: 10px; min-width: 0; line-height: 1.1; }
+.plr-liga strong { overflow: hidden; background: linear-gradient(180deg, #fff 20%, rgb(var(--liga)) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; font-family: var(--serif); font-size: 21px; font-weight: 900; letter-spacing: 0.03em; white-space: nowrap; text-overflow: ellipsis; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55)); }
+.plr-pl { flex: none; color: var(--oro-claro); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.plr-barra { position: relative; display: block; height: 7px; margin-top: 2px; border-radius: 999px; background: rgba(255, 255, 255, 0.11); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55); overflow: hidden; }
+.plr-barra > span { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(var(--liga), 0.7), rgb(var(--liga)) 62%, #fff); transform: scaleX(0); transform-origin: left center; transition: transform 0.9s var(--ease-out); }
+.plr-barra.plr-muescas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; background: none; box-shadow: none; overflow: visible; }
+.plr-muescas i { border-radius: 999px; background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); }
+.plr-muescas i.hecha { background: linear-gradient(90deg, var(--oro-700), var(--oro-200)); box-shadow: 0 0 8px rgba(233, 185, 85, 0.5); }
+.plr-meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--texto-2); font-size: 11.5px; white-space: nowrap; }
+.plr-falta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plr-extra { flex: none; color: rgb(var(--liga)); font-weight: 700; }
+.plr-ir { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid rgba(var(--liga), 0.6); border-radius: 50%; background: rgba(var(--liga), 0.14); color: #fff; transition: transform var(--dur-2) var(--ease-out), background-color var(--dur-2); }
+#inicio .plr-ir svg { width: 15px; height: 15px; }
+.placa-rango:hover .plr-ir { background: rgba(var(--liga), 0.3); transform: translateX(3px); }
+@keyframes plrDestello { 0%, 62% { transform: translateX(-120%); } 82%, 100% { transform: translateX(120%); } }
+@keyframes plrLate { 0%, 100% { opacity: 0.55; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1.06); } }
+/* Con la placa, los accesos son dos */
+.heroe .portada-accesos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 720px) {
+  .placa-rango { gap: 11px; padding: 8px 10px 8px 8px; border-radius: 13px; }
+  .plr-insignia, #inicio .plr-insignia canvas { width: 58px; height: 58px; }
+  .plr-liga strong { font-size: 19px; }
+  .plr-ir { width: 30px; height: 30px; }
+  .heroe .portada-accesos .btn-entrada { flex-direction: row; justify-content: center; gap: 8px; text-align: left; }
+  .heroe .portada-accesos .be-txt { align-items: flex-start; }
+}
+/* Estrecha (junto a «Jugar rápido» o en un móvil pequeño): sin la temporada */
+@container (max-width: 400px) {
+  .plr-temp { display: none; }
+  .plr-liga strong { font-size: 18px; }
+  .plr-insignia, #inicio .plr-insignia canvas { width: 58px; height: 58px; }
+}
+@container (max-width: 330px) {
+  .plr-ir, .plr-extra { display: none; }
+  .plr-liga { gap: 7px; }
+  .plr-liga strong { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .placa-rango::before, .plr-insignia::before { animation: none; }
+}
+
+/* ==========================================================================
+   Portón de Competitivo (src/porton.js, 4-dic-2026)
+   Dos hojas de madera oscura con herrajes dorados cierran la pantalla; en el
+   centro, el sello con tu insignia. Las transformaciones las pone porton.js
+   (Web Animations): aquí solo va el dibujo. `--liga`: el color de tu liga.
+   ========================================================================== */
+.porton {
+  --liga: 233, 185, 85;
+  --sello: clamp(150px, min(38vh, 46vw), 290px);
+  --tabla: clamp(62px, 8.6vw, 116px);
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  overflow: hidden;
+  contain: strict;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+.pt-hoja {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.15%;
+  overflow: hidden;
+  background: #0b101e;
+  box-shadow: inset 0 0 140px rgba(0, 0, 0, 0.7);
+  transform: translate3d(-101%, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform;
+}
+.pt-izq { left: 0; transform-origin: left center; }
+.pt-der { right: 0; transform: translate3d(101%, 0, 0); transform-origin: right center; }
+/* Tablones: la junta oscura con su filo de luz, la veta fina y el color */
+.pt-tablas {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.62) 0, rgba(0, 0, 0, 0.62) 2px, rgba(255, 255, 255, 0.05) 2px, rgba(255, 255, 255, 0.05) 3px, transparent 3px, transparent var(--tabla)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.022) 0, rgba(255, 255, 255, 0.022) 1px, transparent 1px, transparent 9px),
+    radial-gradient(120% 80% at 50% 45%, rgba(var(--liga), 0.1), transparent 60%),
+    linear-gradient(180deg, #1d2644 0%, #141b33 42%, #0a0f1d 100%);
+}
+.pt-der .pt-tablas { transform: scaleX(-1); }
+/* Herrajes: tres pletinas de bronce con sus remaches */
+.pt-herraje {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(30px, 6vh, 56px);
+  border-top: 1px solid rgba(255, 228, 160, 0.5);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.85);
+  background:
+    radial-gradient(circle at 50% 50%, #f3d27e 0, #f3d27e 3px, #6d4f18 3.6px, #6d4f18 5.2px, transparent 5.8px) 22px 50% / 68px 100% repeat-x,
+    linear-gradient(180deg, #7d6126 0%, #4a3712 46%, #231906 100%);
+  box-shadow: 0 7px 14px rgba(0, 0, 0, 0.55), inset 0 -6px 10px rgba(0, 0, 0, 0.35);
+}
+.pt-h1 { top: 13%; }
+.pt-h2 { top: 50%; margin-top: calc(clamp(30px, 6vh, 56px) / -2); }
+.pt-h3 { bottom: 13%; }
+/* El canto por el que se juntan las hojas, forrado de latón */
+.pt-canto { position: absolute; top: 0; bottom: 0; width: 9px; background: linear-gradient(90deg, #7b5a1a, #f1d27f 50%, #8a6a24); box-shadow: 0 0 22px rgba(var(--liga), 0.45); }
+.pt-izq .pt-canto { right: 0; }
+.pt-der .pt-canto { left: 0; }
+/* La luz de dentro (bajo las hojas) y la rendija por la que asoma al descorrerse */
+.pt-luz { position: absolute; inset: 0; background: radial-gradient(ellipse 58% 95% at 50% 48%, rgba(255, 244, 214, 0.95), rgba(var(--liga), 0.5) 34%, rgba(var(--liga), 0) 72%); opacity: 0; }
+.pt-rendija { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; background: linear-gradient(180deg, rgba(255, 243, 207, 0), #fff3cf 18%, #fff 50%, #fff3cf 82%, rgba(255, 243, 207, 0)); box-shadow: 0 0 34px 10px rgba(var(--liga), 0.75); opacity: 0; transform: translateX(-50%); }
+/* El sello: medallón de hierro y latón con tu insignia */
+.pt-sello { position: absolute; top: 46%; left: 50%; width: var(--sello); height: var(--sello); opacity: 0; transform: translate(-50%, -50%); will-change: transform, opacity; }
+.pt-disco { position: absolute; inset: 0; border: 5px solid; border-color: #f3d27e #b98a2c #73531a #b98a2c; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #2a3558, #0c1122 72%); box-shadow: 0 0 0 3px #080b15, 0 0 0 5px rgba(var(--liga), 0.75), 0 20px 44px rgba(0, 0, 0, 0.65), 0 0 70px rgba(var(--liga), 0.42), inset 0 0 34px rgba(0, 0, 0, 0.65); }
+.pt-insignia { position: absolute; top: 8%; left: 8%; width: 84%; height: 84%; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6)); }
+.pt-aro { position: absolute; inset: -5px; border: 3px solid rgba(var(--liga), 0.95); border-radius: 50%; opacity: 0; }
+.pt-clip { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.pt-destello { position: absolute; top: -10%; bottom: -10%; left: 30%; width: 40%; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0)); transform: translateX(-130%) skewX(-18deg); }
+.pt-rotulo { position: absolute; top: calc(46% + var(--sello) / 2 + 20px); left: 50%; display: flex; flex-direction: column; align-items: center; gap: 2px; opacity: 0; text-align: center; white-space: nowrap; transform: translate(-50%, 0); }
+.pt-rotulo span { color: var(--oro-200); font-size: 12px; font-weight: 800; letter-spacing: 0.34em; text-indent: 0.34em; text-transform: uppercase; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9); }
+.pt-rotulo strong { background: linear-gradient(180deg, #fff 15%, rgb(var(--liga)) 95%); -webkit-background-clip: text; background-clip: text; color: transparent; font-family: var(--serif); font-size: clamp(26px, 5.4vh, 44px); font-weight: 900; letter-spacing: 0.05em; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85)); }
+
+/* ==========================================================================
+   Tienda de feria (4-dic-2026)
+   El lenguaje de las tiendas de los juegos de arena para móvil (fichas gordas
+   con relieve, cintas de color por sección, botones de precio brillantes,
+   pegatinas de descuento, rayos y destellos, todo con vida), con lo nuestro:
+   azul marino y oro, serif de piedra y los colores de rareza del juego. Es
+   una página que se desliza hacia abajo, por categorías (ofertas del día, en
+   venta hoy, cofres e impulsos), con fichas grandes; cada categoría se
+   anima al asomar. Todo lo que se mueve anima `transform` u `opacity` (no
+   recalcula la página).
+   ========================================================================== */
+.pz.pz-tienda { --td-lip: 4px; }
+.td-titulos h1 { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 22px rgba(242, 196, 90, 0.3); }
+/* La bolsa: una cápsula con relieve */
+.td-cab .td-bolsa { border-radius: 999px; border: 1px solid rgba(255, 223, 138, 0.7); background: linear-gradient(180deg, #24315a, #0d1429); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.14), 0 3px 0 rgba(0, 0, 0, 0.5); }
+.td-cab .td-bolsa .pz-monedas-n { color: #ffe9a8; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+
+/* --- Secciones: una bandeja con su cinta de color --- */
+.td-sec { --c1: #2f66c4; --c2: #183d86; border-color: color-mix(in srgb, var(--c1) 62%, #0a0f1f); background: linear-gradient(180deg, color-mix(in srgb, var(--c2) 30%, #0d1428) 0%, #0b1122 58%, #090e1d 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 0 rgba(0, 0, 0, 0.32), 0 14px 26px rgba(0, 0, 0, 0.32); }
+.td-sec-ofertas { --c1: #d5572d; --c2: #972810; border-color: color-mix(in srgb, var(--c1) 62%, #0a0f1f); background: linear-gradient(180deg, color-mix(in srgb, var(--c2) 30%, #0d1428) 0%, #0b1122 58%, #090e1d 100%); }
+.td-sec-cofres { --c1: #7f4cd0; --c2: #4b2692; }
+.td-sec-impulsos { --c1: #1d9c80; --c2: #0d6654; }
+.td-sec-cab {
+  position: relative; align-items: center; margin: -10px -14px 2px; padding: 7px 16px 8px; border-radius: 13px 13px 0 0;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 9px, transparent 9px 18px), linear-gradient(180deg, var(--c1), var(--c2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), inset 0 -2px 0 rgba(0, 0, 0, 0.32), 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.td-sec-cab h2 { display: inline-flex; align-items: center; gap: 8px; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 2px 0 rgba(0, 0, 0, 0.3); }
+.td-sec-cab h2::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 1.5px; transform: rotate(45deg); background: linear-gradient(135deg, #fff6cf, #f0b43a); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.4); }
+.td-sec-cab small { color: rgba(255, 255, 255, 0.82); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+#inicio .td-sec-cab .pz-enlace { padding: 1px 10px 2px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.32); color: #fff; font-weight: 700; text-decoration: none; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4); }
+#inicio .td-sec-cab .pz-enlace:hover { background: rgba(0, 0, 0, 0.5); border-color: #ffe9a8; color: #ffe9a8; }
+/* Cuándo cambia la tienda: en la cinta de las ofertas */
+.td-cinta-reloj { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.42); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+.td-sec-cab .td-cinta-reloj small { flex: none; color: rgba(255, 255, 255, 0.82); font-size: 11.5px; }
+.td-cinta-reloj .td-reloj { display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: #ffe9a8; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* --- Fichas: gordas, con relieve y del color de su rareza --- */
+#inicio .td-ficha {
+  background: radial-gradient(120% 80% at 50% 32%, color-mix(in srgb, var(--rar) 50%, #17213f) 0%, color-mix(in srgb, var(--rar) 25%, #0f1731) 54%, color-mix(in srgb, var(--rar) 11%, #0a1022) 100%);
+  border-color: color-mix(in srgb, var(--rar) 74%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rar) 55%, #000), inset 0 3px 0 0 rgba(255, 255, 255, 0.16), 0 var(--td-lip) 0 color-mix(in srgb, var(--rar) 40%, #04060c), 0 calc(var(--td-lip) + 5px) 12px rgba(0, 0, 0, 0.4);
+  transition: transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.16s, opacity 0.4s;
+}
+#inicio .td-ficha:active { transform: translateY(calc(var(--td-lip) - 1px)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rar) 55%, #000), inset 0 3px 0 0 rgba(255, 255, 255, 0.16), 0 1px 0 color-mix(in srgb, var(--rar) 40%, #04060c), 0 3px 6px rgba(0, 0, 0, 0.4); transition-duration: 0.05s; }
+@media (hover: hover) {
+  #inicio .td-ficha:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rar) 55%, #000), inset 0 3px 0 0 rgba(255, 255, 255, 0.22), 0 calc(var(--td-lip) + 3px) 0 color-mix(in srgb, var(--rar) 40%, #04060c), 0 calc(var(--td-lip) + 12px) 18px rgba(0, 0, 0, 0.45); }
+  #inicio .td-ficha:hover:active { transform: translateY(calc(var(--td-lip) - 1px)); }
+  .td-ficha:hover .td-arte { transform: scale(1.08) translateY(-2px); }
+  .td-ficha:hover .td-rayos { opacity: 0.9; }
+}
+.td-arte, .td-nombre, .td-tipo, .td-precio, .td-hecho { position: relative; z-index: 1; }
+.td-arte { transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.td-arte > * { filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.42)); }
+.td-nombre { font-weight: 800; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 2px 3px rgba(0, 0, 0, 0.4); }
+.td-tipo { color: rgba(255, 255, 255, 0.68); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
+.td-rar { background: linear-gradient(180deg, color-mix(in srgb, var(--rar) 72%, #fff), var(--rar)); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); z-index: 2; }
+/* Fondo recortado al borde: rayos tras el dibujo, brillo que la cruza y destellos */
+.td-fondo { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.td-rayos {
+  position: absolute; left: 50%; top: 40%; width: 210%; aspect-ratio: 1; margin: -105% 0 0 -105%; opacity: 0.55; transition: opacity 0.2s;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.13) 0 9deg, transparent 9deg 22.5deg);
+  -webkit-mask: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 72%); mask: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.55) 40%, transparent 72%);
+}
+.td-ficha.oferta .td-rayos, .td-g-cofres .td-rayos, .td-ficha.luce .td-rayos { animation: tdGira 28s linear infinite; }
+.td-ficha.destacada .td-rayos { opacity: 0.95; animation-duration: 18s; }
+.td-brillo { position: absolute; top: -20%; bottom: -20%; left: 0; width: 44%; opacity: 0; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.3), transparent); transform: translateX(-150%) skewX(-18deg); }
+.td-ficha.oferta:not(.comprada) .td-brillo { opacity: 1; animation: tdBrillo 5.4s ease-in-out infinite; animation-delay: calc(var(--n) * 0.55s + 0.8s); }
+.td-chispa { position: absolute; left: 14%; top: 20%; width: 11px; height: 11px; opacity: 0; background: radial-gradient(circle, #fff 30%, #ffe9a8); clip-path: polygon(50% 0%, 59.2% 40.8%, 100% 50%, 59.2% 59.2%, 50% 100%, 40.8% 59.2%, 0% 50%, 40.8% 40.8%); animation: tdChispa 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * 0.23s); }
+.td-chispa:nth-last-child(2) { left: auto; right: 13%; top: 34%; width: 8px; height: 8px; animation-delay: calc(var(--n) * 0.23s + 0.95s); }
+.td-chispa:nth-last-child(1) { left: 24%; top: 56%; width: 7px; height: 7px; animation-delay: calc(var(--n) * 0.23s + 1.8s); }
+/* Cofres que piden que los abran y cohetes que flotan */
+.td-g-cofres .td-arte > * { transform-origin: 50% 88%; animation: tdCofre 3.6s ease-in-out infinite; animation-delay: calc(var(--n) * -1.25s); }
+.td-g-impulsos .td-arte > * { animation: tdCohete 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
+
+/* --- El botón del precio: oro macizo con canto --- */
+.td-precio {
+  border-color: #fff4c8; color: #3a2203; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  background: linear-gradient(180deg, #fff4b4 0%, #ffd95e 46%, #f3ab28 54%, #dc8f18 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 0 rgba(150, 84, 0, 0.4), 0 3px 0 #8a5510, 0 5px 7px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.td-precio b { font-weight: 900; }
+.td-precio .pz-moneda-ico { filter: drop-shadow(0 1px 0 rgba(120, 70, 0, 0.6)); }
+.td-ficha:active .td-precio { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 0 rgba(150, 84, 0, 0.4), 0 1px 0 #8a5510; }
+/* No te llega: el botón sigue de oro, algo apagado, y la cifra en rojo */
+.td-precio.caro { filter: saturate(0.82) brightness(0.94); }
+.td-precio.caro b { color: #a3200e; }
+.td-precio.td-solo-cofre { text-shadow: none; }
+.td-hecho { color: #06301a; border-color: #c8ffd9; background: linear-gradient(180deg, #8ff0ae 0%, #45c476 52%, #2c9f57 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 3px 0 #17603a; font-weight: 900; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); }
+
+/* --- La pegatina del descuento: una estrella que late --- */
+.td-dto, .td-ficha.destacada .td-dto { top: -8px; right: -8px; width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 0; background: none; box-shadow: none; transform: rotate(12deg); filter: drop-shadow(0 2px 0 #6e1a0b) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.4)); animation: tdLate 2.4s ease-in-out infinite; animation-delay: calc(var(--n) * 0.3s); }
+.td-ficha.destacada .td-dto { width: 56px; height: 56px; top: -10px; right: -10px; }
+.td-dto::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 36% 30%, #ffc0a0, #ff5a2c 46%, #c62a0e); clip-path: polygon(50% 0%, 59.5% 8.6%, 71.7% 5%, 76.5% 16.8%, 89.1% 18.8%, 88.3% 31.6%, 98.7% 38.9%, 92.5% 50%, 98.7% 61.1%, 88.3% 68.4%, 89.1% 81.2%, 76.5% 83.2%, 71.7% 95%, 59.5% 91.4%, 50% 100%, 40.5% 91.4%, 28.3% 95%, 23.5% 83.2%, 10.9% 81.2%, 11.7% 68.4%, 1.3% 61.1%, 7.5% 50%, 1.3% 38.9%, 11.7% 31.6%, 10.9% 18.8%, 23.5% 16.8%, 28.3% 5%, 40.5% 8.6%); }
+.td-dto b { position: relative; color: #fff; font-size: 12px; font-weight: 900; letter-spacing: -0.03em; text-shadow: 0 1px 0 rgba(110, 26, 11, 0.9); }
+.td-ficha.destacada .td-dto b { font-size: 14.5px; }
+
+/* --- La oferta del día: marco de oro y aura --- */
+#inicio .td-ficha.destacada {
+  background: radial-gradient(110% 74% at 50% 36%, color-mix(in srgb, var(--rar) 62%, #1c2646) 0%, color-mix(in srgb, var(--rar) 28%, #101833) 56%, #0a1022 100%);
+  border-color: #ffe08a;
+  box-shadow: inset 0 0 0 1px #a46a14, inset 0 3px 0 0 rgba(255, 255, 255, 0.24), 0 var(--td-lip) 0 #7a4a0c, 0 calc(var(--td-lip) + 5px) 12px rgba(0, 0, 0, 0.4);
+}
+.td-ficha.destacada::after { content: ''; position: absolute; inset: -3px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 22px 3px rgba(255, 205, 96, 0.55); animation: tdAura 2.6s ease-in-out infinite; }
+.td-ficha.destacada .td-nombre { color: #fff0bf; }
+
+/* --- Entrar en la tienda: las cintas se despliegan y las fichas saltan a su sitio --- */
+/* (cada categoría, cuando asoma por primera vez: ProgresoUI.entradaTienda le pone `td-visto`) */
+.td-entra .td-sec:not(.td-visto) { visibility: hidden; }
+.td-entra .td-sec.td-visto { animation: tdSec 0.3s ease-out backwards; }
+.td-entra .td-sec.td-visto .td-sec-cab { animation: tdCinta 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+.td-entra .td-sec.td-visto .td-ficha { animation: tdEntra 0.46s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(0.1s + var(--k) * 0.05s); }
+.td-entra .td-bolsa { animation: tdEntra 0.4s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
+
+/* --- Recién comprado: la ficha salta, se enciende y cae su sello --- */
+#inicio .td-ficha.td-recien { opacity: 1; animation: tdCompra 0.7s cubic-bezier(0.2, 1.4, 0.4, 1); z-index: 3; }
+.td-ficha.td-recien::before { content: ''; position: absolute; inset: -3px; z-index: 3; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px #a8f5c2, 0 0 28px 8px rgba(143, 227, 168, 0.75); animation: tdFlash 1s ease-out forwards; }
+.td-ficha.td-recien .td-hecho { animation: tdSello 0.5s 0.14s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+.td-bolsa.gasta .pz-bolsa-ico { animation: tdBolsa 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.td-bolsa.gasta .pz-monedas-n { animation: tdCifra 0.7s ease-out; }
+
+/* --- Su ventana: salta al abrirse y el dibujo, sobre rayos --- */
+.pz-vista .pz-vista-caja { animation: tdVentana 0.3s cubic-bezier(0.2, 1.3, 0.4, 1); border-width: 2px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), 0 6px 0 rgba(0, 0, 0, 0.45), var(--sombra-3); }
+.pz-vista .pz-vista-muestra { position: relative; overflow: hidden; background: radial-gradient(60% 70% at 50% 44%, color-mix(in srgb, var(--rar) 42%, transparent), transparent 72%); }
+.pz-vista .pz-vista-muestra::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -260px 0 0 -260px; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.1) 0 9deg, transparent 9deg 22.5deg);
+  -webkit-mask: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.5) 40%, transparent 70%); mask: radial-gradient(closest-side, #000 0%, rgba(0, 0, 0, 0.5) 40%, transparent 70%);
+  animation: tdGira 24s linear infinite;
+}
+.pz-vista .pz-vista-muestra > * { position: relative; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.45)); animation: tdMuestra 0.5s 0.08s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
+
+@keyframes tdGira { to { transform: rotate(360deg); } }
+@keyframes tdBrillo { 0%, 68% { transform: translateX(-150%) skewX(-18deg); } 100% { transform: translateX(380%) skewX(-18deg); } }
+@keyframes tdChispa { 0%, 58%, 100% { opacity: 0; transform: scale(0.2) rotate(0deg); } 76% { opacity: 1; transform: scale(1) rotate(40deg); } 90% { opacity: 0; transform: scale(0.3) rotate(80deg); } }
+@keyframes tdCofre { 0%, 62%, 100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-4px) rotate(0deg); } 70% { transform: translateY(-2px) rotate(-5deg); } 78% { transform: translateY(-2px) rotate(5deg); } 86% { transform: translateY(-1px) rotate(-3deg); } 93% { transform: translateY(0) rotate(2deg); } }
+@keyframes tdCohete { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(2px, -4px) rotate(2.5deg); } }
+@keyframes tdLate { 0%, 100% { transform: rotate(12deg) scale(1); } 50% { transform: rotate(8deg) scale(1.1); } }
+@keyframes tdAura { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@keyframes tdEntra { 0% { opacity: 0; transform: translateY(16px) scale(0.84); } 62% { opacity: 1; transform: translateY(-3px) scale(1.03); } 100% { opacity: 1; transform: none; } }
+@keyframes tdSec { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+@keyframes tdCinta { 0% { clip-path: inset(0 100% 0 0); } 100% { clip-path: inset(0 0 0 0); } }
+@keyframes tdCompra { 0% { transform: scale(1); } 32% { transform: scale(1.1) rotate(-1.5deg); } 62% { transform: scale(0.97) rotate(1deg); } 100% { transform: none; } }
+@keyframes tdFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tdSello { 0% { opacity: 0; transform: scale(2.3) rotate(-12deg); } 100% { opacity: 1; transform: none; } }
+@keyframes tdBolsa { 0% { transform: scale(1); } 30% { transform: scale(0.78) rotate(-8deg); } 65% { transform: scale(1.14) rotate(5deg); } 100% { transform: none; } }
+@keyframes tdCifra { 0%, 40% { color: #ff9b8a; } 100% { color: #ffe9a8; } }
+@keyframes tdVentana { 0% { opacity: 0; transform: translateY(14px) scale(0.92); } 100% { opacity: 1; transform: none; } }
+@keyframes tdMuestra { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: none; } }
+
+/* Móvil: el mismo lenguaje, más apretado */
+@media (max-width: 720px) {
+  .pz.pz-tienda { --td-lip: 3px; }
+  .td-sec-cab { margin: -8px -9px 1px; padding: 5px 11px 6px; border-radius: 13px 13px 0 0; }
+  .td-sec-cab h2 { gap: 7px; }
+  .td-sec-cab h2::before { width: 7px; height: 7px; }
+  .td-cinta-reloj { padding: 2px 9px 2px 6px; gap: 4px; font-size: 11.5px; }
+  .td-sec-cab .td-cinta-reloj small { display: none; }
+  .td-cinta-reloj .td-reloj { font-size: 12px; }
+  .td-sec-ofertas .td-sec-cab > small { display: none; }
+  .td-sec-ofertas .td-sec-cab { justify-content: space-between; }
+  #inicio .td-sec-cab .pz-enlace { padding: 1px 9px 2px; font-size: 12px; }
+  .td-dto { top: -6px; right: -6px; width: 42px; height: 42px; }
+  .td-dto b { font-size: 11px; }
+  .td-ficha.destacada .td-dto { top: -8px; right: -8px; width: 54px; height: 54px; }
+  .td-ficha.destacada .td-dto b { font-size: 14px; }
+  .td-precio { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 0 rgba(150, 84, 0, 0.4), 0 2px 0 #8a5510, 0 3px 5px rgba(0, 0, 0, 0.35); }
+  .td-hecho { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 0 #17603a; }
+  .td-arte > * { filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.42)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-entra .td-bolsa, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .td-bolsa.gasta .pz-bolsa-ico, .td-bolsa.gasta .pz-monedas-n, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > * { animation: none !important; }
+  .td-chispa, .td-brillo { display: none; }
+}
+body.sin-animaciones :is(.td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-entra .td-bolsa, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > *) { animation: none !important; }
+body.sin-animaciones :is(.td-chispa, .td-brillo) { display: none; }
+body.sin-animaciones .td-entra .td-sec { visibility: visible; }
+body.sin-animaciones #inicio .td-ficha, body.sin-animaciones .td-arte { transition: none; }

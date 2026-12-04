@@ -1030,7 +1030,7 @@ function autoMatch(sala) {
     stopRecruiter();
     leaveOnline();
     home.show();
-    home.go('competitivo', { replace: true });
+    home.go('competitivo', { replace: true, porton: false });
     toggleMatchmaking();
   }
 }
@@ -2043,6 +2043,8 @@ const home = new Home(profile, {
   /** Para Ajustes → Gráficos: densidad de la pantalla, la del mapa y los fps medios de la última partida. */
   graphicsInfo: () => ({ pantalla: window.devicePixelRatio || 1, mapa: currentDpr(), auto: profile.ajustes.resolucion === 'auto', fps: state.lastFps || 0 }),
   sound: (name) => sound.play(name, 0.9, 0),
+  /** Música del menú: 'liga' en la página de Competitivo. */
+  menuMood: (m, opts) => sound.setMenuMood(m, opts),
   /** «Buscar partida» en línea (cola de emparejamiento): entrar o cancelar. */
   onFindMatch() {
     toggleMatchmaking();
@@ -3079,7 +3081,7 @@ function frame(now) {
   }
   try {
     if (!state.demo && state.game && !minimapBox.classList.contains('plegado')) minimap.draw(now);
-    sound.update(state.game, camera, state.human, state.demo);
+    sound.update(state.game, camera, state.human, state.demo, !!state.ranked);
     updatePointer(now);
   } catch (err) {
     reportError(err, 'minimapa y sonido');
@@ -3217,6 +3219,8 @@ document.getElementById('mp-salir').addEventListener('click', () => {
 // Acceso desde la consola del navegador para depurar: __dominia.game, __dominia.human…
 window.__dominia = state;
 window.__trinchera = state;
+// (diagnóstico: el sonido, para comprobar desde la consola qué música suena)
+Object.defineProperty(state, 'sonido', { value: sound, enumerable: false });
 state.applySettings = applySettings; // (para las pruebas automáticas)
 // Ctrl+Mayús+D: descarga el diagnóstico de la partida (solo con ?diag=1)
 if (DIAG) {

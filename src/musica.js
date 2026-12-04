@@ -12,6 +12,13 @@
 //   calma  → laúd y flauta, tambor como un latido;
 //   guerra → más rápida: tambores de batalla, ostinato grave al galope,
 //            coro y llamadas de cuerno.
+// Competitivo tiene su propia banda sonora, más épica y con orquesta (cuerdas
+// con arco y en «spiccato», timbales afinados, metales a octavas, platillos y
+// campana), sobre el mismo re menor y con el mismo salto de quinta (re–la–re)
+// con el que se abre su portón:
+//   liga   → la página de Competitivo: marcha heroica que respira y vuelve;
+//   duelo  → clasificatoria en calma: cuerdas graves que laten, coro y cuerno;
+//   gesta  → clasificatoria en guerra: galope de cuerdas, timbales y metales.
 // Cada frase (4 compases) elige progresión y arreglo, así que no suena igual
 // dos veces seguidas. Cada compás se renderiza aparte, unos segundos antes de
 // sonar (ver Musica): un tirón del juego no la corta.
@@ -94,6 +101,50 @@ const PROGS = {
       [[0, 'D4', 4], [4, 'A3', 4], [8, 'D4', 8]],
     ],
   },
+  // --- Competitivo ---
+  // Gloria: re menor, si bemol, fa, do. El tema: la quinta que sube a la octava
+  // (re–la–re, la llamada del portón) y baja por grados hasta la semicadencia
+  gloria: {
+    chords: ['Dm', 'Bb', 'F', 'C'],
+    horn: [
+      [[0, 'D4', 4], [4, 'A4', 4], [8, 'D5', 6], [14, 'C5', 2]],
+      [[0, 'Bb4', 6], [6, 'A4', 2], [8, 'F4', 4], [12, 'D5', 4]],
+      [[0, 'C5', 6], [6, 'A4', 2], [8, 'F4', 4], [12, 'A4', 4]],
+      [[0, 'G4', 4], [4, 'C5', 4], [8, 'E5', 6], [14, 'C5', 2]],
+    ],
+    flute: [
+      [[0, 'F5', 6], [6, 'E5', 2], [8, 'D5', 4], [12, 'A5', 4]],
+      [[0, 'F5', 8], [8, 'D5', 4], [12, 'F5', 4]],
+      [[0, 'A5', 6], [6, 'G5', 2], [8, 'F5', 4], [12, 'C5', 4]],
+      [[0, 'E5', 8], [8, 'G5', 8]],
+    ],
+  },
+  // Juramento: re menor, si bemol, sol menor, la (la dominante pide volver a empezar)
+  juramento: {
+    chords: ['Dm', 'Bb', 'Gm', 'A'],
+    horn: [
+      [[0, 'A4', 6], [6, 'D5', 2], [8, 'F5', 4], [12, 'E5', 2], [14, 'D5', 2]],
+      [[0, 'D5', 8], [8, 'Bb4', 4], [12, 'D5', 4]],
+      [[0, 'Bb4', 6], [6, 'A4', 2], [8, 'G4', 4], [12, 'Bb4', 4]],
+      [[0, 'A4', 4], [4, 'C#5', 4], [8, 'E5', 8]],
+    ],
+    flute: [
+      [[0, 'D5', 4], [4, 'F5', 4], [8, 'A5', 8]],
+      [[0, 'Bb5', 6], [6, 'A5', 2], [8, 'F5', 8]],
+      [[0, 'G5', 4], [4, 'Bb5', 4], [8, 'D5', 8]],
+      [[0, 'E5', 8], [8, 'C#5', 4], [12, 'E5', 4]],
+    ],
+  },
+  // Carga: re menor, fa, sol menor, la (notas repetidas, como una orden)
+  carga: {
+    chords: ['Dm', 'F', 'Gm', 'A'],
+    horn: [
+      [[0, 'D5', 3], [3, 'D5', 1], [4, 'D5', 4], [8, 'A4', 4], [12, 'F4', 2], [14, 'A4', 2]],
+      [[0, 'C5', 3], [3, 'C5', 1], [4, 'C5', 4], [8, 'A4', 4], [12, 'F4', 4]],
+      [[0, 'Bb4', 3], [3, 'Bb4', 1], [4, 'Bb4', 4], [8, 'D5', 4], [12, 'G4', 4]],
+      [[0, 'A4', 6], [6, 'C#5', 2], [8, 'E5', 4], [12, 'C#5', 2], [14, 'E5', 2]],
+    ],
+  },
   // Asedio: re menor dos veces, si bemol, la (tensión que vuelve a empezar)
   asedio: {
     chords: ['Dm', 'Dm', 'Bb', 'A'],
@@ -119,6 +170,25 @@ const DRUMS = {
   },
 };
 
+// Marcha de Competitivo: bombo en los tiempos fuertes y caja de desfile
+DRUMS.marcha = {
+  grande: [[0, 0.9], [8, 0.75], [14, 0.4]],
+  tambor: [[4, 0.5], [12, 0.5]],
+  caja: [[0, 0.3], [3, 0.2], [4, 0.5], [6, 0.2], [7, 0.22], [8, 0.3], [11, 0.2], [12, 0.5], [14, 0.25], [15, 0.3]],
+  redoble: 0.7,
+};
+
+/** Timbales afinados por compás: [paso, 'r' fundamental o 'f' quinta, intensidad]. */
+const TIMPANI = {
+  paso: [[0, 'r', 0.8], [8, 'f', 0.5]],
+  latido: [[0, 'r', 0.6], [3, 'r', 0.32], [10, 'f', 0.3]],
+  marcha: [[0, 'r', 0.9], [6, 'r', 0.45], [8, 'f', 0.7], [12, 'r', 0.55], [14, 'f', 0.5]],
+  carga: [[0, 'r', 1], [3, 'r', 0.5], [6, 'f', 0.6], [8, 'r', 0.9], [11, 'r', 0.5], [12, 'f', 0.7], [14, 'f', 0.55], [15, 'r', 0.6]],
+};
+
+/** Acentos 3+3+2 del ostinato de cuerdas (dos veces por compás). */
+const ACENTOS = [0, 3, 6, 8, 11, 14];
+
 const MOODS = {
   menu: {
     bpm: 84,
@@ -136,14 +206,122 @@ const MOODS = {
     bpm: 100,
     progs: ['batalla', 'asedio'],
     drone: 0.7,
+    war: true,
+    start: 0,
     arrange: (p) => ({ lute: null, bass: true, choir: 'quinta', drums: 'guerra', melody: p % 2 === 0 ? 'horn' : null }),
   },
+  // --- Competitivo ---
+  // La página: frases de cuatro en cuatro. Respiro (cuerdas y coro), el tema en
+  // un cuerno solo mientras crece la caja, y dos frases con toda la orquesta.
+  // Se entra por la tercera: lo primero que se oye es el tema entero.
+  liga: {
+    bpm: 92,
+    progs: ['gloria', 'juramento'],
+    drone: 0.75,
+    start: 2,
+    arrange: (p) =>
+      [
+        { strings: 'ostinato', level: 0.62, pad: true, choir: 'triada', timpani: 'paso', melody: 'flute', swell: true },
+        { strings: 'ostinato', level: 0.76, low: true, choir: 'quinta', timpani: 'paso', drums: 'procesion', melody: 'horn', roll: true, swell: true },
+        { strings: 'ostinato', level: 0.86, low: true, pad: true, choir: 'pleno', timpani: 'marcha', drums: 'marcha', melody: 'brass', crash: true, bell: true, roll: true },
+        { strings: 'ostinato', level: 0.86, low: true, pad: true, choir: 'pleno', timpani: 'marcha', drums: 'marcha', melody: 'brass', crash: true, roll: true },
+      ][p % 4],
+  },
+  // Clasificatoria en calma: las cuerdas graves laten bajo el laúd; coro y cuerno lejanos
+  duelo: {
+    bpm: 80,
+    progs: ['eolia', 'juramento', 'andaluza'],
+    drone: 1,
+    rest: true,
+    arrange: (p) => ({
+      strings: 'pulso',
+      level: 0.9,
+      lute: p % 2 === 0 ? 'suelto' : null,
+      pad: p % 2 === 1,
+      choir: p % 2 === 0 ? 'quinta' : null,
+      timpani: p % 4 === 0 ? null : 'latido',
+      melody: p % 4 === 1 ? 'horn' : p % 4 === 3 ? 'flute' : p % 4 === 2 ? 'cuerdas' : null,
+    }),
+  },
+  // Clasificatoria en guerra: galope de cuerdas, timbales y el tema en los metales;
+  // en las frases impares contestan las cuerdas agudas
+  gesta: {
+    bpm: 108,
+    progs: ['carga', 'batalla', 'asedio'],
+    drone: 0.6,
+    war: true,
+    start: 0,
+    arrange: (p) => ({
+      strings: 'galope',
+      level: 0.88,
+      bass: true,
+      low: p % 2 === 0,
+      choir: p % 2 === 0 ? 'pleno' : 'quinta',
+      drums: 'guerra',
+      timpani: 'carga',
+      melody: p % 2 === 0 ? 'brass' : 'cuerdas',
+      crash: p % 2 === 0,
+      roll: true,
+      swell: p % 2 === 1,
+    }),
+  },
 };
+MOODS.calma.rest = true;
+
+/** ¿Existe ese ambiente? */
+export const isMood = (m) => Object.prototype.hasOwnProperty.call(MOODS, m);
 
 // ------------------------------------------------------------ instrumentos
 
 /** Cuerdas pulsadas ya calculadas, por frecuencia de muestreo y registro (sirven a cualquier contexto). */
 const KS = new Map();
+/** Golpes de arco y timbales ya calculados, igual (ver _spicBuffer y _timpBuffer). */
+const SPIC = new Map();
+const TIMP = new Map();
+/**
+ * Tambores de la música ya renderizados: tres versiones de cada golpe (para que
+ * un redoble no suene a máquina), por frecuencia de muestreo. Un golpe pasa de
+ * media docena de nodos con filtros que se mueven a una fuente y una ganancia:
+ * la percusión era lo que más costaba de cada compás. [segundos, parte al eco]
+ */
+const KIT = new Map();
+const KIT_KINDS = { grande: [0.66, 0.16], tambor: [0.22, 0.1], caja: [0.18, 0.08] };
+const KIT_VARIANTS = 3;
+let kitBusy = false;
+
+/** Renderiza los tambores una vez, sin pantalla y de uno en uno; hasta que estén, suenan sintetizados al momento. */
+function bakeKit(sr, noise) {
+  const OAC = offlineCtor();
+  if (kitBusy || !OAC || !noise || KIT.has(`${sr}:listo`)) return;
+  kitBusy = true;
+  const jobs = [];
+  for (const [kind, [secs]] of Object.entries(KIT_KINDS)) for (let v = 0; v < KIT_VARIANTS; v++) jobs.push([kind, v, secs]);
+  const next = () => {
+    const job = jobs.shift();
+    if (!job) {
+      KIT.set(`${sr}:listo`, true);
+      kitBusy = false;
+      return;
+    }
+    const [kind, v, secs] = job;
+    try {
+      const off = new OAC(1, Math.ceil(secs * sr), sr);
+      new Instrumentos(off, null, noise).drum(off.destination, 0.001, kind, 1);
+      renderOffline(off).then(
+        (buf) => {
+          KIT.set(`${sr}:${kind}:${v}`, buf);
+          next();
+        },
+        () => {
+          kitBusy = false;
+        },
+      );
+    } catch {
+      kitBusy = false;
+    }
+  };
+  next();
+}
 
 /** ¿Se pueden pre-renderizar sonidos (OfflineAudioContext con promesa o con evento)? */
 export function offlineCtor() {
@@ -285,7 +463,7 @@ export class Instrumentos {
   }
 
   /** Cuerno de guerra: metal con el filtro que se abre al soplar y vibrato si dura. */
-  horn(dest, t, m, dur, vol, { rev = 0.35, bright = 1 } = {}) {
+  horn(dest, t, m, dur, vol, { rev = 0.35, bright = 1, sub = 0 } = {}) {
     const ctx = this.ctx;
     const f = mtof(m);
     const end = t + dur;
@@ -306,11 +484,14 @@ export class Instrumentos {
     g.connect(dest);
     this._send(g, rev);
     const oscs = [];
-    for (const [type, det, lvl] of [['sawtooth', -5, 0.55], ['sawtooth', 6, 0.55], ['triangle', 0, 0.9]]) {
+    // `sub`: otro metal una octava por debajo, por el mismo filtro (metales a octavas)
+    const voices = [['sawtooth', -5, 0.55, 1], ['sawtooth', 6, 0.55, 1], ['triangle', 0, 0.9, 1]];
+    if (sub) voices.push(['sawtooth', 3, sub, 0.5]);
+    for (const [type, det, lvl, mul] of voices) {
       const o = ctx.createOscillator();
       o.type = type;
-      o.frequency.setValueAtTime(f * 0.985, t);
-      o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+      o.frequency.setValueAtTime(f * mul * 0.985, t);
+      o.frequency.exponentialRampToValueAtTime(f * mul, t + 0.06);
       o.detune.value = det;
       const og = ctx.createGain();
       og.gain.value = lvl;
@@ -501,6 +682,248 @@ export class Instrumentos {
     }
   }
 
+  /**
+   * Sección de cuerdas con arco: sierras algo desafinadas, el filtro que se
+   * abre con el arco y vibrato si la nota dura. `m` es una nota MIDI o varias
+   * a la vez (un acorde o una octava: comparten filtro, que es lo caro). Con
+   * `attack` largo hace de colchón; corto, canta la melodía.
+   */
+  strings(dest, t, m, dur, vol, { rev = 0.42, attack = 0.09, bright = 1, vib = true } = {}) {
+    const ctx = this.ctx;
+    const ms = Array.isArray(m) ? m : [m];
+    const end = t + dur;
+    // El filtro se abre según la nota «media» del grupo
+    const f = mtof(ms.reduce((a, b) => a + b, 0) / ms.length);
+    const top = Math.min(6200, f * 5 * bright);
+    const lpf = ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.Q.value = 0.8;
+    // (rampas que acaban: un filtro o una ganancia que se mueven toda la nota cuestan mucho más de renderizar)
+    lpf.frequency.setValueAtTime(Math.min(top, f * 1.8), t);
+    lpf.frequency.linearRampToValueAtTime(top, t + attack);
+    const rel = Math.max(t + attack, end - 0.08);
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.setValueAtTime(vol, rel);
+    g.gain.linearRampToValueAtTime(0, rel + 0.16);
+    lpf.connect(g);
+    g.connect(dest);
+    this._send(g, rev);
+    const nodes = [];
+    const dets = ms.length > 1 ? [-8, 7] : [-9, 0, 8];
+    for (const note of ms) {
+      for (const det of dets) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = mtof(note);
+        o.detune.value = det + (Math.random() * 4 - 2);
+        const og = ctx.createGain();
+        og.gain.value = 1.5 / dets.length;
+        o.connect(og).connect(lpf);
+        nodes.push(o);
+      }
+    }
+    if (vib && dur > 0.5) {
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 5.7;
+      const depth = ctx.createGain();
+      depth.gain.setValueAtTime(0, t);
+      depth.gain.setValueAtTime(0, t + 0.22);
+      depth.gain.linearRampToValueAtTime(8, t + 0.55);
+      lfo.connect(depth);
+      for (const o of nodes) depth.connect(o.detune);
+      nodes.push(lfo);
+    }
+    for (const o of nodes) {
+      o.start(t);
+      this._stop(o, rel + 0.2);
+    }
+  }
+
+  /**
+   * Golpe de arco corto («spiccato») ya calculado para la nota MIDI `base`:
+   * dos arcos algo desafinados, armónico a armónico, con el brillo que se
+   * cierra mientras la nota se apaga, y el roce del arco al morder la cuerda.
+   * Se calcula una vez por registro y se transporta (como el laúd): así un
+   * ostinato de semicorcheas cuesta una fuente por nota y no media docena de nodos.
+   */
+  _spicBuffer(base) {
+    const ctx = this.ctx;
+    const sr = ctx.sampleRate;
+    const key = `${sr}:${base}`;
+    let buf = SPIC.get(key);
+    if (buf) return buf;
+    const f = mtof(base);
+    const dur = 0.26;
+    const n = Math.floor(sr * dur);
+    buf = ctx.createBuffer(1, n, sr);
+    const d = buf.getChannelData(0);
+    const fc0 = Math.min(7000, f * 9);
+    const fc1 = Math.max(220, f * 2.1);
+    const H = Math.min(26, Math.floor(Math.min(8000, sr / 2 - 500) / f));
+    // Brillo en ocho tramos (no hace falta por muestra): ganancia de cada armónico al principio y al final del tramo
+    const SEG = 8;
+    const gains = [];
+    for (let k = 0; k <= SEG; k++) {
+      const fc = fc0 * (fc1 / fc0) ** (k / SEG);
+      const row = new Float32Array(H + 1);
+      for (let h = 1; h <= H; h++) row[h] = 1 / h / Math.sqrt(1 + ((h * f) / fc) ** 4);
+      gains.push(row);
+    }
+    for (const cents of [-8, 9]) {
+      const w = 2 * Math.PI * f * 2 ** (cents / 1200);
+      for (let h = 1; h <= H; h++) {
+        const ph = Math.random() * Math.PI * 2;
+        const wh = (w * h) / sr;
+        for (let i = 0; i < n; i++) {
+          const x = (i / n) * SEG;
+          const k = Math.min(SEG - 1, x | 0);
+          const a = gains[k][h] + (gains[k + 1][h] - gains[k][h]) * (x - k);
+          d[i] += a * Math.sin(wh * i + ph);
+        }
+      }
+    }
+    // Roce del arco: ruido en banda en los primeros 25 ms
+    let lp = 0;
+    let hp = 0;
+    const nb = Math.floor(sr * 0.025);
+    for (let i = 0; i < nb; i++) {
+      const x = Math.random() * 2 - 1;
+      lp += (x - lp) * 0.35;
+      hp += (lp - hp) * 0.08;
+      d[i] += (lp - hp) * 0.9 * (1 - i / nb);
+    }
+    // Envolvente: entra en 7 ms y cae 60 dB a lo largo del golpe
+    let peak = 0;
+    const att = Math.floor(sr * 0.007);
+    for (let i = 0; i < n; i++) {
+      const e = (i < att ? i / att : 1) * Math.exp((-6.9 * i) / n) * Math.min(1, (n - i) / (sr * 0.004));
+      d[i] *= e;
+      if (Math.abs(d[i]) > peak) peak = Math.abs(d[i]);
+    }
+    const k = peak > 0 ? 0.9 / peak : 1;
+    for (let i = 0; i < n; i++) d[i] *= k;
+    SPIC.set(key, buf);
+    return buf;
+  }
+
+  /** Cuerdas en «spiccato» (golpe de arco corto que rebota): para los ostinatos. `dur` recorta el golpe. */
+  spiccato(dest, t, m, vol, { rev = 0.3, dur = 0.2 } = {}) {
+    const ctx = this.ctx;
+    const base = [50, 55, 60, 65, 70, 75, 80].reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+    const src = ctx.createBufferSource();
+    src.buffer = this._spicBuffer(base);
+    src.playbackRate.value = mtof(m) / mtof(base);
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setTargetAtTime(0, t + dur * 0.55, dur * 0.22);
+    src.connect(g);
+    g.connect(dest);
+    this._send(g, rev);
+    src.start(t);
+    this._stop(src, t + Math.min(0.3, dur + 0.12));
+  }
+
+  /**
+   * Timbal sinfónico ya calculado para la nota MIDI `base`: parciales
+   * 1 : 1,5 : 2 : 2,5 (el primero baja un poco al sonar) y el golpe de la baqueta.
+   */
+  _timpBuffer(base) {
+    const ctx = this.ctx;
+    const sr = ctx.sampleRate;
+    const key = `${sr}:${base}`;
+    let buf = TIMP.get(key);
+    if (buf) return buf;
+    const f = mtof(base);
+    const n = Math.floor(sr * 1.3);
+    buf = ctx.createBuffer(1, n, sr);
+    const d = buf.getChannelData(0);
+    // [razón, nivel, segundos hasta -60 dB]
+    const parts = [[1, 0.9, 1.25], [1.5, 0.42, 0.8], [2, 0.2, 0.5], [2.5, 0.09, 0.3]];
+    for (const [ratio, lvl, t60] of parts) {
+      let ph = 0;
+      for (let i = 0; i < n; i++) {
+        const x = i / sr;
+        // La membrana recién golpeada suena un pelo alta y se asienta
+        const bend = ratio === 1 ? 1 + 0.05 * Math.exp(-x / 0.05) : 1;
+        ph += (2 * Math.PI * f * ratio * bend) / sr;
+        d[i] += lvl * Math.exp((-6.9 * x) / t60) * Math.sin(ph);
+      }
+    }
+    // Baqueta de fieltro: ruido grave, 80 ms
+    let lp = 0;
+    const nb = Math.floor(sr * 0.08);
+    for (let i = 0; i < nb; i++) {
+      lp += (Math.random() * 2 - 1 - lp) * 0.07;
+      d[i] += lp * 2.2 * Math.exp((-5 * i) / nb);
+    }
+    let peak = 0;
+    const att = Math.floor(sr * 0.003);
+    for (let i = 0; i < n; i++) {
+      d[i] *= (i < att ? i / att : 1) * Math.min(1, (n - i) / (sr * 0.02));
+      if (Math.abs(d[i]) > peak) peak = Math.abs(d[i]);
+    }
+    const k = peak > 0 ? 0.9 / peak : 1;
+    for (let i = 0; i < n; i++) d[i] *= k;
+    TIMP.set(key, buf);
+    return buf;
+  }
+
+  /** Timbal afinado en la nota MIDI `m`. */
+  timpani(dest, t, m, vol, { rev = 0.3 } = {}) {
+    const ctx = this.ctx;
+    const base = [38, 43, 48, 53].reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+    const src = ctx.createBufferSource();
+    src.buffer = this._timpBuffer(base);
+    src.playbackRate.value = mtof(m) / mtof(base);
+    const g = ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g);
+    g.connect(dest);
+    this._send(g, rev);
+    src.start(t);
+    this._stop(src, t + 1.4);
+  }
+
+  /** Platillos: un golpe que se apaga o, con `swell` (segundos), un redoble que crece hasta el final. */
+  cymbal(dest, t, vol, { swell = 0, rev = 0.5 } = {}) {
+    if (!this.noise) return;
+    const ctx = this.ctx;
+    const dur = swell ? swell + 0.45 : 2.1;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = swell ? 4300 : 4800;
+    hp.Q.value = 0.6;
+    const pk = ctx.createBiquadFilter();
+    pk.type = 'peaking';
+    pk.frequency.value = 8200;
+    pk.Q.value = 0.8;
+    pk.gain.value = 5;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setValueAtTime(0, t);
+    if (swell) {
+      g.gain.linearRampToValueAtTime(0.12 * vol, t + swell * 0.45);
+      g.gain.linearRampToValueAtTime(0.5 * vol, t + swell);
+      g.gain.setTargetAtTime(0, t + swell, 0.09);
+    } else {
+      g.gain.linearRampToValueAtTime(0.55 * vol, t + 0.004);
+      g.gain.setTargetAtTime(0.2 * vol, t + 0.01, 0.07);
+      g.gain.setTargetAtTime(0, t + 0.12, 0.42);
+    }
+    src.connect(hp).connect(pk).connect(g);
+    g.connect(dest);
+    this._send(g, rev);
+    src.start(t, Math.random() * 1.5);
+    this._stop(src, t + dur);
+  }
+
   _noise(dest, t, type, f0, f1, dur, vol, { q = 1, attack = 0.002, rev = 0 } = {}) {
     if (!this.noise) return;
     const ctx = this.ctx;
@@ -541,6 +964,24 @@ export class Instrumentos {
 
   /** Percusión: 'grande' (tambor de guerra), 'tambor', 'caja', 'gong' o 'madera'. */
   drum(dest, t, kind, vol) {
+    // En la música (`kit`), el golpe ya renderizado si lo hay
+    if (this.kit && KIT_KINDS[kind]) {
+      const ctx = this.ctx;
+      const buf = KIT.get(`${ctx.sampleRate}:${kind}:${(Math.random() * KIT_VARIANTS) | 0}`);
+      if (buf) {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const g = ctx.createGain();
+        g.gain.value = vol;
+        src.connect(g);
+        g.connect(dest);
+        this._send(g, KIT_KINDS[kind][1]);
+        src.start(t);
+        this._stop(src, t + buf.duration);
+        return;
+      }
+      bakeKit(ctx.sampleRate, this.noise);
+    }
     if (kind === 'grande') {
       // Parche grave con su segundo modo, el golpe de la maza y el cuerpo
       this._sine(dest, t, 92, 44, 0.6, 0.95 * vol, { rev: 0.18 });
@@ -633,7 +1074,7 @@ const REV_MUSIC = 0.85;
 /** Milisegundos seguidos, como mucho, montando notas de un compás (el resto, en el siguiente hueco). */
 const SLICE_MS = 3;
 /** Dónde suena cada instrumento (paneo estéreo, de -1 a 1). */
-const STAGE = { lute: -0.32, flute: 0.3, horn: 0.12, choir: 0, bass: 0, grande: 0, tambor: -0.2, caja: 0.24 };
+const STAGE = { lute: -0.32, flute: 0.3, horn: 0.12, choir: 0, bass: 0, grande: 0, tambor: -0.2, caja: 0.24, violines: -0.36, violas: 0.34, graves: 0.14, timbal: -0.12, platos: 0.2, campana: 0.26 };
 
 /**
  * La música se prepara por compases: cada compás se renderiza aparte (en un
@@ -649,6 +1090,8 @@ export class Musica {
   constructor(ctx, dest, ins, { live = false } = {}) {
     this.ctx = ctx;
     this.ins = ins;
+    ins.kit = true;
+    bakeKit(ctx.sampleRate, ins.noise);
     this.out = ctx.createGain();
     this.out.connect(dest);
     // Entrada de los compases renderizados: dos pistas al sonido y una al eco
@@ -676,12 +1119,44 @@ export class Musica {
     this._timer = setInterval(() => this._schedule(), this.offline ? 200 : 100);
   }
 
-  /** 'menu', 'calma' o 'guerra': entra en el compás siguiente (la calma tras una guerra, al acabar la frase). */
-  setMood(m) {
+  /**
+   * 'menu', 'calma', 'guerra' o los de Competitivo ('liga', 'duelo', 'gesta'):
+   * entra en el compás siguiente (la calma tras una guerra, al acabar la frase).
+   */
+  setMood(m, { en = 0 } = {}) {
     if (!MOODS[m] || m === this.want) return;
     this.want = m;
-    // Los compases ya preparados con el ambiente de antes se rehacen si da tiempo
-    this._replan(Math.max(0.8, (this.renderMs / 1000) * 2.5));
+    // Con `en` (segundos), el ambiente nuevo entra justo entonces, cortando el
+    // compás que suene con un fundido (para casarlo con una animación: el
+    // portón de Competitivo). Si no, los compases ya preparados con el
+    // ambiente de antes se rehacen si da tiempo y entra en el siguiente
+    if (en > 0 && this.enabled && this.offline && this.ctx.state === 'running') this._cutTo(this.ctx.currentTime + Math.max(en, 0.35 + (this.renderMs / 1000) * 1.6));
+    else this._replan(Math.max(0.8, (this.renderMs / 1000) * 2.5));
+  }
+
+  /** Corta la música en el momento `T`: lo que suene se funde ahí y la secuencia sigue desde `T` (con el ambiente pedido). */
+  _cutTo(T) {
+    const i = this.bars.findIndex((b) => b.start > T - 0.3);
+    if (i >= 0) {
+      const first = this.bars[i];
+      for (const b of this.bars.slice(i)) this._cancel(b);
+      this.bars.length = i;
+      this.seq = { ...first.snap };
+    }
+    for (const b of this.bars) {
+      b.cutAt = T;
+      this._fade(b);
+    }
+    this.next = T;
+    this._schedule();
+  }
+
+  /** Fundido de salida de un compás cortado (si ya tiene su fuente; si no, al programarla). */
+  _fade(b) {
+    if (!b.gain || b.cutAt == null) return;
+    const t0 = Math.max(this.ctx.currentTime, b.cutAt - 0.15);
+    b.gain.gain.setValueAtTime(1, t0);
+    b.gain.gain.linearRampToValueAtTime(0, Math.max(t0 + 0.05, b.cutAt + 0.35));
   }
 
   setEnabled(on) {
@@ -770,7 +1245,10 @@ export class Musica {
     s.prog = PROGS[name];
     s.arr = M.arrange(s.phrase);
     // Si la progresión no tiene melodía para ese instrumento, se usa la otra
-    if (s.arr.melody && !s.prog[s.arr.melody]) s.arr.melody = s.prog.horn ? 'horn' : s.prog.flute ? 'flute' : null;
+    // ('brass' y 'cuerdas' tocan la del cuerno; `arrange` devuelve un objeto nuevo o uno fijo: se copia)
+    s.arr = { ...s.arr };
+    const line = s.arr.melody === 'brass' || s.arr.melody === 'cuerdas' ? 'horn' : s.arr.melody;
+    if (line && !s.prog[line]) s.arr.melody = s.prog.horn ? 'horn' : s.prog.flute ? 'flute' : null;
   }
 
   /** Decide el compás siguiente (ambiente, acorde y arreglo) y avanza la secuencia. */
@@ -780,18 +1258,18 @@ export class Musica {
     if (s.bar < 0) {
       s.mood = this.want;
       s.bar = 0;
-      s.phrase = 0;
+      s.phrase = MOODS[s.mood].start ?? 0;
       this._newPhrase();
     } else {
       s.bar++;
-      const leavingWar = s.mood === 'guerra' && this.want === 'calma';
+      const leavingWar = !!MOODS[s.mood].war && !!MOODS[this.want].rest;
       if (this.want !== s.mood && (!leavingWar || s.bar >= 4)) {
-        const fromWar = s.mood === 'guerra';
+        const fromWar = !!MOODS[s.mood].war;
         s.mood = this.want;
         s.bar = 0;
-        s.phrase = s.mood === 'guerra' ? 0 : 1; // al volver a la calma, ya con melodía
+        s.phrase = MOODS[s.mood].start ?? 1; // al volver a la calma, ya con melodía
         this._newPhrase();
-        intro = s.mood === 'guerra' ? 'gong' : fromWar ? 'grande' : null;
+        intro = MOODS[s.mood].war ? 'gong' : fromWar ? 'grande' : null;
       } else if (s.bar >= 4) {
         s.bar = 0;
         s.phrase++;
@@ -808,7 +1286,7 @@ export class Musica {
     // Fuera los compases que ya han sonado del todo
     if (this.bars.length && this.bars[0].start + this.bars[0].dur + TAIL < now) this.bars = this.bars.filter((b) => b.start + b.dur + TAIL >= now);
     // El bordón sigue al ambiente del compás que suena
-    const cur = this.bars.find((b) => b.start <= now && now < b.start + b.dur);
+    const cur = this.bars.find((b) => b.start <= now && now < Math.min(b.start + b.dur, b.cutAt ?? Infinity));
     if (cur && cur.mood !== this.mood) {
       this.mood = cur.mood;
       this._droneLevel();
@@ -908,7 +1386,10 @@ export class Musica {
         if (b.cancelled || !this.enabled) return;
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(this.barIn);
+        // Cada compás, por su propia ganancia (para poder fundirlo si se corta: ver _cutTo)
+        b.gain = ctx.createGain();
+        src.connect(b.gain).connect(this.barIn);
+        this._fade(b);
         const at = b.start - PRE;
         const now = ctx.currentTime;
         if (at >= now) src.start(at);
@@ -949,6 +1430,7 @@ export class Musica {
     const send = off.createGain();
     send.connect(mix, 0, 2);
     const ins = new Instrumentos(off, send, this.ins.noise);
+    ins.kit = true;
     const buses = {};
     for (const [k, pan] of Object.entries(STAGE)) {
       const p = panner(off, pan);
@@ -989,7 +1471,7 @@ export class Musica {
     const M = MOODS[b.mood];
     const bar = b.bar;
     const stepDur = 60 / M.bpm / 4;
-    const war = b.mood === 'guerra';
+    const war = !!M.war;
     // Cambio de ambiente: gong al entrar en guerra; tambor al salir
     if (s === 0 && b.intro) ins.drum(buses.grande, t, b.intro, b.intro === 'gong' ? 0.8 : 0.6);
     const chord = CHORD[b.prog.chords[bar]];
@@ -1002,11 +1484,51 @@ export class Musica {
     }
     const [r, th, fi] = tones;
     const arr = b.arr;
+    // Nivel del arreglo (los de Competitivo se templan aquí: más instrumentos, no más volumen)
+    const lvl = arr.level ?? 1;
     // Coro: al empezar cada compás, todo el compás
     if (s === 0 && arr.choir) {
-      const voices = arr.choir === 'quinta' ? [r, r + 7, r + 12] : [r + 12, th + 12, fi + 12];
-      ins.choir(buses.choir, t, voices, stepDur * 16 + 0.3, arr.choir === 'quinta' ? (war ? 0.16 : 0.13) : 0.09);
+      // 'pleno' (Competitivo): la quinta grave y, encima, la tercera
+      const voices = arr.choir === 'quinta' ? [r, r + 7, r + 12] : arr.choir === 'pleno' ? [r, r + 7, th + 12] : [r + 12, th + 12, fi + 12];
+      ins.choir(buses.choir, t, voices, stepDur * 16 + 0.3, (arr.choir === 'quinta' ? (war ? 0.16 : 0.13) : arr.choir === 'pleno' ? 0.16 : 0.09) * lvl);
     }
+    // --- Orquesta de Competitivo ---
+    if (arr.strings === 'ostinato') {
+      // Semicorcheas en spiccato con acentos 3+3+2: los violines llevan la voz
+      // de arriba (que sube y baja por el acorde) y las violas contestan en los acentos
+      const ai = ACENTOS.indexOf(s);
+      const top = [r + 12, th + 12, fi + 12, th + 12, r + 12, th + 12];
+      if (ai >= 0) {
+        ins.spiccato(buses.violines, t + Math.random() * 0.006, top[ai], 0.2 * lvl, { dur: 0.2 });
+        ins.spiccato(buses.violas, t + Math.random() * 0.006, ai % 2 ? fi : r, 0.15 * lvl, { dur: 0.2 });
+      } else ins.spiccato(buses.violines, t + Math.random() * 0.006, fi, (0.085 + Math.random() * 0.02) * lvl, { dur: 0.13 });
+    } else if (arr.strings === 'galope' && [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15].includes(s)) {
+      // Galope (larga, corta, corta): cada tiempo sube un escalón del acorde
+      const beat = s >> 2;
+      const note = [r + 12, th + 12, fi + 12, th + 12][beat];
+      const strong = s % 4 === 0;
+      ins.spiccato(buses.violines, t + Math.random() * 0.005, note, (strong ? 0.19 : 0.11) * lvl, { dur: strong ? 0.2 : 0.12 });
+      if (strong) ins.spiccato(buses.violas, t + Math.random() * 0.005, beat % 2 ? fi : r, 0.15 * lvl, { dur: 0.2 });
+    } else if (arr.strings === 'pulso' && s % 2 === 0) {
+      // Corcheas graves, casi un latido (violas y violonchelos)
+      const seq = [r, r, fi, r, r, r, fi, th];
+      const strong = s % 8 === 0;
+      ins.spiccato(buses.violas, t + Math.random() * 0.008, seq[s / 2], (strong ? 0.15 : 0.085) * lvl, { dur: strong ? 0.26 : 0.18, rev: 0.4 });
+    }
+    // Colchón de cuerdas (el acorde entero, sin ataque) y graves con arco
+    if (s === 0 && arr.pad) ins.strings(buses.violas, t, [r + 12, th + 12, fi + 12], stepDur * 16, 0.034 * lvl, { attack: 0.5, bright: 0.8, vib: false });
+    if (s === 0 && arr.low) ins.strings(buses.graves, t, [r - 12, r], stepDur * 16, 0.07 * lvl, { attack: 0.16, bright: 1.4, rev: 0.3, vib: false });
+    // Timbales en la fundamental y la quinta; redoble que crece al cerrar la frase
+    if (arr.timpani) {
+      const k = war ? 0.3 : 0.36;
+      const closing = arr.roll && bar === 3 && s >= 12;
+      if (!closing) for (const [st, deg, v] of TIMPANI[arr.timpani]) if (st === s) ins.timpani(buses.timbal, t, deg === 'r' ? r - 12 : r - 5, v * k * lvl);
+      if (closing) for (let j = 0; j < 2; j++) ins.timpani(buses.timbal, t + (j * stepDur) / 2, r - 5, k * lvl * (0.22 + ((s - 12) * 2 + j) * 0.075));
+    }
+    // Platillos: golpe al empezar la frase y redoble que la lleva a la siguiente
+    if (arr.crash && bar === 0 && s === 0) ins.cymbal(buses.platos, t, 0.42 * lvl);
+    if (arr.swell && bar === 3 && s === 8) ins.cymbal(buses.platos, t, 0.4 * lvl, { swell: stepDur * 8 });
+    if (arr.bell && bar === 0 && s === 0) ins.bell(buses.campana, t, midi('D5'), 0.2, { dur: 2.8 });
     // Laúd (con un poco de vida: ni todas las notas iguales ni a la vez exacta)
     if (arr.lute === 'arpegio' && s % 2 === 0) {
       const seq = [r, fi, r + 12, th + 12, fi + 12, th + 12, r + 12, fi];
@@ -1025,7 +1547,7 @@ export class Musica {
     if (arr.drums) {
       const D = DRUMS[arr.drums];
       // Por debajo de la melodía: la percusión marca, no tapa
-      const k = war ? 0.6 : 0.78;
+      const k = (war ? 0.6 : 0.78) * lvl;
       for (const [st, v] of D.grande) if (st === s) ins.drum(buses.grande, t, 'grande', v * 0.9 * k);
       for (const [st, v] of D.tambor) if (st === s) ins.drum(buses.tambor, t, 'tambor', v * 0.8 * k);
       for (const [st, v] of D.caja) if (st === s) ins.drum(buses.caja, t, 'caja', v * 0.7 * k);
@@ -1037,12 +1559,18 @@ export class Musica {
     }
     // Melodía (cuerno o flauta)
     if (arr.melody) {
-      const notes = b.prog[arr.melody][bar];
+      const notes = b.prog[arr.melody === 'brass' || arr.melody === 'cuerdas' ? 'horn' : arr.melody][bar];
       for (const [st, name, len] of notes) {
         if (st !== s) continue;
         const dur = len * stepDur;
         if (arr.melody === 'horn') ins.horn(buses.horn, t, midi(name), dur * 0.95, war ? 0.2 : 0.16);
-        else ins.flute(buses.flute, t, midi(name), dur * 0.95, 0.14);
+        else if (arr.melody === 'brass') {
+          // Metales a octavas: el cuerno con otro más grave y abierto debajo
+          ins.horn(buses.horn, t, midi(name), dur * 0.95, 0.2 * lvl, { bright: 1.15, sub: 0.6 });
+        } else if (arr.melody === 'cuerdas') {
+          // Violines a octavas cantando el tema
+          ins.strings(buses.violines, t, [midi(name), midi(name) + 12], dur * 0.97, 0.075 * lvl, { attack: 0.07, bright: 1.2 });
+        } else ins.flute(buses.flute, t, midi(name), dur * 0.95, 0.14);
       }
     }
   }

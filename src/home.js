@@ -21,6 +21,7 @@ import { drawTransport, drawWarship } from './barcos.js';
 import { drawMissileSprite } from './fx.js';
 import { formatNumber, formatPercent, formatTime } from './format.js';
 import { abrirDialogo, cerrarDialogo, contar, llenarAlVer, mostrar, ocultar, rodar, sinMovimiento, teclasGrupo } from './movimiento.js';
+import { abrirPorton, portonActivo, saltarPorton } from './porton.js';
 import { abrirGuia } from './guia.js';
 import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
@@ -131,6 +132,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Competitivo', title: 'El portón de Competitivo', text: 'Tu rango ya se ve en la portada, en una placa con tu insignia, tus PL y lo que te falta para subir. Al entrar en Competitivo se cierra un portón con tu insignia en el sello y se abre de par en par, y dentro suena una banda sonora nueva, más épica, con cuerdas, timbales y metales (también en las clasificatorias). Y la tienda estrena aspecto: se desliza hacia abajo por categorías, con cintas de color, fichas grandes con relieve, pegatinas de descuento y todo con más vida.', art: 0 },
   { tag: 'Novedad', title: 'Menú más limpio y murallas que crecen', text: 'El menú va más ligero: cada sección es una sola página (lo demás se abre en una ventana), la tienda cabe en una pantalla y la barra de secciones es nueva, con cinco apartados. El Arsenal ahora se despliega aquí, en la portada. En la partida, las murallas de tu ayuntamiento nacen pequeñas, alrededor del edificio, y se amplían con cada nivel.', art: 1 },
   { tag: 'Competitivo', title: 'Presume de tu rango', text: 'La página de Competitivo es más vistosa: tu insignia entra con un fogonazo, tus PL suben a la vista y tus cifras van en fichas (con tu racha 🔥). «Presumir» crea una tarjeta con tu rango para compartirla o guardarla. Lo demás (ligas, temporada, partidas, mejores, recompensas y cómo se ganan los PL) va plegado con un resumen: tócalo para abrirlo.', art: 0 },
   { tag: 'Web', title: 'Instálala y juega sin conexión', text: 'Trinchera se instala como una aplicación (Ajustes › Más › Instalar; en el iPhone, Compartir › Añadir a pantalla de inicio): icono propio, carga al momento y contra la IA se juega sin internet. Logo nuevo, murallas de verdad alrededor de tu ayuntamiento (madera, piedra, torres y oro según su nivel) y, en el ordenador, la tecla ? con todos los atajos.', art: 2 },
@@ -1353,7 +1355,12 @@ export class Home {
    * Va a una sección o página del menú con su entrada en el historial: el
    * botón atrás (del navegador, del móvil o «← Volver») vuelve a la anterior.
    */
-  go(view, { replace = false } = {}) {
+  go(view, { replace = false, porton = true } = {}) {
+    // A Competitivo se entra por su portón: se cierra, la página cambia por debajo y se abre
+    if (view === 'competitivo' && porton && this.view !== 'competitivo' && PARENT[this.view] !== 'competitivo' && this.menuVisible() && !sinMovimiento() && !portonActivo()) {
+      this._throughGate(() => this.go('competitivo', { replace, porton: false }));
+      return;
+    }
     // «Apariencia» es la ventana «Aspecto» del perfil
     let win = null;
     if (view === 'apariencia') {
@@ -1373,6 +1380,33 @@ export class Home {
     this.setView(view);
     if (win) this.openWindow(win);
     if (fold) this.openArsenal();
+  }
+
+  /**
+   * El portón de Competitivo (porton.js) con tu insignia en el sello. `enter`
+   * cambia de página con la pantalla tapada; las animaciones de entrada de la
+   * página (tus PL que suben, la barra) esperan a que empiece a abrirse.
+   */
+  _throughGate(enter) {
+    const r = this._queueRank() || this.profile.rango;
+    const placing = !r || inPlacement(r);
+    const k = rankOf(r ? r.puntos : 0);
+    this._gateEntering = true;
+    // El tema de Competitivo entra cuando acaba la llamada de cuernos del portón
+    // (se abre a los 0,72 s y la llamada dura algo menos de dos)
+    this.h.menuMood?.('liga', { en: 2.6 });
+    abrirPorton({
+      color: placing ? [233, 185, 85] : k.league.color,
+      titulo: 'Competitivo',
+      sub: placing ? 'Colocación' : k.label,
+      pintar: (c) => paintBadgeIn(c, placing ? null : k.league, placing ? 0 : k.div, { y: 0.53, h: 0.9 }),
+      alCerrar: enter,
+      alAbrir: () => {
+        this._gateEntering = false;
+        if (this.view === 'competitivo' && this.menuVisible()) this.renderCompetitive({ entrada: true });
+      },
+      sonar: (name) => this.h.sound?.(name),
+    });
   }
 
   /**
@@ -2231,6 +2265,7 @@ export class Home {
 
   hide() {
     $('inicio').hidden = true;
+    saltarPorton(); // empieza una partida con el portón a medias: fuera
     this.cover?.stop();
     $('busqueda-pill').hidden = true;
   }
@@ -2249,6 +2284,8 @@ export class Home {
     }
     const prev = this.view;
     this.view = view;
+    // Competitivo (y su clasificación) tiene su propia música; el resto, la del menú
+    this.h.menuMood?.(view === 'competitivo' || PARENT[view] === 'competitivo' ? 'liga' : 'menu');
     // Al cambiar de sección, la ventana que hubiera abierta se cierra
     if (prev !== view && ventanaAbierta()) cerrarVentana('vista');
     const nav = document.querySelector('.ini-pestanas');
@@ -2315,9 +2352,11 @@ export class Home {
    */
   _prepareView(view) {
     if (view === 'clasificacion') this.renderTable();
-    else if (view === 'competitivo') this.renderCompetitive({ entrada: true });
-    else if (view === 'tienda') this.progreso.renderTienda({ siCambia: true });
-    else if (view === 'logros') this.progreso.render({ siCambia: true });
+    else if (view === 'competitivo') this.renderCompetitive({ entrada: !this._gateEntering }); // por el portón, la entrada espera a que se abra
+    else if (view === 'tienda') {
+      this.progreso.renderTienda({ siCambia: true });
+      this.progreso.entradaTienda();
+    } else if (view === 'logros') this.progreso.render({ siCambia: true });
     else if (view === 'perfil') {
       const sig = this._profileSig();
       const first = this._pfSig === undefined;
@@ -2420,8 +2459,7 @@ export class Home {
   renderRanked() {
     const r = this.profile.rango;
     if (!r) return;
-    const corto = $('modo-corto-competitivo');
-    if (corto) corto.textContent = rankText(r);
+    this._renderRankPlate();
     const key = inPlacement(r) ? 'col' : String(rankOf(r.puntos).index * 10 + rankOf(r.puntos).div);
     if (this._artBadge !== key) {
       this._artBadge = key;
@@ -2435,6 +2473,53 @@ export class Home {
       }
     }
     if (this.view === 'competitivo') this.renderCompetitive();
+  }
+
+  /**
+   * Placa de Competitivo en la portada: tu insignia, tu liga, tus PL y lo que
+   * te falta para la siguiente división (en colocación, las partidas jugadas).
+   * Es el rango de la cola elegida, el mismo que enseña la página.
+   */
+  _renderRankPlate() {
+    const box = $('btn-competitivo');
+    const r = this._queueRank() || this.profile.rango;
+    if (!box || !r || !$('plr-liga')) return;
+    const placing = inPlacement(r);
+    const k = rankOf(r.puntos);
+    const col = placing ? [196, 170, 120] : k.league.color;
+    box.style.setProperty('--liga', col.join(', '));
+    box.classList.toggle('en-colocacion', placing);
+    paintBadgeIn($('plr-insignia'), placing ? null : k.league, placing ? 0 : k.div, { y: 0.53, h: 0.92 });
+    const days = Math.max(0, Math.ceil((seasonEnd(r.temporada) - Date.now()) / 86400000));
+    $('plr-temp').textContent = `${seasonName(r.temporada).split(' · ')[0]} · ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
+    $('plr-liga').textContent = placing ? 'Sin clasificar' : k.label;
+    $('plr-pl').textContent = placing ? `${r.colocacion}/${PLACEMENT_GAMES}` : `${formatNumber(k.pl)} PL`;
+    const bar = $('plr-barra');
+    const goal = placing ? null : nextGoal(r);
+    let meta;
+    let extra = '';
+    if (placing) {
+      // Colocación: una muesca por partida
+      const left = PLACEMENT_GAMES - r.colocacion;
+      bar.className = 'plr-barra plr-muescas';
+      bar.replaceChildren(...Array.from({ length: PLACEMENT_GAMES }, (_, i) => el('i', { class: i < r.colocacion ? 'hecha' : '' })));
+      meta = r.colocacion ? `${left === 1 ? 'Falta 1 partida' : `Faltan ${left} partidas`} para tu rango` : `Juega ${PLACEMENT_GAMES} partidas para clasificarte`;
+    } else {
+      const frac = k.league.apex ? (goal ? k.pl / (k.pl + goal.need) : 1) : k.pl / 100;
+      if (bar.className !== 'plr-barra' || !$('plr-llena')) {
+        bar.className = 'plr-barra';
+        bar.replaceChildren(el('span', { id: 'plr-llena' }));
+      }
+      $('plr-llena').style.transform = `scaleX(${Math.max(0.02, Math.min(1, frac)).toFixed(3)})`;
+      meta = !goal ? 'En lo más alto de la clasificación' : goal.promotion ? `A ${goal.need} PL de ascender a ${goal.label}` : `Faltan ${goal.need} PL para ${goal.label}`;
+      const hist = (r.historial || []).filter((h) => !h.previa && !h.anulada);
+      const streak = rankedStreak(hist);
+      // La racha (o el escudo) va aparte: en una placa estrecha se quita y el texto no se corta
+      if (streak.sign > 0 && streak.n >= 2) extra = `🔥 ${streak.n} seguidas`;
+      else if (r.escudo) extra = `🛡 ${r.escudo}`;
+    }
+    $('plr-meta').replaceChildren(el('span', { class: 'plr-falta' }, meta), extra ? el('span', { class: 'plr-extra' }, extra) : '');
+    box.setAttribute('aria-label', `Competitivo: ${placing ? `colocación, ${r.colocacion} de ${PLACEMENT_GAMES} partidas` : `${k.label}, ${k.pl} PL`}. ${meta}${extra ? `, ${extra}` : ''}. Entrar`);
   }
 
   /** Dibuja tu insignia (para las ilustraciones): (ctx, cx, cy, alto). */
@@ -2783,8 +2868,9 @@ export class Home {
       this.profile.ajustes.colaClasif = v;
       this.h.onProfileChange?.(false);
     }
-    // Se repinta la página entera con el rango de esa cola
+    // Se repinta la página entera con el rango de esa cola (y la placa de la portada)
     this.renderCompetitive();
+    this._renderRankPlate();
   }
 
   /** La cola elegida y qué hará «Buscar partida» (solo, en escuadra o buscando). */
