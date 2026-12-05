@@ -183,7 +183,7 @@ if (isMainThread) {
     out.colonies = colonies;
     const myPeer = sala.myPeer();
     const myPlayerId = peerToPlayer.get(myPeer);
-    const sync = new NetSync(sala.room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot: payload.players.findIndex((p) => p.peer === myPeer), myPeer, ronda: payload.ronda });
+    const sync = new NetSync(sala.room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot: payload.players.findIndex((p) => p.peer === myPeer), peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, ronda: payload.ronda });
     // Confirmación de órdenes (invitados): de localIntent al turno que la aplica
     const sentAt = new Map();
     if (!isHost) {

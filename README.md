@@ -11,6 +11,43 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Motor y órdenes a prueba de trampas (5-dic-2026, `doc-2.12`).**
+
+Primera entrega del pulido previo a la salida al público. Cierra los fallos
+del motor y del protocolo en línea que encontró el análisis; las reglas solo
+cambian en los tres puntos marcados con `doc-2.12` (perfiles `clasico-24` y
+`trinchera-22`). `tests/integridad.test.js` los cubre uno a uno.
+- **Órdenes a medias, fuera.** Una orden sin sus campos obligatorios se
+  descarta entera (`REQUIRED` y `cleanIntent` en `src/multiplayer.js`): antes
+  un «atacar» sin porcentaje llegaba al motor como `NaN`, pasaba todas las
+  comprobaciones y conquistaba el 99 % del mapa en un turno. Por si acaso, el
+  motor tampoco se fía: `clamp` ya no deja pasar `NaN` y los ataques, barcos y
+  envíos exigen `>= 1` de verdad (`!(x >= 1)`).
+- **Nombres heredados.** `setSpec('constructor')` e investigar `'constructor'`
+  ya no cuelan (se mira con `Object.hasOwn`).
+- **La reserva de la capital defiende de verdad** (`doc-2.12`). Un desembarco
+  en la zona de una capital con reserva choca antes con ella, 1 a 1
+  (`_landBoat`): si no la vacía, queda rechazado. Y una capital con reserva no
+  cae por cerco (`_tryAnnex`): hay que asediarla. Antes las dos vías se
+  saltaban la guarnición entera.
+- **Reserva en cooperativo** (`doc-2.12`). El número de orden de la reserva va
+  por puesto (`p.bankSeqs`), no por nación: con dos personas llevando el mismo
+  país, el reloj de una ya no anula las órdenes de la otra.
+- **Final de partida** (`doc-2.12`). Si las últimas naciones caen en el mismo
+  turno, la partida termina y gana la que más aguantó (antes se quedaba
+  corriendo sin nadie).
+- **Sincronía más vigilada.** La huella que comparan los jugadores
+  (`stateHash`) incluye ahora quién sigue vivo, los ataques y alianzas de cada
+  nación, los barcos y misiles en vuelo y el estado del azar (`Rng.peek`).
+  Además de la completa cada 100 turnos hay una ligera cada 25, y cuando no
+  coincide se avisa (`NetSync.onDesync`): al que se ha desviado, que su
+  partida ya no cuenta para la clasificación; al anfitrión, que alguien se ha
+  desincronizado. Antes solo se apuntaba en silencio.
+- **Cada orden, con la clave de su puesto.** El anfitrión solo acepta órdenes
+  cuya clave (`u`) lleve el puesto de quien las manda (`peerToSlot`): ya no
+  se puede gastar la numeración de otro jugador para que sus órdenes se
+  ignoren. Protocolo `5`: las salas con versiones mezcladas no arrancan.
+
 **Murallas que crecen con tu país y ayuntamiento simplificado (4-dic-2026).**
 
 Solo interfaz y dibujo: las reglas (`doc-2.11`) y la simulación no cambian.
@@ -1928,7 +1965,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.11` (`doc-2.11`: las murallas de la capital nacen pequeñas, 3·RES de radio, y crecen con cada nivel del ayuntamiento hasta las 10·RES de siempre al nivel 6; perfiles `clasico-23` y `trinchera-21`; `doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.12` (`doc-2.12`: un desembarco en la zona de una capital choca antes con su reserva, una capital con reserva no cae por cerco, el número de orden de la reserva va por puesto y la partida termina si las últimas naciones caen a la vez; perfiles `clasico-24` y `trinchera-22`; `doc-2.11`: las murallas de la capital nacen pequeñas, 3·RES de radio, y crecen con cada nivel del ayuntamiento hasta las 10·RES de siempre al nivel 6; perfiles `clasico-23` y `trinchera-21`; `doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -2484,6 +2521,12 @@ mientras se mejora el ayuntamiento: al volver, mismo turno, misma huella
 (tropas, oro, reserva, nivel y edificios) y cada orden aplicada una vez. Otra
 prueba comprueba que el filtro de órdenes de la red conoce todas las del motor
 (antes se perdían «mudar el ayuntamiento» y «activar lugar» en línea).
+
+`tests/integridad.test.js` cubre lo que un cliente manipulado o un caso límite
+no puede romper: órdenes sin sus campos, valores que no son números, nombres
+heredados, la reserva de la capital frente a desembarcos y cercos, el número
+de orden de la reserva por puesto, el final con todas las naciones caídas, la
+huella de sincronía (completa y ligera) y la clave de puesto de cada orden.
 
 Mediciones (no son tests; regeneran su informe en `docs/`):
 

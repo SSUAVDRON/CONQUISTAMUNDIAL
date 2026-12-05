@@ -55,7 +55,8 @@ const ANNEX_PROBE_AT = MECH.annexProbeAt;
 // Tope de casillas pendientes de repintar (solo dibujo, ver setOwner)
 const DIRTY_MAX = 2_000_000;
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+// (un valor que no es un número, NaN o undefined, se queda en el mínimo: nunca pasa al motor)
+const clamp = (v, a, b) => (v > a ? (v < b ? v : b) : a);
 
 /** Tonos de las colonias: apagados (tierra, piedra, pizarra) y variados. */
 const COLONY_TONES = [
@@ -1262,8 +1263,12 @@ export class Game {
   _bankOrder(p, it) {
     const op = it.op === 'out' ? 'out' : 'in';
     if (it.seq != null) {
-      if (!Number.isSafeInteger(it.seq) || it.seq <= (p.bankSeq || 0)) return;
-      p.bankSeq = it.seq;
+      // Cada puesto lleva su cuenta: en cooperativo, el reloj adelantado de tu
+      // compañero no invalida tus órdenes (antes, una sola cuenta por nación)
+      const by = Number.isInteger(it.by) ? it.by : -1;
+      const seqs = (p.bankSeqs ??= new Map());
+      if (!Number.isSafeInteger(it.seq) || it.seq <= (seqs.get(by) || 0)) return;
+      seqs.set(by, it.seq);
     }
     const s = this.bankStatus(p);
     const hasAmount = it.amount != null;
@@ -1677,7 +1682,7 @@ export class Game {
 
   /** Especialización económica: la primera es gratis; cambiarla cuesta oro. */
   setSpec(p, id) {
-    if (!this.profile.techs || !SPECS[id] || p.spec === id) return false;
+    if (!this.profile.techs || !Object.hasOwn(SPECS, id) || p.spec === id) return false;
     if (p.spec) {
       const cost = Math.round(CONFIG.specChangeCost * this.rules.priceMult);
       if (p.gold < cost) {
@@ -2031,7 +2036,7 @@ export class Game {
     if (target && (!target.alive || this.isAllied(p.id, targetId))) return false;
     if (this._truceBlocks(p, target)) return false;
     if (deduct) troops = Math.min(troops, Math.floor(p.troops));
-    if (troops < 1) return false;
+    if (!(troops >= 1)) return false; // (también si no es un número)
 
     let atk = p.attacks.get(targetId);
     if (atk && !atk.done && focus >= 0 && focus !== atk.focus) this._refocus(atk, focus);
@@ -2997,6 +3002,17 @@ export class Game {
       const mark = tooBig ? big : this.ticks;
       for (let i = 0; i < tail; i++) fail[queue[i]] = mark;
       return false;
+    }
+    // Una capital con tropas en la reserva no cae cercada: hay que asediarla
+    // (antes el cerco se la llevaba con la guarnición intacta)
+    const T = o ? this.players[o] : null;
+    if (T && T.capital && T.capital.bank >= 1 && T.capital.zone) {
+      for (let i = 0; i < tail; i++) {
+        if (this.capitalZone(T, queue[i])) {
+          for (let k = 0; k < tail; k++) fail[queue[k]] = this.ticks;
+          return false;
+        }
+      }
     }
     const tiles = Array.from(queue.subarray(0, tail));
     for (const u of tiles) this.setOwner(u, aid);
@@ -4499,7 +4515,7 @@ export class Game {
       return false;
     }
     if (deduct) troops = Math.min(troops, Math.floor(p.troops));
-    if (troops < 1) return false;
+    if (!(troops >= 1)) return false; // (también si no es un número)
     if (this.isAllied(p.id, this.owner[tile])) return false;
     const dest = this._findLandingTile(tile);
     if (dest < 0) {
@@ -4679,6 +4695,21 @@ export class Game {
     if (target && this._truceBlocks(p, target)) {
       p.troops += boat.troops;
       return;
+    }
+    // En la zona de una capital con tropas en la reserva, el desembarco choca
+    // antes con la guarnición, 1 a 1, como un asedio por tierra (antes entraba
+    // con la reserva intacta). Si no la vacía, se pierde contra ella
+    const cap = target && target.capital && target.capital.bank >= 1 && target.capital.zone ? target.capital : null;
+    if (cap && this.capitalZone(target, dest)) {
+      const hit = Math.min(cap.bank, boat.troops);
+      cap.bank -= hit;
+      boat.troops -= hit;
+      if (cap.bank < 1) cap.bank = 0;
+      if (cap.bank > 0 || boat.troops < 1) {
+        this._notify(p, `Desembarco rechazado por la guarnición de ${target.name}`, 'warn');
+        if (target === this.human) this._emit(`🏰 Tu reserva ha rechazado un desembarco de ${p.name} (quedan ${fmtTroops(cap.bank)})`, 'danger', { tile: dest });
+        return;
+      }
     }
     // La casilla de desembarco se toma como cualquier otra (documento, 05)
     const c = this.conquestCost(dest, target, boat.troops, 1, p);
@@ -5180,6 +5211,22 @@ export class Game {
       last = p;
       if (!top || p.tiles > top.tiles) top = p;
     }
+    // Las últimas cayeron en el mismo turno: gana la que más aguantó (antes la
+    // partida no terminaba nunca)
+    if (alive === 0 && this.players.length > 2) {
+      let best = null;
+      for (let i = 1; i < this.players.length; i++) {
+        const p = this.players[i];
+        const w = p.weak ? 1 : 0;
+        const bw = best && best.weak ? 1 : 0;
+        if (!best || w < bw || (w === bw && (p.eliminatedTick || 0) > (best.eliminatedTick || 0))) best = p;
+      }
+      this.winner = best;
+      this.winReason = 'ultimo';
+      this.phase = 'ended';
+      this._emit(best === this.human ? 'Has sido la última nación en caer: victoria' : `${best.name} ha sido la última nación en caer`, best === this.human ? 'good' : 'danger');
+      return;
+    }
     // Último en pie: gana en el acto
     if (alive === 1 && this.players.length > 2) {
       this.winner = last;
@@ -5334,7 +5381,7 @@ export class Game {
     }
     const key = resource === 'gold' ? 'gold' : 'troops';
     const amount = Math.floor(p[key] * clamp(ratio, 0, 1));
-    if (amount < 1) return false;
+    if (!(amount >= 1)) return false; // (también si no es un número)
     p[key] -= amount;
     target[key] += amount;
     if (key === 'gold') target.income.gifts += amount;

@@ -20,7 +20,7 @@ import { cleanSkins } from './skins.js';
  * con cantidad y número de orden, mudar el ayuntamiento y activar lugares
  * viajan por la red, y la huella incluye oro, reserva y edificios.
  */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5; // 5: huella de sincronía ampliada y ligera cada 25 turnos; cada orden, con el puesto de quien la manda
 
 /**
  * Huella de los parámetros del motor (MECH, perfiles, CONFIG y edificios) y
@@ -96,7 +96,8 @@ const MAX_TICK_INTENTS = 32;
 const MAX_SENDER_TICK = 4;
 const MAX_SENDER_QUEUE = 64;
 const MAX_TICK_BYTES = 2800;
-const HASH_EVERY = 100; // ticks entre comprobaciones de sincronía
+const HASH_EVERY = 100; // ticks entre comprobaciones de sincronía completas (con el mapa)
+const HASH_LIGHT_EVERY = 25; // y entre las ligeras (jugadores, azar y unidades: baratas)
 const RESEND_AFTER_MS = 700;
 const GAP_RESEND_MS = 300; // falta un turno pero ya llegan los siguientes: se pide enseguida
 const RESEND_MAX_TURNS = 200; // por petición (los turnos vacíos ocupan ~10 bytes)
@@ -993,6 +994,32 @@ export class Sala {
 
 export const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank', 'activate', 'moveCapital', 'reinforce', 'surrender']);
 const SAFE_ID = /^[a-z]{2,16}$/;
+/**
+ * Lo que cada orden tiene que traer para servir de algo. Una orden a la que le
+ * falta un campo (un cliente manipulado: el juego siempre los manda) se
+ * descarta entera en vez de llegar al motor a medias.
+ */
+const REQUIRED = {
+  action: ['tile', 'ratio'],
+  build: ['kind'],
+  cancelAttack: ['targetId'],
+  proposeAlliance: ['targetId'],
+  respondAlliance: ['fromId'],
+  breakAlliance: ['targetId'],
+  donate: ['targetId', 'resource', 'ratio'],
+  emoji: ['emoji'],
+  share: ['share'],
+  research: ['tech'],
+  spec: ['spec'],
+  proposePact: ['targetId'],
+  respondPact: ['fromId'],
+  offerPeace: ['targetId'],
+  respondPeace: ['fromId'],
+  bank: ['op'],
+  activate: ['what', 'id'],
+  moveCapital: ['tile'],
+  reinforce: ['targetId', 'ratio'],
+};
 
 /** Solo deja pasar campos conocidos y con tipos válidos. */
 export function cleanIntent(raw) {
@@ -1021,6 +1048,8 @@ export function cleanIntent(raw) {
   if (typeof raw.kind === 'string' && (BUILDING_KINDS.includes(raw.kind) || raw.kind === 'capital')) out.kind = raw.kind;
   if (raw.resource === 'troops' || raw.resource === 'gold') out.resource = raw.resource;
   if (typeof raw.emoji === 'string' && raw.emoji.length <= 8) out.emoji = raw.emoji;
+  const need = REQUIRED[out.type];
+  if (need) for (const k of need) if (out[k] === undefined) return null;
   return out;
 }
 
@@ -1030,22 +1059,41 @@ function slotOf(u) {
   return Number.isInteger(n) ? n : undefined;
 }
 
-/** Huella del estado para detectar desincronizaciones. */
-export function stateHash(game) {
+/**
+ * Huella del estado para detectar desincronizaciones. La completa recorre
+ * además el mapa (una casilla de cada tres) y los edificios; la ligera
+ * (`light`) solo lo que es barato de mirar: cada jugador (vivo o no, tropas,
+ * oro, casillas, reserva, ataques y aliados), el azar de la partida y las
+ * unidades en marcha. Antes no entraban ni quién sigue vivo ni el azar: una
+ * nación caída en un solo equipo tardaba medio minuto en notarse.
+ */
+export function stateHash(game, light = false) {
   let h = 2166136261 >>> 0;
-  const owner = game.owner;
-  for (let i = 0; i < owner.length; i += 3) h = Math.imul(h ^ owner[i], 16777619);
+  if (!light) {
+    const owner = game.owner;
+    for (let i = 0; i < owner.length; i += 3) h = Math.imul(h ^ owner[i], 16777619);
+  }
   // Por jugador: soldados, oro, reserva del ayuntamiento y su nivel (plan de pulido P0-03)
   for (const p of game.players) {
     if (!p) continue;
     h = Math.imul(h ^ (Math.floor(p.troops) & 0xffffff), 16777619);
     h = Math.imul(h ^ (Math.floor(p.gold) & 0xffffff), 16777619);
+    h = Math.imul(h ^ (((p.tiles | 0) << 1) | (p.alive ? 1 : 0)), 16777619);
+    h = Math.imul(h ^ (((p.attacks ? p.attacks.size : 0) << 8) | (p.allies ? p.allies.size : 0)), 16777619);
     const cap = p.capital;
     if (cap) h = Math.imul(h ^ ((Math.floor(cap.bank || 0) & 0xfffff) ^ ((cap.up || 0) << 20)), 16777619);
   }
+  // El azar de la partida y lo que está en marcha
+  if (game.rng && game.rng.peek) h = Math.imul(h ^ game.rng.peek(), 16777619);
+  h = Math.imul(h ^ (((game.boats ? game.boats.length : 0) << 12) | (game.missiles ? game.missiles.length : 0)), 16777619);
   // Y los edificios (cuántos y sus niveles)
-  for (const b of game.buildings) h = Math.imul(h ^ ((b.tile & 0xffffff) ^ ((b.level || 0) << 24)), 16777619);
+  if (!light) for (const b of game.buildings) h = Math.imul(h ^ ((b.tile & 0xffffff) ^ ((b.level || 0) << 24)), 16777619);
   return h >>> 0;
+}
+
+/** ¿Toca huella en el turno `t`? 'full', 'light' o null. */
+function hashKind(t) {
+  return t % HASH_EVERY === 0 ? 'full' : t % HASH_LIGHT_EVERY === 0 ? 'light' : null;
 }
 
 export class NetSync {
@@ -1056,7 +1104,7 @@ export class NetSync {
    * `mySlot`: puesto del jugador en la sala (único aunque dos jugadores
    * compartan nación en el modo cooperativo).
    */
-  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null }) {
+  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, peerToSlot = null, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null }) {
     this.room = room;
     /** Ronda de la sala: los mensajes de otra ronda (una revancha, o restos de la anterior) se descartan. */
     this.ronda = ronda;
@@ -1065,6 +1113,10 @@ export class NetSync {
     this.hostPeer = hostPeer;
     this.myPlayerId = myPlayerId;
     this.mySlot = mySlot;
+    /** Puesto de cada par en la sala (Map par → puesto): una orden solo vale con la clave de su propio puesto. */
+    this.peerToSlot = peerToSlot;
+    /** Aviso, una vez, de que este equipo ya no coincide con el anfitrión (o, al anfitrión, de que un invitado no coincide). */
+    this.onDesync = null;
     this.peerToPlayer = peerToPlayer;
     this.counter = 0;
     this.unsubs = [];
@@ -1310,6 +1362,9 @@ export class NetSync {
     // Cola por emisor acotada (DEV06): si alguien manda de más, lo que sobra no
     // se acepta todavía (sin marcarlo como visto: su cliente lo reintenta)
     const sender = slotOf(d.u);
+    // La clave lleva el puesto de quien manda: con la de otro puesto no vale
+    // (antes, mandando órdenes con las claves de un rival se anulaban las suyas)
+    if (this.peerToSlot && this.peerToSlot.get(m.peer) !== sender) return;
     const pending = this.pending.get(sender) || 0;
     if (pending >= MAX_SENDER_QUEUE) return;
     this.pending.set(sender, pending + 1);
@@ -1373,6 +1428,10 @@ export class NetSync {
     const mine = this.hashes.get(d.t);
     if (mine !== undefined && mine !== d.h) {
       this.status = 'Aviso: un jugador se ha desincronizado';
+      if (!this._desyncTold) {
+        this._desyncTold = true;
+        this.onDesync?.('invitado');
+      }
     }
   }
 
@@ -1420,10 +1479,11 @@ export class NetSync {
     const t = this.game.ticks;
     this.history.set(t, intents);
     if (this.history.size > 3000) this.history.delete(t - 3000);
-    if (t % HASH_EVERY === 0) {
-      const h = stateHash(this.game);
+    const kind = hashKind(t);
+    if (kind) {
+      const h = stateHash(this.game, kind === 'light');
       this.hashes.set(t, h);
-      if (this.hashes.size > 60) this.hashes.delete(t - HASH_EVERY * 60);
+      if (this.hashes.size > 240) this.hashes.delete(t - HASH_LIGHT_EVERY * 240);
       // También a los invitados: cada uno comprueba si sigue sincronizado
       this.room.emit('hash', { r: this.ronda, t, h, host: true }).catch(() => {});
     }
@@ -1476,11 +1536,12 @@ export class NetSync {
     // Lo jugado se guarda (por si hay que dárselo a un nuevo anfitrión)
     this.history.set(t, this._lastIntents || []);
     if (this.history.size > 3000) this.history.delete(t - 3000);
-    if (t % HASH_EVERY === 0) {
-      const h = stateHash(this.game);
+    const kind = hashKind(t);
+    if (kind) {
+      const h = stateHash(this.game, kind === 'light');
       this.room.emit('hash', { r: this.ronda, t, h }).catch(() => {});
       this.myHashes.set(t, h);
-      if (this.myHashes.size > 60) this.myHashes.delete(t - HASH_EVERY * 60);
+      if (this.myHashes.size > 240) this.myHashes.delete(t - HASH_LIGHT_EVERY * 240);
       this._compareHash(t);
     }
   }
@@ -1490,7 +1551,7 @@ export class NetSync {
     const d = m.data;
     if (this.isHost || m.peer !== this.hostPeer || !d || !d.host || !Number.isInteger(d.t)) return;
     this.hostHashes.set(d.t, d.h);
-    if (this.hostHashes.size > 60) this.hostHashes.delete(d.t - HASH_EVERY * 60);
+    if (this.hostHashes.size > 240) this.hostHashes.delete(d.t - HASH_LIGHT_EVERY * 240);
     this._compareHash(d.t);
   }
 
@@ -1498,7 +1559,10 @@ export class NetSync {
     const mine = this.myHashes.get(t);
     const host = this.hostHashes.get(t);
     if (mine === undefined || host === undefined || this.desynced) return;
-    if (mine !== host) this.desynced = true;
+    if (mine !== host) {
+      this.desynced = true;
+      this.onDesync?.('yo');
+    }
   }
 
   // ---- bucle

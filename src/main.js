@@ -1471,7 +1471,19 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer }) {
   const groups = coopGroups(payload.players.length, game.rules.coop);
   const playerOf = (i) => groups.findIndex((g) => g.includes(i)) + 1;
   const peerToPlayer = new Map(payload.players.map((p, i) => [p.peer, playerOf(i)]));
-  state.net = new NetSync(sala.room, game, { isHost: sala.isHost, hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer) });
+  state.net = new NetSync(sala.room, game, { isHost: sala.isHost, hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer) });
+  // Desincronización: se dice claro y, si es tu equipo el que ya no coincide,
+  // la clasificatoria no cuenta (antes era solo una nota pequeña y contaba)
+  state.net.onDesync = (who) => {
+    if (state.game !== game || game.phase === 'ended') return;
+    if (who === 'yo') {
+      if (state.ranked) {
+        state.rankedVoid = true;
+        state.rankedVoidReason = 'Tu partida se desincronizó de la del anfitrión';
+      }
+      ui.hint(state.ranked ? 'Tu partida ya no coincide con la de los demás: no contará para tu rango' : 'Tu partida ya no coincide con la de los demás: lo que ves puede ser distinto', 'danger');
+    } else ui.hint('Un jugador se ha desincronizado: su partida ya no coincide con la tuya', 'warn');
+  };
   // (doc-2.4) Si se va el anfitrión, el siguiente toma el relevo y la partida sigue
   state.net.onHostChange = ({ next, me, done }) => {
     if (state.game !== game || game.phase === 'ended') return;

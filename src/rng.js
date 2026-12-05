@@ -15,7 +15,17 @@ export function mulberry32(seed) {
 
 export class Rng {
   constructor(seed) {
-    this._next = mulberry32(seed);
+    // (la misma cuenta que mulberry32, con el estado a la vista para la huella de sincronía)
+    let a = seed >>> 0;
+    this._next = () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    /** Estado actual (uint32): dos partidas iguales lo tienen igual. */
+    this.peek = () => a;
   }
 
   /** Número en [0, 1). */

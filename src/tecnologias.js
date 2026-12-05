@@ -63,7 +63,7 @@ export const SPEC_IDS = Object.keys(SPECS);
 
 /** ¿Puede `p` empezar a investigar `id`? Devuelve el motivo si no. */
 export function techAvailable(p, id) {
-  const t = TECHS[id];
+  const t = Object.hasOwn(TECHS, id) ? TECHS[id] : null;
   if (!t) return { ok: false, reason: 'No existe' };
   if (p.techs.has(id)) return { ok: false, reason: 'Ya investigada' };
   if (p.research) return { ok: false, reason: 'Ya estás investigando otra' };
