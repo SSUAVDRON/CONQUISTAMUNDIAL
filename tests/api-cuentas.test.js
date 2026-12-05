@@ -179,6 +179,37 @@ test('recuperar la contraseña: respuesta neutral, enlace de un uso por correo, 
   assert.equal(correos().filter((m) => m.para === email).length, antes, 'sin más correos');
 });
 
+test('entrar: diez fallos bloquean ese correo desde esa conexión, no al dueño que entra desde otra', { skip }, async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const sql = (q) => {
+    const db = new DatabaseSync(join(dir, 'c.db'));
+    try {
+      return db.prepare(q).all();
+    } finally {
+      db.close();
+    }
+  };
+  sql("DELETE FROM limites WHERE clave LIKE 'reg:%' OR clave LIKE 'ent:%'");
+  const email = correo();
+  assert.equal((await call('registro', { email, password: 'trinchera123' })).status, 200);
+  const fallos = [];
+  for (let i = 0; i < 11; i++) fallos.push((await call('entrar', { email, password: 'no-es-esta-1' })).status);
+  assert.deepEqual(fallos, [...Array(10).fill(401), 429]);
+  // Desde esta conexión, ni con la buena (hasta que pasen los 15 minutos)…
+  assert.equal((await call('entrar', { email, password: 'trinchera123' })).status, 429);
+  // …pero el bloqueo es de este correo CON esta conexión: desde otra (aquí,
+  // quitando el contador de esta) el dueño entra, aunque ya vayan 12 intentos
+  const claves = sql("SELECT clave, n FROM limites WHERE clave LIKE 'entc:%' OR clave LIKE 'entt:%'");
+  assert.ok(claves.some((f) => f.clave.startsWith('entt:') && f.n >= 10), 'el total del correo se sigue contando');
+  sql("DELETE FROM limites WHERE clave LIKE 'entc:%'");
+  assert.equal((await call('entrar', { email, password: 'trinchera123' })).status, 200);
+  // Y el total (cien desde donde sea) sí frena a todos
+  sql("UPDATE limites SET n = 100 WHERE clave LIKE 'entt:%'");
+  sql("DELETE FROM limites WHERE clave LIKE 'entc:%'");
+  assert.equal((await call('entrar', { email, password: 'trinchera123' })).status, 429);
+  sql("DELETE FROM limites WHERE clave LIKE 'entc:%' OR clave LIKE 'entt:%' OR clave LIKE 'reg:%'");
+});
+
 test('límite de cuentas nuevas desde una misma conexión', { skip }, async () => {
   let last = 0;
   for (let i = 0; i < 12; i++) last = (await call('registro', { email: correo(), password: 'trinchera123' })).status;

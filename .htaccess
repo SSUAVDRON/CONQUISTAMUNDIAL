@@ -2,7 +2,9 @@
 # La web sirve el juego EMPAQUETADO en un solo archivo (web/index.html, lo
 # pone ahí herramientas/hostinger.sh) y no los ~90 módulos de desarrollo:
 # carga mucho antes y no puede mezclar versiones. La carpeta prueba/ es la
-# misma web para validar antes (…/prueba/, con su propia api/).
+# misma web para validar antes (…/prueba/, con su propia api/). La API de
+# producción es web/api/ (la copia validada en prueba), no la api/ de la raíz,
+# que es la de desarrollo y cambia con cada subida a main.
 DirectoryIndex index.html
 Options -Indexes
 
@@ -15,6 +17,10 @@ Options -Indexes
   RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png))$ web/$1 [L]
   # La web instalable (fase 6): su trabajador de servicio y su manifiesto, desde la raíz (alcance «/»)
   RewriteRule ^(sw\.js|manifest\.webmanifest)$ web/$1 [L]
+  # La API de producción: la copia publicada con el juego (web/api/). Si ahí
+  # no está ese archivo (antes de la primera publicación), la de la raíz
+  RewriteCond %{DOCUMENT_ROOT}/web/api/$1 -f
+  RewriteRule ^api/([a-z-]+\.php)$ web/api/$1 [L]
   # Quien pida a mano el index.html de desarrollo o la carpeta web/, a la raíz
   # (solo peticiones del navegador, THE_REQUEST: nunca las internas, sin bucles)
   RewriteCond %{THE_REQUEST} \s/(index\.html|web/(index\.html)?)[\s?]
@@ -43,6 +49,15 @@ RedirectMatch 404 \.md$
   <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
+</IfModule>
+
+# Cabeceras de seguridad: siempre por HTTPS (un mes; el sitio ya solo se sirve
+# así), los archivos son lo que dicen ser, y a otras webs solo se les dice de
+# qué sitio vienes, no la dirección entera (que puede llevar el código de una sala)
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=2592000" env=HTTPS
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
 # Comprimido viaja mucho menos

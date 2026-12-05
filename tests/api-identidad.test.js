@@ -172,21 +172,29 @@ test('tokens que no valen: nonce gastado, destinatario, emisor, caducado, firma,
   assert.equal((await call('proveedor', { proveedor: 'facebook', credencial: tok })).status, 400);
 });
 
-test('vincular: el correo verificado de Google entra en la cuenta que ya tenía (y la contraseña sigue)', { skip }, async () => {
+test('vincular: el correo verificado de Google entra en la cuenta que ya tenía; la contraseña de antes y sus sesiones dejan de valer', { skip }, async () => {
   const email = `aurelia${uid()}@ejemplo.com`;
   const reg = await call('registro', { email, password: 'trinchera123', nombre: 'Aurelia' });
   assert.equal(reg.status, 200);
   assert.equal((await call('perfil_guardar', { token: reg.body.token, perfil: { nombre: 'Aurelia', nivel: 3 }, version: 0 })).status, 200);
-  const r = await google({ sub: `g${uid()}`, email, email_verified: true });
+  const sub = `g${uid()}`;
+  const r = await google({ sub, email, email_verified: true });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.vinculada, true);
   assert.equal(r.body.nueva, false);
+  assert.equal(r.body.clave_retirada, true);
   assert.deepEqual(r.body.cuenta, { email, nombre: 'Aurelia' });
-  assert.deepEqual(r.body.acceso, { clave: true, proveedores: ['google'] });
+  assert.deepEqual(r.body.acceso, { clave: false, proveedores: ['google'] });
   assert.equal((await call('perfil_leer', { token: r.body.token })).body.perfil.nivel, 3);
+  // Quien registró ese correo antes (quizá no era su dueño) se queda fuera:
+  // ni su contraseña ni la sesión que tenía abierta
   const e = await call('entrar', { email, password: 'trinchera123' });
-  assert.equal(e.status, 200);
-  assert.deepEqual(e.body.acceso, { clave: true, proveedores: ['google'] });
+  assert.deepEqual([e.status, e.body.codigo], [401, 'sin_clave']);
+  assert.equal((await call('yo', { token: reg.body.token })).status, 401, 'la sesión de antes está cerrada');
+  // La segunda vez ya no hay nada que retirar
+  const otra = await google({ sub, email, email_verified: true });
+  assert.deepEqual([otra.status, otra.body.vinculada, otra.body.clave_retirada], [200, false, false]);
+  assert.equal((await call('yo', { token: r.body.token })).status, 200, 'y la sesión de Google de antes sigue');
 });
 
 test('correo sin verificar: no se vincula a la cuenta de ese correo (cuenta aparte, sin correo)', { skip }, async () => {

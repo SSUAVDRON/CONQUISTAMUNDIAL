@@ -10,7 +10,7 @@
 // fuera de ella.
 import { ACHIEVEMENTS, achievementProgress, dayKey, hasAchievement, isUnlocked, levelInfo, recordGame, saveProfile, weekKey } from './profile.js';
 import {
-  BONUS_DIARIO, BONUS_SEMANAL, COFRES, COFRES_VENTA, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
+  BONUS_DIARIO, BONUS_SEMANAL, COFRES, COFRES_VENTA, COFRE_SEMANAL, COMPENSACION_REPETIDO, ECONOMIA, IMPULSOS, MISIONES_DIARIAS, MISIONES_ESPECIALES, MISIONES_SEMANALES, NIVEL_MAX, TEMPORADA,
   categoriaGesta, monedasGesta, monedasPartida, partidaValida, premioNivel, premioTemporada, rangoDe, temporadaEn,
 } from './catalogo.js';
 import { diaTienda, objetoPorClave, ofertaDe, poolCofres, precioDe, ventaHoy } from './tienda.js';
@@ -205,7 +205,7 @@ export function recompensasSemanales(profile, t = ahora()) {
     const items = MISIONES_SEMANALES.map((m) => misionRec(profile, 'semanal', sem, m, w.p[m.id] || 0, w.fin, t));
     const todas = items.every((x) => x.estado !== 'bloqueada');
     const bonus = rec(profile, `semanal-bonus:${sem}`, {
-      grupo: 'semanal', bonus: true, hecho: todas, monedas: BONUS_SEMANAL, cofre: 'campana', titulo: 'Completa las misiones de la semana', detalle: 'Bonus de la semana', icono: 'cofre-campana',
+      grupo: 'semanal', bonus: true, hecho: todas, monedas: BONUS_SEMANAL, cofre: COFRE_SEMANAL, titulo: 'Completa las misiones de la semana', detalle: 'Bonus de la semana', icono: 'cofre-campana',
       progreso: { have: items.filter((x) => x.estado !== 'bloqueada').length, need: items.length }, caduca: w.fin + GRACIA, fin: w.fin, enCurso: actual,
     });
     for (const x of [...items, bonus]) if (actual || x.estado === 'disponible') out.push({ ...x, semana: sem });

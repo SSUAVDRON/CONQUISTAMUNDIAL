@@ -9,8 +9,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COFRES, LIMITES_RECLAMO } from '../src/catalogo.js';
-import { diaTienda, inicioDiaTienda, objetosConocidos, preciosTienda, tiendaDelDia } from '../src/tienda.js';
+import { COFRES, COMPENSACION_REPETIDO, LIMITES_RECLAMO, NIVEL_MAX, TEMPORADA, monedasGesta, premioNivel, premioTemporada, temporadaEn, xpParaNivel } from '../src/catalogo.js';
+import { ACHIEVEMENTS, defaultProfile } from '../src/profile.js';
+import { contenidoCofre, todasLasRecompensas } from '../src/economia.js';
+import { diaTienda, inicioDiaTienda, objetosConocidos, poolCofres, preciosTienda, tiendaDelDia } from '../src/tienda.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hasPhp = spawnSync('php', ['-r', 'echo extension_loaded("pdo_sqlite") ? 1 : 0;']).stdout?.toString() === '1';
@@ -71,11 +73,19 @@ function cuadra(cartera) {
   assert.equal(cartera.movimientos.reduce((s, m) => s + m.importe, 0), cartera.saldo, 'los movimientos tienen que sumar el saldo');
 }
 
+/** Una consulta a la base de datos de las pruebas: la primera columna de la primera fila. */
+const sql = (consulta) => spawnSync('php', ['-r', '$p = new PDO("sqlite:" . getenv("DB")); echo $p->query(getenv("Q"))->fetchColumn();'], { env: { ...process.env, DB: join(dir, 'p.db'), Q: consulta } }).stdout.toString();
+
 const precios = preciosTienda();
 // Objetos de un solo uso, del más barato al más caro (y el impulso más barato)
 const objetosEnVenta = Object.keys(precios).filter((k) => !k.startsWith('impulso:')).sort((a, b) => precios[a] - precios[b] || a.localeCompare(b));
 const impulso = Object.keys(precios).filter((k) => k.startsWith('impulso:')).sort((a, b) => precios[a] - precios[b])[0];
 const skip = !hasPhp && 'sin PHP';
+// Lo que puede salir en un cofre, por rareza (y lo que no sale en ninguno: lo de los niveles y las gestas)
+const pool = poolCofres();
+const deRareza = (...rs) => pool.filter((e) => rs.includes(e.rareza)).map((e) => e.key);
+const fueraDelPool = objetosConocidos().filter((k) => !pool.some((e) => e.key === k));
+const temporadaAhora = temporadaEn(Date.now()).id;
 
 test('hora del servidor, sin sesión', { skip }, async () => {
   const antes = Date.now();
@@ -96,9 +106,10 @@ test('la cartera empieza en 0 y migrar trae lo del dispositivo una sola vez', { 
   assert.deepEqual(vacia.body.cofre, { ultimo: 0, listo_en: 0, espera_ms: 0 });
   assert.match(vacia.body.economia, /^[0-9a-f]{10}$/);
   assert.ok(Number.isInteger(vacia.body.ahora));
-  // Solo los objetos que existen
-  const [a, b] = objetosConocidos();
-  const m = await j.p('migrar', { saldo: 1234, objetos: [a, b, a, 'marco:no-existe', 42, null] });
+  // Solo los objetos que existen, y de esos los que se compran o salen en
+  // cofres (lo de los niveles y las gestas se gana jugando, no se «trae»)
+  const [a, b] = pool.map((e) => e.key);
+  const m = await j.p('migrar', { saldo: 1234, objetos: [a, b, a, fueraDelPool[0], 'marco:no-existe', 42, null] });
   assert.equal(m.status, 200, m.text);
   assert.equal(m.body.saldo, 1234);
   assert.equal(m.body.migrado, true);
@@ -128,7 +139,7 @@ test('migrar recorta el saldo: nunca negativo ni por encima del límite', { skip
 
 test('reclamar suma una sola vez por ref (y lo apunta con su objeto)', { skip }, async () => {
   const j = await jugador();
-  const objeto = objetosConocidos()[3];
+  const objeto = deRareza('raro')[0];
   const r1 = await j.p('reclamar', { ref: 'partida:abc123', importe: 70, motivo: 'Victoria' });
   assert.equal(r1.status, 200, r1.text);
   assert.deepEqual([r1.body.ok, r1.body.saldo], [true, 70]);
@@ -138,17 +149,17 @@ test('reclamar suma una sola vez por ref (y lo apunta con su objeto)', { skip },
   assert.equal(r2.status, 200);
   assert.deepEqual([r2.body.ok, r2.body.repetida, r2.body.saldo], [true, true, 70]);
   // Con objeto (un cofre que lo da) y con importe 0
-  const r3 = await j.p('reclamar', { ref: 'cofre:comandante:5', importe: 250, motivo: 'Cofre de comandante', objeto });
+  const r3 = await j.p('reclamar', { ref: 'cofre:nivel:5', importe: 250, motivo: 'Cofre de comandante', objeto });
   assert.equal(r3.body.saldo, 320, r3.text);
-  assert.equal((await j.p('reclamar', { ref: 'gesta:primera', importe: 0, motivo: '<b>Gesta</b>' })).body.saldo, 320);
+  assert.equal((await j.p('reclamar', { ref: 'gesta:primera_partida', importe: 0, motivo: '<b>Gesta</b>' })).body.saldo, 320);
   // El mismo objeto otra vez en otra reclamación: no pasa nada
-  assert.equal((await j.p('reclamar', { ref: 'cofre:comandante:10', importe: 200, objeto })).body.saldo, 520);
+  assert.equal((await j.p('reclamar', { ref: 'cofre:nivel:10', importe: 200, objeto })).body.saldo, 520);
   const c = (await j.p('cartera')).body;
   assert.equal(c.saldo, 520);
   assert.equal(c.movimientos.filter((m) => m.ref === 'partida:abc123').length, 1);
   assert.deepEqual(c.inventario, [objeto]);
   // El más nuevo primero, con su motivo limpio
-  assert.deepEqual(c.movimientos.map((m) => m.ref), ['cofre:comandante:10', 'gesta:primera', 'cofre:comandante:5', 'partida:abc123']);
+  assert.deepEqual(c.movimientos.map((m) => m.ref), ['cofre:nivel:10', 'gesta:primera_partida', 'cofre:nivel:5', 'partida:abc123']);
   assert.equal(c.movimientos[1].motivo, 'bGesta/b');
   assert.equal(c.movimientos[2].objeto, objeto);
   assert.equal(c.movimientos[3].objeto, null);
@@ -171,6 +182,7 @@ test('reclamar: importe por encima del límite, tipo desconocido y datos raros �
   assert.equal((await j.p('reclamar', { ref: `partida:${'x'.repeat(130)}`, importe: 5 })).status, 400, 'ref demasiado larga');
   assert.equal((await j.p('reclamar', { ref: 'partida:6', importe: 5, objeto: 'marco:no-existe' })).status, 400, 'objeto que no existe');
   assert.equal((await j.p('reclamar', { ref: 'partida:7', importe: 5, objeto: impulso })).status, 400, 'un impulso no es un objeto');
+  assert.equal((await j.p('reclamar', { ref: 'partida:8', importe: 5, objeto: pool[0].key })).status, 400, 'una partida no da objetos');
   assert.equal((await j.p('desconocida')).status, 400);
   const c = (await j.p('cartera')).body;
   assert.equal(c.saldo, LIMITES_RECLAMO.partida, 'nada de lo rechazado ha sumado');
@@ -287,6 +299,7 @@ test('compras a la vez: nunca se cobra dos veces el mismo objeto ni se baja de 0
 test('la misma reclamación a la vez solo suma una vez', { skip }, async () => {
   const j = await jugador();
   const rs = await Promise.all([1, 2, 3, 4].map(() => j.p('reclamar', { ref: 'nivel:7', importe: 50 })));
+  assert.equal(premioNivel(7).monedas, 50, 'el nivel 7 da 50');
   assert.ok(rs.every((r) => r.status === 200), rs.map((r) => r.text).join('\n'));
   assert.equal(rs.filter((r) => !r.body.repetida).length, 1);
   const c = (await j.p('cartera')).body;
@@ -308,7 +321,7 @@ test('el cofre de suministros: una vez y después hay que esperar (con la hora d
   const r3 = await j.p('reclamar', { ref: 'cofre:suministros:a', importe: 80 });
   assert.deepEqual([r3.status, r3.body.repetida, r3.body.saldo], [200, true, 80]);
   // Otros cofres no esperan
-  assert.equal((await j.p('reclamar', { ref: 'cofre:campana:s1', importe: 150 })).status, 200);
+  assert.equal((await j.p('reclamar', { ref: 'cofre:semanal-bonus:2026-S49', importe: 150 })).status, 200);
   const c = (await j.p('cartera')).body;
   assert.equal(c.saldo, 230);
   assert.ok(c.cofre.ultimo > 0);
@@ -317,9 +330,142 @@ test('el cofre de suministros: una vez y después hay que esperar (con la hora d
   cuadra(c);
 });
 
+test('cada premio da lo suyo: niveles, gestas y pasos de la temporada que existen, y no más de lo que dan', { skip }, async () => {
+  const j = await jugador();
+  const st = async (ref, importe) => (await j.p('reclamar', { ref, importe })).status;
+  // Niveles: del 2 al máximo, y cada uno con su premio (el 7 no da lo que un cambio de rango)
+  assert.equal(await st('nivel:1', 10), 400, 'el nivel 1 no da premio');
+  assert.equal(await st(`nivel:${NIVEL_MAX + 1}`, 10), 400, 'más allá del último nivel');
+  assert.equal(await st('nivel:007', 10), 400);
+  assert.equal(await st('nivel:7', premioNivel(7).monedas + 1), 400, 'más de lo que da ese nivel');
+  assert.equal(await st('nivel:7', premioNivel(7).monedas), 200);
+  // Gestas: las del juego, con sus monedas
+  const gesta = ACHIEVEMENTS[0];
+  assert.equal(await st('gesta:inventada', 10), 400);
+  assert.equal(await st(`gesta:${gesta.id}`, monedasGesta(gesta) + 1), 400);
+  assert.equal(await st(`gesta:${gesta.id}`, monedasGesta(gesta)), 200);
+  // Temporada: la de ahora (o la de al lado) y un paso que exista
+  assert.equal(await st(`temporada:${temporadaAhora}:${TEMPORADA.pasos + 1}`, 60), 400, 'paso que no existe');
+  assert.equal(await st('temporada:T999:1', 60), 400, 'una temporada que no toca');
+  assert.equal(await st(`temporada:${temporadaAhora}:1`, premioTemporada(1).monedas + 1), 400);
+  assert.equal(await st(`temporada:${temporadaAhora}:1`, premioTemporada(1).monedas), 200);
+  const c = (await j.p('cartera')).body;
+  assert.equal(c.saldo, premioNivel(7).monedas + monedasGesta(gesta) + premioTemporada(1).monedas);
+  cuadra(c);
+});
+
+test('cofres: solo los que da el juego, con su tope y con objetos que ese cofre puede sacar', { skip }, async () => {
+  const j = await jugador();
+  const r = (ref, importe, objeto) => j.p('reclamar', { ref, importe, ...(objeto ? { objeto } : {}) });
+  // De dónde sale: un nivel con cofre, el bonus de la semana, un paso con cofre…
+  assert.equal((await r('cofre:nivel:7', 100)).status, 400, 'el nivel 7 no da cofre');
+  assert.equal((await r('cofre:inventado:1', 100)).status, 400);
+  assert.equal((await r(`cofre:temporada:${temporadaAhora}:3`, 100)).status, 400, 'el paso 3 no da cofre');
+  assert.equal((await r(`cofre:temporada:${temporadaAhora}:10`, 400)).status, 200);
+  // …y lo más que da cada uno (el de suministros, mucho menos que el de comandante)
+  const maxSum = COFRES.suministros.monedas[1] + COMPENSACION_REPETIDO.epico;
+  const mas = await r('cofre:suministros:x1', maxSum + 1);
+  assert.deepEqual([mas.status, mas.body.maximo], [400, maxSum]);
+  assert.equal((await r('cofre:suministros:x1', maxSum)).status, 200);
+  // El objeto: de la rareza que ese cofre saca (el de suministros no da legendarios)
+  const legendario = deRareza('legendario')[0];
+  const comun = deRareza('comun')[0];
+  assert.ok(legendario, 'hace falta un legendario en el catálogo');
+  assert.equal((await r('cofre:semanal-bonus:2026-S01', 150, legendario)).status, 400, 'el de campaña no saca legendarios');
+  if (comun) assert.equal((await r('cofre:nivel:5', 250, comun)).status, 400, 'el de comandante no saca comunes');
+  assert.equal((await r('cofre:nivel:5', 250, fueraDelPool[0])).status, 400, 'lo de los niveles y las gestas no sale en cofres');
+  assert.equal((await r('cofre:nivel:5', 250, legendario)).status, 200);
+  const c = (await j.p('cartera')).body;
+  assert.deepEqual(c.inventario, [legendario]);
+  assert.equal(c.saldo, 400 + maxSum + 250);
+  cuadra(c);
+});
+
+test('lo que el juego reclama de verdad (niveles, gestas, temporada y sus cofres), el servidor lo acepta', { skip }, async () => {
+  // Un perfil con todo ganado: el último nivel, todas las gestas y la temporada entera
+  const p = defaultProfile();
+  p.xp = xpParaNivel(NIVEL_MAX);
+  for (const a of ACHIEVEMENTS) p.logros[a.id] = Date.now();
+  const t = Date.now();
+  p.temporada = { ...temporadaEn(t), xp: TEMPORADA.pasos * TEMPORADA.xpPorPaso, especiales: {} };
+  const recs = todasLasRecompensas(p, t).filter((r) => r.estado === 'disponible');
+  for (const g of ['nivel', 'gesta', 'temporada']) assert.ok(recs.some((r) => r.grupo === g), `hay premios de ${g}`);
+  assert.equal(recs.filter((r) => r.grupo === 'nivel').length, NIVEL_MAX - 1);
+  const j = await jugador();
+  // (los topes por día se saltan aquí: se prueban aparte; esto mira que cada ref y cada cifra valgan)
+  const reclamar = async (datos) => {
+    let r = await j.p('reclamar', datos);
+    if (r.status === 429) {
+      sql("DELETE FROM limites WHERE clave LIKE 'tope:%' OR clave LIKE 'prog:%'");
+      r = await j.p('reclamar', datos);
+    }
+    return r;
+  };
+  let total = 0;
+  let cofres = 0;
+  for (const r of recs) {
+    const res = await reclamar({ ref: r.ref, importe: r.monedas, motivo: r.titulo });
+    assert.equal(res.status, 200, `${r.ref} (${r.monedas}): ${res.text}`);
+    total += r.monedas;
+    if (!r.cofre) continue;
+    // Su cofre, con lo que saca el juego (el objeto, si no es repetido)
+    const ref = `cofre:${r.ref}`;
+    const c = contenidoCofre(p, r.cofre, ref);
+    const abierto = await reclamar({ ref, importe: c.total, motivo: 'Cofre', ...(c.objeto && !c.repetido ? { objeto: c.objeto } : {}) });
+    assert.equal(abierto.status, 200, `${ref} (${c.total}, ${c.objeto}): ${abierto.text}`);
+    if (c.objeto && !c.repetido) p.comprados[c.objeto] = t;
+    total += c.total;
+    cofres++;
+  }
+  assert.ok(cofres >= 20, `cofres abiertos: ${cofres}`);
+  // Y el de suministros, con lo más que puede dar
+  const s = contenidoCofre(p, 'suministros', `cofre:suministros:${t.toString(36)}`);
+  assert.equal((await reclamar({ ref: `cofre:suministros:${t.toString(36)}`, importe: s.total, ...(s.objeto && !s.repetido ? { objeto: s.objeto } : {}) })).status, 200);
+  assert.equal((await j.p('cartera')).body.saldo, total + s.total);
+});
+
+test('cofres de la tienda: se abren los comprados (y tres de antes de tener cuenta)', { skip }, async () => {
+  const j = await conSaldo(precios['cofre:campana'] * 2);
+  const abrir = async (i, tipo = 'campana') => (await j.p('reclamar', { ref: `cofre:tienda:${tipo}:t${i}`, importe: 150 })).status;
+  assert.equal(await abrir(0, 'suministros'), 400, 'el de suministros no se vende');
+  // Tres sin comprar (los de antes de tener cuenta) y ni uno más
+  assert.deepEqual([await abrir(1), await abrir(2), await abrir(3), await abrir(4)], [200, 200, 200, 409]);
+  // Comprar uno abre hueco para uno
+  assert.equal((await j.p('comprar', { ref: 'compra:cofre:campana:a', objeto: 'cofre:campana' })).status, 200);
+  assert.deepEqual([await abrir(4), await abrir(5)], [200, 409]);
+  // Un cofre de otro tipo no sirve para abrir este
+  const c = (await j.p('cartera')).body;
+  assert.equal(c.saldo, precios['cofre:campana'] + 150 * 4);
+  cuadra(c);
+});
+
+test('tope de premios por tipo: 429 con `tope`, sin apuntar nada, y los demás tipos siguen', { skip }, async () => {
+  const j = await jugador();
+  // El bonus de la semana: 3 por semana
+  const st = [];
+  for (let i = 1; i <= 4; i++) st.push(await j.p('reclamar', { ref: `semanal-bonus:2026-S${10 + i}`, importe: 100 }));
+  assert.deepEqual(st.map((r) => r.status), [200, 200, 200, 429]);
+  assert.equal(st[3].body.tope, true);
+  // Repetir una que ya estaba no gasta tope ni da error
+  assert.deepEqual([(await j.p('reclamar', { ref: 'semanal-bonus:2026-S11', importe: 100 })).body.repetida], [true]);
+  // Otro tipo no se entera
+  assert.equal((await j.p('reclamar', { ref: 'partida:tope1', importe: 10 })).status, 200);
+  const c = (await j.p('cartera')).body;
+  assert.equal(c.saldo, 310, 'la que no cupo no ha sumado');
+  assert.ok(!c.movimientos.some((m) => m.ref === 'semanal-bonus:2026-S14'));
+  // Pasada la semana (aquí, borrando la cuenta de tope), entra
+  sql("DELETE FROM limites WHERE clave LIKE 'tope:semanal-bonus:%'");
+  assert.equal((await j.p('reclamar', { ref: 'semanal-bonus:2026-S14', importe: 100 })).status, 200);
+  cuadra((await j.p('cartera')).body);
+});
+
 test('los movimientos: los 50 últimos, el más nuevo primero', { skip }, async () => {
   const j = await jugador();
-  for (let i = 1; i <= 55; i++) assert.equal((await j.p('reclamar', { ref: `partida:m${i}`, importe: 1 })).status, 200);
+  for (let i = 1; i <= 55; i++) {
+    // (como si cada tanda fuera de un día distinto: el tope de partidas es por día)
+    if (i % 30 === 0) sql("DELETE FROM limites WHERE clave LIKE 'tope:%'");
+    assert.equal((await j.p('reclamar', { ref: `partida:m${i}`, importe: 1 })).status, 200);
+  }
   const c = (await j.p('cartera')).body;
   assert.equal(c.saldo, 55);
   assert.equal(c.movimientos.length, 50);
@@ -350,12 +496,9 @@ test('cada cuenta con lo suyo: otra no ve ni gasta tu cartera; sin sesión, 401'
   assert.equal((await fetch(`${BASE}progreso.php`)).status, 405);
 });
 
-/** Una consulta a la base de datos de las pruebas: la primera columna de la primera fila. */
-const sql = (consulta) => spawnSync('php', ['-r', '$p = new PDO("sqlite:" . getenv("DB")); echo $p->query(getenv("Q"))->fetchColumn();'], { env: { ...process.env, DB: join(dir, 'p.db'), Q: consulta } }).stdout.toString();
-
 test('borrar la cuenta se lleva su cartera', { skip }, async () => {
   const j = await conSaldo(500);
-  await j.p('reclamar', { ref: 'partida:1', importe: 10, objeto: objetosConocidos()[0] });
+  assert.equal((await j.p('reclamar', { ref: 'cofre:nivel:5', importe: 10, objeto: deRareza('raro')[0] })).status, 200);
   const id = Number(sql(`SELECT id FROM cuentas WHERE email = '${j.email}'`));
   assert.ok(id > 0);
   const filas = () => ['carteras', 'movimientos', 'inventario'].map((t) => Number(sql(`SELECT COUNT(*) FROM ${t} WHERE cuenta_id = ${id}`)));

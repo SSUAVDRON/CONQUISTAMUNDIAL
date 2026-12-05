@@ -28,7 +28,7 @@ test('trabajador de servicio: compilación y lista por plantilla, sin tocar la A
   assert.match(sw, /const PRECACHE = __PRECACHE__;/);
   assert.match(sw, /rel\.startsWith\('api\/'\) \|\| rel\.startsWith\('prueba\/'\)/);
   assert.match(sw, /req\.mode === 'navigate'/);
-  assert.match(sw, /k\.startsWith\('trinchera-'\) && k !== CACHE/, 'borra las cachés viejas');
+  assert.match(sw, /k\.startsWith\(PREFIX\) && k !== CACHE/, 'borra las cachés viejas de este sitio');
 });
 
 test('la raíz sirve sw.js y el manifiesto desde web/ (alcance «/») y el despliegue los copia', () => {

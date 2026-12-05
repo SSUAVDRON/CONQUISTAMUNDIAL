@@ -8,8 +8,16 @@
 #   bash herramientas/hostinger.sh prueba       → carpeta prueba/  (…/prueba/)
 #        con su propia copia de api/ y su propia base de datos: se valida ahí
 #   bash herramientas/hostinger.sh produccion   → carpeta web/  (la raíz)
-#        copia EXACTAMENTE lo ya validado en prueba/; el .htaccess de la raíz
-#        sirve web/index.html en «/». Después: purgar la caché de la CDN en hPanel
+#        copia EXACTAMENTE lo ya validado en prueba/, también su api/ (a
+#        web/api/, con la base de datos de producción: api/comun.php); el
+#        .htaccess de la raíz sirve web/index.html en «/» y web/api/ en
+#        «/api/». Después: purgar la caché de la CDN en hPanel
+#
+# La carpeta api/ de la raíz es la de desarrollo: Hostinger la despliega con
+# cada subida a main (también la de «prueba»), así que producción NO la usa
+# (antes sí: un cambio en la API llegaba a los jugadores antes de validarlo).
+# Cada copia lleva su compilación en api/version.txt y la dice en la cabecera
+# X-Trinchera-Api:  curl -sI https://…/api/rangos.php?temporada=2026-1
 #
 #   MENSAJE="texto" bash herramientas/hostinger.sh prueba
 #
@@ -44,6 +52,7 @@ if [ "$DESTINO" = prueba ]; then
   mkdir -p prueba/api
   cp api/*.php api/*.json api/.htaccess prueba/api/
   CARPETA=prueba
+  COPIA_API=1
 else
   if [ ! -f prueba/index.html ]; then
     echo "No hay nada en prueba/: publica antes en prueba." >&2
@@ -52,6 +61,13 @@ else
   mkdir -p web
   rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/sw.js web/manifest.webmanifest
   cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/sw.js prueba/manifest.webmanifest web/
+  # La API que se validó en prueba (la sirve la raíz como /api/: ver .htaccess)
+  if [ -d prueba/api ]; then
+    rm -rf web/api
+    mkdir -p web/api
+    cp prueba/api/*.php prueba/api/*.json prueba/api/.htaccess web/api/
+    COPIA_API=1
+  fi
   CARPETA=web
 fi
 
@@ -70,6 +86,16 @@ for f in sw.js manifest.webmanifest; do
   fi
 done
 BUILD=$(grep -o -m1 '<meta name="trinchera-build" content="[^"]*"' "$CARPETA/index.html" | head -1 | sed 's/.*content="//; s/"$//')
+# Qué copia de la API es (sale en la cabecera X-Trinchera-Api)
+if [ "${COPIA_API:-}" = 1 ]; then
+  printf '%s %s\n' "$DESTINO" "$BUILD" > "$CARPETA/api/version.txt"
+  for f in comun.php rangos.php cuentas.php progreso.php relay.php economia.json .htaccess; do
+    if [ ! -f "$CARPETA/api/$f" ]; then
+      echo "Falta $CARPETA/api/$f." >&2
+      exit 1
+    fi
+  done
+fi
 
 git add -A "$CARPETA"
 if git diff --cached --quiet; then

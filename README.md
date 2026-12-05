@@ -11,6 +11,81 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Servidor: clasificación, monedero, cuentas y despliegue (5-dic-2026).**
+
+Tercera entrega del pulido. Nada de la partida: las reglas (`doc-2.12`) y el
+protocolo de red no cambian. Es lo que hay detrás (los PHP de `api/`) y cómo
+se publica.
+
+- **Clasificación** (`api/rangos.php`). El rango lo sigue diciendo el
+  navegador, pero ya no vale cualquier cosa: la temporada tiene que ser la de
+  ahora (antes bastaba mandar otra para ponerse lo que uno quisiera), los
+  puntos suben como mucho 60 por partida y una partida cada dos minutos desde
+  la última escritura, terminar la colocación llega **hasta** 2300 (antes se
+  sumaban a lo que hubiera: colocarse otra vez era un ascensor) y una fila
+  nueva entra con lo de la colocación y diez partidas como mucho. Lo que pasa
+  de ahí **se recorta, no se rechaza** (`{ recortado: true, puntos }`):
+  rechazarlo dejaba atascado para siempre a quien llegara con un rango alto
+  de verdad; recortado, se pone al día jugando. Ponerse el primero pasa de
+  una petición a más de una hora de peticiones. `{ borrar: true }` quita tu
+  fila. Impedirlo del todo pide validar las partidas en el servidor: queda
+  apuntado para antes de abrir el juego al público.
+- **Monedero** (`api/progreso.php`). Cada premio da lo suyo: `nivel:<n>`
+  (del 2 al 100, con su cifra), `gesta:<id>` (las 57 del juego, con la suya),
+  `temporada:T<n>:<paso>` (la de ahora o la de al lado) y los cofres, que
+  solo salen de donde el juego los da (`cofre:nivel:5`,
+  `cofre:semanal-bonus:…`, `cofre:temporada:T<n>:10`, `cofre:tienda:<tipo>:…`
+  y el de suministros), con el máximo de su tipo. El `objeto` solo lo da un
+  cofre y solo de las rarezas que ese cofre saca (antes cualquier reclamación
+  podía traer cualquier objeto del catálogo). Los cofres de la tienda se abren
+  si constan comprados (más tres de antes de tener cuenta). **Topes por tipo
+  y cuenta** (`TOPES`: 40 partidas al día, 16 misiones diarias, 30 cofres…):
+  el que no cabe responde 429 con `tope` y el juego lo deja en su cola sin
+  frenar a los demás premios (`src/cartera-remota.js`), así que a quien juega
+  limpio no le quita nada. Traer el saldo del dispositivo baja de un millón a
+  100 000 y solo trae objetos que se compran o salen en cofres. Las tablas
+  salen de `api/economia.json` (`herramientas/economia.js`: `premios`,
+  `cofres`, `origenCofres`, `pool`).
+- **Cuentas** (`api/cuentas.php`). Al entrar con Google o Apple en una cuenta
+  que ya existía con ese correo, la contraseña que tuviera **deja de valer**
+  y sus sesiones se cierran: el registro no comprueba que el correo sea tuyo,
+  así que otra persona podía registrarlo antes y quedarse dentro de tu cuenta
+  (el juego lo avisa; «¿Olvidaste la contraseña?» pone otra). Hay que tenerlo
+  antes de activar esos botones. Los diez intentos fallidos bloquean ese
+  correo **desde esa conexión** (antes, a todo el mundo: cualquiera podía
+  dejar fuera al dueño) y cien, desde donde sea.
+- **Límites de uso** (`api/comun.php`). La tabla pasa a `limites`, con fecha:
+  lo que lleva 8 días sin usarse se borra (antes se quedaba para siempre una
+  fila por cada conexión que hubiera pasado). En IPv6 se cuenta por red /64
+  (cambiar de dirección dentro de casa ya no salta el límite). Los errores de
+  PHP no salen nunca en la respuesta.
+- **Despliegue.** Producción servía la `api/` de la raíz, que es la de
+  desarrollo y cambia con cada subida a `main` (también las de «prueba»): un
+  cambio en la API llegaba a los jugadores antes de validarlo.
+  `hostinger.sh produccion` copia ahora también `prueba/api/` a `web/api/`,
+  el `.htaccess` sirve esa copia como `/api/` (si no existe, la de la raíz) y
+  usa la base de datos y la sal de la raíz. Cada copia dice cuál es en la
+  cabecera `X-Trinchera-Api` (`api/version.txt`). Cabeceras `nosniff`, HSTS y
+  `Referrer-Policy` para toda la web.
+- **Trabajador de servicio** (`herramientas/sw.js`). Las cachés llevan su
+  sitio en el nombre (la raíz y `…/prueba/` se borraban la una a la otra al
+  activarse); con una copia guardada, la red tiene 4 s para dar la página
+  (en una conexión que no responde salía en blanco hasta que el navegador se
+  rendía) y la nueva se guarda por detrás; y solo se guarda lo del juego
+  (antes, cualquier cosa que se pidiera).
+- **Privacidad.** Borrar la cuenta quita también tu fila de la tabla de rangos
+  (se quedaba). El texto de «Estadísticas anónimas» dice lo que se manda de
+  verdad (también la fluidez por tipo de dispositivo) y que de la conexión
+  solo queda aparte, unos días, una huella para limitar el uso.
+
+`tests/api-rangos.test.js`, `tests/api-progreso.test.js` (con una prueba que
+reclama **todo** lo que el juego da de verdad —99 niveles, 57 gestas, 30 pasos
+y sus cofres— y comprueba que el servidor lo acepta), `tests/api-cuentas.test.js`,
+`tests/api-identidad.test.js`, `tests/cartera-remota.test.js`,
+`tests/sw.test.js` (el trabajador de servicio en un navegador de mentira) y
+`tests/despliegue.test.js` (las tres copias de la API en un `public_html`
+de prueba).
+
 **Fluidez en el móvil y fallos de entrada (5-dic-2026).**
 
 Segunda entrega del pulido. Solo interfaz y dibujo: las reglas (`doc-2.12`) y
@@ -1881,11 +1956,17 @@ bash herramientas/hostinger.sh produccion   # → carpeta web/ (la raíz): lo mi
   `api/` (y por tanto su propia base de datos, `trinchera-rangos-prueba.sqlite`),
   hace un commit y sube la rama actual y `main`. Se valida en
   `https://tu-web/prueba/` (Ajustes muestra la compilación).
-- **`produccion`** copia byte a byte lo de `prueba/` a `web/`, hace un commit y
-  sube. Después, **purga la caché de la CDN** en hPanel.
+- **`produccion`** copia byte a byte lo de `prueba/` a `web/` (también su
+  `api/`, a `web/api/`), hace un commit y sube. Después, **purga la caché de
+  la CDN** en hPanel.
 - El `.htaccess` de la raíz sirve `web/index.html` en `/` (la dirección no
-  cambia, así que `api/…` sigue siendo el de la raíz) y los `mapas-*.json` y
-  `mini-*.png` que pide desde `web/`. El `index.html` de desarrollo de la raíz no se sirve: quien
+  cambia) y los `mapas-*.json` y `mini-*.png` que pide desde `web/`. La API
+  de producción (`/api/…`) es **`web/api/`**, la copia que se validó en
+  prueba, con la base de datos de la raíz; la carpeta `api/` de la raíz es la
+  de desarrollo (cambia con cada subida a `main`) y solo responde si en
+  `web/api/` falta el archivo. Para saber qué copia contesta:
+  `curl -sI 'https://tu-web/api/rangos.php?temporada=2026-6' | grep -i x-trinchera-api`
+  (`produccion <compilación>`; sin cabecera, es la de desarrollo). El `index.html` de desarrollo de la raíz no se sirve: quien
   lo pida a mano va a `/`. Tampoco se sirven `.git`, `tests/`, `herramientas/`,
   `docs/` ni los `.md`. Los HTML se revalidan siempre (`no-cache`) y los mapas
   llevan su huella en el nombre, así que se guardan un año (`immutable`).
@@ -2578,6 +2659,12 @@ prueba comprueba que el filtro de órdenes de la red conoce todas las del motor
 `tests/ritmo.test.js` simula pantallas de 60, 90, 120 y 144 Hz con y sin
 límite y comprueba cuántos fotogramas se pintan; `tests/etiquetas.test.js`,
 que cada trozo grande de un país lleva o su nombre o su bandera.
+
+`tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
+de mentira (dos sitios en el mismo origen, red lenta, sin red, error del
+servidor); `tests/despliegue.test.js` monta `api/`, `prueba/api/` y `web/api/`
+en un `public_html` temporal y mira qué base de datos, qué cabecera y qué
+enlaces de correo da cada una.
 
 `tests/integridad.test.js` cubre lo que un cliente manipulado o un caso límite
 no puede romper: órdenes sin sus campos, valores que no son números, nombres

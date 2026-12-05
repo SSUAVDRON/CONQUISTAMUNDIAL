@@ -143,7 +143,7 @@ export class Account {
     this._emit();
     // Lo que había en este dispositivo se une a lo de la cuenta
     if (profile) await this.sync(profile).catch(() => {});
-    return { ...this.state, created: !!body.nueva, linked: !!body.vinculada };
+    return { ...this.state, created: !!body.nueva, linked: !!body.vinculada, passwordRemoved: !!body.clave_retirada };
   }
 
   /** Proveedores que tiene este servidor: [{ id: 'google'|'apple', cliente }]. */
@@ -161,7 +161,8 @@ export class Account {
   /**
    * Entra (o crea la cuenta) con el token de identidad de Google o Apple. Una
    * cuenta nueva se llama como el perfil de este dispositivo (nunca con el
-   * nombre real de Google o Apple). Devuelve el estado con `created`/`linked`.
+   * nombre real de Google o Apple). Devuelve el estado con `created`/`linked`
+   * (y `passwordRemoved` si la cuenta tenía una contraseña que ha dejado de valer).
    */
   signInWithProvider(proveedor, credencial, profile) {
     return this._start('proveedor', { proveedor, credencial, nombre: (profile && profile.nombre) || '' }, profile);

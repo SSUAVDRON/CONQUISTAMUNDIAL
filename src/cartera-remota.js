@@ -206,6 +206,9 @@ export class CarteraRemota {
         this.error = '';
       } catch (err) {
         this.error = err.message || 'No se ha podido guardar.';
+        // Tope de ese tipo de premio (429 con `tope`): esa se queda en la
+        // cola para más tarde, pero las demás (de otro tipo) siguen su camino
+        if (err.status === 429 && err.body && err.body.tope) continue;
         // Sin conexión, el servidor falla, vas rápido o la sesión caducó: para después
         if (!rechazoFinal(err.status)) return;
         resultado = { ...(err.body || {}), ok: false, rechazada: true, status: err.status, error: err.message };

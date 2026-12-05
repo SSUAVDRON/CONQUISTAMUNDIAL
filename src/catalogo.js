@@ -204,6 +204,8 @@ export const COFRES = {
 };
 /** Cofres que se compran con monedas en la tienda (el de suministros es gratis cada 4 horas). */
 export const COFRES_VENTA = { campana: 300, comandante: 700 };
+/** El cofre que da completar las misiones de la semana. */
+export const COFRE_SEMANAL = 'campana';
 
 /**
  * La tienda del día (tienda.js, tiendaDelDia): no todo está a la venta a la
@@ -311,5 +313,7 @@ export const LIMITES_RECLAMO = {
   temporada: 200,
   // Premio de la liga al cambiar de temporada de la clasificatoria (rangos.js)
   liga: 1000,
-  migracion: 1000000,
+  // Lo que se trae de un dispositivo al crear la cuenta: más de lo que da
+  // un mes entero jugando el tope de cada día (antes era un millón)
+  migracion: 100000,
 };

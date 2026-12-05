@@ -41,10 +41,12 @@ export class AccountUI {
    * `account`: la de cuenta.js (o null si este sitio no tiene cuentas).
    * `onSynced()`: el perfil ha cambiado con lo de la cuenta (repintar).
    */
-  constructor(account, { profile, onSynced = () => {}, onPublicChange = () => {} } = {}) {
+  constructor(account, { profile, onSynced = () => {}, onPublicChange = () => {}, onDeleted = () => {} } = {}) {
     this.account = account;
     this.profile = profile;
     this.onSynced = onSynced;
+    // La cuenta se ha borrado del servidor: lo demás que haya tuyo allí (tu fila en la tabla de rangos)
+    this.onDeleted = onDeleted;
     this.onPublicChange = onPublicChange;
     this.available = false;
     this.mode = 'entrar';
@@ -179,6 +181,7 @@ export class AccountUI {
       const st = await this.account.signInWithProvider(prov, token, this.profile);
       this.onSynced();
       if (st.created) this._done('¡Cuenta creada, comandante!', `Tu cuenta entra con ${via}. Lo que llevas en este dispositivo ya está guardado en ella.`);
+      else if (st.linked && st.passwordRemoved) this._done('¡Bienvenido de vuelta!', `Tu cuenta entra ahora con ${via}. Por seguridad, la contraseña que tenía ha dejado de valer y se ha cerrado la sesión en tus otros dispositivos: si quieres otra, pídela con «¿Olvidaste la contraseña?».`);
       else if (st.linked) this._done('¡Bienvenido de vuelta!', `Tu cuenta ya entra también con ${via}. Tu progreso se ha unido al de tu cuenta.`);
       else this._done('¡Bienvenido de vuelta!', 'Tu progreso se ha unido al de tu cuenta.');
     } catch (err) {
@@ -353,6 +356,11 @@ export class AccountUI {
     try {
       await this.account.deleteAccount(pw);
       this._deleteForm(false);
+      try {
+        this.onDeleted();
+      } catch {
+        /* la cuenta ya está borrada: esto es aparte */
+      }
       this.onSynced();
     } catch (err) {
       $('aj-borrar-error').textContent = err.message || 'No se ha podido borrar la cuenta.';

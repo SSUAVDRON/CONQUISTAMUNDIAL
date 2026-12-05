@@ -20,7 +20,7 @@ const cuenta = (email = 'aurelia@ejemplo.com', token = TOKEN) => ({ session: { t
  * '500' o '429'. `desfase`: su reloj va tantos ms por delante.
  */
 function servidorFalso({ desfase = 0, saldo = 0, lento = 0 } = {}) {
-  const srv = { saldo, migrado: false, refs: new Set(), inventario: [], llamadas: [], modo: 'ok', rechazar: new Set(), cofreLleno: true };
+  const srv = { saldo, migrado: false, refs: new Set(), inventario: [], llamadas: [], modo: 'ok', rechazar: new Set(), topes: new Set(), cofreLleno: true };
   const precios = { 'marco:laurel': 100, 'impulso:xp2_1h': 300 };
   srv.reclamadas = () => srv.llamadas.filter((b) => b.accion === 'reclamar').map((b) => b.ref);
   srv.fetch = async (url, opts) => {
@@ -47,6 +47,7 @@ function servidorFalso({ desfase = 0, saldo = 0, lento = 0 } = {}) {
         return reply(200, { saldo: srv.saldo, migrado: true, movimientos: [], inventario: [...srv.inventario], cofre: {}, ahora });
       case 'reclamar':
         if (srv.rechazar.has(body.ref)) return reply(400, { error: 'Esa recompensa no existe.' });
+        if (srv.topes.has(body.ref.split(':')[0])) return reply(429, { error: 'Has recogido muchos premios de este tipo seguidos.', tope: true });
         if (srv.refs.has(body.ref)) return reply(200, { ok: true, repetida: true, saldo: srv.saldo, ahora });
         if (body.ref.startsWith('cofre:suministros:') && !srv.cofreLleno) return reply(409, { error: 'El cofre de suministros todavía no está lleno.', espera_ms: 5000, saldo: srv.saldo, ahora });
         srv.refs.add(body.ref);
@@ -143,6 +144,29 @@ test('lo que el servidor rechaza (4xx) se descarta; 5xx, 429 y sesión caducada 
   srv.modo = 'ok';
   assert.equal(await c.vaciarCola(), 0);
   assert.equal(srv.saldo, 32);
+});
+
+test('tope de un tipo de premio (429 con `tope`): ese espera en la cola, los de otro tipo pasan', async () => {
+  const srv = servidorFalso();
+  const c = new CarteraRemota(cuenta(), { fetchFn: srv.fetch, storage: memoryStorage() });
+  srv.topes.add('partida');
+  const r = await c.reclamar({ ref: 'partida:a', importe: 10 });
+  assert.deepEqual([r.ok, r.pendiente], [false, true], 'no se pierde: queda pendiente');
+  assert.equal(c.pendientes, 1);
+  // Detrás llega una gesta: entra aunque la partida siga esperando
+  const g = await c.reclamar({ ref: 'gesta:primera_partida', importe: 100 });
+  assert.equal(g.ok, true);
+  assert.equal(srv.saldo, 100);
+  assert.equal(c.pendientes, 1);
+  // Y otra partida: también espera (dos en cola, en orden)
+  await c.reclamar({ ref: 'partida:b', importe: 20 });
+  assert.equal(c.pendientes, 2);
+  // Cuando el tope pasa, entran las dos
+  srv.topes.clear();
+  srv.llamadas.length = 0;
+  assert.equal(await c.vaciarCola(), 0);
+  assert.deepEqual(srv.reclamadas(), ['partida:a', 'partida:b']);
+  assert.equal(srv.saldo, 130);
 });
 
 test('la cola de una cuenta no se manda con otra', async () => {

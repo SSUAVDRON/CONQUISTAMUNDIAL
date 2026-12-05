@@ -1594,6 +1594,10 @@ const accountUI = new AccountUI(account, {
     social?.saveCard(profile);
     home.renderCard();
   },
+  // Borrar la cuenta se lleva también tu fila de la tabla de rangos
+  onDeleted: () => {
+    ladder.remove().catch(() => {});
+  },
 });
 state.account = account; // para pruebas automáticas
 

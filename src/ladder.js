@@ -179,4 +179,29 @@ export class Ladder {
     }
     return false;
   }
+
+  /**
+   * Quita tu fila de la tabla de la web (al borrar la cuenta: lo tuyo deja de
+   * estar en el servidor). Si acabas de escribirla, el servidor pide esperar
+   * unos segundos: se reintenta una vez. → true si ya no está.
+   */
+  async remove({ espera = 9000 } = {}) {
+    if (this.mode !== 'web') return false;
+    const ident = apiIdentity();
+    if (!ident) return false;
+    try {
+      for (let intento = 0; intento < 2; intento++) {
+        const res = await this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ident, borrar: true }) });
+        if (res.ok) {
+          setTimeout(() => this.refresh(), 300);
+          return true;
+        }
+        if (res.status !== 429) return false;
+        await new Promise((r) => setTimeout(r, espera));
+      }
+    } catch {
+      /* sin conexión: la fila se queda (se puede quitar entrando otra vez y borrando) */
+    }
+    return false;
+  }
 }
