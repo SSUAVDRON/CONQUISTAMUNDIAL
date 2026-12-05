@@ -29,5 +29,10 @@ export class Attack {
     this.annexQ = [];
     /** Turno (módulo MECH.annexEvery) en el que se comprueban sus cercos. */
     this.annexPhase = 0;
+    /**
+     * Casillas que ha conquistado este ataque, una a una (los cercos no
+     * cuentan). Solo se lee para enseñar cómo va el frente: no decide nada.
+     */
+    this.won = 0;
   }
 }

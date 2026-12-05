@@ -1945,7 +1945,7 @@ export class Game {
         if (atk) this.retreat(atk);
       } else if (it.type === 'reinforce') {
         // Otro envío a un ataque por tierra en marcha, con tu % (el «＋» de su tarjeta; F4)
-        if (this.phase === 'playing') this.reinforce(p, it.targetId, it.ratio);
+        if (this.phase === 'playing') this.reinforce(p, it.targetId, it.ratio, it.fromBank === true);
       } else if (it.type === 'surrender') {
         // Rendirse vale también durante el despliegue
         this.surrender(p);
@@ -2026,15 +2026,42 @@ export class Game {
    * libre) que ya está en marcha, con la parte `ratio` de sus tropas y hacia
    * el mismo sitio. Si se estaba retirando, vuelve al frente.
    */
-  reinforce(p, targetId, ratio) {
+  reinforce(p, targetId, ratio, fromBank = false) {
     const atk = p.attacks.get(targetId);
     if (!atk || atk.done) return false;
+    if (fromBank) return this._reinforceFromBank(p, atk, ratio);
     const troops = Math.floor(p.troops * clamp(Number(ratio) || 0, 0, 1));
     if (troops < 1) {
       this._notify(p, 'No tienes tropas suficientes', 'warn');
       return false;
     }
     return this.launchAttack(p, targetId, troops, { focus: atk.focus ?? -1 });
+  }
+
+  /**
+   * De la reserva del ayuntamiento al frente (doc-2.14): saca la parte
+   * `ratio` de lo guardado y la manda a ese ataque en la misma orden. Son los
+   * mismos soldados: salen de la reserva y entran en el frente, ni uno más.
+   * Si el envío no sale (una tregua, una alianza recién firmada), vuelven a
+   * la reserva.
+   */
+  _reinforceFromBank(p, atk, ratio) {
+    const s = this.bankStatus(p);
+    if (!s.canWithdraw) {
+      this._notify(p, s.withdrawReason, 'warn');
+      return false;
+    }
+    const q = this.bankWithdraw(p, clamp(Number(ratio) || 0, 0, 1));
+    if (q < 1) {
+      this._notify(p, 'La reserva no da para un envío con ese porcentaje', 'warn');
+      return false;
+    }
+    if (this.launchAttack(p, atk.targetId, q, { focus: atk.focus ?? -1 })) {
+      this._notify(p, `🏰 ${fmtTroops(q)} soldados de la reserva, al frente · quedan ${fmtTroops(p.capital.bank)} guardados`, 'good');
+      return true;
+    }
+    this.bankDeposit(p, 1, q);
+    return false;
   }
 
   /**
@@ -2844,6 +2871,7 @@ export class Game {
       atk.troops -= c.loss;
       if (target) target.troops = Math.max(0, target.troops - c.defLoss);
       this.setOwner(t, aid);
+      atk.won++;
       atk.annexQ.push(t);
     }
     if (held) for (let i = 0; i < held.length; i += 2) heap.push(held[i], held[i + 1]);

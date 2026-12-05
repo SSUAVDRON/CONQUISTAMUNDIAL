@@ -1090,6 +1090,8 @@ export function cleanIntent(raw) {
   if (typeof raw.tribute === 'number' && raw.tribute >= 0 && raw.tribute <= 0.5) out.tribute = raw.tribute;
   if (typeof raw.accept === 'boolean') out.accept = raw.accept;
   if (raw.op === 'in' || raw.op === 'out') out.op = raw.op; // reserva del ayuntamiento
+  // Reforzar un frente con soldados de la reserva (solo en esa orden)
+  if (raw.type === 'reinforce' && raw.fromBank === true) out.fromBank = true;
   // Cantidad exacta de la reserva y número de orden (cada orden se aplica una vez)
   if (Number.isSafeInteger(raw.amount) && raw.amount > 0 && raw.amount < 1e12) out.amount = raw.amount;
   if (Number.isSafeInteger(raw.seq) && raw.seq > 0) out.seq = raw.seq;

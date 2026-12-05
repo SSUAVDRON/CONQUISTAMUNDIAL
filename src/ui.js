@@ -13,6 +13,7 @@ import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecani
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { batchable } from './lote.js';
+import { FrontTrend, frontStatus, frontZone } from './frentes.js';
 import { buildingSummary, buildingsHtml, buildingsOf } from './gestor.js';
 import { CapitalPanel } from './ayuntamiento.js';
 import { ReservaUI } from './reserva-ui.js';
@@ -85,6 +86,8 @@ function eventCategory(text) {
 /** Quita el emoji del principio (el aviso ya lleva su icono). */
 const stripLeadingEmoji = (text) => text.replace(/^(?:\p{Extended_Pictographic}|[⚔⚓])\uFE0F?\s*/u, '');
 const MAX_FRONTS = 4;
+/** Con «ver todos», hasta estos (más ya no se leen). */
+const MAX_FRONTS_ALL = 12;
 const FRONT_GRACE_MS = 1800; // un combate que termina se queda un momento atenuado
 
 /** Cifra que se acerca suavemente a su valor (sin saltos ni parpadeos). */
@@ -857,6 +860,11 @@ export class UI {
 
     // Tarjetas de combate: ✕ = retirarse; el resto de la tarjeta lleva la cámara al frente
     $('frentes').addEventListener('click', (e) => {
+      // «y N combates más»: se despliegan todos (o se vuelven a plegar)
+      if (e.target.closest('.f-todos')) {
+        this._allFronts = !this._allFronts;
+        return;
+      }
       if (e.target.closest('.f-mas')) return; // (lo lleva su propio botón)
       const retreat = e.target.closest('button[data-target]');
       if (retreat) {
@@ -2606,6 +2614,9 @@ export class UI {
     const list = $('frentes');
     const now = performance.now();
     const cards = [];
+    // Para la zona de cada frente (respecto a tu ayuntamiento) y el botón de la reserva
+    const home = human.capital ? human.capital.tile : human.spawnTile;
+    const reserve = game.bankStatus(human).reserve;
     const side = (p, fallback) =>
       p ? { name: p === human ? 'Tú' : p.name, flag: p.flag, color: p.color, me: p === human } : { name: fallback, flag: '', color: null };
     for (const atk of game.attacks) {
@@ -2629,6 +2640,10 @@ export class UI {
         retreat: mine && !atk.retreatAt ? atk.targetId : null,
         more: mine ? atk.targetId : null,
         prep: atk.retreatAt > 0,
+        // Evolución y zona del frente (src/frentes.js): datos del motor. La
+        // zona, solo contra otro país (una expansión va en todas direcciones)
+        won: atk.won || 0,
+        zone: target ? frontZone(game.map, home, ...game.attackFront(atk), 8 * RES) : '',
         // Retirada: lo que volvería (el mismo cálculo que aplica el motor)
         outcome: mine ? game.retreatOutcome(atk) : null,
       });
@@ -2673,7 +2688,8 @@ export class UI {
     }
     cards.sort((x, y) => Number(y.incoming) - Number(x.incoming));
 
-    const shown = cards.slice(0, MAX_FRONTS);
+    const limit = this._allFronts ? MAX_FRONTS_ALL : MAX_FRONTS;
+    const shown = cards.slice(0, limit);
     const live = new Set();
     // Posición de cada tarjeta antes de reordenar (para que se deslicen). Solo
     // si el orden cambia: leer posiciones obliga al navegador a recalcular la
@@ -2708,6 +2724,29 @@ export class UI {
         caps.forEach((t, k) => {
           if (f.caps[k] && f.caps[k].textContent !== t) f.caps[k].textContent = t;
         });
+      }
+      // Cómo va (lo conquistado en los últimos 10 s) y hacia dónde queda
+      if (f.estado) {
+        let st = null;
+        if (c.won !== undefined) {
+          f.trend.note(game.ticks, c.won);
+          st = frontStatus(f.trend.read(game.ticks), { incoming: c.incoming, retreating: !!c.prep });
+        }
+        const kind = st ? st.kind : '';
+        if (f.estado.dataset.como !== kind) f.estado.dataset.como = kind;
+        const text = st ? st.text : '';
+        if (f.como.textContent !== text) f.como.textContent = text;
+        const tip = st ? st.title : '';
+        if (f.como.title !== tip) f.como.title = tip;
+        const zone = c.zone || '';
+        if (f.zona.textContent !== zone) f.zona.textContent = zone;
+        const empty = !text && !zone;
+        if (f.estado.hidden !== empty) f.estado.hidden = empty;
+      }
+      // «🏰»: solo con soldados en la reserva y sin retirada en marcha
+      if (f.bank) {
+        const off = !(reserve >= 1) || !!c.prep;
+        if (f.bank.hidden !== off) f.bank.hidden = off;
       }
       if (f.btn) {
         // Una sola orden: mientras se resuelve, sin ✕
@@ -2771,16 +2810,38 @@ export class UI {
       this._cabCombates = cab;
       $('cab-combates').innerHTML = cab;
     }
+    // Más de los que caben: una fila para verlos todos (y para volver a plegar).
+    // Cuántos caben lo decide la hoja de estilos según la pantalla (en un móvil
+    // vertical, uno solo): se cuenta mirando cuáles se ven, y solo cuando cambia
+    // el número de combates o el tamaño de la ventana (leerlo obliga a recalcular)
+    box.classList.toggle('todos', !!this._allFronts);
+    const fitKey = `${shown.length}|${window.innerWidth}x${window.innerHeight}|${box.classList.contains('plegado')}`;
+    if (!this._allFronts && !box.hidden && fitKey !== this._fitKey) {
+      this._fitKey = fitKey;
+      let fit = 0;
+      for (const c of shown) if (this._fronts.get(c.key).li.offsetParent !== null) fit++;
+      // (con el panel plegado no se ve ninguno: no dice nada de cuántos caben)
+      if (fit > 0 || !shown.length) this._frontsFit = fit;
+    }
+    const fit = Math.min(this._frontsFit ?? MAX_FRONTS, MAX_FRONTS);
     let more = this._moreFronts;
-    if (cards.length > MAX_FRONTS) {
+    if (cards.length > fit) {
       if (!more) {
         more = this._moreFronts = document.createElement('li');
-        more.className = 'f-mas';
+        more.className = 'f-todos';
+        const b = document.createElement('button');
+        b.type = 'button';
+        more.append(b);
       }
-      more.textContent = `y ${cards.length - MAX_FRONTS} combate${cards.length - MAX_FRONTS > 1 ? 's' : ''} más`;
+      const rest = cards.length - (this._allFronts ? shown.length : fit);
+      const text = this._allFronts ? (rest > 0 ? `y ${rest} más · Ver menos ▴` : 'Ver menos ▴') : `y ${rest} combate${rest > 1 ? 's' : ''} más ▾`;
+      const b = more.firstChild;
+      if (b.textContent !== text) b.textContent = text;
+      b.setAttribute('aria-expanded', String(!!this._allFronts));
       if (list.lastElementChild !== more) list.append(more);
     } else if (more) {
       more.remove();
+      this._allFronts = false;
     }
   }
 
@@ -2867,6 +2928,7 @@ export class UI {
     li.append(top, mid, legend, bar);
     li.setAttribute('aria-label', c.incoming ? `Te atacan: ${c.left.name}` : `Atacas: ${c.right.name}`);
     // «＋»: otro envío con tu % (mantenerlo pulsado repite cada 0,5 s; F4)
+    let bank = null;
     if (c.more !== null && c.more !== undefined) {
       const more = document.createElement('button');
       more.type = 'button';
@@ -2877,6 +2939,35 @@ export class UI {
       more.textContent = '＋';
       this._holdRepeat(more, () => this.handlers.onReinforce?.(Number(more.dataset.mas)));
       aEl.after(more); // junto a tus tropas: «948 ＋  VS  1,2k»
+      // «🏰»: manda al frente tu % de la reserva del ayuntamiento (los mismos soldados)
+      bank = document.createElement('button');
+      bank.type = 'button';
+      bank.className = 'f-mas f-reserva';
+      bank.dataset.mas = c.more;
+      bank.hidden = true;
+      bank.title = 'Reforzar con la reserva: manda a este frente tu % de lo que guardas en el ayuntamiento';
+      bank.setAttribute('aria-label', 'Reforzar con la reserva del ayuntamiento');
+      bank.textContent = '🏰';
+      bank.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.handlers.onReinforce?.(Number(bank.dataset.mas), true);
+      });
+      more.after(bank);
+    }
+    // Estado del frente: cómo va y hacia dónde queda (solo ataques por tierra)
+    let estado = null;
+    let como = null;
+    let zona = null;
+    if (c.won !== undefined) {
+      estado = document.createElement('div');
+      estado.className = 'f-fila f-estado';
+      estado.hidden = true;
+      como = document.createElement('span');
+      como.className = 'f-como';
+      zona = document.createElement('span');
+      zona.className = 'f-zona';
+      estado.append(como, zona);
+      li.append(estado);
     }
     let btn = null;
     if (c.retreat !== null && c.retreat !== undefined) {
@@ -2890,7 +2981,7 @@ export class UI {
       li.append(btn);
     }
     $('frentes').append(li);
-    return { li, vs, aEl, dEl, barA, barD, caps, btn, a: this._counter(aEl, fmtTroops), d: this._counter(dEl, fmtTroops), gone: 0 };
+    return { li, vs, aEl, dEl, barA, barD, caps, btn, bank, estado, como, zona, trend: new FrontTrend(), a: this._counter(aEl, fmtTroops), d: this._counter(dEl, fmtTroops), gone: 0 };
   }
 
   /** Barra superior: tu puesto y el líder frente a la meta de victoria. */

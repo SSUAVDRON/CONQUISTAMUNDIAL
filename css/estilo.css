@@ -8395,6 +8395,26 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 .frente .f-mas.pulsado { background: rgba(95, 211, 141, 0.42); transform: scale(0.92); }
 .frente .f-mas:focus-visible { outline: 2px solid #5fd38d; outline-offset: 1px; }
 @media (pointer: coarse) { .frente .f-mas { width: 30px; height: 26px; font-size: 16px; } }
+/* «🏰»: reforzar el frente con la reserva del ayuntamiento (junto al «＋») */
+.frente .f-mas.f-reserva { margin-left: 0; border-color: rgba(242, 193, 78, 0.6); background: rgba(242, 193, 78, 0.14); font-size: 11px; }
+.frente .f-mas.f-reserva:hover { background: rgba(242, 193, 78, 0.3); }
+.frente .f-mas.f-reserva[hidden] { display: none; }
+@media (pointer: coarse) { .frente .f-mas.f-reserva { font-size: 13px; } }
+/* Cómo va el frente (lo conquistado en 10 s) y hacia dónde queda */
+.frente .f-estado { margin-top: 3px; gap: 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.62); }
+.frente .f-estado[hidden] { display: none; }
+.frente .f-estado .f-como { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.frente .f-estado .f-zona { margin-left: auto; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frente .f-estado[data-como="avanza"] .f-como { color: #8ff2b6; }
+.frente .f-estado[data-como="frenado"] .f-como { color: #ffcf7a; }
+.frente .f-estado[data-como="pierdes"] .f-como { color: #ffb0b0; }
+.frente .f-estado[data-como="contenido"] .f-como { color: #b9c6dc; }
+/* «y N combates más»: despliega todos los combates (también los que la pantalla pequeña esconde) */
+html body #hud #combates.todos .frente { display: flex; }
+html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 9px 9px 2px 0; margin: -9px -9px 0 0; }
+.frentes .f-todos { list-style: none; }
+.frentes .f-todos button { width: 100%; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(12, 18, 30, 0.82); color: var(--texto-suave); font: 700 11px/1.3 inherit; cursor: pointer; }
+.frentes .f-todos button:hover { background: rgba(24, 32, 48, 0.95); color: var(--texto); }
 
 /* Fase 6: atajos de teclado (tecla «?» o Ajustes › Más) */
 .dialogo-atajos { width: min(760px, calc(100vw - 24px)); }

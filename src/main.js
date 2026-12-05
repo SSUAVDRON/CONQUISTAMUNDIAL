@@ -2693,7 +2693,7 @@ function coopGroups(n, coop) {
 
 /** Con roles en el cooperativo: qué decide cada uno (para evitar compras o ataques por accidente). */
 const ROLE_TYPES = {
-  militar: new Set(['action', 'cancelAttack', 'bank']),
+  militar: new Set(['action', 'cancelAttack', 'reinforce', 'bank']),
   economia: new Set(['activate', 'share', 'research', 'spec', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp']),
 };
 const MILITARY_BUILDS = new Set(['fort', 'warship', 'missile', 'hbomb', 'mirv', 'silo', 'sam']);
@@ -3403,7 +3403,8 @@ ui.on({
   onRespondAlliance: (fromId, accept) => humanIntent({ type: 'respondAlliance', fromId, accept }),
   onCancelAttack: (targetId) => humanIntent({ type: 'cancelAttack', targetId }),
   // «＋» de una tarjeta de combate: otro envío con tu % (F4)
-  onReinforce: (targetId) => humanIntent({ type: 'reinforce', targetId, ratio: state.ratio }),
+  // (con `fromBank`, los soldados salen de la reserva del ayuntamiento: el «🏰» de la tarjeta)
+  onReinforce: (targetId, fromBank = false) => humanIntent(fromBank ? { type: 'reinforce', targetId, ratio: state.ratio, fromBank: true } : { type: 'reinforce', targetId, ratio: state.ratio }),
 });
 
 // -------------------------------------------------------------------- bucle

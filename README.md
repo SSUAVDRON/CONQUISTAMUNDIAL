@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Frentes: cómo va cada uno, dónde queda y la reserva al frente (5-dic-2026).**
+Primera entrega de lo que el documento de gameplay dejaba para después (P2:
+frentes, objetivos, IA y retención).
+
+- **Cómo va cada frente.** Cada tarjeta de combate dice ahora lo conquistado
+  en los últimos 10 s: «▲ +N» si avanzas, «■ Frenado» si no ganas ni una
+  casilla; en los ataques que recibes, «▼ Pierdes N» o «■ Lo contienes». Es
+  un dato del motor: cada ataque cuenta las casillas que conquista
+  (`Attack.won`; solo se lee, no decide nada).
+- **Dónde queda.** Al lado, el rumbo desde tu ayuntamiento («al norte»,
+  «al suroeste», «junto a tu ayuntamiento»), con la posición real del frente.
+- **Todos los combates.** En un móvil vertical solo cabe una tarjeta y las
+  demás no se podían ver: «y N combates más» las despliega todas (hasta 12) y
+  «Ver menos» las vuelve a plegar.
+- **La reserva, al frente.** El «🏰» de tu tarjeta manda a ese frente tu % de
+  la reserva del ayuntamiento en una sola orden. Son los mismos soldados:
+  salen de la reserva y entran en el ataque (si el envío no puede salir,
+  vuelven a la reserva). Antes había que retirarlos a casa y reenviarlos.
+- **Arreglo:** en cooperativo con roles, el «＋» de reforzar no le estaba
+  permitido a ninguno de los dos; ahora es del mando militar.
+
+El motor pasa a `doc-2.14` (la orden nueva viaja por la red: versiones
+distintas no comparten sala). Las partidas no cambian: la huella de la
+simulación es la misma. Código en `src/frentes.js`; pruebas en
+`tests/frentes.test.js` (evolución, zona, que la orden no crea ni destruye
+soldados, y lo que viaja por la red).
+
 **Medir antes de tocar: economía por minuto, sesión larga y tabla de zoom (5-dic-2026).**
 
 Octava entrega, segunda parte, y cierre del repaso del documento de gameplay.
