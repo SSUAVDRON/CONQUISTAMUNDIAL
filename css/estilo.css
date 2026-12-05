@@ -6360,6 +6360,24 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
 .dock-precio.caro { background: rgba(255, 107, 107, 0.14); border-color: rgba(255, 107, 107, 0.5); color: #ffb3b3; }
 .dock-cancelar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.07); color: var(--texto-1, #eef2fa); font: 800 14px/1 system-ui, sans-serif; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dock-cancelar:active { transform: scale(0.94); }
+/* Construir en lote: cuántos a la vez, «Mejorar ×N» y «Confirmar», debajo de la línea de colocar */
+.dock-lote { display: flex; align-items: stretch; gap: 5px; margin-top: 6px; }
+.lote-n, .lote-mejorar { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 4px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: var(--texto-1, #e8ecf5); font: 800 12.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.lote-n[aria-pressed="true"] { background: rgba(242, 193, 78, 0.2); border-color: rgba(242, 193, 78, 0.65); color: #ffe08a; }
+.lote-mejorar { flex: 2.1 1 0; border-color: rgba(155, 227, 143, 0.4); background: rgba(155, 227, 143, 0.09); color: #b9eeb0; }
+.lote-mejorar[aria-pressed="true"] { background: rgba(155, 227, 143, 0.24); border-color: rgba(155, 227, 143, 0.75); color: #e2ffdc; }
+.lote-n:active, .lote-mejorar:active, .dock-confirmar:active { transform: scale(0.96); }
+.lote-mejorar:disabled, .dock-confirmar:disabled { opacity: 0.45; filter: grayscale(0.6); cursor: default; transform: none; }
+.dock-confirmar { display: block; width: 100%; height: 42px; margin-top: 6px; border-radius: 11px; border: 1px solid rgba(118, 224, 160, 0.7); background: linear-gradient(#2f9e62, #227a4b); color: #fff; font: 800 13.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#hud.escritorio .lote-n:hover, #hud.escritorio .lote-mejorar:not(:disabled):hover { border-color: rgba(255, 255, 255, 0.35); }
+#hud.escritorio .dock-confirmar:not(:disabled):hover { filter: brightness(1.1); }
+/* Móvil apaisado: la cantidad y «Confirmar» en la misma línea (la franja no tapa medio mapa) */
+@media (max-height: 500px) {
+  .ficha.ficha-dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
+  .ficha.ficha-dock > .dock-fila, .ficha.ficha-dock > .dock-lote:last-child { grid-column: 1 / -1; }
+  .ficha.ficha-dock > .dock-lote .lote-n, .ficha.ficha-dock > .dock-lote .lote-mejorar { padding: 0 2px; font-size: 12px; }
+  .ficha.ficha-dock > .dock-confirmar { width: auto; height: 36px; padding: 0 12px; font-size: 12.5px; }
+}
 /* Mientras arrastras un edificio al mapa, la bandeja se aparta */
 #hud.arrastrando-obra .bandeja-obras { opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity 0.12s, transform 0.12s; }
 #hud .obra { touch-action: none; }

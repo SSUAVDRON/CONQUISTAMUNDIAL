@@ -51,8 +51,10 @@ export class FichaUI {
    * @param host     donde vive la tarjeta (el HUD)
    * @param iconFor  kind → url de su icono (los de la barra)
    * @param onCancel al pulsar «Cancelar» en la tarjeta del móvil mientras colocas
+   * @param lote     () → lo que hay que enseñar del lote mientras colocas (o null)
+   * @param onBatch  (qué, valor) al tocar la cantidad, «Mejorar ×N» o «Confirmar»
    */
-  constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned }) {
+  constructor(host, { iconFor, onCancel, onUpgrade, onUpgradeOwned, lote, onBatch }) {
     const el = document.createElement('div');
     el.className = 'ficha';
     el.setAttribute('role', 'tooltip');
@@ -60,6 +62,7 @@ export class FichaUI {
     host.append(el);
     this.el = el;
     this.iconFor = iconFor;
+    this.lote = lote || null;
     this.cur = null; // { type: 'obra' | 'bono', kind, bonus, anchor, mode: 'hover' | 'press' | 'dock' | 'bono' }
     this._html = '';
     this._at = 0;
@@ -79,6 +82,15 @@ export class FichaUI {
       if (e.target.closest('[data-mejorar-obra]')) {
         if (this.cur?.type === 'propio') onUpgradeOwned?.(this.cur.b);
         this._at = 0;
+        return;
+      }
+      // Construir en lote: cantidad, «Mejorar ×N» y «Confirmar»
+      const lot = e.target.closest('[data-lote], [data-lote-mejorar], [data-lote-ok]');
+      if (lot) {
+        if (lot.disabled) return;
+        this._at = 0;
+        if (lot.hasAttribute('data-lote')) onBatch?.('size', lot.dataset.lote);
+        else onBatch?.(lot.hasAttribute('data-lote-ok') ? 'confirm' : 'upgrade');
         return;
       }
       if (e.target.closest('[data-cancelar]')) onCancel?.(this.cur && this.cur.kind);
@@ -329,14 +341,45 @@ export class FichaUI {
             : c.kind === 'fort'
               ? 'Tócalo en tu territorio: defiende lo que quede en su círculo'
               : 'Toca tu territorio o arrástralo al mapa';
-    const price = c.kind === 'capital' ? 'Gratis' : c.maxed ? 'Máx.' : formatNumber(c.cost);
+    let price = c.kind === 'capital' ? 'Gratis' : c.maxed ? 'Máx.' : formatNumber(c.cost);
+    let name = c.name;
+    let sub = short ? `Te faltan ${formatNumber(c.cost - p.gold)} de oro` : what;
+    let bad = short;
+    // Construir en lote (documento, P0): la cantidad, el coste real del lote
+    // y, con la propuesta ya en el mapa, «Confirmar»
+    const L = this.lote ? this.lote() : null;
+    let lote = '';
+    if (L && L.kind === c.kind) {
+      const P = L.proposal;
+      const many = (n) => `${n} ${L.names[n === 1 ? 0 : 1]}`;
+      if (P) {
+        name = P.mode === 'upgrade' ? `Mejorar ${many(P.count)}` : many(P.count);
+        name = name.charAt(0).toUpperCase() + name.slice(1);
+        sub = P.note || (P.mode === 'upgrade' ? 'Suben un nivel, del más bajo al más alto' : 'Toca otro punto para moverlas de sitio');
+        price = formatNumber(P.total);
+        bad = !P.ok;
+      } else if (L.n !== 1) {
+        if (L.reason) sub = L.reason;
+        else if (!L.units) sub = `Te faltan ${formatNumber(L.missing)} de oro`;
+        else sub = L.units < L.want && L.n !== 'max' ? `El oro da para ${L.units} de ${L.want}: toca dónde` : `Toca dónde: se reparten ${L.units} alrededor`;
+        bad = !!L.reason || !L.units;
+        price = L.units ? `×${L.units} · ${formatNumber(L.total)}` : price;
+      }
+      const chip = (v, text) => `<button type="button" class="lote-n" data-lote="${v}" aria-pressed="${L.n === v}"${v === 'max' ? ' title="Tantos como dé tu oro (hasta 25)"' : ''}>${text}</button>`;
+      const chips = L.sizes.map((v) => chip(v, `×${v}`)).join('') + chip('max', 'Máx');
+      const up = L.n !== 1 && L.upgradable
+        ? `<button type="button" class="lote-mejorar" data-lote-mejorar aria-pressed="${!!(P && P.mode === 'upgrade')}"${L.upN ? '' : ' disabled'} title="Sube un nivel a los que ya tienes, del nivel más bajo al más alto">Mejorar ×${L.upN || Math.min(L.upgradable, L.want)}</button>`
+        : '';
+      const okBtn = P ? `<button type="button" class="dock-confirmar" data-lote-ok${P.ok ? '' : ' disabled'}>Confirmar · ${formatNumber(P.total)} de oro</button>` : '';
+      lote = `<div class="dock-lote" role="group" aria-label="Cuántos a la vez">${chips}${up}</div>${okBtn}`;
+    }
     return `
       <div class="dock-fila">
         <span class="ficha-icono">${icon ? `<img src="${icon}" alt="">` : ''}</span>
-        <span class="dock-textos"><strong>${esc(c.name)}</strong><small>${esc(short ? `Te faltan ${formatNumber(c.cost - p.gold)} de oro` : what)}</small></span>
-        <span class="dock-precio${short ? ' caro' : ''}">${esc(price)}</span>
+        <span class="dock-textos"><strong>${esc(name)}</strong><small>${esc(sub)}</small></span>
+        <span class="dock-precio${bad ? ' caro' : ''}">${esc(price)}</span>
         <button type="button" class="dock-cancelar" data-cancelar aria-label="Cancelar">✕</button>
-      </div>`;
+      </div>${lote}`;
   }
 
   _bonusHtml(b) {

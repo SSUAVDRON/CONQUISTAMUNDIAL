@@ -7,6 +7,7 @@
 // mensajes pueden perderse: los invitados piden reenvíos y repiten sus
 // acciones hasta verlas confirmadas en un turno.
 import { BUILDINGS, BUILDING_KINDS, CONFIG, MAP_IDS, TICK_MS, cleanFlag, cleanRules } from './config.js';
+import { BATCH_MAX, batchable } from './lote.js';
 import { MECH, PROFILES, rulesetId } from './mecanicas.js';
 import { selfPeer } from './net.js';
 import { cleanSkins } from './skins.js';
@@ -1041,7 +1042,7 @@ export class Sala {
 
 // ------------------------------------------------------------- lockstep
 
-export const INTENT_TYPES = new Set(['action', 'build', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank', 'activate', 'moveCapital', 'reinforce', 'surrender']);
+export const INTENT_TYPES = new Set(['action', 'build', 'buildBatch', 'upgradeBatch', 'cancelAttack', 'proposeAlliance', 'respondAlliance', 'breakAlliance', 'donate', 'emoji', 'share', 'research', 'spec', 'proposePact', 'respondPact', 'offerPeace', 'respondPeace', 'askHelp', 'bank', 'activate', 'moveCapital', 'reinforce', 'surrender']);
 const SAFE_ID = /^[a-z]{2,16}$/;
 /**
  * Lo que cada orden tiene que traer para servir de algo. Una orden a la que le
@@ -1068,6 +1069,9 @@ const REQUIRED = {
   activate: ['what', 'id'],
   moveCapital: ['tile'],
   reinforce: ['targetId', 'ratio'],
+  // Lotes: el tipo de edificio, la lista corta de casillas (o cuántos se mejoran) y su número de orden
+  buildBatch: ['kind', 'tiles', 'seq'],
+  upgradeBatch: ['kind', 'count', 'seq'],
 };
 
 /** Solo deja pasar campos conocidos y con tipos válidos. */
@@ -1097,6 +1101,14 @@ export function cleanIntent(raw) {
   if (typeof raw.kind === 'string' && (BUILDING_KINDS.includes(raw.kind) || raw.kind === 'capital')) out.kind = raw.kind;
   if (raw.resource === 'troops' || raw.resource === 'gold') out.resource = raw.resource;
   if (typeof raw.emoji === 'string' && raw.emoji.length <= 8) out.emoji = raw.emoji;
+  // Lotes: solo edificios de lote, una lista de 1 a BATCH_MAX casillas (todas
+  // válidas, o la orden entera se descarta) o cuántos se mejoran. Una lista
+  // en cualquier otra orden se ignora, como hasta ahora
+  if (out.type === 'buildBatch' || out.type === 'upgradeBatch') {
+    if (!batchable(out.kind)) return null;
+    if (out.type === 'buildBatch' && Array.isArray(raw.tiles) && raw.tiles.length >= 1 && raw.tiles.length <= BATCH_MAX && raw.tiles.every((t) => int(t) !== undefined)) out.tiles = raw.tiles.slice();
+    if (out.type === 'upgradeBatch' && Number.isInteger(raw.count) && raw.count >= 1 && raw.count <= BATCH_MAX) out.count = raw.count;
+  }
   const need = REQUIRED[out.type];
   if (need) for (const k of need) if (out[k] === undefined) return null;
   return out;

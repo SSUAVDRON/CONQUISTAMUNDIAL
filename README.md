@@ -11,6 +11,53 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Construir y mejorar en lote (5-dic-2026, `doc-2.13`).**
+
+Séptima entrega del pulido (documento de gameplay, P0). Levantar cinco ciudades
+eran quince toques en el móvil; ahora es elegir cuántas, tocar y confirmar. Ni
+los precios ni las reglas cambian: lo nuevo son dos órdenes (`buildBatch` y
+`upgradeBatch`), así que la versión de reglas sube a `doc-2.13` (perfiles
+`clasico-25` y `trinchera-23`) y un equipo sin actualizar no puede compartir
+sala con uno actualizado.
+
+- **Cantidad en la franja de colocar.** Al elegir ciudad, puerto, fábrica,
+  puesto defensivo o antimisiles sale ×1 · ×5 · ×10 · ×25 · Máx, igual en el
+  ordenador y en el móvil. Con ×1 todo funciona como antes. La cantidad se
+  recuerda durante la partida.
+- **Coste real a la vista.** Cada edificio sube el precio del siguiente, así
+  que la franja enseña lo que cuesta el lote entero (125k + 250k + 500k…), y
+  cuántos da tu oro si no llega para todos. La cuenta la hace una función pura
+  (`planBatch` en `src/lote.js`, con `game.priceWith`), la misma con la que
+  cobra el motor.
+- **Reparto alrededor del toque, con vista previa.** Tocas un punto y los
+  edificios se reparten en las casillas tuyas libres más cercanas (los puertos,
+  en tu costa), a la distancia que pide el juego entre sí y de lo que ya hay
+  (`spreadSites`). Se ven en el mapa —con el círculo que defenderá cada
+  puesto— y nada se construye hasta **«Confirmar»** (o Intro). Otro toque los
+  mueve; en el ordenador la propuesta sigue al ratón antes del clic. Si caben
+  menos o el oro da para menos, se dice cuántos y por qué.
+- **«Mejorar ×N».** Sube un nivel a N edificios distintos de ese tipo, del
+  nivel más bajo al más alto; los que están en obras o al nivel máximo no
+  cuentan, y un edificio sigue con una obra cada vez.
+- **Una sola orden, revalidada.** El lote viaja como una orden con una lista
+  corta de casillas (25 como mucho; la red descarta la orden entera si la lista
+  viene mal). El motor vuelve a comprobar cada casilla en su turno: la que ya
+  no vale (perdida, sin hueco, repetida) se salta, ninguna se convierte en
+  mejora ni se mueve de sitio, y se cobra solo lo que se construye; si el oro
+  se acaba a mitad, ahí termina. Cada lote lleva su número (uno por puesto en
+  cooperativo) y se aplica una sola vez aunque llegue repetido. El resultado
+  sale en un aviso: «5 obras de ciudad en marcha (2.88M de oro)».
+- **Lo que queda fuera, a propósito.** Buques y bombas se siguen comprando de
+  uno en uno, y el silo también: las bombas no deben hacerse más decisivas. En
+  cooperativo el lote pasa por el mismo reparto de papeles que construir de uno
+  en uno.
+- **Pruebas.** `tests/lote.test.js` (15): la escalera de precios, el reparto,
+  oro que se acaba a mitad, lote repetido, casilla perdida antes de ejecutarse,
+  dos casillas al mismo hueco, nivel máximo, el mismo resultado en dos equipos,
+  el filtro de la red y la franja. `tests/reconexion.test.js` suma el lote dado
+  sin red (diez cortes: se aplica una vez y los dos equipos acaban iguales).
+  La huella de una partida sin lotes es idéntica a la de antes.
+
 **Leer las tropas de un rival en el móvil (5-dic-2026).**
 
 Sexta entrega del pulido (documento de gameplay, P0). Solo interfaz y dibujo:
@@ -2232,7 +2279,7 @@ servidor de salas público.
 
 ## Economía, capital y lugares de interés (doc-1.6 a doc-1.9)
 
-Versión de reglas `doc-2.12` (`doc-2.12`: un desembarco en la zona de una capital choca antes con su reserva, una capital con reserva no cae por cerco, el número de orden de la reserva va por puesto y la partida termina si las últimas naciones caen a la vez; perfiles `clasico-24` y `trinchera-22`; `doc-2.11`: las murallas de la capital nacen pequeñas, 3·RES de radio, y crecen con cada nivel del ayuntamiento hasta las 10·RES de siempre al nivel 6; perfiles `clasico-23` y `trinchera-21`; `doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
+Versión de reglas `doc-2.13` (`doc-2.13`: órdenes de lote para construir o mejorar varios edificios a la vez, sin cambiar precios ni reglas; perfiles `clasico-25` y `trinchera-23`. `doc-2.12`: un desembarco en la zona de una capital choca antes con su reserva, una capital con reserva no cae por cerco, el número de orden de la reserva va por puesto y la partida termina si las últimas naciones caen a la vez; perfiles `clasico-24` y `trinchera-22`; `doc-2.11`: las murallas de la capital nacen pequeñas, 3·RES de radio, y crecen con cada nivel del ayuntamiento hasta las 10·RES de siempre al nivel 6; perfiles `clasico-23` y `trinchera-21`; `doc-2.10`: los jugadores también tienen su ayuntamiento fundado al empezar, donde se desplegaron, y la primera mudanza no espera; perfiles `clasico-22` y `trinchera-20`; `doc-2.9`: ciudad y puesto desde el nivel 0, botín del 60 % al eliminar y colonias con tope de oro; perfiles `clasico-21` y `trinchera-19`; `doc-2.8`: la victoria por dominio hay que aguantarla 30 s, con avisos al 35 % y al 45 %, y las guerras van más deprisa en la segunda mitad, ×1 a ×1,35 entre los minutos 6 y 10; perfiles `clasico-20` y `trinchera-18`; `doc-2.7`: el relleno de tierra libre recupera su ritmo a mitad de partida, rampa de `growPace` de 0,8 a 1 entre los 90 y los 150 s; perfiles `clasico-19` y `trinchera-17`; `doc-2.6`: expansión orgánica y mapas con relieve más fino, ver arriba; perfiles `clasico-18` y `trinchera-16`; `doc-2.5`: coste de conquista según el suelo, victoria al 50 %, puestos tomados que se derriban, zona arrasada por las bombas, ayuntamiento que desbloquea los edificios y se puede mudar, sin pueblos; perfiles `clasico-17` y `trinchera-15`; `doc-2.4`: fábricas con 3 conexiones, trenes que rinden menos, oro de las capitales decreciente, pueblos hasta 1M y mejora tocando el edificio; perfiles `clasico-16` y `trinchera-14`; `doc-2.3`: los puntos estratégicos y los lugares de interés tienen guarnición, ×5, y hay que pagar oro para activarlos; perfiles `clasico-15` y `trinchera-13`; `doc-2.0`: mapas a `RES` 4 con las fórmulas por superficie; `doc-2.1`: edificios más juntos, a 3 · `RES`, y ajuste al hueco libre más cercano; `doc-2.2`: el banco de la capital se asedia antes de poder entrar en su zona, y la zona se ajusta al terreno; perfiles `clasico-14` y `trinchera-12`; la capital la funda cada jugador desde `clasico-11` y `trinchera-10`); `doc-1.6`
 trajo la economía, la capital y los lugares; `doc-1.7`, el banco de tropas,
 murallas, afueras y escudo más fuertes, antimisiles mucho más eficaces y
 colonias que no se quedan sin tropas; `doc-1.8`, la capital hasta el nivel 12
@@ -2623,6 +2670,7 @@ pueblos a 400k comprados por cientos). Ahora, a igual punto, ~270-300k/s:
 - **✕** en la tarjeta de un ataque: retirada (a los 2 s; contra otro país se pierde el 25 %)
 - **T + clic en el mar**: botar un buque de guerra con esa zona de patrulla (fija)
 - **Mayús + clic** al construir: colocar varios seguidos · **Esc / clic derecho**: cancelar
+- **×5 / ×10 / ×25 / Máx** en la franja de colocar (ciudad, puerto, fábrica, puesto y antimisiles): un toque reparte el lote alrededor y **Confirmar** (o **Intro**) lo construye; **Mejorar ×N** sube un nivel a los que ya tienes
 - **Clic derecho / mantener pulsado** sobre otra nación: ficha de diplomacia
 - **C** o botón **Ir a mi país**: la cámara vuela a tu nación · **+ / −**: zoom · **Esc**: cancelar lo abierto o, si no hay nada, abrir el menú en partida
 - **Puntero**: sobre tu nación flota la marca «TÚ»; si la pierdes de vista, una flecha en el borde de la pantalla apunta hacia ella (pulsarla te lleva). Se desactiva en Ajustes.
@@ -2808,6 +2856,12 @@ no puede romper: órdenes sin sus campos, valores que no son números, nombres
 heredados, la reserva de la capital frente a desembarcos y cercos, el número
 de orden de la reserva por puesto, el final con todas las naciones caídas, la
 huella de sincronía (completa y ligera) y la clave de puesto de cada orden.
+
+`tests/lote.test.js` cubre construir y mejorar en lote: la cuenta de precios
+(sin tocar al jugador), el reparto de casillas, y la orden del motor cuando el
+oro se acaba a mitad, llega repetida, pierde una casilla antes de ejecutarse,
+trae dos casillas al mismo hueco o topa con el nivel máximo; además, que dos
+equipos con las mismas órdenes acaban con la misma huella.
 
 Mediciones (no son tests; regeneran su informe en `docs/`):
 

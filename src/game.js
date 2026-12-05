@@ -3,6 +3,7 @@
 import { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TICK_MS, cleanRules, unlockLevel } from './config.js';
 import { EMOJI_CHARS } from './emojis.js';
 import { fmtTroops, formatNumber } from './format.js';
+import { BATCH_MAX, batchCount, batchable, planBatch } from './lote.js';
 import { Rng, hashString } from './rng.js';
 import { MinHeap } from './heap.js';
 import { Player } from './player.js';
@@ -1905,6 +1906,9 @@ export class Game {
       // Cooperativo: marca en el mapa lo que ordena cada jugador de la nación
       if (it.by !== undefined && (it.type === 'action' || it.type === 'build') && it.tile >= 0 && it.tile < this.map.size) {
         this.effects.push({ kind: 'order', x: this.map.x(it.tile) + 0.5, y: this.map.y(it.tile) + 0.5, by: it.by, owner: p.id, what: it.type === 'build' ? it.kind : 'action', tick: this.ticks });
+      } else if (it.by !== undefined && it.type === 'buildBatch' && Array.isArray(it.tiles) && it.tiles[0] >= 0 && it.tiles[0] < this.map.size) {
+        // Un lote: la marca, en su primera casilla
+        this.effects.push({ kind: 'order', x: this.map.x(it.tiles[0]) + 0.5, y: this.map.y(it.tiles[0]) + 0.5, by: it.by, owner: p.id, what: it.kind, tick: this.ticks });
       }
       if (it.type === 'action') {
         if (this.phase === 'spawn') {
@@ -1924,6 +1928,10 @@ export class Game {
         const check = this.canBuild(p, it.kind, tile);
         if (check.ok) this.build(p, it.kind, tile);
         else this._notify(p, check.reason, 'warn');
+      } else if (it.type === 'buildBatch' || it.type === 'upgradeBatch') {
+        // Construir o mejorar en lote: una orden, revalidada casilla a casilla
+        if (this.phase !== 'playing') continue;
+        this._batchOrder(p, it);
       } else if (it.type === 'moveCapital') {
         // Mudar el ayuntamiento (doc-2.5)
         if (this.phase !== 'playing') continue;
@@ -3168,7 +3176,15 @@ export class Game {
     const n = p.owned;
     n.warship = 0;
     for (const ws of this.warships) if (ws.owner === p.id && !ws.dead) n.warship++;
-    let price = priceFor(kind, n) * this.rules.priceMult;
+    return this.priceWith(p, kind, n);
+  }
+
+  /**
+   * El precio de `kind` para `p` si tuviera los contadores `owned`, sin tocar
+   * nada: lo usan `buildCost` y la cuenta de un lote (vista previa y motor).
+   */
+  priceWith(p, kind, owned) {
+    let price = priceFor(kind, owned) * this.rules.priceMult;
     if (kind === 'city') price *= 1 + p.mods.cityCost;
     else if (kind === 'factory') price *= 1 + p.mods.factoryCost;
     else if (BUILDINGS[kind] && BUILDINGS[kind].unit === 'missile') price *= 1 + p.mods.missileCost;
@@ -3348,7 +3364,7 @@ export class Game {
     return true;
   }
 
-  _startUpgrade(p, b) {
+  _startUpgrade(p, b, quiet = false) {
     const def = BUILDINGS[b.kind];
     const price = this.upgradeCost(p, b);
     p.gold -= price;
@@ -3360,8 +3376,138 @@ export class Game {
     b.buildTime = time;
     this.sites.push(b);
     this._recount(p); // el nivel en obras ya cuenta para los precios
-    if (p === this.human) this._emit(`Mejorando ${def.name.toLowerCase()} a nivel ${b.target} (${Math.round(time / 10)} s)`, 'info');
+    if (p === this.human && !quiet) this._emit(`Mejorando ${def.name.toLowerCase()} a nivel ${b.target} (${Math.round(time / 10)} s)`, 'info');
     return true;
+  }
+
+  // ------------------------------------------------------------------ lotes
+
+  /**
+   * Lo que impide un lote de `kind` sin mirar casillas: que no sea de lote,
+   * las reglas de la partida, la capital sin fundar o el nivel del
+   * ayuntamiento. Cadena vacía si nada lo impide.
+   */
+  batchReason(p, kind) {
+    const def = BUILDINGS[kind];
+    if (!def || !batchable(kind)) return 'Eso se compra de uno en uno';
+    if (!this.isAllowed(kind)) return 'Desactivado en esta partida';
+    if (this.rules.capitals && !p.weak && !p.capital && p.isHuman) return 'Primero funda tu capital';
+    const need = this.lockedBy(p, kind);
+    if (need) return `${def.short || def.name}: se desbloquea con el ayuntamiento a nivel ${need}`;
+    return '';
+  }
+
+  /**
+   * Cuántas unidades de `kind` (nuevas o niveles: cuestan lo mismo) da el oro
+   * de `p` si pide `count`, con el coste de cada una, el total y lo que le
+   * queda. No toca nada: es la cuenta que enseña la vista previa, y el motor
+   * cobra exactamente eso si todas las casillas siguen valiendo.
+   */
+  batchPlan(p, kind, count, gold = p.gold) {
+    return planBatch({ kind, count, gold, owned: p.owned, price: (owned) => this.priceWith(p, kind, owned) });
+  }
+
+  /** Los edificios de `p` de ese tipo que se pueden mejorar ya: del nivel más bajo al más alto (a igual nivel, el más antiguo). */
+  upgradeCandidates(p, kind) {
+    const list = [];
+    for (const b of this.buildings) if (b.owner === p.id && b.kind === kind && !b.target && b.level > 0 && b.level < CONFIG.maxLevel) list.push(b);
+    return list.sort((a, b) => a.level - b.level || a.id - b.id);
+  }
+
+  /**
+   * Construir en lote: un edificio nuevo de `kind` en cada casilla de `tiles`
+   * (como mucho BATCH_MAX), en ese orden. Cada casilla se vuelve a comprobar
+   * aquí, con el estado de este turno: la que ya no vale (perdida, sin costa,
+   * con otro edificio pegado, repetida) se salta, y una casilla nunca se
+   * convierte en mejora ni se mueve a otro hueco. Se cobra solo lo que se
+   * construye, cada uno a su precio de la escalera; si el oro se acaba, ahí
+   * termina. Devuelve { built, spent, skipped, reason }.
+   */
+  buildBatch(p, kind, tiles) {
+    const out = { built: 0, spent: 0, skipped: 0, reason: '' };
+    const why = this.batchReason(p, kind);
+    const list = Array.isArray(tiles) ? tiles.slice(0, BATCH_MAX) : [];
+    if (why || !list.length) {
+      out.skipped = list.length;
+      out.reason = why || 'Lote vacío';
+      return out;
+    }
+    const def = BUILDINGS[kind];
+    for (let i = 0; i < list.length; i++) {
+      const tile = list[i];
+      const cost = this.buildCost(p, kind);
+      if (p.gold < cost) {
+        out.skipped += list.length - i;
+        out.reason ||= `Te falta oro: ${def.name} cuesta ${formatNumber(cost)}`;
+        break;
+      }
+      const check = Number.isInteger(tile) ? this.canBuild(p, kind, tile) : { ok: false, reason: 'Casilla no válida' };
+      if (!check.ok || check.upgrade) {
+        out.skipped++;
+        out.reason ||= check.upgrade ? 'Ahí ya tienes uno' : check.reason;
+        continue;
+      }
+      this.build(p, kind, tile);
+      out.built++;
+      out.spent += cost;
+    }
+    return out;
+  }
+
+  /**
+   * Mejorar en lote: sube un nivel a `count` edificios distintos de `kind`,
+   * del nivel más bajo al más alto. Los que están en obras o al nivel máximo
+   * no cuentan (cada edificio sigue con una obra cada vez). Se cobra cada
+   * mejora a su precio; si el oro se acaba, ahí termina.
+   */
+  upgradeBatch(p, kind, count) {
+    const out = { built: 0, spent: 0, skipped: 0, reason: '' };
+    const why = this.batchReason(p, kind);
+    if (why || !Number.isInteger(count) || count < 1) {
+      out.reason = why || 'Lote vacío';
+      return out;
+    }
+    const def = BUILDINGS[kind];
+    const list = this.upgradeCandidates(p, kind).slice(0, batchCount(count));
+    if (!list.length) out.reason = `${def.name}: no hay nada que mejorar`;
+    for (let i = 0; i < list.length; i++) {
+      const cost = this.upgradeCost(p, list[i]);
+      if (p.gold < cost) {
+        out.skipped += list.length - i;
+        out.reason ||= `Te falta oro: subir de nivel cuesta ${formatNumber(cost)}`;
+        break;
+      }
+      this._startUpgrade(p, list[i], true);
+      out.built++;
+      out.spent += cost;
+    }
+    return out;
+  }
+
+  /**
+   * Una orden de lote (`buildBatch` o `upgradeBatch`). Se aplica una sola vez:
+   * lleva un número que solo crece (como las órdenes de la reserva, uno por
+   * puesto en cooperativo) y una orden repetida, o sin número, no hace nada.
+   * Guarda el resultado en `p.batchLast` y se lo cuenta al jugador en un aviso.
+   */
+  _batchOrder(p, it) {
+    const by = Number.isInteger(it.by) ? it.by : -1;
+    const seqs = (p.batchSeqs ??= new Map());
+    if (!Number.isSafeInteger(it.seq) || it.seq <= (seqs.get(by) || 0)) return;
+    seqs.set(by, it.seq);
+    const up = it.type === 'upgradeBatch';
+    const r = up ? this.upgradeBatch(p, it.kind, it.count) : this.buildBatch(p, it.kind, it.tiles);
+    p.batchLast = { seq: it.seq, type: it.type, kind: it.kind, ...r, tick: this.ticks };
+    if (p !== this.human) return;
+    const def = BUILDINGS[it.kind];
+    const name = def ? (def.short || def.name).toLowerCase() : 'edificio';
+    if (!r.built) {
+      this._notify(p, r.reason || 'No se ha podido construir nada', 'warn');
+      return;
+    }
+    const what = up ? `${r.built} ${r.built === 1 ? 'mejora' : 'mejoras'} de ${name} en marcha` : `${r.built} ${r.built === 1 ? 'obra' : 'obras'} de ${name} en marcha`;
+    const rest = r.skipped ? ` · ${r.skipped} sin hacer: ${r.reason}` : '';
+    this._emit(`${what} (${formatNumber(r.spent)} de oro)${rest}`, r.skipped ? 'warn' : 'info', { feedback: true });
   }
 
   /** Termina las obras cuyo plazo ha vencido. */

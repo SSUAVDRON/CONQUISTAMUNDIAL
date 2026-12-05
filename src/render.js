@@ -6,6 +6,7 @@
 import { BUILDINGS, CONFIG, RES, TICK_MS } from './config.js';
 import { mutedRgb, rgbToCss, shadeRgb, territoryRgb, vividRgb } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatNumber, formatTroops } from './format.js';
+import { BATCH_NAMES } from './lote.js';
 import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { WALL_RAYS, drawWall, profileOutline, wallProfile } from './muralla.js';
@@ -1723,6 +1724,7 @@ export class Renderer {
     if (game.phase === 'spawn') this._drawRivalSpawns(now, overlay.safe);
     if (overlay.buildMode) this._drawBuildZones(overlay.buildMode);
     if (overlay.buildMode && overlay.hoverTile >= 0) this._drawBuildPreview(overlay.buildMode, overlay.hoverTile);
+    if (overlay.buildMode && overlay.batch) this._drawBatchPreview(overlay.batch);
     if (overlay.ping) this._drawPing(now, overlay.ping);
   }
 
@@ -4077,6 +4079,94 @@ export class Renderer {
     ctx.globalAlpha = 0.9;
     drawBuildingReal(ctx, 'capital', sx, sy, size, { ring: color });
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Vista previa de un lote (construir o mejorar varios a la vez): un fantasma
+   * en cada casilla propuesta —o un aro con su flecha en cada edificio que
+   * subiría de nivel— y, sobre el primero, cuántos son y lo que cuestan.
+   * `batch`: { mode: 'build' | 'upgrade', kind, tiles, count, total }.
+   */
+  _drawBatchPreview(batch) {
+    const { ctx, game, camera } = this;
+    const map = game.map;
+    const kind = batch.kind;
+    const tiles = batch.tiles;
+    if (!BUILDINGS[kind] || !tiles || !tiles.length) return;
+    const size = Math.max(18, this._buildingSize());
+    const up = batch.mode === 'upgrade';
+    const color = '#5fd38d';
+    const pts = [];
+    for (const t of tiles) {
+      const [sx, sy] = camera.worldToScreen(map.x(t) + 0.5, map.y(t) + 0.5);
+      if (sx < -90 || sy < -90 || sx > camera.viewW + 90 || sy > camera.viewH + 90) continue;
+      pts.push(sx, sy);
+    }
+    if (!pts.length) return;
+    if (!up && (kind === 'fort' || kind === 'sam')) {
+      // Lo que defenderá cada puesto (o cubrirá cada antimisiles), de un solo trazo
+      const r = (kind === 'sam' ? game.samRange?.(1) ?? CONFIG.samRange : (game.fortRadius?.(1) ?? CONFIG.fortRadius) * (1 + (game.human?.mods?.fortRadius || 0))) * camera.zoom;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 2) {
+        ctx.moveTo(pts[i] + r, pts[i + 1]);
+        ctx.arc(pts[i], pts[i + 1], r, 0, Math.PI * 2);
+      }
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(95, 211, 141, 0.65)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (let i = 0; i < pts.length; i += 2) {
+      const sx = pts[i];
+      const sy = pts[i + 1];
+      if (up) {
+        // El edificio ya está dibujado: un aro y la flecha de «sube de nivel»
+        ctx.beginPath();
+        ctx.arc(sx, sy, size * 0.78, 0, Math.PI * 2);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        const ax = sx + size * 0.62;
+        const ay = sy - size * 0.62;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#1f7a48';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 3.6);
+        ctx.lineTo(ax + 3.6, ay + 2.2);
+        ctx.lineTo(ax - 3.6, ay + 2.2);
+        ctx.closePath();
+        ctx.fillStyle = '#fff';
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = 0.9;
+        drawBuildingReal(ctx, kind, sx, sy, size, { ring: color });
+        ctx.globalAlpha = 1;
+      }
+    }
+    // Sobre el más alto de los que se ven: cuántos y cuánto
+    let top = 0;
+    for (let i = 2; i < pts.length; i += 2) if (pts[i + 1] < pts[top + 1]) top = i;
+    const names = BATCH_NAMES[kind] || ['edificio', 'edificios'];
+    const n = batch.count || tiles.length;
+    const text = `${up ? '▲ ' : ''}${n} ${names[n === 1 ? 0 : 1]} · ${formatNumber(batch.total || 0)}`;
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.min(camera.viewW - 16, ctx.measureText(text).width + 14);
+    const x = Math.max(8 + w / 2, Math.min(camera.viewW - 8 - w / 2, pts[top]));
+    const y = Math.max(6, pts[top + 1] - size * 0.5 - 26);
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y, w, 18, 9);
+    ctx.fillStyle = 'rgba(20, 110, 62, 0.94)';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, x, y + 9.5, w - 8);
   }
 
   _drawBuildPreview(kind, tile) {

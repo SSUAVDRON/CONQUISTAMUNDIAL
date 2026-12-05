@@ -10,6 +10,7 @@ import { RES, TICK_MS } from '../src/config.js';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { NetSync, stateHash } from '../src/multiplayer.js';
+import { spreadSites } from '../src/lote.js';
 
 /** Red de mentira con cola: un compañero puede quedarse sin red (no envía ni recibe). */
 function cuttableNetwork() {
@@ -205,6 +206,54 @@ test('reconexión con órdenes de la reserva dadas sin red: se aplican una sola 
       assert.deepEqual(host2.bankLast, last, 'el anfitrión vio el mismo resultado');
       assert.ok(last.amount === 500 || last.reason, 'una sola vez: 500 o su motivo');
     }
+  } finally {
+    env.host.stop();
+    env.guest.stop();
+  }
+});
+
+test('reconexión con lotes dados sin red (construir y mejorar): se aplican una sola vez al volver (10 ciclos)', () => {
+  const env = setup(72);
+  try {
+    let seq = 5_000;
+    let built = 0;
+    let upgraded = 0;
+    for (let c = 0; c < LENGTHS.length; c++) {
+      const me = env.me();
+      const s = ++seq;
+      // El invitado se va expandiendo por la tierra libre: hace falta sitio
+      const wild = wildNextTo(env.guestGame, me);
+      if (wild >= 0) env.guest.localIntent({ type: 'action', tile: wild, ratio: 0.4 });
+      env.net.deliver();
+      env.step(30);
+      env.catchUp();
+      // Pares: dos puestos nuevos alrededor del ayuntamiento (si caben); impares: mejorar dos
+      const tiles = spreadSites(env.guestGame, me, 'fort', me.capital.tile, 2);
+      const it = c % 2 === 0 && tiles.length ? { type: 'buildBatch', kind: 'fort', tiles, seq: s } : { type: 'upgradeBatch', kind: 'fort', count: 2, seq: s };
+      const before = env.hostGame.buildings.filter((b) => b.owner === 2 && b.kind === 'fort').length;
+      cutCycle(env, LENGTHS[c], () => {
+        // Sin red: la orden queda en la bandeja de salida (y el jugador la repite)
+        env.guest.localIntent(it);
+        env.guest.localIntent(it);
+      });
+      same(env, `lote, ciclo ${c + 1} (${LENGTHS[c]} s)`);
+      const last = me.batchLast;
+      assert.ok(last && last.seq === s, `el lote ${s} llegó`);
+      assert.deepEqual(env.hostGame.players[2].batchLast, last, 'el anfitrión vio el mismo resultado');
+      const after = env.hostGame.buildings.filter((b) => b.owner === 2 && b.kind === 'fort').length;
+      if (it.type === 'buildBatch') {
+        assert.equal(after - before, last.built, 'una sola vez: tantos puestos nuevos como dice el resultado');
+        assert.ok(last.built <= tiles.length);
+        built += last.built;
+      } else {
+        assert.equal(after, before, 'mejorar no añade edificios');
+        assert.ok(last.built <= 2);
+        upgraded += last.built;
+      }
+      assert.equal(env.guestGame.buildings.length, env.hostGame.buildings.length);
+    }
+    assert.ok(built >= 2, `se construyó de verdad (${built})`);
+    assert.ok(upgraded >= 2, `y se mejoró (${upgraded})`);
   } finally {
     env.host.stop();
     env.guest.stop();

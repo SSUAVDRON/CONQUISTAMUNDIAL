@@ -12,6 +12,7 @@ import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tec
 import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecanicas.js';
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
+import { batchable } from './lote.js';
 import { CapitalPanel } from './ayuntamiento.js';
 import { ReservaUI } from './reserva-ui.js';
 import { AdviceLog, idleAdvice } from './consejos.js';
@@ -532,6 +533,13 @@ export class UI {
         return this._iconUrls.get(k);
       },
       onCancel: (k) => k && this.handlers.onBuildMode?.(k),
+      // Construir en lote: lo que se enseña y lo que se toca en la franja de colocar
+      lote: () => this.handlers.batchInfo?.() || null,
+      onBatch: (what, v) => {
+        if (what === 'size') this.handlers.onBatchSize?.(v === 'max' ? 'max' : Number(v));
+        else if (what === 'upgrade') this.handlers.onBatchUpgrade?.();
+        else this.handlers.onBatchConfirm?.();
+      },
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
       onUpgradeOwned: (b) => this.handlers.onUpgradeBuilding?.(b),
     });
@@ -2018,6 +2026,11 @@ export class UI {
     this._updateFichas(game, human, buildMode);
   }
 
+  /** La franja de colocar se rehace en la próxima actualización (sin esperar su turno). */
+  refreshDock() {
+    if (this._ficha) this._ficha._at = 0;
+  }
+
   /**
    * Fichas de lo que da cada cosa (doc-1.7): la del edificio que colocas (en
    * el móvil, encima del panel), las que están abiertas, la línea corta de
@@ -2026,8 +2039,9 @@ export class UI {
   _updateFichas(game, human, buildMode) {
     const f = this._ficha;
     const desk = $('hud').classList.contains('escritorio');
-    const dock = buildMode && BUILDINGS[buildMode] && !desk && BUILDINGS[buildMode].unit !== 'capital' && game.phase === 'playing' && human.alive;
-    if (dock && !(f.cur && f.cur.mode === 'dock' && f.cur.kind === buildMode) && !(f.cur && f.cur.mode === 'press')) {
+    // (en el ordenador solo para lo que se construye en lote: ahí va la cantidad)
+    const dock = buildMode && BUILDINGS[buildMode] && (!desk || batchable(buildMode)) && BUILDINGS[buildMode].unit !== 'capital' && game.phase === 'playing' && human.alive;
+    if (dock && !(f.cur && f.cur.mode === 'dock' && f.cur.kind === buildMode) && !(f.cur && (f.cur.mode === 'press' || f.cur.mode === 'hover'))) {
       f.showBuilding(game, human, buildMode, null, 'dock');
     } else if (!dock && f.cur && f.cur.mode === 'dock') {
       f.hide();
