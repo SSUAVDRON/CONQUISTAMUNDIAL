@@ -5704,9 +5704,14 @@ body #hud.hud3 #clasificacion.lb-valor .lb-barra span { background: linear-gradi
   color: #9fe3a8;
   font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   font-variant-numeric: tabular-nums;
+  /* (dos líneas cuando avisa del ritmo: «24 fps» y debajo «juego al 43 %») */
+  white-space: pre;
+  text-align: right;
   pointer-events: none;
 }
 .fps-contador.justo { color: #ffb84d; }
+/* En móvil y tableta, a la izquierda de los botones del mapa (antes pisaba el de acercar) */
+#hud.hud3:not(.escritorio) .fps-contador { right: calc(60px + env(safe-area-inset-right, 0px)); }
 /* «Tamaño de los paneles»: zoom de los paneles de la partida (el mapa no cambia) */
 #hud #columna-izquierda, #hud #barra-superior, #hud #pie-centro, #hud #columna-derecha,
 #hud #minimapa, #hud #avisos, #hud #panel-nacion, #hud #panel-desarrollo {

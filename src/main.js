@@ -59,7 +59,7 @@ import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
 import { pintarYa } from './estandartes.js';
-import { Pacer } from './ritmo.js';
+import { GamePace, Pacer } from './ritmo.js';
 import { PantallaActiva } from './pantalla-activa.js';
 
 const canvas = document.getElementById('lienzo');
@@ -3465,6 +3465,12 @@ function frame(now) {
         }
         // Si el equipo no da para más, la partida va un pelín más lenta en vez de acumular deuda
         if (state.acc > MAX_TICKS_PER_FRAME * TICK_MS) state.acc = MAX_TICKS_PER_FRAME * TICK_MS;
+        // …y se mide cuánto, para enseñarlo junto a los fps (ritmo.js)
+        if (gamePace.game !== game) {
+          gamePace.reset();
+          gamePace.game = game;
+        }
+        gamePace.note(dt * state.speed, game.ticks - simK0);
       }
       telemetry.sim(performance.now() - simT0, game.ticks - simK0);
     }
@@ -3563,6 +3569,9 @@ function frame(now) {
  */
 const fpsBox = document.getElementById('fps-contador');
 const fpsStat = { n: 0, at: 0, sum: 0, samples: 0 };
+/** Ritmo de la partida en solitario: por debajo de PACE_SLOW % se avisa junto a los fps. */
+const gamePace = new GamePace(TICK_MS);
+const PACE_SLOW = 90;
 function countFps(now) {
   fpsStat.n++;
   if (!fpsStat.at) fpsStat.at = now;
@@ -3576,8 +3585,13 @@ function countFps(now) {
   fpsStat.samples++;
   state.lastFps = Math.round(fpsStat.sum / fpsStat.samples);
   if (fpsBox && !fpsBox.hidden) {
-    fpsBox.textContent = `${Math.round(fps)} fps`;
-    fpsBox.classList.toggle('justo', fps < 40);
+    // Los fps pueden ir bien y la partida no: si el equipo no llega a los 10
+    // turnos por segundo, el juego va más lento. Se dice al lado
+    const g = state.game;
+    const measured = !state.net && state.speed > 0 && !state.holdSim && g.phase !== 'ended' && gamePace.game === g;
+    const slow = measured && gamePace.percent != null && gamePace.percent < PACE_SLOW;
+    fpsBox.textContent = slow ? `${Math.round(fps)} fps\njuego al ${gamePace.percent} %` : `${Math.round(fps)} fps`;
+    fpsBox.classList.toggle('justo', fps < 40 || slow);
   }
 }
 

@@ -1,7 +1,7 @@
 // Ritmo de dibujo: cuántos fotogramas se pintan según la pantalla y el límite.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Pacer, snapHz, targetFps } from '../src/ritmo.js';
+import { GamePace, Pacer, snapHz, targetFps } from '../src/ritmo.js';
 
 /** Simula `ms` de avisos de una pantalla de `hz` (con un poco de temblor) y cuenta lo pintado. */
 function simula(pacer, hz, cap, ms, { from = 0, jitter = 0.6, lento = 0 } = {}) {
@@ -131,4 +131,38 @@ test('tras una pausa larga (pestaña oculta) no pinta una ráfaga para recuperar
   simula(p, 120, 0, 2000);
   const d = simula(p, 120, 0, 1000, { from: 60000 });
   assert.ok(Math.abs(fps(d, 1000) - 60) < 4, `${fps(d, 1000)} fps`);
+});
+
+test('ritmo de la partida: a 10 turnos por segundo da 100; si el equipo no llega, lo que llega', () => {
+  const g = new GamePace(100);
+  assert.equal(g.percent, null, 'sin una ventana entera no dice nada');
+  // Algo más de 3 s a 60 fps jugando un turno cada 100 ms
+  let acc = 0;
+  for (let i = 0; i < 200; i++) {
+    acc += 1000 / 60;
+    const k = acc >= 100 ? 1 : 0;
+    if (k) acc -= 100;
+    g.note(1000 / 60, k);
+  }
+  assert.ok(g.percent >= 97, `${g.percent}`);
+  // 3 s a 30 fps en los que solo sale un turno cada 250 ms: va al 40 %
+  g.reset();
+  for (let i = 0, t = 0; i < 95; i++) {
+    t += 33.3;
+    const k = t >= 250 ? 1 : 0;
+    if (k) t -= 250;
+    g.note(33.3, k);
+  }
+  assert.ok(g.percent >= 37 && g.percent <= 43, `${g.percent}`);
+});
+
+test('ritmo de la partida: recuperar turnos atrasados no pasa de 100 y a doble velocidad se pide el doble', () => {
+  const g = new GamePace(100);
+  for (let i = 0; i < 30; i++) g.note(100, i % 5 === 0 ? 2 : 1); // algún turno de más
+  assert.equal(g.percent, 100);
+  // A ×2 tocan 20 turnos por segundo: con 10 va a la mitad
+  g.reset();
+  assert.equal(g.percent, null);
+  for (let i = 0; i < 30; i++) g.note(100 * 2, 1);
+  assert.equal(g.percent, 50);
 });

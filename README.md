@@ -55,13 +55,30 @@ del diagnóstico y orden en el dibujo. El estado de cada punto del documento
   veces más lenta) y otro de ordenador. Cada minuto: fps, tiempo por fotograma
   (p50, p95, p99), tareas largas, simulación y dibujo, ritmo de la partida,
   memoria tras recoger la basura y nodos de la página. Compara el primer
-  tercio con el último y la memoria en el menú entre partidas.
+  tercio con el último, el arranque de cada partida y la memoria en el menú
+  entre partidas; las medidas quedan también en `docs/sesion-larga.json`
+  (`--desde` rehace el informe con ellas).
+- **Lo que dio la primera pasada** (Chromium sin GPU: tendencias, no los fps
+  de un teléfono). Ni un bloqueo de 200 ms, ninguna degradación de una partida
+  a la siguiente y ninguna fuga (cada partida mundial ocupa unos 400 MB y la
+  siguiente vuelve a empezar en lo mismo). El ordenador va a 57,5 fps de
+  mediana con la partida al 100 % de su ritmo. El perfil de móvil frenado no
+  llega a los 30 fps y, sobre todo, la partida va más lenta que el reloj: 83 %
+  de mediana y 41–50 % en los dos primeros minutos de una partida mundial.
+  Hay que verlo en un teléfono de verdad.
+- **El contador de fps avisa del ritmo.** Con «Contador de fps» activado, si
+  la partida en solitario va por debajo del 90 % de sus 10 turnos por segundo
+  pone «juego al N %» debajo de los fps (`GamePace` en `src/ritmo.js`). Solo
+  lee: no cambia la simulación. En móvil y tableta el contador queda a la
+  izquierda de los botones del mapa (antes pisaba el de acercar).
 
 Pruebas: `tests/zoom.test.js` (la tabla tiene los valores que llevaba el
 dibujo, no quedan umbrales sueltos, lo tuyo sale antes que lo ajeno y la ficha
 antes que el nombre, y cada umbral cae en su escala) y la del diagnóstico
 ampliada (la suma de los turnos cuadra con lo ingresado, impuesto y pesca
-incluidos); 546 en total.
+incluidos) y `tests/ritmo.test.js` (el ritmo de la partida: 100 % a 10 turnos
+por segundo, lo que llegue si el equipo no da, nunca más de 100 al recuperar);
+548 en total.
 
 **Gestor de edificios, puestos en línea y oro restante (5-dic-2026).**
 

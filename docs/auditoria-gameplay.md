@@ -179,15 +179,25 @@ Pendiente entero, y a propósito: el documento lo deja para después de P0 y P1 
 |---|---|---|
 | Legibilidad por nivel de zoom | Hecho (la tabla) | `src/zoom.js`: los 25 umbrales del dibujo, con nombre, ordenados y repartidos en las cuatro escalas del documento (mundial, continental, regional, cercana), con prueba. Reunirlos no cambia lo que se ve. Mover alguno es ya un ajuste visual, a decidir viéndolo en el móvil |
 | Culling, agrupación y límite de etiquetas | Ya existía | Edificios ajenos como puntos de lejos, placas con antisolape, hasta 6 rótulos secundarios |
-| Plan de medición: fps, p95, simulación, memoria, tareas largas; sesión de 30 min | Hecho (herramienta y una pasada) | `herramientas/sesion-larga.cjs` → `docs/sesion-larga.md`. Resultado, abajo |
-| Dispositivos reales | Pendiente | No hay dispositivos en este entorno. En el Redmi: ajuste «Mostrar fps» durante una partida entera |
+| Plan de medición: fps, p95, simulación, memoria, tareas largas; sesión de 30 min | Hecho (herramienta y una pasada) | `herramientas/sesion-larga.cjs` → `docs/sesion-larga.md` y `.json`. Resultado, abajo |
+| Dispositivos reales | Pendiente | No hay dispositivos en este entorno. En el Redmi: ajuste «Contador de fps» durante una partida mundial entera, mirando sobre todo los dos primeros minutos (fps y si sale «juego al N %») |
 | Draw calls; 100, 500, 1.000 y 5.000 edificios | No aplica tal cual | El dibujo es Canvas 2D (no hay llamadas de dibujo que contar: se mide el tiempo de dibujo por fotograma). El documento pide esos volúmenes «solo si son válidos»: la sesión medida dice cuántos edificios llega a haber de verdad |
 | Red | Medida aparte | `docs/carga-salas.md` |
 | Calidad adaptable y reducir efectos | Ya existía | `adaptQuality`, modo ligero, HUD ligero en equipos justos |
 | WebGL o workers | No se hace | El documento lo condiciona a que el perfil lo pida, y no lo pide |
 | Feedback ligero de las mejoras del ayuntamiento | Ya existía | Murallas que crecen con el nivel (entrega del 4-dic) |
 
-**Resultado de la sesión larga.** La primera pasada completa (30 minutos por perfil) está en curso al escribir esto; su informe irá en `docs/sesion-larga.md` y aquí, su lectura.
+**Resultado de la sesión larga** (30 minutos por perfil, tres partidas mundiales seguidas en cada uno; tablas en `docs/sesion-larga.md`, medidas en `docs/sesion-larga.json`). Es Chromium sin interfaz y sin GPU, no un teléfono: vale para ver tendencias, no para saber a cuántos fps va el Redmi.
+
+- **Sin bloqueos.** Ninguna tarea de 200 ms o más en ninguno de los dos perfiles (la más larga, 166 ms en el móvil frenado y 116 ms en el ordenador).
+- **Sin degradación progresiva.** Cada partida pesa más según avanza y la siguiente vuelve a empezar igual de ligera: 34 → 37 → 35 fps en el primer minuto de cada una en el perfil de móvil, 60 → 60 → 60 en el ordenador.
+- **Sin fuga de memoria.** Dentro de una partida la memoria sube unos 20 MB (de 402 a 425 MB) y al empezar la siguiente vuelve a su sitio (402 → 405 → 405 MB). En el menú, entre partidas, 340 MB las dos veces. Lo que sí se ve es el tamaño: una partida mundial ocupa unos 400 MB, mucho para un móvil de 4 GB; cuadra con el pendiente de que el territorio se guarda por triplicado.
+- **Ordenador: en presupuesto casi siempre.** 57,5 fps de mediana y la partida al 100 % de su ritmo los 30 minutos. 18 de 30 minutos con el p95 en un fotograma (16,7 ms); el resto pierde alguno (p95 de 33 ms) con el mundo más lleno, hacia los 300 edificios y 50–90 barcos. El peor minuto, 37 fps.
+- **Perfil de móvil frenado (CPU ×4): no llega.** 24 fps de mediana, p95 de 66,7 ms y ningún minuto dentro de los 33,3 ms. Aquí pesa que el dibujo va por software; en un teléfono lo hace la GPU. No lo doy por malo ni por bueno hasta verlo en el Redmi.
+- **El dato que más importa: con una CPU así, la partida va más lenta que el reloj.** 83 % de mediana, y 41–50 % en los dos primeros minutos de cada partida mundial, cuando unas 390 naciones y colonias se expanden a la vez (cada turno cuesta más de lo que cabe en un fotograma y el juego frena en vez de acumular retraso). Hacia el final vuelve al 99 %. En un equipo así, una partida de 12 minutos dura unos 15: justo lo que no quieres. Si pasa en el Redmi, lo que hay que abaratar es la simulación del arranque, no el dibujo.
+- **Para comprobarlo sin cronómetro**, el «Contador de fps» de Ajustes ahora lo dice: si la partida va por debajo del 90 % de su ritmo, pone «juego al N %» debajo de los fps (`GamePace` en `src/ritmo.js`; solo lee, no toca la simulación; en línea no sale, ahí el ritmo lo marca la red). Probado en el navegador: con la CPU frenada sale «24 fps / juego al 43 %»; en el ordenador, solo «60 fps».
+- **Edificios de verdad:** en todo el mundo llega a haber unos 310 a la vez (y hasta 87 barcos). Los volúmenes de 500, 1.000 y 5.000 del documento no se dan en una partida rápida mundial.
+- **Por vigilar:** la página pasa de unos 5.000 nodos en la primera partida a unos 6.000–6.300 en las siguientes (salta tras la primera pantalla de fin y luego se queda ahí: en el ordenador la tercera partida suma unos 130 más, en el móvil baja 200). No crece sin tope, pero no he mirado qué se queda montado.
 
 ### Especificación 07 · Retención (P2)
 
@@ -200,6 +210,8 @@ Resueltas con la opción recomendada (te las conté al empezar las entregas): 1 
 ### Lo que sigue sin comprobar
 
 - Nada de esto se ha visto en un teléfono de verdad: todo es navegador emulado (móvil vertical y apaisado, y ordenador).
+- Si en el Redmi la partida va más lenta que el reloj al empezar una partida mundial (el contador de fps lo dice).
+- Qué nodos de la página se quedan montados tras la primera pantalla de fin.
 - La ficha de nación en tableta.
 - El coste de dibujo de las etiquetas y de la vista previa de un lote en un móvil real.
 - El estancamiento y el oro parado con personas.

@@ -117,3 +117,47 @@ export class Pacer {
     return this.target > base ? (dt * base) / this.target : dt;
   }
 }
+
+/**
+ * Ritmo de la partida: qué parte de los turnos que tocaban se han jugado.
+ *
+ * La simulación va a 10 turnos por segundo (por la velocidad elegida). Si el
+ * equipo no da para tanto, el juego va más lento en vez de acumular retraso
+ * (bucle de main.js): los fps pueden parecer buenos y la partida ir a medio
+ * gas. Esto lo mide en ventanas de unos segundos para enseñarlo junto al
+ * contador de fps. Solo lee: no toca la simulación.
+ */
+export class GamePace {
+  /**
+   * @param {number} tickMs        lo que dura un turno (ms)
+   * @param {number} [windowTicks] turnos debidos por ventana de medida
+   */
+  constructor(tickMs, windowTicks = 30) {
+    this.tickMs = tickMs;
+    this.window = windowTicks * tickMs;
+    /** La partida que se está midiendo (la pone quien lo usa). */
+    this.game = null;
+    this.reset();
+  }
+
+  reset() {
+    this._due = 0;
+    this._done = 0;
+    /** % del ritmo debido en la última ventana completa (null: aún sin medir). */
+    this.percent = null;
+  }
+
+  /**
+   * @param {number} dueMs  tiempo de juego que tocaba avanzar en este fotograma
+   * @param {number} ticks  turnos que se han jugado en él
+   */
+  note(dueMs, ticks) {
+    this._due += dueMs;
+    this._done += ticks;
+    if (this._due < this.window) return;
+    // (recuperar un turno atrasado puede dar algo más de 100: no es ir «más rápido»)
+    this.percent = Math.min(100, Math.round(((this._done * this.tickMs) / this._due) * 100));
+    this._due = 0;
+    this._done = 0;
+  }
+}

@@ -120,7 +120,7 @@ export const SECTIONS = [
       { key: 'particulas', type: 'seg', label: 'Partículas', desc: 'Chispas de los frentes, humo y restos de las explosiones.', options: [['alta', 'Muchas'], ['normal', 'Normales'], ['baja', 'Pocas']] },
       { key: 'temblor', type: 'toggle', label: 'Temblor y destellos', desc: 'La cámara tiembla y la pantalla destella con las explosiones cercanas.' },
       { key: 'vineta', type: 'toggle', label: 'Viñeta', desc: 'Bordes de la pantalla algo más oscuros para centrar la mirada (en el ordenador).' },
-      { key: 'contadorFps', type: 'toggle', label: 'Contador de fps', desc: 'Los fotogramas por segundo, en una esquina durante la partida.' },
+      { key: 'contadorFps', type: 'toggle', label: 'Contador de fps', desc: 'Los fotogramas por segundo, en una esquina durante la partida. Si el equipo no llega y el juego va más lento, también lo dice.' },
     ],
   },
   {

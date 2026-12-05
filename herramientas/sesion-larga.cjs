@@ -2,6 +2,7 @@
 // «sesión de 30 min sin bloqueos, degradación progresiva ni fuga de memoria»).
 //
 //   node herramientas/sesion-larga.cjs [url] [--min 30] [--perfil movil|pc|todos] [--salida docs/sesion-larga.md]
+//   node herramientas/sesion-larga.cjs --desde docs/sesion-larga.json   (rehace el informe con las medidas guardadas)
 //
 // Necesita Playwright con Chromium y el juego servido desde el código fuente
 // (por defecto http://127.0.0.1:8081/?nocloud=1; vale `node servidor.js 8081`).
@@ -18,9 +19,10 @@
 // en el menú entre partida y partida: si algo se degrada o se queda memoria
 // colgada, sale ahí. Son medidas de esta máquina (Chromium sin interfaz y sin
 // GPU real), no de un teléfono: sirven para comparar antes y después y para
-// cazar fugas, no para saber a cuántos fps va un Redmi.
+// cazar fugas, no para saber a cuántos fps va un Redmi. Las medidas de cada
+// minuto se guardan también en un .json junto al informe.
 const { chromium, devices } = require('playwright');
-const { writeFileSync, mkdirSync } = require('node:fs');
+const { writeFileSync, mkdirSync, readFileSync } = require('node:fs');
 const { join, dirname } = require('node:path');
 const { execSync } = require('node:child_process');
 
@@ -34,6 +36,7 @@ const URL = args[0] && !args[0].startsWith('--') ? args[0] : 'http://127.0.0.1:8
 const MINUTES = Math.max(1, Number(opt('min', 30)) || 30);
 const WHICH = opt('perfil', 'todos');
 const OUT = opt('salida', join(ROOT, 'docs', 'sesion-larga.md'));
+const FROM = opt('desde', '');
 let BUILD = 'desconocida';
 try {
   BUILD = execSync('git rev-parse --short HEAD', { cwd: ROOT }).toString().trim();
@@ -48,6 +51,8 @@ const PROFILES = {
 };
 /** Una tarea así de larga se nota como un tirón (el documento pide respuesta en menos de 100 ms). */
 const STALL_MS = 200;
+/** Margen al comparar el p95 con el presupuesto (un fotograma a tiempo mide 16,7 o 16,8 ms). */
+const BUDGET_SLACK = 1.03;
 const SAMPLE_MS = 50000;
 
 /** Mide `ms` milisegundos seguidos: fotogramas, tareas largas, simulación y dibujo. */
@@ -258,11 +263,11 @@ function slope(points) {
   return den ? num / den : 0;
 }
 
-function report(results, minutes) {
+function report(results, minutes, build = BUILD) {
   const out = [];
   out.push('# Sesión larga: rendimiento y memoria');
   out.push('');
-  out.push(`Generado por \`node herramientas/sesion-larga.cjs\` · compilación \`${BUILD}\` · ${minutes} min seguidos por perfil, a velocidad real, partida tras partida (el «jugador» lo lleva la IA difícil). Chromium sin interfaz en la máquina de desarrollo, sin GPU real: **no es un teléfono**. Sirve para ver si algo se degrada con el tiempo o se queda memoria colgada, y para comparar antes y después; los fps de un móvil de verdad hay que medirlos en el móvil (ajuste «Mostrar fps»).`);
+  out.push(`Generado por \`node herramientas/sesion-larga.cjs\` · compilación \`${build}\` · ${minutes} min seguidos por perfil, a velocidad real, partida tras partida (el «jugador» lo lleva la IA difícil). Chromium sin interfaz en la máquina de desarrollo, sin GPU real: **no es un teléfono**. Sirve para ver si algo se degrada con el tiempo o se queda memoria colgada, y para comparar antes y después; los fps de un móvil de verdad hay que medirlos en el móvil (ajuste «Contador de fps», que también avisa si el juego va más lento que el reloj).`);
   out.push('');
   out.push('Presupuestos del documento: 60 fps en el ordenador (16,7 ms por fotograma) y 30 fps como mínimo en un móvil de gama media (33,3 ms); 30 minutos sin bloqueos, sin degradación progresiva y sin fuga de memoria.');
   out.push('');
@@ -271,7 +276,10 @@ function report(results, minutes) {
     const third = Math.max(1, Math.floor(rows.length / 3));
     const first = rows.slice(0, third);
     const last = rows.slice(-third);
-    const inBudget = rows.filter((x) => x.p95 <= prof.budget).length;
+    // (un fotograma «a tiempo» mide 16,7 o 16,8 ms según caiga el redondeo: se da un 3 % de margen)
+    const inBudget = rows.filter((x) => x.p95 <= prof.budget * BUDGET_SLACK).length;
+    // El primer minuto medido de cada partida: si la tercera arranca como la primera, nada se arrastra
+    const starts = rows.filter((x, i) => i === 0 || rows[i - 1].partida !== x.partida);
     const stalls = rows.filter((x) => x.largasMax >= STALL_MS).length;
     const mem = rows.filter((x) => x.memoria != null).map((x) => [x.min, x.memoria]);
     const menuMem = menus.filter((x) => x.memoria != null && x.como !== 'recarga');
@@ -282,6 +290,7 @@ function report(results, minutes) {
     out.push(`- **Bloqueos:** ${stalls} de ${rows.length} minutos con alguna tarea de ${STALL_MS} ms o más (la más larga de la sesión, ${Math.max(...rows.map((x) => x.largasMax))} ms).`);
     out.push(`- **Degradación:** p95 del primer tercio ${n1(median(first.map((x) => x.p95)))} ms → último tercio ${n1(median(last.map((x) => x.p95)))} ms; fps ${n1(median(first.map((x) => x.fps)))} → ${n1(median(last.map((x) => x.fps)))}. (Cada partida pesa más según avanza; lo que importa es que una partida nueva vuelva a empezar ligera: se ve en la tabla.)`);
     out.push(`- **Memoria** (tras recoger la basura): de ${n1(mem[0]?.[1])} MB en el minuto 1 a ${n1(mem[mem.length - 1]?.[1])} MB en el ${rows.length}; máximo ${n1(Math.max(...mem.map((x) => x[1])))} MB; tendencia ${n1(slope(mem))} MB por minuto. En el menú, entre partidas: ${menuMem.map((x) => `${n1(x.memoria)} MB`).join(' → ') || '—'}${menus.some((x) => x.como === 'recarga') ? ' (alguna vuelta al menú fue recargando la página: no cuenta)' : ''}.`);
+    if (starts.length > 1) out.push(`- **Arranque de cada partida** (su primer minuto medido): ${starts.map((x) => `${x.fps} fps`).join(' → ')}; p95 ${starts.map((x) => `${n1(x.p95)} ms`).join(' → ')}; memoria ${starts.map((x) => `${n1(x.memoria)} MB`).join(' → ')}; nodos de la página ${starts.map((x) => x.nodos).join(' → ')}.`);
     out.push(`- **Partidas jugadas:** ${r.games}${r.brain ? '' : ' (sin IA para el «jugador»: no se pudo cargar)'}. Errores de la página: ${r.errors.length ? r.errors.slice(0, 5).join(' · ') : 'ninguno'}.`);
     out.push('');
     out.push('| Min | Partida (su minuto) | fps | fotograma p50 / p95 / p99 (ms) | peor fotograma | tareas largas (máx.) | simulación p95 | dibujo p95 | ritmo | memoria (MB) | nodos | naciones vivas | edificios | barcos |');
@@ -294,9 +303,26 @@ function report(results, minutes) {
   return out.join('\n') + '\n';
 }
 
-module.exports = { PROFILES, sample, snapshot, startGame, toMenu, report };
+module.exports = { PROFILES, sample, snapshot, startGame, toMenu, report, pack, unpack };
 
-if (require.main === module) (async () => {
+/** Las medidas, tal cual, para rehacer el informe o compararlo con otra pasada. */
+function pack(results, minutes, build) {
+  const perfiles = results.map((r) => {
+    const perfil = Object.keys(PROFILES).find((k) => PROFILES[k].name === r.prof.name) || r.prof.name;
+    return { perfil, filas: r.rows, menus: r.menus, errores: r.errors, ia: !!r.brain, partidas: r.games };
+  });
+  return { compilacion: build, minutos: minutes, perfiles };
+}
+function unpack(data) {
+  return data.perfiles.map((p) => ({ prof: PROFILES[p.perfil] || { name: p.perfil, budget: 33.3 }, rows: p.filas, menus: p.menus || [], errors: p.errores || [], brain: p.ia !== false, games: p.partidas }));
+}
+
+if (require.main === module && FROM) {
+  const data = JSON.parse(readFileSync(FROM, 'utf8'));
+  const text = report(unpack(data), data.minutos, data.compilacion);
+  writeFileSync(OUT, text);
+  console.log(text);
+} else if (require.main === module) (async () => {
   const which = WHICH === 'todos' ? ['movil', 'pc'] : [WHICH];
   const results = [];
   for (const k of which) {
@@ -306,6 +332,7 @@ if (require.main === module) (async () => {
   const text = report(results, MINUTES);
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, text);
+  writeFileSync(OUT.replace(/\.md$/, '') + '.json', JSON.stringify(pack(results, MINUTES, BUILD), null, 1) + '\n');
   console.log(text);
 })().catch((e) => {
   console.error('FALLO', e);
