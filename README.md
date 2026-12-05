@@ -11,6 +11,36 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Leer las tropas de un rival en el móvil (5-dic-2026).**
+
+Sexta entrega del pulido (documento de gameplay, P0). Solo interfaz y dibujo:
+la simulación no cambia.
+
+- **Ficha de nación compacta.** En el móvil (y en pantallas pequeñas) la ficha
+  que se abre con la pulsación larga sale recogida en una línea —bandera,
+  nombre, relación y tropas—: 350 × 48 px en vez de 350 × 396, así que ya no
+  tapa media pantalla. Tocarla (o su flecha) la despliega con todo lo de antes;
+  al elegir otra nación conserva cómo estaba. En el ordenador no cambia. Es la
+  misma ficha (`#panel-nacion`, `ui.openNation`), no un segundo sistema.
+- **Cifra exacta al desplegar.** Recogida, las tropas van abreviadas (12.3k);
+  desplegada, exactas con los millares separados (12 345). Si el dato faltara
+  se dice «No disponible», nunca un 0 (`formatExact`, `fmtTroopsExact` y
+  `fmtTroopsKnown` en `src/format.js`).
+- **Que se sepa que existe.** En pantallas táctiles, a los 20 s de partida:
+  «Mantén pulsada otra nación para ver sus tropas». Sale en las tres primeras
+  partidas del dispositivo o hasta que se usa una vez; respeta el ajuste de
+  consejos. La guía lo cuenta también. El toque sigue siendo «atacar».
+- **Los trozos sueltos grandes llevan nombre y tropas.** Antes solo el trozo
+  más ancho de cada nación llevaba el rótulo y los demás, una bandera: si el
+  rótulo quedaba lejos o fuera de pantalla no se sabía cuántas tropas tenía ese
+  rival. Ahora los trozos que se ven grandes (radio de 24 px o más) llevan
+  nombre y tropas, los mayores primero y hasta 6 por pantalla, con el mismo
+  antisolape; los pequeños, y los que no caben, siguen con su bandera. La
+  imagen del nombre es la del rótulo principal, a escala: no se dibuja otra.
+- **Arreglos de paso.** El trozo del nombre ya no repite bandera en países de
+  dos celdas de fondo (y el mayor se quedaba sin nada); y en el móvil apaisado
+  la ficha desplegada ya no se sale por abajo ni tapa los controles.
+
 **Memoria y descarga: mapas grandes en móviles y actualizaciones ligeras (5-dic-2026).**
 
 Quinta entrega del pulido. Las reglas no cambian y la simulación da exactamente

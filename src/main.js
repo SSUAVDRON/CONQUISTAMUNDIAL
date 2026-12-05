@@ -455,6 +455,7 @@ function warnLowMemory(game) {
 
 function enterGame(game) {
   warnLowMemory(game);
+  ui.lookHint = TOUCH && lookHintCount() < LOOK_TIMES;
   const small = TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
   // En el ordenador, del ancho del panel de la izquierda (va justo encima)
   const desk = document.getElementById('hud').classList.contains('escritorio');
@@ -2646,8 +2647,31 @@ document.getElementById('aviso-auto').addEventListener('click', () => {
 });
 document.getElementById('btn-mi-nacion').addEventListener('click', centerOnHuman);
 
+/**
+ * Pista de la pulsación larga (táctil): «mantén pulsada otra nación para ver
+ * sus tropas». Sale en las tres primeras partidas de este dispositivo, o
+ * hasta que se usa una vez. Es una ayuda de este navegador, no del perfil.
+ */
+const LOOK_KEY = 'trinchera.pista.mirar';
+const LOOK_TIMES = 3;
+function lookHintCount() {
+  try {
+    return Number(localStorage.getItem(LOOK_KEY)) || 0;
+  } catch {
+    return LOOK_TIMES; // sin almacenamiento no se puede recordar: mejor no repetirla siempre
+  }
+}
+function setLookHintCount(n) {
+  try {
+    localStorage.setItem(LOOK_KEY, String(n));
+  } catch {
+    /* sin almacenamiento */
+  }
+}
+
 function openNation(id) {
-  ui.openNation(id);
+  // En pantallas pequeñas, recogida: una línea que no tapa el mapa (se despliega al tocarla)
+  ui.openNation(id, { compact: TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500 });
   ui.update(state.game, state.human, state.ratio, state.buildMode);
 }
 
@@ -2977,8 +3001,12 @@ const input = new Input(canvas, camera, {
     // Clic derecho / pulsación larga sobre otra nación: abrir su ficha
     const tile = tileAt(sx, sy);
     const owner = tile >= 0 ? state.game.owner[tile] : 0;
-    if (owner && owner !== state.human.id) openNation(owner);
-    else ui.closeNation();
+    if (owner && owner !== state.human.id) {
+      openNation(owner);
+      // Ya sabe mirar sin atacar: la pista no vuelve a salir
+      if (ui.lookHint || lookHintCount() < LOOK_TIMES) setLookHintCount(LOOK_TIMES);
+      ui.lookHint = false;
+    } else ui.closeNation();
   },
   onEscape() {
     // Escape: primero cancela lo que haya abierto (construir, ficha, desarrollo); si no hay nada, el menú
@@ -3096,6 +3124,7 @@ ui.on({
   },
   onBreakAlliance: (id) => humanIntent({ type: 'breakAlliance', targetId: id }),
   onDonate: (id, resource) => humanIntent({ type: 'donate', targetId: id, resource, ratio: state.ratio }),
+  onLookHint: () => setLookHintCount(lookHintCount() + 1),
   onEmoji: (id, emoji) => humanIntent({ type: 'emoji', targetId: id, emoji }),
   onRespondAlliance: (fromId, accept) => humanIntent({ type: 'respondAlliance', fromId, accept }),
   onCancelAttack: (targetId) => humanIntent({ type: 'cancelAttack', targetId }),

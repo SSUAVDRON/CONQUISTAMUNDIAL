@@ -84,6 +84,12 @@ const SPAWN_C = MECH.startingCenterOffset + 0.5;
 // más; alejado no se ven (tú, otros jugadores y aliados, siempre)
 // o con la cámara cerca (píxeles por casilla del mundo de 2000×1000)
 const BOT_LABEL_R = 26;
+// Trozos sueltos de una nación: con este radio en pantalla (px) llevan nombre
+// y tropas en vez de solo la bandera; como mucho SECOND_LABELS por pantalla
+const SECOND_LABEL_R = 24;
+const SECOND_LABELS = 6;
+// Dónde buscar el trozo del nombre en la rejilla de los trozos (ver _findExclaves)
+const NAMED_NEAR = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]];
 const COLONY_LABEL_R = 30;
 const BOT_LABEL_ZOOM = 6;
 const COLONY_LABEL_ZOOM = 8;
@@ -1455,6 +1461,7 @@ export class Renderer {
    */
   _findExclaves(W, H, F) {
     const out = [];
+    const prev = this.exclaves || [];
     this.exclaves = out;
     if (this.game.phase === 'spawn') return;
     const own = this._lbOwner;
@@ -1518,9 +1525,22 @@ export class Renderer {
       let named = list[0][3];
       const cell = at && o < at.length ? at[o] : -1;
       if (cell >= 0) {
-        const c = (((cell / W) | 0) >> 1) * W2 + ((cell % W) >> 1);
-        const cid = comp[c];
-        if (cid >= 0 && list.some((it) => it[3] === cid)) named = cid;
+        // (los trozos se cuentan con una celda de cada 2×2: si la del nombre
+        // no es justo la muestreada y esa es de otro —países de dos celdas de
+        // fondo—, vale la muestra vecina que sí es suya. Antes ese trozo
+        // llevaba nombre y bandera, y el mayor, nada)
+        const cx = (cell % W) >> 1;
+        const cy = ((cell / W) | 0) >> 1;
+        for (const [dx, dy] of NAMED_NEAR) {
+          const x = cx + dx;
+          const y = cy + dy;
+          if (x < 0 || y < 0 || x >= W2 || y >= H2) continue;
+          const cid = comp[y * W2 + x];
+          if (cid >= 0 && list.some((it) => it[3] === cid)) {
+            named = cid;
+            break;
+          }
+        }
       }
       // Los demás (como mucho 8, los mayores), su bandera
       let flags = 0;
@@ -1528,7 +1548,16 @@ export class Renderer {
         const [cell, bd, size, cid] = list[i];
         if (cid === named || size < 3 || bd < 2 || cell < 0) continue;
         flags++;
-        out.push({ player: players[o], x: (cell % W) * F + F / 2, y: Math.floor(cell / W) * F + F / 2, r: bd * F });
+        const X = { player: players[o], x: (cell % W) * F + F / 2, y: Math.floor(cell / W) * F + F / 2, r: bd * F, named: false, alpha: 0 };
+        // Si este trozo ya llevaba su nombre (ver _drawLabels), lo conserva sin parpadear
+        for (const P of prev) {
+          if (P.player === X.player && P.named && Math.abs(P.x - X.x) + Math.abs(P.y - X.y) < Math.max(24, X.r * 2)) {
+            X.named = true;
+            X.alpha = P.alpha;
+            break;
+          }
+        }
+        out.push(X);
       }
     }
   }
@@ -4244,6 +4273,7 @@ export class Renderer {
   _drawLabels() {
     this._glideLabels();
     const { ctx, camera } = this;
+    const frame = (this._labelFrame = (this._labelFrame || 0) + 1);
     // ¿Cambia el zoom en este fotograma? (zoom suave, vuelo o pellizco)
     const zooming = !!(camera.zoomTarget || camera.tween || this._lastZoom !== camera.zoom);
     this._lastZoom = camera.zoom;
@@ -4356,6 +4386,8 @@ export class Renderer {
         }
       }
       if (!N) N = this._nameSprite(p, size, me, allied, traitor, player);
+      // (para los trozos sueltos: la imagen del nombre ya está al día en este fotograma)
+      N.frame = frame;
       const ds2 = zooming && L.s2 ? L.s2 : s2;
       if (!zooming) L.s2 = s2;
       // Caja que ocupa (icono + nombre + tropas) para no pisar otros nombres
@@ -4410,9 +4442,41 @@ export class Renderer {
       if (L.alpha < 1) ctx.globalAlpha = 1;
     }
     for (const L of order) if (!L.shown && !L.fading) L.alpha = 0;
-    // Trozos sueltos de cada nación: su bandera, si se ven y hay sitio
+    // Trozos sueltos de cada nación. Los que se ven grandes llevan su nombre y
+    // sus tropas (el rótulo principal puede estar lejos o fuera de pantalla, y
+    // en el móvil no se sabía cuántas tropas tenía ese rival): los mayores
+    // primero, hasta SECOND_LABELS, con el mismo antisolape. El resto, y los
+    // que no caben, su bandera.
+    const big = (this._secondList ??= []);
+    big.length = 0;
+    if (!spawnPhase) {
+      const names = this.options.names;
+      for (const X of this.exclaves) {
+        const p = X.player;
+        X.sx = NaN;
+        if (!p.alive) continue;
+        const [sx, sy] = camera.worldToScreen(X.x, X.y);
+        if (sx < -20 || sy < -20 || sx > camera.viewW + 20 || sy > camera.viewH + 20) continue;
+        X.sx = sx;
+        X.sy = sy;
+        X.rp = X.r * camera.zoom;
+        const was = X.named;
+        X.named = false;
+        // (tu nación no: tus tropas ya están en la barra de arriba)
+        if (p === human || X.rp < SECOND_LABEL_R * (was ? 0.85 : 1)) continue;
+        // Ajuste «Nombres de los países»: lo mismo que para el rótulo principal
+        if (!p.isHuman && !(human && human.allies.has(p.id)) && (names === 'jugadores' || (names === 'grandes' && !this._bigNations().has(p)))) continue;
+        X.was = was;
+        big.push(X);
+      }
+      big.sort((a, b) => b.rp * (b.was ? 1.3 : 1) - a.rp * (a.was ? 1.3 : 1));
+      for (let i = 0, n = 0; i < big.length && n < SECOND_LABELS; i++) {
+        if (this._drawSecondLabel(big[i], frame, zooming, fadeStep, boxes, hits)) n++;
+      }
+    }
     for (const X of this.exclaves) {
-      if (!X.player.alive) continue;
+      if (!X.player.alive || X.named) continue;
+      X.alpha = 0;
       const [sx, sy] = camera.worldToScreen(X.x, X.y);
       if (sx < -20 || sy < -20 || sx > camera.viewW + 20 || sy > camera.viewH + 20) continue;
       const rp = X.r * camera.zoom;
@@ -4429,6 +4493,60 @@ export class Renderer {
       boxes.push(x0, y0, x1, y1);
       ctx.drawImage(e, Math.round(x0), Math.round(y0), e.w, e.h);
     }
+  }
+
+  /**
+   * Nombre y tropas de un trozo suelto `X` (ver _findExclaves), más pequeños
+   * que los del rótulo principal. Devuelve si se ha dibujado (si pisa otro
+   * rótulo, no: se queda con su bandera). La imagen del nombre es la misma
+   * del rótulo principal, a escala (una sola por nación: si se hiciera otra
+   * de otro tamaño, las dos se rehacían en cada fotograma); solo cuando el
+   * principal no se dibuja se hace a su tamaño.
+   */
+  _drawSecondLabel(X, frame, zooming, fadeStep, boxes, hits) {
+    const { ctx, game } = this;
+    const p = X.player;
+    const human = game.human;
+    const allied = !!human && human.allies.has(p.id);
+    const player = !!p.isHuman;
+    const rp = X.rp;
+    const len = Math.max(4, p.name.length + (allied ? 2 : 0));
+    // Lo que cabe dentro del trozo, con un mínimo legible
+    let size = Math.min(rp * 0.5, (rp * 2.4) / len, 18);
+    size = Math.round(Math.max(size, 10));
+    const e = this._labelEntry(p).name;
+    const reuse = e.canvas && e.size && (zooming || e.frame === frame);
+    const N = reuse ? e : this._nameSprite(p, size, false, allied, game.isTraitor(p), player);
+    // (otro trozo de la misma nación en este fotograma usa esta misma imagen, a escala)
+    N.frame = frame;
+    const k = size / N.size;
+    const s2 = Math.round(size * 0.78);
+    const sx = X.sx;
+    const sy = X.sy;
+    const w = N.w * k;
+    const x0 = sx - w / 2 - N.iconW * k - 2;
+    const x1 = sx + w / 2 + 2;
+    const y0 = sy - size * 0.95;
+    const y1 = sy + size * 0.6 + s2 * 0.6;
+    // El que ya se veía solo se quita si el choque es claro (sin turnarse en el límite)
+    const m = X.was ? -0.12 : 0.08;
+    const mx = (x1 - x0) * m;
+    const my = (y1 - y0) * m;
+    for (let i = 0; i < boxes.length; i += 4) {
+      if (x0 - mx < boxes[i + 2] && x1 + mx > boxes[i] && y0 - my < boxes[i + 3] && y1 + my > boxes[i + 1]) return false;
+    }
+    boxes.push(x0, y0, x1, y1);
+    // (se puede tocar, como el rótulo principal: ver labelAt)
+    hits.push(X, x0, y0, x1, y1);
+    X.named = true;
+    X.alpha = Math.min(1, (X.alpha || 0) + fadeStep);
+    if (X.alpha < 1) ctx.globalAlpha = X.alpha;
+    const d = this.dpr;
+    if (k === 1) ctx.drawImage(N.canvas, Math.round((sx - N.tx) * d) / d, Math.round((sy - size * 0.35 - N.ty) * d) / d, N.canvas.width / d, N.canvas.height / d);
+    else ctx.drawImage(N.canvas, sx - N.tx * k, sy - size * 0.35 - N.ty * k, (N.canvas.width / d) * k, (N.canvas.height / d) * k);
+    this._drawTroops(formatTroops(this._smoothed(p, p.troops)), sx, sy + size * 0.6, s2, false);
+    if (X.alpha < 1) ctx.globalAlpha = 1;
+    return true;
   }
 
   /**

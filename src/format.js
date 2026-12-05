@@ -39,6 +39,30 @@ export function fmtTroops(n) {
   return formatNumber(n / TROOP_SCALE);
 }
 
+/** Lo que se enseña cuando un dato no se conoce (nunca un 0 que parezca cierto). */
+export const NO_DATA = 'No disponible';
+
+/**
+ * Entero exacto, con los millares separados por un espacio fino a partir de
+ * cinco cifras (12 345; 9999 va junto, como manda la norma): la cifra entera
+ * que las abreviadas (12.3k) redondean.
+ */
+export function formatExact(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  const s = String(v);
+  return s.length < 5 ? s : s.replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+}
+
+/** Tropas de una nación, exactas (la cifra en pantalla, ÷ TROOP_SCALE); «No disponible» si falta el dato. */
+export function fmtTroopsExact(n) {
+  return Number.isFinite(n) ? formatExact(n / TROOP_SCALE) : NO_DATA;
+}
+
+/** Tropas de una nación, abreviadas; «No disponible» (nunca 0) si falta el dato. */
+export function fmtTroopsKnown(n) {
+  return Number.isFinite(n) ? fmtTroops(n) : NO_DATA;
+}
+
 /**
  * Lo que enseña el HUD en un turno: la reserva de soldados y el próximo envío
  * (unidades internas). Las dos cifras salen del mismo valor, el del último

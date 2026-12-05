@@ -3,7 +3,7 @@
 import { GUIDED_ORDER, NORMAL_ORDER, ObjectiveTracker, objectiveDetail, objectiveProgress, objectiveText, OBJECTIVES } from './objetivos.js';
 import { BUILDINGS, BUILD_GROUPS, CONFIG, EMOJIS, RES, TERRAIN_NAMES, TICK_MS, UNLOCK_LEVEL } from './config.js';
 import { rgbToCss } from './colors.js';
-import { fmtTroops, fmtTroopsCount, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
+import { fmtTroops, fmtTroopsCount, fmtTroopsExact, fmtTroopsKnown, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
 import { drawBuildingReal, drawEmblem, drawFlag, flagCss, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { drawGroupIcon, drawPadlock } from './arte-grupos.js';
@@ -285,6 +285,12 @@ export class UI {
     this.nationId = 0;
     this._breakArmedUntil = 0;
     $('pn-cerrar').addEventListener('click', () => this.closeNation());
+    // Ficha compacta (móvil): tocar la cabecera, o su botón, la despliega o la recoge
+    this.nationCompact = false;
+    $('pn-cabecera').addEventListener('click', (e) => {
+      if (!$('panel-nacion').classList.contains('plegable') || e.target.closest('#pn-cerrar')) return;
+      this._setNationCompact(!this.nationCompact);
+    });
     $('pn-alianza').addEventListener('click', () => {
       const id = this.nationId;
       if (!id) return;
@@ -890,6 +896,7 @@ export class UI {
     this._bindObjective();
     this._fullSince = 0;
     this._idleSince = 0;
+    this._lookSince = 0;
     cerrarDialogos();
     $('hud').hidden = false;
     $('fin').hidden = true;
@@ -912,10 +919,28 @@ export class UI {
 
   // ------------------------------------------------------------- diplomacia
 
-  openNation(id) {
+  /**
+   * Abre la ficha de la nación `id`. Con `compact` (pantallas pequeñas) sale
+   * recogida: una línea con bandera, nombre, relación y tropas que apenas tapa
+   * el mapa, y se despliega al tocarla. Si ya había una abierta, la nueva
+   * hereda cómo estaba (quien la tenía desplegada está comparando naciones).
+   */
+  openNation(id, { compact = false } = {}) {
+    const panel = $('panel-nacion');
+    const open = this.nationId !== 0 && !panel.hidden && !panel._salida;
     this.nationId = id;
     this._breakArmedUntil = 0;
-    mostrar($('panel-nacion'), { x: 12, y: 0 });
+    panel.classList.toggle('plegable', compact);
+    this._setNationCompact(compact && (open ? this.nationCompact : true));
+    mostrar(panel, { x: 12, y: 0 });
+  }
+
+  _setNationCompact(compact) {
+    this.nationCompact = compact;
+    $('panel-nacion').classList.toggle('compacta', compact);
+    const more = $('pn-mas');
+    more.setAttribute('aria-expanded', String(!compact));
+    more.setAttribute('aria-label', compact ? 'Ver más' : 'Ver menos');
   }
 
   closeNation() {
@@ -940,7 +965,12 @@ export class UI {
       swatch.style.cssText = `background:${rgbToCss(p.color)}`;
     }
     $('pn-nombre').textContent = p.name;
-    $('pn-tropas').textContent = fmtTroops(p.troops);
+    // Exactas en la ficha desplegada; abreviadas en la compacta (y «No
+    // disponible», nunca un 0, si el dato faltara)
+    $('pn-tropas').textContent = fmtTroopsExact(p.troops);
+    const mini = fmtTroopsKnown(p.troops);
+    $('pn-mini-tropas').textContent = mini;
+    $('pn-mini').setAttribute('aria-label', `Tropas: ${mini}`);
     $('pn-terr').textContent = formatShare(p.tiles, game.map.landCount);
     // (doc-2.9) Lo que te llevarías de su oro si la eliminas
     $('pn-botin').textContent = `~${formatNumber(Math.floor(Math.max(0, p.gold) * CONFIG.lootShare))}`;
@@ -2418,6 +2448,18 @@ export class UI {
       this.pushEvent({ text: `💡 ${text}`, kind: 'warn', tick: game.ticks });
       return true;
     };
+    // (táctil) Mirar sin atacar: la pulsación larga no se descubre sola. A los
+    // 20 s de partida, una vez, mientras no se haya usado (lo decide main.js
+    // con `lookHint`: unas pocas partidas, o hasta que se use)
+    if (this.lookHint) {
+      this._lookSince ||= now;
+      if (now - this._lookSince > 20000 && say('mirar', 'Mantén pulsada otra nación para ver su ficha y sus tropas sin atacarla', Infinity)) {
+        this._hint('Mantén pulsada otra nación para ver sus tropas', 'info');
+        this.lookHint = false;
+        this.handlers.onLookHint?.();
+        return;
+      }
+    }
     const max = h.maxTroops();
     const pop = h.population();
     this._fullSince = pop >= max * 0.97 ? this._fullSince || now : 0;

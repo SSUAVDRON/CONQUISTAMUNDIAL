@@ -326,6 +326,28 @@ button:disabled, button.principal:disabled { opacity: 0.55; cursor: default; fil
 #panel-nacion .cabecera { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
 #pn-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cerrar { margin-left: auto; padding: 2px 8px; flex: none; }
+/* Ficha compacta (móvil): solo la cabecera, con las tropas; el botón la despliega */
+.pn-mini { display: none; align-items: center; gap: 4px; flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.pn-mini svg { width: 15px; height: 15px; color: var(--texto-suave); }
+.pn-mini b { font-size: 15px; font-weight: 700; }
+.pn-mas { display: none; flex: none; width: 34px; height: 34px; padding: 0; place-items: center; }
+.pn-mas svg { width: 16px; height: 16px; transition: transform 0.15s; }
+#panel-nacion.plegable .pn-mas { display: grid; }
+#panel-nacion.plegable .pn-mas[aria-expanded="true"] svg { transform: rotate(180deg); }
+#panel-nacion.plegable .cerrar { margin-left: 0; width: 34px; height: 34px; padding: 0; }
+#panel-nacion.plegable .pn-mas { margin-left: auto; }
+#panel-nacion.compacta { padding: 6px 8px 6px 10px; align-self: stretch; }
+#panel-nacion.compacta .cabecera { margin-bottom: 0; cursor: pointer; }
+#panel-nacion.compacta .pn-mini { display: flex; }
+#panel-nacion.compacta .pn-mas { margin-left: 0; }
+#panel-nacion.compacta #pn-detalle { display: none; }
+#panel-nacion.compacta #pn-nombre { flex: 0 1 auto; }
+/* Desplegada en pantallas pequeñas: no pasa por encima de los controles de
+   abajo (en apaisado se salía de la pantalla); lo que no cabe, se desliza */
+#panel-nacion.plegable #pn-detalle { max-height: calc(100vh - 330px); max-height: calc(100dvh - 330px); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 500px) {
+  #panel-nacion.plegable #pn-detalle { max-height: calc(100vh - 205px); max-height: calc(100dvh - 205px); }
+}
 .chip {
   flex: none;
   padding: 1px 8px;
