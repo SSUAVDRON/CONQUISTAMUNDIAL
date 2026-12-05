@@ -11,6 +11,40 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Gestor de edificios, puestos en línea y oro restante (5-dic-2026).**
+
+Octava entrega, primera parte: lo que quedaba del documento de gameplay sobre
+construir (especificación 03) después de los lotes. Usa las mismas órdenes
+(`buildBatch` y `upgradeBatch`), así que la versión de reglas no cambia.
+
+- **Pestaña «Edificios» en «Desarrollo»** (botón de la barra o tecla I). Una
+  fila por tipo de edificio que tienes: cuántos, cuántos de cada nivel, cuántos
+  en obras, lo que da cada uno y lo que cuesta subir un nivel. **«Ver»** cierra
+  la ventana y lleva la cámara al siguiente de ese tipo (tocar un nivel va a
+  los de ese nivel). **«Mejorar ×N»** sube un nivel a los N de nivel más bajo
+  con una sola orden y enseña el coste real antes; pide un segundo toque
+  («Confirmar») para no gastar por error. La cantidad (×1 · ×5 · ×10 · ×25 ·
+  Máx) se elige arriba; si el oro no llega para todos, el botón dice para
+  cuántos da, y si no llega para ninguno, cuánto falta. El silo se mejora de
+  uno en uno, como en el mapa. El resumen es una función pura
+  (`buildingSummary` en `src/gestor.js`) que usa el mismo plan de precios que
+  el motor.
+- **Puestos defensivos en línea.** Con un puesto elegido y más de uno a la
+  vez, la franja ofrece **«En línea»**: tocas un extremo, tocas el otro y los
+  puestos se reparten a distancias iguales entre los dos, para cubrir una
+  frontera. Nunca quedan más juntos de lo que deja el juego (en una línea corta
+  caben menos y se dice), cada uno va a la casilla tuya libre más cercana a su
+  punto y el que no tiene hueco se salta (`lineSites` en `src/lote.js`). Se ve
+  la línea y el círculo de cada puesto antes de confirmar.
+- **Oro que te queda.** La propuesta de un lote dice, además del coste, el oro
+  que te quedará después («Te quedan 6.13M»), tanto al construir como al
+  mejorar.
+
+Pruebas: tres nuevas en `tests/lote.test.js` (la línea, el resumen del gestor
+contra lo que cobra la orden y el HTML de la pestaña) y las de la franja
+ampliadas; 542 en total. Comprobado en el navegador en móvil vertical,
+apaisado y ordenador.
+
 **Construir y mejorar en lote (5-dic-2026, `doc-2.13`).**
 
 Séptima entrega del pulido (documento de gameplay, P0). Levantar cinco ciudades

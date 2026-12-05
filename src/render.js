@@ -4092,10 +4092,35 @@ export class Renderer {
     const map = game.map;
     const kind = batch.kind;
     const tiles = batch.tiles;
-    if (!BUILDINGS[kind] || !tiles || !tiles.length) return;
+    if (!BUILDINGS[kind] || !tiles) return;
     const size = Math.max(18, this._buildingSize());
     const up = batch.mode === 'upgrade';
     const color = '#5fd38d';
+    // En línea (puestos): el extremo marcado y, ya con el otro, el trazo entre los dos
+    if (batch.from >= 0) {
+      const [ax, ay] = camera.worldToScreen(map.x(batch.from) + 0.5, map.y(batch.from) + 0.5);
+      if (batch.tile >= 0) {
+        const [bx, by] = camera.worldToScreen(map.x(batch.tile) + 0.5, map.y(batch.tile) + 0.5);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.setLineDash([7, 6]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(160, 205, 255, 0.85)';
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      for (const [x, y] of batch.tile >= 0 ? [[ax, ay], camera.worldToScreen(map.x(batch.tile) + 0.5, map.y(batch.tile) + 0.5)] : [[ax, ay]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(160, 205, 255, 0.95)';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#0b1320';
+        ctx.stroke();
+      }
+    }
+    if (!tiles.length) return;
     const pts = [];
     for (const t of tiles) {
       const [sx, sy] = camera.worldToScreen(map.x(t) + 0.5, map.y(t) + 0.5);

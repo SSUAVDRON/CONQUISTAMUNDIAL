@@ -85,12 +85,12 @@ export class FichaUI {
         return;
       }
       // Construir en lote: cantidad, «Mejorar ×N» y «Confirmar»
-      const lot = e.target.closest('[data-lote], [data-lote-mejorar], [data-lote-ok]');
+      const lot = e.target.closest('[data-lote], [data-lote-mejorar], [data-lote-linea], [data-lote-ok]');
       if (lot) {
         if (lot.disabled) return;
         this._at = 0;
         if (lot.hasAttribute('data-lote')) onBatch?.('size', lot.dataset.lote);
-        else onBatch?.(lot.hasAttribute('data-lote-ok') ? 'confirm' : 'upgrade');
+        else onBatch?.(lot.hasAttribute('data-lote-ok') ? 'confirm' : lot.hasAttribute('data-lote-linea') ? 'line' : 'upgrade');
         return;
       }
       if (e.target.closest('[data-cancelar]')) onCancel?.(this.cur && this.cur.kind);
@@ -355,12 +355,16 @@ export class FichaUI {
       if (P) {
         name = P.mode === 'upgrade' ? `Mejorar ${many(P.count)}` : many(P.count);
         name = name.charAt(0).toUpperCase() + name.slice(1);
-        sub = P.note || (P.mode === 'upgrade' ? 'Suben un nivel, del más bajo al más alto' : 'Toca otro punto para moverlas de sitio');
+        // Qué pasa (si son menos de los pedidos) y el oro que te queda después
+        const left = P.ok && Number.isFinite(P.left) ? `e quedan ${formatNumber(Math.max(0, Math.floor(P.left)))}` : '';
+        const how = P.mode === 'upgrade' ? 'Suben un nivel' : 'Otro toque los mueve';
+        sub = P.note ? (left ? `${P.note} · t${left}` : P.note) : left ? `T${left} · ${how.charAt(0).toLowerCase()}${how.slice(1)}` : how;
         price = formatNumber(P.total);
         bad = !P.ok;
       } else if (L.n !== 1) {
         if (L.reason) sub = L.reason;
         else if (!L.units) sub = `Te faltan ${formatNumber(L.missing)} de oro`;
+        else if (L.line && L.line.on) sub = L.line.from ? 'Ahora toca el otro extremo de la línea' : `Toca un extremo de la línea (hasta ${L.units})`;
         else sub = L.units < L.want && L.n !== 'max' ? `El oro da para ${L.units} de ${L.want}: toca dónde` : `Toca dónde: se reparten ${L.units} alrededor`;
         bad = !!L.reason || !L.units;
         price = L.units ? `×${L.units} · ${formatNumber(L.total)}` : price;
@@ -370,8 +374,10 @@ export class FichaUI {
       const up = L.n !== 1 && L.upgradable
         ? `<button type="button" class="lote-mejorar" data-lote-mejorar aria-pressed="${!!(P && P.mode === 'upgrade')}"${L.upN ? '' : ' disabled'} title="Sube un nivel a los que ya tienes, del nivel más bajo al más alto">Mejorar ×${L.upN || Math.min(L.upgradable, L.want)}</button>`
         : '';
+      // Los puestos defensivos, también en línea (entre dos toques)
+      const line = L.line ? `<button type="button" class="lote-linea" data-lote-linea aria-pressed="${!!L.line.on}" title="Los reparte en línea entre dos toques, para cubrir una frontera">En línea</button>` : '';
       const okBtn = P ? `<button type="button" class="dock-confirmar" data-lote-ok${P.ok ? '' : ' disabled'}>Confirmar · ${formatNumber(P.total)} de oro</button>` : '';
-      lote = `<div class="dock-lote" role="group" aria-label="Cuántos a la vez">${chips}${up}</div>${okBtn}`;
+      lote = `<div class="dock-lote" role="group" aria-label="Cuántos a la vez">${chips}${line}${up}</div>${okBtn}`;
     }
     return `
       <div class="dock-fila">

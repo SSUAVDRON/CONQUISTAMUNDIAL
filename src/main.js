@@ -35,7 +35,7 @@ import { clearSession, loadSession, saveSession, touchSession } from './reentrad
 import { COUNTDOWN_MS, MIN_HUMANS, NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
 import { PUBLIC_CLAIM_MS, PUBLIC_CUTOFF_MS, lobbyFromId, publicCounts, publicInfo, publicSettings } from './publicas.js';
 import { MECH_VERSION, PROFILES, startOffsets } from './mecanicas.js';
-import { BATCH_NAMES, BATCH_SIZES, batchCount, batchable, spreadSites } from './lote.js';
+import { BATCH_NAMES, BATCH_SIZES, batchCount, batchable, lineSites, spreadSites } from './lote.js';
 import { Diagnostico } from './diagnostico.js';
 
 /** ?diag=1: diagnóstico local de la partida (src/diagnostico.js). */
@@ -99,8 +99,9 @@ const state = {
   buildFail: null,
   buildMode: null,
   // Construir en lote: la cantidad elegida (1, 5, 10, 25 o 'max'), la
-  // propuesta fijada con un toque (a falta de «Confirmar») y la que sigue al ratón
-  batch: { n: 1, plan: null, hover: null },
+  // propuesta fijada con un toque (a falta de «Confirmar») y la que sigue al ratón.
+  // `line`: los puestos defensivos, en línea entre dos toques (`a`: el primero)
+  batch: { n: 1, plan: null, hover: null, line: false, a: -1 },
   endShown: false,
   defeatShown: false,
   recorded: false,
@@ -368,7 +369,7 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
   applySettings();
   state.acc = 0;
   state.buildMode = null;
-  state.batch = { n: 1, plan: null, hover: null };
+  state.batch = { n: 1, plan: null, hover: null, line: false, a: -1 };
   state.drag = null;
   state.buildFail = null;
   state.endShown = false;
@@ -2824,8 +2825,19 @@ function placeBuilding(tile, { keep = false } = {}) {
   // En lote: el toque no construye, propone el reparto alrededor (se ve en
   // el mapa) y espera a «Confirmar»; otro toque lo mueve
   if (batchActive()) {
-    const prop = batchProposal(tile);
+    const b = state.batch;
     state.buildFail = null;
+    // Puestos en línea: el primer toque marca un extremo; el segundo, el otro
+    if (lineMode() && (b.a < 0 || b.plan)) {
+      b.a = tile;
+      b.plan = null;
+      b.hover = null;
+      ui.refreshDock();
+      ui.update(game, human, state.ratio, state.buildMode);
+      return true;
+    }
+    const prop = batchProposal(tile, lineMode() ? b.a : -1);
+    b.a = -1;
     state.batch.plan = prop.ok ? prop : null;
     if (!prop.ok) {
       ui.hint(prop.note, 'warn');
@@ -2859,28 +2871,34 @@ function batchActive() {
   return kind && batchable(kind) && state.batch.n !== 1 && state.game?.phase === 'playing' && state.human?.alive ? kind : null;
 }
 
+/** ¿Se están colocando puestos defensivos en línea (entre dos toques)? */
+function lineMode() {
+  return state.batch.line && batchActive() === 'fort';
+}
+
 /**
- * Propuesta de un lote alrededor de `tile`: las casillas (las que da el oro
- * y caben cerca), lo que cuestan de verdad (cada una a su precio de la
- * escalera) y, si son menos de las pedidas, por qué.
+ * Propuesta de un lote alrededor de `tile` (o, con `from`, en línea desde esa
+ * casilla hasta `tile`): las casillas (las que da el oro y caben), lo que
+ * cuestan de verdad (cada una a su precio de la escalera), el oro que te
+ * quedaría y, si son menos de las pedidas, por qué.
  */
-function batchProposal(tile) {
+function batchProposal(tile, from = -1) {
   const { game, human } = state;
   const kind = state.buildMode;
   const asked = batchCount(state.batch.n);
-  const base = { mode: 'build', kind, tile, tiles: [], count: 0, total: 0, asked, note: '', ok: false, at: performance.now() };
+  const base = { mode: 'build', kind, tile, from, tiles: [], count: 0, total: 0, left: human.gold, asked, note: '', ok: false, at: performance.now() };
   const reason = game.batchReason(human, kind);
   if (reason) return { ...base, note: reason };
   const plan = game.batchPlan(human, kind, asked);
   if (!plan.units) return { ...base, note: `Te faltan ${formatNumber(Math.ceil(plan.next - human.gold))} de oro` };
-  const tiles = spreadSites(game, human, kind, tile, plan.units);
-  if (!tiles.length) return { ...base, note: BUILDINGS[kind].coastal ? 'No hay costa tuya libre cerca de ahí' : 'No hay sitio tuyo libre cerca de ahí' };
+  const tiles = from >= 0 ? lineSites(game, human, kind, from, tile, plan.units) : spreadSites(game, human, kind, tile, plan.units);
+  if (!tiles.length) return { ...base, note: from >= 0 ? 'En esa línea no hay sitio tuyo libre' : BUILDINGS[kind].coastal ? 'No hay costa tuya libre cerca de ahí' : 'No hay sitio tuyo libre cerca de ahí' };
   let total = 0;
   for (let i = 0; i < tiles.length; i++) total += plan.prices[i];
   let note = '';
-  if (tiles.length < plan.units) note = `Cerca de ahí solo caben ${tiles.length}`;
+  if (tiles.length < plan.units) note = from >= 0 ? `En esa línea caben ${tiles.length}` : `Cerca de ahí solo caben ${tiles.length}`;
   else if (plan.units < asked && state.batch.n !== 'max') note = `El oro da para ${plan.units} de ${asked}`;
-  return { ...base, tiles, count: tiles.length, total, note, ok: true };
+  return { ...base, tiles, count: tiles.length, total, left: human.gold - total, note, ok: true };
 }
 
 /** Propuesta de «Mejorar ×N»: los edificios de ese tipo que subirían un nivel (del más bajo al más alto) y lo que cuesta. */
@@ -2888,7 +2906,7 @@ function upgradeProposal() {
   const { game, human } = state;
   const kind = state.buildMode;
   const asked = batchCount(state.batch.n);
-  const base = { mode: 'upgrade', kind, tile: -1, tiles: [], count: 0, total: 0, asked, note: '', ok: false, at: performance.now() };
+  const base = { mode: 'upgrade', kind, tile: -1, from: -1, tiles: [], count: 0, total: 0, left: human.gold, asked, note: '', ok: false, at: performance.now() };
   const reason = game.batchReason(human, kind);
   if (reason) return { ...base, note: reason };
   const cands = game.upgradeCandidates(human, kind);
@@ -2899,7 +2917,7 @@ function upgradeProposal() {
   let note = '';
   if (plan.units < Math.min(asked, cands.length)) note = `El oro da para ${plan.units} de ${Math.min(asked, cands.length)}`;
   else if (cands.length < asked && state.batch.n !== 'max') note = `Solo hay ${cands.length} para mejorar`;
-  return { ...base, tiles: list.map((b) => b.tile), count: list.length, total: plan.total, note, ok: true };
+  return { ...base, tiles: list.map((b) => b.tile), count: list.length, total: plan.total, left: plan.left, note, ok: true };
 }
 
 /** La propuesta fijada, si sigue valiendo para lo que se está colocando. */
@@ -2920,24 +2938,40 @@ function batchOverlay(now) {
   if (!kind) {
     b.plan = null;
     b.hover = null;
+    b.a = -1;
     return null;
   }
   let plan = batchPlanNow();
   if (plan) {
     if (now - plan.at > 250) {
-      plan = plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(plan.tile);
+      plan = plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(plan.tile, plan.from);
       b.plan = plan;
     }
     return plan;
   }
-  if (TOUCH || state.drag || state.hover.tile < 0) return null;
+  // En línea: con un extremo ya marcado, se ve (y con el ratón, la línea hasta el cursor)
+  const line = lineMode();
+  const from = line ? b.a : -1;
+  const mark = from >= 0 ? { mode: 'build', kind, tiles: [], count: 0, total: 0, from, tile: -1 } : null;
+  if (TOUCH || state.drag || state.hover.tile < 0 || (line && from < 0)) return mark;
   const h = b.hover;
-  if (h && h.tile === state.hover.tile && h.kind === kind && h.n === b.n && now - h.at < 250) return h.prop;
+  if (h && h.tile === state.hover.tile && h.from === from && h.kind === kind && h.n === b.n && now - h.at < 250) return h.prop;
   // (al mover el ratón, como mucho 12 veces por segundo)
-  if (h && h.kind === kind && h.n === b.n && now - h.at < 80) return h.prop;
-  const prop = batchProposal(state.hover.tile);
-  b.hover = { tile: state.hover.tile, kind, n: b.n, at: now, prop };
+  if (h && h.from === from && h.kind === kind && h.n === b.n && now - h.at < 80) return h.prop;
+  const prop = batchProposal(state.hover.tile, from);
+  b.hover = { tile: state.hover.tile, from, kind, n: b.n, at: now, prop };
   return prop;
+}
+
+/** Puestos defensivos en línea (entre dos toques) o repartidos alrededor de uno. */
+function toggleBatchLine() {
+  const { game, human } = state;
+  const b = state.batch;
+  b.line = !b.line;
+  b.a = -1;
+  b.plan = null;
+  b.hover = null;
+  if (game && human) ui.update(game, human, state.ratio, state.buildMode);
 }
 
 /** Cambia la cantidad del lote (1, 5, 10, 25 o 'max'). La propuesta fijada se rehace con la nueva. */
@@ -2948,7 +2982,7 @@ function setBatchSize(n) {
   b.n = v;
   b.hover = null;
   if (b.plan && batchActive()) {
-    const next = b.plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(b.plan.tile);
+    const next = b.plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(b.plan.tile, b.plan.from);
     b.plan = next.ok ? next : null;
   } else b.plan = null;
   if (game && human) ui.update(game, human, state.ratio, state.buildMode);
@@ -2959,6 +2993,7 @@ function toggleBatchUpgrade() {
   const { game, human } = state;
   if (!game || !human || !batchActive()) return;
   const b = state.batch;
+  b.a = -1;
   if (b.plan && b.plan.mode === 'upgrade') b.plan = null;
   else {
     const prop = upgradeProposal();
@@ -2977,7 +3012,7 @@ function confirmBatch() {
   let plan = batchPlanNow();
   if (!game || !human || !plan) return false;
   // Con lo que vale ahora mismo, no con lo de hace un momento
-  plan = plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(plan.tile);
+  plan = plan.mode === 'upgrade' ? upgradeProposal() : batchProposal(plan.tile, plan.from);
   if (!plan.ok) {
     state.batch.plan = null;
     ui.hint(plan.note || 'Ya no se puede', 'warn');
@@ -3022,6 +3057,8 @@ function batchInfo() {
     upN: Math.min(cands, plan.units),
     names: BATCH_NAMES[kind],
     proposal: batchPlanNow(),
+    // Puestos en línea: null si no toca; si no, activado o no y si ya hay un extremo marcado
+    line: kind === 'fort' && n !== 1 ? { on: state.batch.line, from: state.batch.line && state.batch.a >= 0 } : null,
   };
 }
 
@@ -3321,6 +3358,33 @@ ui.on({
   batchInfo,
   onBatchSize: setBatchSize,
   onBatchUpgrade: toggleBatchUpgrade,
+  onBatchLine: toggleBatchLine,
+  // Gestor de edificios («Desarrollo → Edificios»): ir a uno en el mapa y mejorar varios
+  onLocateBuilding: (b) => {
+    const m = state.game?.map;
+    if (!m || !b) return;
+    const x = m.x(b.tile) + 0.5;
+    const y = m.y(b.tile) + 0.5;
+    camera.flyTo(x, y, Math.max(camera.zoom, 5 / RES));
+    state.ping = { x, y, t: performance.now(), danger: false, small: true };
+  },
+  onManagerUpgrade: (kind, count) => {
+    const { game, human } = state;
+    if (!game || !human || !Number.isInteger(count) || count < 1) return;
+    if (batchable(kind)) {
+      humanIntent({ type: 'upgradeBatch', kind, count, seq: nextBankSeq() });
+      return;
+    }
+    // (el silo no entra en los lotes: se mejora uno, el de nivel más bajo)
+    const b = game.upgradeCandidates(human, kind)[0];
+    if (!b) return;
+    const check = game.canBuild(human, kind, b.tile);
+    if (check.ok) humanIntent({ type: 'build', kind, tile: b.tile });
+    else {
+      ui.hint(check.reason, 'warn');
+      sound.play('error', 0.7, 300);
+    }
+  },
   onBatchConfirm: confirmBatch,
   onFocusPlayer(id) {
     const label = state.renderer?.labels.find((l) => l.player.id === id);

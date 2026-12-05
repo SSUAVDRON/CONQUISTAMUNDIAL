@@ -87,6 +87,45 @@ function offsets() {
   return OFFSETS;
 }
 
+/** Los edificios que pueden estorbar a menos de `reach` casillas de (cx, cy): [x, y, distancia², …]. */
+function blockers(game, cx, cy, reach, D) {
+  const map = game.map;
+  const near = [];
+  const r2 = (reach + D) * (reach + D);
+  for (const b of game.buildings) {
+    const bx = map.x(b.tile);
+    const by = map.y(b.tile);
+    if ((bx - cx) ** 2 + (by - cy) ** 2 >= r2) continue;
+    // La capital solo aparta lo justo: alrededor de ella es donde se construye
+    const d = b.kind === 'capital' ? Math.min(D, CONFIG.capitalClearance) : D;
+    near.push(bx, by, d * d);
+  }
+  return near;
+}
+
+/** ¿Cabe un edificio nuevo en (x, y)? Casilla propia (costa si hace falta), lejos de lo que hay y de lo ya elegido. */
+function fits(c, x, y) {
+  if (x < 0 || y < 0 || x >= c.w || y >= c.h) return false;
+  const t = y * c.w + x;
+  if (c.owner[t] !== c.pid || (c.coastal && !c.coastal[t])) return false;
+  for (let k = 0; k < c.picked.length; k += 2) {
+    const dx = c.picked[k] - x;
+    const dy = c.picked[k + 1] - y;
+    if (dx * dx + dy * dy < c.D2) return false;
+  }
+  for (let k = 0; k < c.near.length; k += 3) {
+    const dx = c.near[k] - x;
+    const dy = c.near[k + 1] - y;
+    if (dx * dx + dy * dy < c.near[k + 2]) return false;
+  }
+  return true;
+}
+
+function context(game, p, def, near, D) {
+  const map = game.map;
+  return { owner: game.owner, pid: p.id, coastal: def.coastal ? map.coastal : null, w: map.width, h: map.height, near, picked: [], D2: D * D };
+}
+
 /**
  * Reparte hasta `count` edificios nuevos de `kind` alrededor de `tile`: las
  * casillas propias más cercanas donde caben (en la costa los puertos), a la
@@ -103,42 +142,58 @@ export function spreadSites(game, p, kind, tile, count) {
   const x0 = map.x(tile);
   const y0 = map.y(tile);
   const D = Math.max(CONFIG.buildingMinDist, 3 * RES);
-  // Solo los edificios que pueden estorbar: los que quedan a tiro de la búsqueda
-  const reach = (SPREAD_R + D) * (SPREAD_R + D);
-  const near = [];
-  for (const b of game.buildings) {
-    const bx = map.x(b.tile);
-    const by = map.y(b.tile);
-    if ((bx - x0) ** 2 + (by - y0) ** 2 >= reach) continue;
-    // La capital solo aparta lo justo: alrededor de ella es donde se construye
-    const d = b.kind === 'capital' ? Math.min(D, CONFIG.capitalClearance) : D;
-    near.push(bx, by, d * d);
-  }
-  const owner = game.owner;
-  const coastal = def.coastal ? map.coastal : null;
+  const c = context(game, p, def, blockers(game, x0, y0, SPREAD_R, D), D);
   const off = offsets();
-  const w = map.width;
-  const h = map.height;
-  const D2 = D * D;
-  const picked = [];
-  scan: for (let i = 0; i < off.length && out.length < want; i += 2) {
+  for (let i = 0; i < off.length && out.length < want; i += 2) {
     const x = x0 + off[i];
     const y = y0 + off[i + 1];
-    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-    const t = y * w + x;
-    if (owner[t] !== p.id || (coastal && !coastal[t])) continue;
-    for (let k = 0; k < picked.length; k += 2) {
-      const dx = picked[k] - x;
-      const dy = picked[k + 1] - y;
-      if (dx * dx + dy * dy < D2) continue scan;
+    if (!fits(c, x, y)) continue;
+    c.picked.push(x, y);
+    out.push(y * c.w + x);
+  }
+  return out;
+}
+
+/** Cuánto se aparta, como mucho, un edificio de su punto de la línea para encontrar hueco (casillas). */
+export const LINE_SNAP = 2 * RES;
+
+/**
+ * Reparte hasta `count` edificios de `kind` en línea, de la casilla `a` a la
+ * `b` (pensado para los puestos defensivos a lo largo de una frontera): a
+ * distancias iguales, y nunca más juntos de lo que deja el juego, así que en
+ * una línea corta caben menos. Cada uno va a la casilla propia libre más
+ * cercana a su punto (a LINE_SNAP como mucho); el punto sin hueco se salta.
+ */
+export function lineSites(game, p, kind, a, b, count) {
+  const def = BUILDINGS[kind];
+  const map = game.map;
+  const out = [];
+  if (!def || !batchable(kind) || !p) return out;
+  for (const t of [a, b]) if (!Number.isInteger(t) || t < 0 || t >= map.size) return out;
+  const ax = map.x(a);
+  const ay = map.y(a);
+  const bx = map.x(b);
+  const by = map.y(b);
+  const len = Math.hypot(bx - ax, by - ay);
+  const D = Math.max(CONFIG.buildingMinDist, 3 * RES);
+  // Tantos como quepan a la distancia mínima (un margen para no rozarla al redondear)
+  const n = Math.max(1, Math.min(batchCount(count), Math.floor(len / (D + 1)) + 1));
+  const c = context(game, p, def, blockers(game, (ax + bx) / 2, (ay + by) / 2, len / 2 + LINE_SNAP, D), D);
+  const off = offsets();
+  const snap2 = LINE_SNAP * LINE_SNAP;
+  for (let i = 0; i < n; i++) {
+    const f = n === 1 ? 0 : i / (n - 1);
+    const x0 = Math.round(ax + (bx - ax) * f);
+    const y0 = Math.round(ay + (by - ay) * f);
+    for (let k = 0; k < off.length; k += 2) {
+      const dx = off[k];
+      const dy = off[k + 1];
+      if (dx * dx + dy * dy > snap2) break;
+      if (!fits(c, x0 + dx, y0 + dy)) continue;
+      c.picked.push(x0 + dx, y0 + dy);
+      out.push((y0 + dy) * c.w + x0 + dx);
+      break;
     }
-    for (let k = 0; k < near.length; k += 3) {
-      const dx = near[k] - x;
-      const dy = near[k + 1] - y;
-      if (dx * dx + dy * dy < near[k + 2]) continue scan;
-    }
-    picked.push(x, y);
-    out.push(t);
   }
   return out;
 }

@@ -11,7 +11,8 @@ import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { BUILDINGS, CONFIG, RES } from '../src/config.js';
 import { MECH, priceFor } from '../src/mecanicas.js';
-import { BATCH_KINDS, BATCH_MAX, BATCH_SIZES, batchCount, batchable, planBatch, spreadSites } from '../src/lote.js';
+import { BATCH_KINDS, BATCH_MAX, BATCH_SIZES, LINE_SNAP, batchCount, batchable, lineSites, planBatch, spreadSites } from '../src/lote.js';
+import { MANAGED_KINDS, buildingSummary, buildingsHtml, buildingsOf } from '../src/gestor.js';
 import { cleanIntent, INTENT_TYPES, stateHash } from '../src/multiplayer.js';
 import { terminarObras, DOC } from './ayuda.js';
 import { FichaUI } from '../src/ficha-ui.js';
@@ -113,6 +114,119 @@ test('reparto: casillas propias, separadas entre sí y de lo que ya hay; los pue
   assert.deepEqual(spreadSites(game, human, 'city', -1, 5), []);
   assert.deepEqual(spreadSites(game, human, 'silo', home, 5), []);
   assert.deepEqual(spreadSites(game, human, 'missile', home, 5), []);
+});
+
+test('puestos en línea: repartidos a distancias iguales entre dos toques, nunca más juntos de lo que deja el juego', () => {
+  const { map, game, human, home } = setup();
+  const D = CONFIG.buildingMinDist;
+  const x0 = map.x(home);
+  const y0 = map.y(home);
+  const a = map.index(x0 - 30, y0);
+  const b = map.index(x0 + 30, y0);
+  assert.equal(game.owner[a], human.id);
+  assert.equal(game.owner[b], human.id);
+  const sites = lineSites(game, human, 'fort', a, b, 4);
+  assert.equal(sites.length, 4);
+  // Sobre la línea (a LINE_SNAP como mucho), de un extremo al otro y a 20 casillas uno de otro
+  sites.forEach((t, i) => {
+    assert.equal(game.owner[t], human.id);
+    assert.ok(Math.abs(map.y(t) - y0) <= LINE_SNAP, 'cerca de la línea');
+    assert.ok(Math.abs(map.x(t) - (x0 - 30 + i * 20)) <= LINE_SNAP, `el ${i + 1}.º, en su punto`);
+  });
+  for (let i = 0; i < sites.length; i++) for (let j = 0; j < i; j++) assert.ok(dist(map, sites[i], sites[j]) >= D);
+  // En una línea corta caben menos: 60 casillas dan para 5 a 13 de distancia, no para 25
+  const many = lineSites(game, human, 'fort', a, b, 25);
+  assert.equal(many.length, 5);
+  for (let i = 0; i < many.length; i++) for (let j = 0; j < i; j++) assert.ok(dist(map, many[i], many[j]) >= D);
+  // Los dos toques en el mismo sitio: uno
+  assert.equal(lineSites(game, human, 'fort', a, a, 5).length, 1);
+  // Lo que ya hay estorba igual: con un puesto en medio, ese punto se aparta o se salta
+  human.gold = 1e9;
+  assert.ok(game.build(human, 'fort', map.index(x0, y0)));
+  const around = lineSites(game, human, 'fort', a, b, 5);
+  for (const t of around) for (const bd of game.buildings) assert.ok(dist(map, t, bd.tile) >= D, 'lejos del que ya había');
+  assert.ok(around.length >= 4 && around.length <= 5);
+  // Y el motor los acepta todos, tal cual
+  const before = game.buildings.length;
+  order(game, human, { type: 'buildBatch', kind: 'fort', tiles: around, seq: 1 });
+  assert.equal(game.buildings.length - before, around.length);
+  // Fuera del mapa o algo que no es de lote: nada
+  assert.deepEqual(lineSites(game, human, 'fort', -1, b, 5), []);
+  assert.deepEqual(lineSites(game, human, 'silo', a, b, 5), []);
+  assert.equal(lineSites(game, human, 'fort', a, b, 4).length <= 4, true);
+});
+
+test('gestor de edificios: por tipo, cantidad y nivel, con el coste real de mejorar varios', () => {
+  const { game, human, home } = setup();
+  human.gold = 1e9;
+  const cities = spreadSites(game, human, 'city', home, 4);
+  order(game, human, { type: 'buildBatch', kind: 'city', tiles: cities, seq: 1 });
+  terminarObras(game);
+  const list = cities.map((t) => game.buildingAt.get(t));
+  list[0].level = CONFIG.maxLevel;
+  list[1].level = 2;
+  game._recount(human);
+  const fort = spreadSites(game, human, 'fort', home, 1);
+  order(game, human, { type: 'buildBatch', kind: 'fort', tiles: fort, seq: 2 }); // en obras
+  human.gold = 2_500_000;
+  const rows = buildingSummary(game, human, 5);
+  assert.deepEqual(rows.map((r) => r.kind), MANAGED_KINDS.filter((k) => game.isAllowed(k)));
+  const city = rows.find((r) => r.kind === 'city');
+  assert.equal(city.count, 4);
+  assert.deepEqual(city.levels, [[1, 2], [2, 1], [CONFIG.maxLevel, 1]]);
+  assert.equal(city.maxed, 1);
+  assert.equal(city.works, 0);
+  assert.equal(city.upgradable, 3, 'el de nivel máximo no cuenta');
+  assert.equal(city.ask, 3, 'se pide lo que hay, no cinco');
+  // Con 2,5M y la escalera en el tope (1M cada mejora): da para dos
+  assert.equal(city.next, 1_000_000);
+  assert.equal(city.units, 2);
+  assert.equal(city.total, 2_000_000);
+  assert.equal(city.lot, true);
+  const f = rows.find((r) => r.kind === 'fort');
+  assert.equal(f.count, 1);
+  assert.equal(f.works, 1);
+  assert.deepEqual(f.levels, [], 'una obra nueva aún no tiene nivel');
+  assert.equal(f.upgradable, 0);
+  assert.equal(rows.find((r) => r.kind === 'port').count, 0);
+  assert.equal(rows.find((r) => r.kind === 'silo').lot, false, 'el silo, de uno en uno');
+  // Y lo que dice es lo que hace la orden
+  const spent = human.spent.buildings;
+  order(game, human, { type: 'upgradeBatch', kind: 'city', count: city.units, seq: 3 });
+  assert.equal(human.spent.buildings - spent, city.total);
+  assert.equal(human.batchLast.built, 2);
+  assert.deepEqual([list[2].target, list[3].target, list[1].target], [2, 2, 0], 'los de nivel más bajo primero');
+  // Recorrerlos en el mapa: del nivel más bajo al más alto; con nivel, solo esos
+  assert.deepEqual(buildingsOf(game, human, 'city').map((b) => b.id), [list[2].id, list[3].id, list[1].id, list[0].id]);
+  assert.deepEqual(buildingsOf(game, human, 'city', 2).map((b) => b.id), [list[1].id]);
+  assert.deepEqual(buildingsOf(game, human, 'port'), []);
+});
+
+test('gestor de edificios: la pestaña enseña niveles, «Ver», «Mejorar ×N» y pide confirmar', () => {
+  const base = { kind: 'city', name: 'Ciudades', count: 4, levels: [[1, 2], [2, 1], [5, 1]], works: 1, maxed: 1, upgradable: 3, ask: 3, units: 2, total: 2_000_000, next: 1_000_000, reason: '', effect: '+25k tropas', lot: true };
+  const rows = [base, { ...base, kind: 'port', name: 'Puertos', count: 0, levels: [], works: 0, maxed: 0, upgradable: 0, ask: 0, units: 0, total: 0 }];
+  const html = buildingsHtml(rows, { n: 5, gold: 2_500_000 });
+  assert.match(html, /Ciudades <b>×4<\/b>/);
+  assert.match(html, /data-pe-ver="city" data-nivel="1"[^>]*>Nv 1<b>×2<\/b>/);
+  assert.match(html, /class="pe-nivel tope" data-pe-ver="city" data-nivel="5"/);
+  assert.match(html, /1 en obras/);
+  assert.match(html, /data-pe-mejorar="city" data-cuantos="2">Mejorar ×2<small>/);
+  assert.match(html, /data-pe-n="5" aria-pressed="true"/);
+  assert.match(html, /Aún no tienes: puertos\./);
+  assert.equal((html.match(/class="pe-fila"/g) || []).length, 1, 'solo las filas de lo que tienes');
+  // Tras el primer toque: «Confirmar»
+  assert.match(buildingsHtml(rows, { n: 5, armed: 'city', gold: 2_500_000 }), /class="pe-mejorar armado"[^>]*>Confirmar</);
+  // Sin oro para ninguna: apagado y cuánto falta
+  const poor = buildingsHtml([{ ...base, units: 0, total: 0 }], { n: 5, gold: 400_000 });
+  assert.match(poor, /data-pe-mejorar="city" data-cuantos="0" disabled>Mejorar ×3<small>faltan /);
+  // Todo al máximo, bloqueado por el ayuntamiento o el silo (de uno en uno)
+  assert.match(buildingsHtml([{ ...base, upgradable: 0, maxed: 4, works: 0 }], {}), /Todo al máximo/);
+  assert.match(buildingsHtml([{ ...base, reason: 'Se desbloquea con el ayuntamiento a nivel 4' }], {}), /nivel 4/);
+  assert.match(buildingsHtml([{ ...base, kind: 'silo', name: 'Silos', lot: false, units: 1, ask: 1 }], { gold: 1e7 }), />Mejorar<small>/);
+  // Sin edificios: se explica cómo empezar
+  assert.match(buildingsHtml([{ ...base, count: 0 }], {}), /Aún no tienes edificios/);
+  // Terminada la partida no se puede mejorar
+  assert.match(buildingsHtml(rows, { n: 5, gold: 1e9, playing: false }), /data-pe-mejorar="city" data-cuantos="2" disabled/);
 });
 
 test('lote: una orden construye varias, cobra lo que dice la vista previa y deja cada obra en su casilla', () => {
@@ -418,8 +532,20 @@ test('franja de colocar: cantidad, coste real del lote, «Mejorar ×N» y «Conf
   assert.match(prop, /<strong>3 ciudades<\/strong>/);
   assert.match(prop, /Cerca de ahí solo caben 3/);
   assert.match(prop, /data-lote-ok>Confirmar · /);
-  const uno = html({ ...base, n: 5, want: 5, units: 5, total: 1, proposal: { mode: 'upgrade', count: 1, total: 250_000, note: '', ok: true } });
+  const uno = html({ ...base, n: 5, want: 5, units: 5, total: 1, proposal: { mode: 'upgrade', count: 1, total: 250_000, left: 5_750_000, note: '', ok: true } });
   assert.match(uno, /<strong>Mejorar 1 ciudad<\/strong>/);
+  // El oro que te queda después, con y sin nota
+  assert.match(uno, /Te quedan [\d.,]+M · suben un nivel/);
+  const queda = html({ ...base, n: 5, want: 5, units: 5, total: 1, proposal: { mode: 'build', count: 3, total: 875_000, left: 5_125_000, note: 'Cerca de ahí solo caben 3', ok: true } });
+  assert.match(queda, /Cerca de ahí solo caben 3 · te quedan [\d.,]+M/);
+  // Puestos en línea: el botón solo si toca, y lo que hay que tocar
+  assert.doesNotMatch(uno, /data-lote-linea/);
+  const fortCard = { kind: 'fort', name: 'Puesto defensivo', cost: 50_000 };
+  const fhtml = (lote) => FichaUI.prototype._dockHtml.call({ lote: () => lote }, fortCard, p, '');
+  const fbase = { ...base, kind: 'fort', names: ['puesto', 'puestos'], n: 5, want: 5, units: 5, total: 750_000 };
+  assert.match(fhtml({ ...fbase, line: { on: false, from: false } }), /data-lote-linea aria-pressed="false"/);
+  assert.match(fhtml({ ...fbase, line: { on: true, from: false } }), /Toca un extremo de la línea/);
+  assert.match(fhtml({ ...fbase, line: { on: true, from: true } }), /Ahora toca el otro extremo/);
   // Una propuesta que ya no vale: «Confirmar» apagado
   assert.match(html({ ...base, n: 5, want: 5, units: 0, total: 0, proposal: { mode: 'build', count: 0, total: 0, note: 'Te faltan 9 de oro', ok: false } }), /data-lote-ok disabled/);
 });

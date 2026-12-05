@@ -13,6 +13,7 @@ import { MECH, bankShare, capitalPerks, regenPerTick, tradeGold } from './mecani
 import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { batchable } from './lote.js';
+import { buildingSummary, buildingsHtml, buildingsOf } from './gestor.js';
 import { CapitalPanel } from './ayuntamiento.js';
 import { ReservaUI } from './reserva-ui.js';
 import { AdviceLog, idleAdvice } from './consejos.js';
@@ -350,6 +351,39 @@ export class UI {
       const b = e.target.closest('button[data-tech]');
       if (b && !b.disabled) this.handlers.onResearch?.(b.dataset.tech);
     });
+    // Gestor de edificios: cuántos mejora cada botón, ir a ellos en el mapa y mejorar varios
+    this._peN = 5;
+    this._peArmed = null;
+    this._peCursor = new Map();
+    $('pd-edificios').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.disabled || !this._game || !this._human) return;
+      this._devAt = 0;
+      if (b.dataset.peN) {
+        this._peN = b.dataset.peN === 'max' ? 'max' : Number(b.dataset.peN);
+        this._peArmed = null;
+      } else if (b.dataset.peVer) {
+        // El siguiente de ese tipo (o de ese nivel), del nivel más bajo al más alto
+        const kind = b.dataset.peVer;
+        const level = Number(b.dataset.nivel) || 0;
+        const list = buildingsOf(this._game, this._human, kind, level);
+        if (!list.length) return;
+        const key = `${kind}:${level}`;
+        const i = ((this._peCursor.get(key) ?? -1) + 1) % list.length;
+        this._peCursor.set(key, i);
+        this.toggleDev(false); // el mapa, a la vista
+        this.handlers.onLocateBuilding?.(list[i]);
+      } else if (b.dataset.peMejorar) {
+        // Dos toques: el primero enseña «Confirmar» (4 s); el segundo lo manda
+        const kind = b.dataset.peMejorar;
+        const now = performance.now();
+        if (this._peArmed && this._peArmed.kind === kind && now < this._peArmed.until) {
+          this._peArmed = null;
+          this.handlers.onManagerUpgrade?.(kind, Number(b.dataset.cuantos));
+        } else this._peArmed = { kind, until: now + 4000 };
+      }
+      if (this._game && this._human) this._renderDev(this._game, this._human);
+    });
 
     // Propuestas recibidas (alianza, pacto o paz)
     this._requests = new Map(); // clave → tarjeta
@@ -538,6 +572,7 @@ export class UI {
       onBatch: (what, v) => {
         if (what === 'size') this.handlers.onBatchSize?.(v === 'max' ? 'max' : Number(v));
         else if (what === 'upgrade') this.handlers.onBatchUpgrade?.();
+        else if (what === 'line') this.handlers.onBatchLine?.();
         else this.handlers.onBatchConfirm?.();
       },
       onUpgrade: () => this.handlers.onUpgradeCapital?.(),
@@ -2341,7 +2376,9 @@ export class UI {
   _devTab(tab) {
     for (const b of document.querySelectorAll('[data-pd]')) b.setAttribute('aria-selected', String(b.dataset.pd === tab));
     $('pd-economia').hidden = tab !== 'economia';
+    $('pd-edificios').hidden = tab !== 'edificios';
     $('pd-tecnologias').hidden = tab !== 'tecnologias';
+    this._peArmed = null;
     this._devAt = 0;
   }
 
@@ -2425,6 +2462,11 @@ export class UI {
         <div class="pd-specs">${SPEC_IDS.map((id) => `
           <button type="button" class="pd-spec${h.spec === id ? ' activa' : ''}" data-spec="${id}" ${h.spec === id || game.phase !== 'playing' ? 'disabled' : ''}>
             <strong>${SPECS[id].name}</strong><span>${SPECS[id].desc}</span></button>`).join('')}</div>` : `<p class="pd-nota">Perfil ${game.profile.name}: sin tecnologías ni especialización.</p>`}`);
+    } else if (!$('pd-edificios').hidden) {
+      // Gestor de edificios (documento, P1): por tipo, cantidad y nivel
+      if (this._peArmed && now >= this._peArmed.until) this._peArmed = null;
+      const playing = game.phase === 'playing' && h.alive;
+      actualizarHtml($('pd-edificios'), buildingsHtml(buildingSummary(game, h, this._peN), { n: this._peN, armed: this._peArmed ? this._peArmed.kind : null, gold: h.gold, playing, iconFor: (k) => this._ficha.iconFor(k) }));
     } else {
       const cost = game.techCost(h);
       const time = Math.round(game.techTime(h) / 10);
