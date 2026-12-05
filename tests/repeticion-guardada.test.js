@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPLAY_KEEP, REPLAY_VERSION, clearReplays, decodeSnap, encodeSnap, loadReplay, packReplay, replayBytes, replayIds, replaysToDrop, saveReplay, unpackReplay } from '../src/repeticion-guardada.js';
 import { Grabador, WATER } from '../src/resumen.js';
-import { videoStepMs, videoType, youText } from '../src/repeticion-ui.js';
+import { canDeliverFiles, videoStepMs, videoType, youText } from '../src/repeticion-ui.js';
 import { Game } from '../src/game.js';
 import { generateMap } from '../src/map.js';
 import { DEFAULT_RULES } from '../src/config.js';
@@ -199,6 +199,17 @@ test('guardado: con base de datos, guarda, lista, abre, poda y borra', async () 
 
 test('vídeo: dura unos 9 s sea corta o larga la partida; sin grabadora, no hay formato', () => {
   assert.equal(videoType(), '', 'en Node no hay MediaRecorder');
+  // Entregar el archivo: en la web siempre (compartir o descargar); en el visor
+  // de Claude, donde las descargas no hacen nada, solo si se puede compartir
+  assert.equal(canDeliverFiles(), false, 'sin ventana, no');
+  globalThis.window = {};
+  try {
+    assert.equal(canDeliverFiles(), true, 'en la web');
+    globalThis.window.claude = { use() {} };
+    assert.equal(canDeliverFiles(), false, 'en el visor, sin hoja de compartir');
+  } finally {
+    delete globalThis.window;
+  }
   assert.equal(videoStepMs(150), 60);
   assert.equal(videoStepMs(90), 100);
   assert.equal(videoStepMs(20), 160);

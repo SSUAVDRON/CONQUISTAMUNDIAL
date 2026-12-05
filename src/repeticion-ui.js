@@ -389,6 +389,21 @@ export async function shareFile(file, text) {
 }
 
 /**
+ * ¿Hay forma de entregar el archivo? En la web, siempre (compartir o
+ * descargar). Dentro del visor de Claude las descargas no hacen nada: allí
+ * solo vale si el sistema deja compartir archivos; si no, no se ofrece.
+ */
+export function canDeliverFiles() {
+  if (typeof window === 'undefined') return false;
+  if (!(window.claude && typeof window.claude.use === 'function')) return true;
+  try {
+    return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'trinchera.mp4', { type: 'video/mp4' })] }));
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Lleva el botón «Vídeo» de un reproductor. Son dos pulsaciones: la primera
  * crea el vídeo (se ve el avance; otra pulsación lo cancela) y la segunda lo
  * comparte o lo descarga (el navegador solo deja compartir justo después de
@@ -420,6 +435,7 @@ export class VideoBoton {
     this.abort = null;
     this.file = null;
     this.state = 'nada';
+    this.b.hidden = !canDeliverFiles();
     this.b.classList.remove('listo', 'grabando');
     this.b.style.removeProperty('--p');
     this._label(this.video ? 'Vídeo' : 'Imagen', this.video ? 'Crear un vídeo de la repetición para compartirlo' : 'Compartir una imagen del mapa final');
