@@ -171,7 +171,12 @@ Todo esto es IA contra IA. Sirve para comparar reglas con las mismas semillas; n
 
 ### Especificación 05 · Guerra, objetivos e IA (P2)
 
-Pendiente entero, y a propósito: el documento lo deja para después de P0 y P1 y pide datos antes de tocar nada. Lo que ya existe (frentes con sus tarjetas, reserva, lugares que rotan, fase de dominación, rasgos de la IA) sigue como en la sección 5. Con la medición de arriba, lo primero que habría que mirar —si se confirma con personas— es el salto de botín del minuto 10, no añadir sistemas.
+Era lo último del documento (P2) y se ha empezado después de cerrar P0 y P1, cuando lo pediste.
+
+- **Frentes — hecho (entrega 9a, doc-2.14).** Cada tarjeta de combate dice cómo va ese frente (avanzas, frenado, pierdes, lo contienes), hacia dónde queda y deja reforzarlo con la reserva del ayuntamiento en una orden. `src/frentes.js`.
+- **Perfiles de la IA — hecho (entrega 9c, doc-2.15).** Seis caracteres hechos solo con acciones que la IA ya tenía, sin oro ni tropas de más. Medido con 24 semillas (`docs/ia-perfiles.md`): la partida no se alarga (mediana 12:37 → 12:10; −12 s ± 28 s semilla a semilla) y hay menos bombas (4,2 → 3,8). Competitivo no los lleva. Lo que **no** se ha conseguido y queda dicho: la expansionista sale algo más débil que sin carácter (cruzar el mar le cuesta tropas) y la comercial no acaba con más puertos que las demás; sus frases en la ficha no prometen lo que no hacen.
+- **Objetivos estratégicos dinámicos — pendiente (entrega 9b).** Los puntos estratégicos y los lugares que rotan siguen como en la sección 5.
+- Con la medición de economía, lo primero que habría que mirar —si se confirma con personas— sigue siendo el salto de botín del minuto 10.
 
 ### Especificación 06 · Rendimiento y legibilidad (P1)
 
@@ -201,7 +206,9 @@ Pendiente entero, y a propósito: el documento lo deja para después de P0 y P1 
 
 ### Especificación 07 · Retención (P2)
 
-Pendiente: reto diario con semilla, repeticiones que se puedan ver, otros idiomas y torneos. El documento pide no rediseñar menús y nada de esto es P0 ni P1.
+- **Reto diario con semilla — hecho (entrega 9d).** La misma partida para todos cada día, con marca y racha. Solo en el navegador: sin tabla en el servidor, porque enviar resultados es telemetría y esa decisión (la 7) sigue abierta. Un botón en la portada; no se ha rediseñado nada.
+- **Repeticiones — hecho (entrega 9e).** La repetición del mapa de las cinco últimas partidas se guarda comprimida en el dispositivo y se ve desde la ficha de cada partida; «Vídeo» la convierte en un vídeo corto para compartir. Las repeticiones deterministas (volver a simular orden a orden) no se han hecho: atarían lo guardado a una versión exacta del motor.
+- **Otros idiomas — descartado** (dijiste que no hace falta). **Torneos — pendiente**, sin pedir.
 
 ### Decisiones
 

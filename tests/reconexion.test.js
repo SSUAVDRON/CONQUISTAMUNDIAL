@@ -163,8 +163,10 @@ function cutCycle(env, secs, during) {
 const LENGTHS = [5, 30, 5, 60, 5, 30, 5, 30, 5, 60];
 
 test('reconexión durante un ataque: 10 cortes de 5 a 60 s, mismo estado al volver', () => {
-  // (semilla con la que la partida dura los 10 cortes y el invitado no cae antes)
-  const env = setup(74, 3);
+  // (semilla con la que la partida dura los 10 cortes y el invitado no cae
+  // antes; con los caracteres de la IA, doc-2.15, la 74 de antes ya no valía:
+  // la sincronía se cumplía igual, pero al invitado no le dejaban crecer)
+  const env = setup(78, 3);
   let ended = 0;
   try {
     for (let c = 0; c < LENGTHS.length; c++) {

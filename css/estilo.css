@@ -358,6 +358,8 @@ button:disabled, button.principal:disabled { opacity: 0.55; cursor: default; fil
 }
 .chip.bien { background: rgba(95, 211, 141, 0.18); color: var(--bien); }
 .chip.mal { background: rgba(255, 107, 107, 0.18); color: var(--peligro); }
+.pn-caracter { margin: 0 0 9px; font-size: 12.5px; line-height: 1.35; color: var(--texto-suave, #b9c2cf); }
+.pn-caracter b { color: var(--texto, #e8edf4); font-weight: 600; }
 .pn-cifras { display: grid; grid-template-columns: auto auto 1fr; gap: 12px; margin-bottom: 10px; }
 .pn-cifras div { display: flex; flex-direction: column; min-width: 0; }
 .pn-cifras .valor { font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3475,21 +3477,30 @@ button.mo-ver svg { width: 13px; height: 13px; fill: currentColor; stroke: none;
 /* ---- Repetición */
 #fin-repeticion { display: flex; flex-direction: column; }
 .repe-marco { position: relative; align-self: center; width: min(100%, calc((min(744px, 100dvh - 24px) - 356px) * var(--ar, 2))); border-radius: 14px; overflow: hidden; border: 1px solid var(--borde-2); background: #16365f; line-height: 0; box-shadow: var(--sombra-2); }
-#fin-repe { width: 100%; height: auto; image-rendering: pixelated; }
+.repe-marco .repe-lienzo { width: 100%; height: auto; image-rendering: pixelated; }
 .repe-tiempo, .repe-dato { position: absolute; top: 8px; padding: 3px 10px; border-radius: var(--r-pildora); font: 700 12.5px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--texto-1); background: rgba(6, 10, 20, 0.7); border: 1px solid rgba(255, 255, 255, 0.12); }
 .repe-tiempo { left: 8px; }
 .repe-dato { right: 8px; color: var(--oro-200); }
 .repe-dato:empty { display: none; }
 .repe-controles { align-self: center; width: min(100%, max(420px, calc((min(744px, 100dvh - 24px) - 356px) * var(--ar, 2)))); display: flex; align-items: center; gap: var(--e3); margin-top: var(--e3); }
-#repe-play { width: 44px; height: 38px; padding: 0; flex: none; font-size: 15px; }
+.repe-controles .repe-play { width: 44px; height: 38px; padding: 0; flex: none; font-size: 15px; }
 .repe-pista { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
-#repe-barra { width: 100%; min-width: 0; margin: 0; }
+.repe-pista .repe-barra { width: 100%; min-width: 0; margin: 0; }
 .repe-marcas { position: absolute; left: 8px; right: 8px; top: 50%; height: 0; pointer-events: none; }
 .repe-marcas i { position: absolute; top: -11px; width: 2px; height: 6px; margin-left: -1px; border-radius: 1px; background: rgba(255, 255, 255, 0.55); }
 .repe-marcas i.bien { background: #5fd38d; }
 .repe-marcas i.mal { background: #e25c50; }
 .repe-vel { flex: none; }
 .repe-vel button { padding: 6px 10px; }
+/* «Vídeo»: crea un vídeo de la repetición (se ve el avance) y después lo comparte o lo descarga */
+.repe-controles .repe-video { position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; font-size: 13px; white-space: nowrap; }
+.repe-video svg { width: 16px; height: 16px; flex: none; }
+.repe-video.grabando::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: rgba(242, 193, 78, 0.2); pointer-events: none; transition: width 0.15s linear; }
+.repe-video.listo { border-color: var(--oro-400); color: var(--oro-200); }
+/* El mismo reproductor, en la ficha de una partida del historial */
+.repe-suelto { display: flex; flex-direction: column; }
+.repe-suelto .repe-marco, .repe-suelto .repe-controles { width: 100%; }
+.repe-nota { margin: var(--e2) 0 0; font-size: 12px; color: var(--texto-3); }
 
 /* ---- Botones al pie */
 #fin .fin-botones { flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0; padding: 12px 20px; border-top: 1px solid var(--borde-1); background: rgba(0, 0, 0, 0.24); }
@@ -3558,7 +3569,7 @@ body.sin-animaciones .fp-barra i { transition: none; }
   .momento { grid-template-columns: 46px 34px minmax(0, 1fr) auto; gap: 8px; }
   .repe-controles { flex-wrap: wrap; }
   .repe-pista { flex: 1 1 60%; }
-  .repe-vel { flex: 1 0 100%; display: flex; }
+  .repe-vel { flex: 1 1 50%; display: flex; }
   .repe-vel button { flex: 1; }
   #fin .fin-botones { padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; flex-wrap: nowrap; }
   #fin .fin-botones > button { min-width: 0; padding-left: 12px; padding-right: 12px; }
@@ -5087,6 +5098,7 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 .ultima-repetir { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
 .ultima-config { font-size: 12px; color: #8b97ad; }
 #inicio .ultima-escenario { min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
+.ultima-botones { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .ultima-aviso { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.35; color: #f5c56b; }
 
 /* Tutorial (DEV02): una sola región de ayuda. Durante el despliegue, la cuenta
@@ -5124,6 +5136,15 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 .btn-mini:hover { border-color: var(--oro); background: rgba(233, 185, 85, 0.12); color: var(--oro-claro); }
 .btn-mini svg { width: 14px; height: 14px; }
 .btn-mini[hidden] { display: none; }
+/* Reto diario: la marca de hoy (hecho, o los días seguidos) */
+.btn-diario .bd-marca { margin-left: 1px; padding: 1px 6px; border-radius: 999px; background: rgba(233, 185, 85, 0.18); color: var(--oro-claro); font-size: 11px; font-weight: 700; line-height: 1.4; }
+.btn-diario .bd-marca[hidden] { display: none; }
+.btn-diario:not(.hecho) { border-color: rgba(233, 185, 85, 0.6); color: var(--oro-claro); }
+/* (la ficha del reto diario: el mapa arriba y sus condiciones debajo; un nombre largo no cabe al lado) */
+.reto-meta.diario { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.reto-meta.diario .rm-num { font-size: 24px; line-height: 1.15; overflow-wrap: anywhere; }
+.reto-diario-marca { margin: 10px 0 0; font-size: 13.5px; color: var(--texto); }
+.reto-diario-marca b { color: var(--oro-claro); }
 @media (max-width: 600px) {
   .heroe-texto { padding: 84px 14px 14px; gap: 7px; }
   .heroe .portada-titulo { font-size: 28px; }

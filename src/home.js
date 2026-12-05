@@ -25,7 +25,9 @@ import { abrirPorton, portonActivo, saltarPorton } from './porton.js';
 import { abrirGuia } from './guia.js';
 import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
+import { VideoBoton, crearReproductor } from './repeticion-ui.js';
+import { REPLAY_KEEP, clearReplays, loadReplay } from './repeticion-guardada.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
@@ -133,6 +135,8 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Partida', title: 'Repeticiones guardadas y en vídeo', text: 'La repetición de tus cinco últimas partidas se queda guardada en tu dispositivo: ábrela con «Ver repetición» en «Última partida» o desde la ficha de cada partida de tu historial. Y con «Vídeo» —también en la pantalla final— el juego crea un vídeo corto de la partida sobre el mapa para compartirlo o descargarlo. Todo se hace en tu navegador: no se sube nada a ningún sitio.', art: 1 },
+  { tag: 'Partida', title: 'Reto diario y naciones con carácter', text: 'Cada día hay un reto: la misma partida para todo el mundo (mismo mapa, mismas naciones, mismas reglas y mismo reparto). Está en la portada, en «Reto diario»: gana lo antes posible, mejora tu marca y no rompas la racha. Y las naciones de la IA ya no juegan todas igual: cada una tiene su carácter —expansionista, industrial, comercial, defensiva, agresiva o diplomática— y lo ves en su ficha. En tus combates, cada tarjeta dice cómo va ese frente (▲ avanzas, ■ frenado, ▼ pierdes) y hacia dónde queda, y el 🏰 lo refuerza con la reserva de tu ayuntamiento.', art: 2 },
   { tag: 'Partida', title: 'Murallas que crecen contigo y ayuntamiento más simple', text: 'La muralla de tu ayuntamiento ya no aparece por tramos en círculo: nace pequeña junto al edificio y se va levantando a la vez que crece tu territorio, siempre por dentro de tu frontera, sin tapar el frente. Y su panel se queda en lo justo: el castillo con su nivel, Mejorar, la Reserva y Mover. En el móvil es una sola fila y mudar el ayuntamiento es tocar «Mover» y luego el sitio nuevo en el mapa. ¿Quieres todos los números? El Arsenal del menú tiene ahora «Tu ayuntamiento, nivel a nivel».', art: 1 },
   { tag: 'Partida', title: 'Se ve qué defiende cada puesto', text: 'Al levantar un puesto defensivo, tu territorio dentro de su círculo queda en un tono más oscuro: eso es lo que protege. Bajo el edificio, un escudo dice cuánto aguanta (×3, y más con cada nivel), y al colocarlo o mejorarlo ves el círculo y la cifra antes de pagar. También se ven las zonas de los rivales: sabrás dónde atacar sale caro.', art: 1 },
   { tag: 'Competitivo', title: 'Competitivo, de un vistazo', text: 'La página de Competitivo es ahora un panel, sin desplegables: la temporada y tus cifras a la izquierda, tu estandarte con los huecos para invitar y «Buscar partida» en el centro, y tus amigos y tu clan a la derecha, para invitarlos con un toque. Debajo, los mejores de la tabla, tus últimas partidas y el camino de ligas con tu premio. Y el portón de la entrada va un poco más despacio y luce más: cuarterones, herrajes, cerrojo que gira y haces de luz al abrirse.', art: 0 },
@@ -755,6 +759,7 @@ function rulesEditor(prefix, rules, onChange, ctx) {
         toggle('Alianzas', 'alliances'),
         toggle('Desembarcos', 'boats'),
         toggle('Fábricas y trenes', 'factories'),
+        toggle('Caracteres de la IA', 'aiProfiles'),
       ),
     ),
   );
@@ -1200,7 +1205,8 @@ export class Home {
       } catch {
         /* sin almacenamiento: no había nada que borrar */
       }
-      location.reload();
+      // (y las repeticiones guardadas; si la base de datos no contesta, no se espera más de un momento)
+      Promise.race([clearReplays(), new Promise((r) => setTimeout(r, 800))]).then(() => location.reload());
     });
     $('aj-error-copiar').addEventListener('click', async () => {
       try {
@@ -1272,6 +1278,7 @@ export class Home {
     $('bp-ir').addEventListener('click', () => this.go(this._pillMode === 'publica' ? 'jugar' : 'competitivo'));
     $('bp-cancelar').addEventListener('click', () => (this._pillMode === 'publica' ? this.h.onPublicLeave?.() : this.h.onFindMatch?.()));
     $('btn-repetir').addEventListener('click', () => this._replay());
+    $('btn-diario').addEventListener('click', () => this.h.onDaily?.());
     $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
     // ¿Nuevo aquí? (A5): la partida guiada, o «no, gracias» (no vuelve a salir)
     $('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
@@ -1832,9 +1839,22 @@ export class Home {
       return;
     }
     const win = g.resultado.startsWith('victoria');
-    const key = `${g.mapa}|${g.fecha}`;
+    const saved = !!this.replays && this.replays.has(g.fecha);
+    const key = `${g.mapa}|${g.fecha}|${saved ? 'r' : ''}`;
     if (box.dataset.clave === key) return;
     box.dataset.clave = key;
+    const buttons = this._replayButtons(g);
+    if (saved) {
+      // Su repetición está guardada: se ve en la ficha de la partida
+      const ver = el('button', { type: 'button', class: 'btn-sec ultima-escenario', title: 'Ver cómo fue la partida sobre el mapa', onclick: () => this.openGameCard(g, { replay: true }), text: 'Ver repetición' });
+      const row = buttons.find((x) => x.classList && x.classList.contains('ultima-repetir'));
+      const last = row && row.lastElementChild;
+      if (last && last.tagName === 'BUTTON') {
+        const group = el('span', { class: 'ultima-botones' });
+        last.replaceWith(group);
+        group.append(last, ver);
+      } else buttons.push(el('div', { class: 'ultima-repetir' }, el('small', { class: 'ultima-config', text: 'Repetición guardada' }), ver));
+    }
     const thumb = el('div', { class: 'ultima-mapa' }, thumbCopy(g.mapa, 260));
     thumb.append(el('span', { class: `ultima-resultado${win ? ' gana' : ''}`, text: g.resultado }));
     box.replaceChildren(
@@ -1847,8 +1867,14 @@ export class Home {
         sparkline(g.curva),
         el('small', { text: `${new Date(g.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}${g.config ? '' : g.rivales ? ` · ${g.rivales} ${g.rivales === 1 ? 'rival' : 'rivales'}` : ''}${g.online ? ' · online' : ''}` }),
       ),
-      ...this._replayButtons(g),
+      ...buttons,
     );
+  }
+
+  /** Fechas (id) de las partidas del historial con la repetición guardada (repeticion-guardada.js). */
+  setReplays(ids) {
+    this.replays = new Set(Array.isArray(ids) ? ids : []);
+    if (this.profile) this.renderLastGame();
   }
 
   /**
@@ -3469,6 +3495,19 @@ export class Home {
     );
   }
 
+  /**
+   * Reto diario en la portada: si ya lo has jugado hoy y los días seguidos
+   * que llevas (la marca del botón; el reto en sí lo abre src/main.js).
+   */
+  setDaily({ done = false, streak = 0, summary = '' } = {}) {
+    const b = $('btn-diario');
+    const mark = $('bd-marca');
+    b.classList.toggle('hecho', done);
+    mark.textContent = streak > 1 ? `🔥 ${streak}` : done ? '✓' : '';
+    mark.hidden = !mark.textContent;
+    b.title = `${summary ? `Hoy: ${summary}. ` : ''}La misma partida para todos, una al día${done ? ' (ya la has jugado hoy: puedes mejorar tu marca)' : ''}${streak > 1 ? ` · ${streak} días seguidos` : ''}`;
+  }
+
   /** Clasificación global de rangos: { available, rows, error, myId, source }. */
   setLadder(state) {
     this.ladder = { ...this.ladder, ...state };
@@ -3993,10 +4032,15 @@ export class Home {
     abrirDialogo($('dialogo-jugador'));
   }
 
-  /** Ficha de una partida del historial: resultado, cifras y la curva de tu territorio. */
-  openGameCard(g) {
+  /**
+   * Ficha de una partida del historial: resultado, cifras, la curva de tu
+   * territorio y, si está guardada (las últimas), su repetición sobre el
+   * mapa. Con `replay`, la repetición empieza sola.
+   */
+  openGameCard(g, { replay = false } = {}) {
     const win = g.resultado.startsWith('victoria');
-    $('dp-titulo').textContent = `${win ? 'Victoria' : g.resultado === 'abandonada' ? 'Abandonada' : 'Derrota'} · ${mapLabel(g.mapa)}`;
+    // (`dpa-`: «dp-titulo» es el rótulo del despliegue en la partida; con el mismo id, la ficha se quedaba en «Partida»)
+    $('dpa-titulo').textContent = `${win ? 'Victoria' : g.resultado === 'abandonada' ? 'Abandonada' : 'Derrota'} · ${mapLabel(g.mapa)}`;
     const facts = [
       ['Fecha', new Date(g.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })],
       ['Puesto', placeText(g) || '—'],
@@ -4015,7 +4059,31 @@ export class Home {
       parts.unshift(el('h3', { text: 'Tu territorio' }), chart);
     }
     $('dp-cuerpo').replaceChildren(...parts);
-    abrirDialogo($('dialogo-partida'));
+    // (al cerrar la ficha, o al abrir otra, se para la repetición y el vídeo a medias)
+    if (this._gameCard) this._gameCard.stop?.();
+    const card = (this._gameCard = { stop: null });
+    abrirDialogo($('dialogo-partida'), {
+      alCerrar: () => {
+        card.stop?.();
+        if (this._gameCard === card) this._gameCard = null;
+      },
+    });
+    loadReplay(g.fecha).then((rec) => {
+      if (!rec || this._gameCard !== card) return;
+      const { root, player, video } = crearReproductor();
+      const vb = new VideoBoton(video, () => ({ rec, meId: rec.meId, info: { mapa: g.mapa, resultado: g.resultado }, text: `Mi partida de Trinchera en ${mapLabel(g.mapa)}` }));
+      card.stop = () => {
+        player.pause();
+        vb.reset();
+      };
+      player.load(rec, rec.meId);
+      $('dp-cuerpo').append(el('h3', { text: 'Repetición' }), root, el('p', { class: 'repe-nota', text: `Se guarda la repetición de tus ${REPLAY_KEEP} últimas partidas, solo en este dispositivo.` }));
+      player.draw();
+      if (replay) {
+        root.scrollIntoView?.({ block: 'nearest' });
+        player.play();
+      }
+    });
     if (chart) {
       const step = g.duracion / (g.curva.length - 1);
       requestAnimationFrame(() => drawChart(chart, [{ me: true, points: g.curva.map((v, i) => [i * step, v / 1000]) }], { format: (v, max) => `${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: max < 0.1 ? 1 : 0 })} %` }));
@@ -4439,7 +4507,7 @@ export class Home {
 
   /** Ajustes fijos de una sala clasificatoria. */
   _rankedSettings() {
-    return { bots: RANKED_ROOM.bots, mapSize: RANKED_ROOM.mapSize, difficulty: RANKED_ROOM.difficulty, rules: { ...DEFAULT_RULES, profile: RANKED_ROOM.profile }, clasificatoria: true };
+    return { bots: RANKED_ROOM.bots, mapSize: RANKED_ROOM.mapSize, difficulty: RANKED_ROOM.difficulty, rules: { ...DEFAULT_RULES, profile: RANKED_ROOM.profile, ...RANKED_FIXED_RULES }, clasificatoria: true };
   }
 
   /** Chips del resumen: perfil, bots y modo de victoria. */

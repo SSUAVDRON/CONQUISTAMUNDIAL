@@ -52,7 +52,9 @@ import { Grabador, compactCurve, placement, withdrawPlace } from './resumen.js';
 import { Ladder } from './ladder.js';
 import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js';
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
-import { RANKED_AI, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, ensureSeason, inPlacement, rankOf, seasonName, voidResult } from './rangos.js';
+import { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } from './reto-diario.js';
+import { packReplay, replayIds, saveReplay } from './repeticion-guardada.js';
+import { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, ensureSeason, inPlacement, rankOf, seasonName, voidResult } from './rangos.js';
 import { renderRankChange } from './rango-fin.js';
 import { cleanSkins } from './skins.js';
 import { presentMatch } from './presentacion.js';
@@ -581,8 +583,11 @@ async function startGame(opts) {
   }
   // Para la revancha: la misma partida con otra semilla (la guiada no; un reto, sin el reto)
   state.guided = !!opts.guided;
-  state.lastOpts = opts.guided ? null : { ...opts, seed: '', seedNum: undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
+  // (el reto diario sí conserva su semilla: la revancha es volver a intentarlo)
+  state.lastOpts = opts.guided ? null : { ...opts, seed: '', seedNum: opts.daily ? opts.seedNum : undefined, challenge: undefined, title: opts.challenge ? undefined : opts.title };
   state.challenge = opts.challenge || null;
+  state.daily = (!opts.guided && opts.daily) || null;
+  state.dailyOut = null;
   state.pubPlaying = null;
   // Clasificatoria: queda «pendiente» hasta que se aplique su resultado
   state.ranked = opts.ranked || null;
@@ -611,7 +616,7 @@ async function startGame(opts) {
       { label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
     ], { onReady: hideScreensForGame });
     // Qué partida es (para repetirla desde el historial)
-    if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : 'ia';
+    if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : opts.daily ? 'diario' : 'ia';
     // Contra la IA se va directo a elegir sitio; solo la clasificatoria
     // enseña antes, 3 s, tu tarjeta con tu rango frente a la IA. La partida
     // entra mientras la presentación se va
@@ -658,7 +663,7 @@ function soloPresentation(game, opts) {
   const colonies = game.players.filter((p) => p && p.weak).length;
   const ranked = !!opts.ranked;
   return {
-    kicker: ranked ? `Clasificatoria · ${seasonName(profile.rango.temporada)}` : opts.challenge ? 'Reto' : 'Partida contra la IA',
+    kicker: ranked ? `Clasificatoria · ${seasonName(profile.rango.temporada)}` : opts.challenge ? 'Reto' : opts.daily ? 'Reto diario' : 'Partida contra la IA',
     title: opts.title && !ranked ? opts.title : mapLabel(opts.mapSize),
     details: `${plural(nations.length, 'nación', 'naciones')} · ${plural(colonies, 'colonia', 'colonias')} · perfil ${prof} · IA ${dif}`,
     players: [myCard(ranked)],
@@ -985,7 +990,7 @@ function stopRecruiter() {
 
 /** Configuración fija de una sala clasificatoria en línea. */
 function rankedRoomSettings() {
-  return { bots: RANKED_ROOM.bots, mapSize: RANKED_ROOM.mapSize, difficulty: RANKED_ROOM.difficulty, rules: { ...DEFAULT_RULES, profile: RANKED_ROOM.profile }, clasificatoria: true };
+  return { bots: RANKED_ROOM.bots, mapSize: RANKED_ROOM.mapSize, difficulty: RANKED_ROOM.difficulty, rules: { ...DEFAULT_RULES, profile: RANKED_ROOM.profile, ...RANKED_FIXED_RULES }, clasificatoria: true };
 }
 
 /**
@@ -1886,13 +1891,30 @@ function finishGame({ interrupted = false } = {}) {
   const result = gameResult();
   result.interrupted = interrupted;
   applyRanked(result);
+  // Reto diario: cuenta la partida jugada hasta el final (ganada, perdida o
+  // eliminado); rendirse en el primer minuto no cuenta como haberlo jugado
+  if (state.daily && !interrupted && (game.phase === 'ended' || (!human.alive && result.seconds >= 60))) recordDaily(result);
   // Abandonos tuyos de menos de un minuto no cuentan
   if (!interrupted && game.phase !== 'ended' && human.alive && result.seconds < 60) return null;
   const out = registrarPartida(profile, result);
+  keepReplay(profile.historial[0], state.rec && state.rec.game === game ? state.rec : null);
   scheduleCloudSync(0);
   for (const a of out.achievements) ui.pushEvent({ text: `${a.icon} Logro: ${a.name}`, kind: 'good' });
   const nivel = levelInfo(profile.xp);
   return { ...out, level: nivel.level, nivel };
+}
+
+/**
+ * Guarda la repetición de la partida recién apuntada (`entry`, su fila del
+ * historial) para verla después desde su ficha. Solo en este navegador, y un
+ * momento después, para no frenar la pantalla final.
+ */
+function keepReplay(entry, rec) {
+  if (!entry || !rec || rec.snaps.length < 2 || Date.now() - entry.fecha > 5000) return;
+  setTimeout(() => {
+    const pack = packReplay(rec, { id: entry.fecha, info: { mapa: entry.mapa, resultado: entry.resultado, duracion: entry.duracion, nombre: profile.name } });
+    if (pack) saveReplay(pack).then((ids) => home.setReplays(ids));
+  }, 900);
 }
 
 /** Cómo ha ganado `who` (tú si `mine`), según el motivo con el que acabó la partida. */
@@ -1939,7 +1961,7 @@ function startRanked() {
     bots: RANKED_AI.bots,
     difficulty,
     seed: '',
-    rules: { ...DEFAULT_RULES, profile: RANKED_AI.profile },
+    rules: { ...DEFAULT_RULES, profile: RANKED_AI.profile, ...RANKED_FIXED_RULES },
   });
 }
 
@@ -2048,6 +2070,99 @@ function challengeUrl(r) {
   });
 }
 
+// ------------------------------------------------------------- reto diario
+// (src/reto-diario.js). La marca y la racha se guardan en este navegador: no
+// se envían a ningún servidor ni van con la cuenta.
+
+const DAILY_STORE = 'trinchera.diario';
+
+function loadDaily() {
+  try {
+    return cleanDaily(JSON.parse(localStorage.getItem(DAILY_STORE) || 'null'));
+  } catch {
+    return cleanDaily(null);
+  }
+}
+
+function saveDaily(store) {
+  try {
+    localStorage.setItem(DAILY_STORE, JSON.stringify(store));
+  } catch {
+    /* sin almacenamiento: la marca dura lo que la pestaña */
+  }
+}
+
+/** La marca del botón de la portada: hecho hoy y días seguidos. */
+function refreshDaily() {
+  const today = dailyKey();
+  const store = loadDaily();
+  home.setDaily({ done: !!todayBest(store, today), streak: liveStreak(store, today), summary: dailySummary(dailyChallenge(today)) });
+}
+
+/** Apunta la partida del reto que acaba de terminar. */
+function recordDaily(result) {
+  const out = applyDaily(loadDaily(), state.daily, result);
+  saveDaily(out.store);
+  state.dailyOut = { key: state.daily, first: out.first, improved: out.improved, record: out.record, best: out.store.mejor, streak: out.store.racha };
+  refreshDaily();
+}
+
+/** Lo que enseña la pantalla de fin de una partida del reto diario. */
+function dailyEnd() {
+  const o = state.dailyOut;
+  if (!o) return null;
+  const ch = dailyChallenge(o.key);
+  return {
+    fecha: dailyDate(o.key),
+    marca: dailyResultText(o.record),
+    mejor: o.improved ? '' : dailyResultText(o.best),
+    mejora: o.improved && !o.first,
+    racha: o.streak,
+    texto: dailyShareText(ch, o.best, o.streak),
+  };
+}
+
+// Al volver a la pestaña puede ser otro día: la marca del botón se pone al día
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.booted) refreshDaily();
+});
+
+/** La ficha del reto de hoy, para jugarlo. */
+function offerDaily() {
+  const today = dailyKey();
+  const ch = dailyChallenge(today);
+  if (!ch) return;
+  const store = loadDaily();
+  const best = todayBest(store, today);
+  const streak = liveStreak(store, today);
+  document.getElementById('dre-titulo').textContent = ch.title;
+  const box = document.getElementById('dre-cuerpo');
+  const meta = document.createElement('div');
+  meta.className = 'reto-meta diario';
+  const big = document.createElement('span');
+  big.className = 'rm-num';
+  big.textContent = ch.mapName;
+  const txt = document.createElement('span');
+  txt.textContent = `${ch.bots} naciones · IA ${ch.difficultyName} · ${ch.variant ? ch.variant.largo : 'reglas del perfil Clásico'}.`;
+  meta.append(big, txt);
+  const info = document.createElement('p');
+  info.className = 'nota';
+  info.textContent = 'La misma partida para todo el mundo hoy: mismo mapa, mismas naciones, mismas reglas y mismo reparto. Cambia a medianoche (hora peninsular). Gana lo antes posible; si no ganas, cuenta el máximo de territorio que llegues a tener.';
+  const mine = document.createElement('p');
+  mine.className = 'reto-diario-marca';
+  const b = document.createElement('b');
+  b.textContent = best ? dailyResultText(best) : 'Aún no lo has jugado hoy';
+  mine.append(best ? 'Tu marca de hoy: ' : '', b, streak > 1 ? ` · 🔥 ${streak} días seguidos` : '');
+  box.replaceChildren(meta, info, mine);
+  const go = document.getElementById('dre-aceptar');
+  go.textContent = best ? 'Mejorar mi marca' : 'Jugar el reto';
+  go.onclick = () => {
+    cerrarDialogo(document.getElementById('dialogo-reto'));
+    startGame({ mapSize: ch.mapSize, bots: ch.bots, difficulty: ch.difficulty, seedNum: ch.seed, rules: ch.rules, daily: ch.key, title: ch.title });
+  };
+  abrirDialogo(document.getElementById('dialogo-reto'), { foco: '#dre-aceptar' });
+}
+
 /** Al abrir un enlace con ?reto=…: la ficha del reto para aceptarlo. */
 function offerChallenge(c) {
   const map = mapLabel(c.m);
@@ -2066,6 +2181,7 @@ function offerChallenge(c) {
   info.className = 'nota';
   info.textContent = `La misma partida: ${map}, ${c.b} rivales, IA ${{ facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imposible: 'Imposible' }[c.d]} y las mismas reglas y semilla.`;
   box.replaceChildren(meta, info);
+  document.getElementById('dre-aceptar').textContent = 'Aceptar el reto';
   document.getElementById('dre-aceptar').onclick = () => {
     cerrarDialogo(document.getElementById('dialogo-reto'));
     startGame({ mapSize: c.m, bots: c.b, difficulty: c.d, seedNum: c.s, rules: c.r, challenge: c, title: `Reto de ${c.n}` });
@@ -2086,8 +2202,9 @@ function endExtra(outcome) {
     place: { place: r.place, of: r.of },
     stats: { seconds: outcome === 'derrota' ? r.survivedSeconds : r.seconds, maxShare: r.maxShare, kills: r.kills, built: r.built },
     share: { map: mapLabel(state.mapSize), online: !!state.online, url: challengeUrl(r) },
-    modo: state.ranked ? (state.online ? 'Clasificatoria en línea' : 'Clasificatoria') : state.pubPlaying ? 'Partida pública' : state.online ? 'En línea' : state.guided ? 'Primera partida' : state.challenge ? `Reto de ${state.challenge.n}` : 'Contra la IA',
+    modo: state.ranked ? (state.online ? 'Clasificatoria en línea' : 'Clasificatoria') : state.pubPlaying ? 'Partida pública' : state.online ? 'En línea' : state.guided ? 'Primera partida' : state.challenge ? `Reto de ${state.challenge.n}` : state.daily ? 'Reto diario' : 'Contra la IA',
     challenge: state.challenge ? { de: state.challenge.n, meta: state.challenge.p, superado: r.challengeBeaten } : null,
+    daily: dailyEnd(),
     renderRank: state.rankOut ? (box) => renderRankChange(box, state.rankOut, { play: (n, v) => sound.play(n, v, 50) }) : null,
   };
 }
@@ -2160,6 +2277,9 @@ const home = new Home(profile, {
     applySettings();
   },
   onQuickPlay: startGame,
+  onDaily() {
+    offerDaily();
+  },
   onTutorial() {
     startGuided();
   },
@@ -3826,6 +3946,9 @@ async function boot() {
     if (!loader) sound.hold(false);
     if (!loader) inicio.classList.add('entrada');
     state.booted = true;
+    refreshDaily();
+    // Qué partidas del historial tienen la repetición guardada (para ofrecer verla)
+    replayIds().then((ids) => home.setReplays(ids));
     for (const fn of afterBoot.splice(0)) {
       try {
         fn();

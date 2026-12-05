@@ -247,6 +247,7 @@ export const DEFAULT_RULES = {
   profile: 'clasico', // perfil de reglas (src/mecanicas.js, PROFILES): 'clasico' | 'trinchera'
   capitals: true, // doc-1.6: cada nación tiene su capital amurallada (la IA nace con ella; los jugadores la fundan)
   taxes: true, // doc-1.6: el territorio produce oro
+  aiProfiles: true, // doc-2.15: cada nación de la IA tiene su carácter (src/ia-perfiles.js); apagado en competitivo
 };
 /** Perfiles de reglas (ver PROFILES en src/mecanicas.js). Sin perfil = 'trinchera' (valor histórico). */
 export const PROFILE_IDS = ['clasico', 'trinchera'];
@@ -306,6 +307,7 @@ export function cleanRules(raw) {
     profile: PROFILE_IDS.includes(r.profile) ? r.profile : 'trinchera',
     capitals: r.capitals !== false,
     taxes: r.taxes !== false,
+    aiProfiles: r.aiProfiles !== false,
   };
 }
 

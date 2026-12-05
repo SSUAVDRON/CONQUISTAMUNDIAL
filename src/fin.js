@@ -3,14 +3,12 @@
 // y, en pestañas, las gráficas, los momentos clave y la repetición del mapa.
 // Los datos vienen de la partida y de su grabación (resumen.js).
 import { abrirDialogo, contar, rodar, sinMovimiento, teclasGrupo } from './movimiento.js';
-import { drawChart, drawSnap, finalStandings, mmss, playerSummary, standingsWindow, territorySeries } from './resumen.js';
+import { drawChart, finalStandings, mmss, playerSummary, standingsWindow, territorySeries } from './resumen.js';
+import { Reproductor, VideoBoton } from './repeticion-ui.js';
 import { fmtTroops, formatNumber, formatPercent, formatTime } from './format.js';
 import { flagCss, hasFlag } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
-const SPEEDS = [[1, '×1'], [2, '×2'], [4, '×4']];
-/** Fotos por segundo de la repetición a ×1. */
-const FPS = 3;
 const TAU = Math.PI * 2;
 
 function el(tag, cls, text) {
@@ -90,35 +88,17 @@ export class PantallaFin {
   constructor() {
     this.data = null;
     this.tab = 'resumen';
-    this.speed = 1;
-    this.frame = 0;
-    this.playing = false;
     this.metric = 'territorio';
     this.allRows = false;
     for (const b of document.querySelectorAll('#fin-pestanas [data-fin]')) b.addEventListener('click', () => this.showTab(b.dataset.fin));
     teclasGrupo($('fin-pestanas'), '[role="tab"]');
-    $('repe-play').addEventListener('click', () => (this.playing ? this.pause() : this.play()));
-    $('repe-barra').addEventListener('input', () => {
-      this.pause();
-      this.frame = Number($('repe-barra').value);
-      this._drawFrame();
+    // La repetición del mapa (el mismo reproductor que la ficha del historial) y su vídeo
+    this.player = new Reproductor({ host: $('fin-repeticion'), canvas: $('fin-repe'), play: $('repe-play'), bar: $('repe-barra'), marks: $('repe-marcas'), speed: $('repe-vel'), time: $('repe-tiempo'), data: $('repe-dato') });
+    this.video = new VideoBoton($('repe-video'), () => {
+      const d = this.data;
+      if (!d || !d.human || !this.player.rec) return null;
+      return { rec: this.player.rec, meId: d.human.id, info: { mapaNombre: (d.share && d.share.map) || '', resultado: d.outcome }, text: this.shareText() };
     });
-    const vel = $('repe-vel');
-    vel.replaceChildren(
-      ...SPEEDS.map(([v, label]) => {
-        const b = el('button', '', label);
-        b.type = 'button';
-        b.setAttribute('role', 'radio');
-        b.setAttribute('aria-checked', String(v === this.speed));
-        b.addEventListener('click', () => {
-          this.speed = v;
-          for (const x of vel.children) x.setAttribute('aria-checked', String(x === b));
-          rodar(vel);
-        });
-        return b;
-      }),
-    );
-    teclasGrupo(vel);
     // Qué gráfica se ve
     const met = $('fin-metricas');
     met.replaceChildren(
@@ -164,6 +144,8 @@ export class PantallaFin {
     const s = d.stats || {};
     const where = d.share && d.share.map ? ` en ${d.share.map}` : '';
     const url = d.share && d.share.url;
+    // Reto diario: el día, el mapa, tu marca de hoy y la racha
+    if (d.daily && d.daily.texto) return url ? `${d.daily.texto}\n¿Me superas?` : d.daily.texto;
     const head = url ? '¿Me superas? He jugado' : d.outcome === 'victoria' ? '¡He ganado' : d.outcome === 'derrota' ? (d.rendido ? 'Me he rendido en' : 'He caído') : 'He terminado';
     const place = d.place ? `${ordinal(d.place.place)} de ${d.place.of}` : '';
     return `${head} una partida de Trinchera${where}: ${place}${place ? ', ' : ''}${formatPercent(s.maxShare || 0)} del mapa como máximo y ${formatNumber(s.kills || 0)} eliminaciones en ${formatTime(s.seconds || 0)}.`;
@@ -363,11 +345,17 @@ export class PantallaFin {
       $('fin-extras').after(mo);
     }
     // Reto por enlace: ¿superado?
-    col.querySelector('.fin-reto')?.remove();
+    for (const old of col.querySelectorAll('.fin-reto')) old.remove();
     if (d.challenge) {
       const ok = d.challenge.superado;
       const r = el('p', `fin-reto ${ok ? 'si' : 'no'}`, ok ? `🎯 ¡Reto superado! Has pasado el ${formatPercent(d.challenge.meta / 1000)} de ${d.challenge.de}.` : `🎯 Reto de ${d.challenge.de}: superar el ${formatPercent(d.challenge.meta / 1000)}. Esta vez no.`);
       $('fin-extras').after(r);
+    }
+    // Reto diario: tu marca de hoy y los días seguidos
+    if (d.daily) {
+      const y = d.daily;
+      const txt = `📅 Reto diario · ${y.fecha}: ${y.marca}${y.mejora ? ' — mejoras tu marca de hoy' : y.mejor ? ` (tu mejor marca de hoy: ${y.mejor})` : ''}${y.racha > 1 ? ` · 🔥 ${y.racha} días seguidos` : ''}`;
+      $('fin-extras').after(el('p', 'fin-reto si', txt));
     }
   }
 
@@ -759,93 +747,27 @@ export class PantallaFin {
 
   /** Abre la repetición en el segundo `t` de la partida. */
   jumpTo(t) {
-    const rec = this.data && this.data.rec;
-    if (!rec || rec.snaps.length < 2) return;
-    let k = 0;
-    for (let i = 1; i < rec.snaps.length; i++) if (Math.abs(rec.snaps[i].t - t) < Math.abs(rec.snaps[k].t - t)) k = i;
-    this.pause();
-    this.frame = k;
-    this.showTab('repeticion');
+    if (this.player.seekTime(t)) this.showTab('repeticion');
   }
 
   // ------------------------------------------------------------ repetición
 
   _prepareReplay() {
-    const rec = this.data.rec;
-    const c = $('fin-repe');
-    $('repe-marcas').replaceChildren();
-    if (!rec || !rec.snaps.length) return;
-    c.width = rec.sw;
-    c.height = rec.sh;
-    c.style.aspectRatio = `${rec.sw} / ${rec.sh}`;
-    $('fin-repeticion').style.setProperty('--ar', (rec.sw / rec.sh).toFixed(4));
-    this.palette = rec.palette();
-    this.frame = rec.snaps.length - 1;
-    $('repe-barra').max = String(rec.snaps.length - 1);
-    $('repe-barra').value = String(this.frame);
-    // Los momentos clave, marcados sobre la barra
-    const total = rec.snaps[rec.snaps.length - 1].t || 1;
-    $('repe-marcas').replaceChildren(
-      ...rec.moments.slice(0, 40).map((m) => {
-        const i = el('i', m.tone || '');
-        i.style.left = `${(Math.max(0, Math.min(1, m.t / total)) * 100).toFixed(2)}%`;
-        return i;
-      }),
-    );
+    const d = this.data;
+    this.video.reset();
+    this.player.load(d.rec && d.rec.snaps.length ? d.rec : null, d.human ? d.human.id : 0);
   }
 
   _drawFrame() {
-    const rec = this.data && this.data.rec;
-    if (!rec || !rec.snaps.length) return;
-    const snap = rec.snaps[Math.max(0, Math.min(rec.snaps.length - 1, this.frame))];
-    drawSnap($('fin-repe').getContext('2d'), rec, snap, this.palette, this.data.human.id);
-    const total = rec.snaps[rec.snaps.length - 1].t;
-    $('repe-tiempo').textContent = `${mmss(snap.t)} / ${mmss(total)}`;
-    $('repe-barra').value = String(this.frame);
-    $('repe-barra').style.setProperty('--p', `${rec.snaps.length > 1 ? (this.frame / (rec.snaps.length - 1)) * 100 : 100}%`);
-    // Tu territorio y tu puesto en ese instante
-    let k = 0;
-    for (let i = 1; i < rec.samples.length; i++) if (Math.abs(rec.samples[i].t - snap.t) < Math.abs(rec.samples[k].t - snap.t)) k = i;
-    const s = rec.samples[k];
-    $('repe-dato').textContent = s && s.me[3] > 0 ? `Tú: ${formatPercent(s.me[0])}${s.me[4] ? ` · ${ordinal(s.me[4])}` : ''}` : s ? 'Tú: eliminado' : '';
+    this.player.draw();
   }
 
   play() {
-    const rec = this.data && this.data.rec;
-    if (!rec || rec.snaps.length < 2) return;
-    if (this.frame >= rec.snaps.length - 1) this.frame = 0;
-    this.playing = true;
-    $('repe-play').textContent = '❚❚';
-    $('repe-play').setAttribute('aria-label', 'Pausa');
-    let last = performance.now();
-    let acc = 0;
-    const step = (now) => {
-      if (!this.playing) return;
-      acc += ((now - last) / 1000) * FPS * this.speed;
-      last = now;
-      if (acc >= 1) {
-        this.frame = Math.min(rec.snaps.length - 1, this.frame + Math.floor(acc));
-        acc %= 1;
-        this._drawFrame();
-        if (this.frame >= rec.snaps.length - 1) {
-          this.pause();
-          return;
-        }
-      }
-      this._raf = requestAnimationFrame(step);
-    };
-    this._drawFrame();
-    this._raf = requestAnimationFrame(step);
+    this.player.play();
   }
 
   pause() {
-    this.playing = false;
-    cancelAnimationFrame(this._raf || 0);
-    const b = $('repe-play');
-    if (b) {
-      b.textContent = '▶';
-      b.setAttribute('aria-label', 'Reproducir');
-    }
+    this.player.pause();
   }
 
   // ------------------------------------------------------------- efectos

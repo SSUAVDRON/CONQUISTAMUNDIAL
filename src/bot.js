@@ -4,6 +4,7 @@
 import { AREA, CONFIG, RES } from './config.js';
 import { MECH } from './mecanicas.js';
 import { TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
+import { BIG_SHARE, NEUTRAL, pickAiProfile, profileMods } from './ia-perfiles.js';
 
 /** Turnos que puede tener el resumen de vecinos con el que decide un bot (ver Game.neighborSummary). */
 const BOT_SUMMARY_AGE = 20; // (doc-2.4: antes 10; al final de la partida, con imperios enormes, recontar su frontera cada segundo pesaba)
@@ -27,12 +28,23 @@ export class BotBrain {
     // (piensan cada x, agresividad, cuánto se defienden con contraataques)
     const level = { facil: [1.6, 0.65, 0.25], normal: [0.85, 1, 0.7], dificil: [0.6, 1.2, 1], imposible: [0.45, 1.35, 1] }[difficulty] || [0.85, 1, 0.7];
     this.thinkScale = level[0];
-    this.aggression = Math.min(1, (0.4 + r.float() * 0.5) * level[1]);
-    this.cunning = level[2];
+    // Carácter (doc-2.15, src/ia-perfiles.js): mueve los umbrales con los que
+    // decide. Solo las naciones de la IA y solo con la regla `aiProfiles`;
+    // sin él, `m` son los valores de siempre y todo queda como estaba.
+    this.profile = game.rules.aiProfiles && !player.isHuman && !player.weak ? pickAiProfile(game.seed, player.id) : '';
+    const m = (this.m = this.profile ? profileMods(this.profile) : NEUTRAL);
+    player.aiProfile = this.profile;
+    const aggression = Math.min(1, (0.4 + r.float() * 0.5) * level[1]);
+    this.aggression = clamp(aggression + m.aggression * level[1], 0.05, 1);
+    // Para las bombas cuenta la agresividad menor de las dos: ningún carácter
+    // las usa más que antes
+    this.bombAggression = Math.min(aggression, this.aggression);
+    this.baseAggression = aggression;
+    this.cunning = Math.min(1, level[2] + m.cunning);
     this.expandRatio = 0.3 + r.float() * 0.06;
     this.saveFor = null; // edificio caro para el que está ahorrando (no gasta en otra cosa)
-    this.diplomacy = r.float(); // 0 = lobo solitario, 1 = diplomático
-    this.loyalty = r.float(); // probabilidad de no traicionar por oportunismo
+    this.diplomacy = clamp(r.float() + m.diplomacy, 0, 1); // 0 = lobo solitario, 1 = diplomático
+    this.loyalty = clamp(r.float() + m.loyalty, 0, 1); // probabilidad de no traicionar por oportunismo
     this.nextDiplomacy = CONFIG.spawnTicks + CONFIG.botDiplomacyStartTicks + r.int(0, 300);
     /** Naciones que le traicionaron: no vuelve a aliarse y prefiere atacarlas. */
     this.grudges = new Set();
@@ -69,7 +81,7 @@ export class BotBrain {
     this._activateSpots();
     this._maybeBuild(counts, coastal);
     this._useBank(max);
-    if (p.active.silo && r.chance(0.2 + this.aggression * 0.25)) this._fireMissile(counts);
+    if (p.active.silo && r.chance((0.2 + this.bombAggression * 0.25) * this.m.missile)) this._fireMissile(counts);
 
     // 0. Defensa activa: si le atacan con fuerza, contraataca con lo justo para
     // anular la ofensiva (las tropas de dos ataques cruzados se anulan)
@@ -96,7 +108,7 @@ export class BotBrain {
     // (sin vecinos por tierra, más a menudo y más lejos: si no, un líder
     // rodeado de mar se queda atascado sin poder cruzar el océano)
     const landlocked = counts.size === 0;
-    if (wild === 0 && coastal && g.ticks >= (this.boatRetryAt || 0) && p.boatCount < (landlocked ? p.maxBoats() : 1) && p.troops > max * 0.3 && r.chance(landlocked ? 0.6 : 0.25)) {
+    if (wild === 0 && coastal && g.ticks >= (this.boatRetryAt || 0) && p.boatCount < (landlocked ? p.maxBoats() : this.m.boats) && p.troops > max * 0.3 && r.chance(landlocked ? 0.6 : this.m.sea)) {
       // Sin puerto no hay barcos: primero hay que construirlo
       if (!p.active.port) {
         if (!p.buildings.port) this.needPort = true;
@@ -133,7 +145,7 @@ export class BotBrain {
     else if (this.saveFor || p.population() > max * 0.5) share = 0.4;
     else share = 0.6;
     // Los más agresivos tiran algo más a soldados
-    g.setSoldierShare(p, share + (this.aggression - 0.6) * 0.1);
+    g.setSoldierShare(p, share + (this.aggression - 0.6) * 0.1 + this.m.workers);
   }
 
   /**
@@ -164,7 +176,7 @@ export class BotBrain {
       if (g.owner[pt.tile] !== t.id) continue;
       v += pt.kind === 'capital' ? 0.3 : 0.15;
     }
-    return Math.min(0.9, v);
+    return Math.min(0.9, v) * this.m.points;
   }
 
   /**
@@ -178,12 +190,12 @@ export class BotBrain {
     const r = g.rng;
     if (!g.profile.techs) return; // perfil sin tecnologías (Clásico)
     if (!p.spec && g.ticks > CONFIG.spawnTicks + 1200) {
-      g.setSpec(p, this.aggression > 0.7 ? 'industria' : this.diplomacy > 0.6 ? 'infra' : 'urbano');
+      g.setSpec(p, this.m.spec || (this.aggression > 0.7 ? 'industria' : this.diplomacy > 0.6 ? 'infra' : 'urbano'));
     }
     if (p.research || p.tiles < 120 * AREA || !r.chance(0.3)) return;
     const cost = g.techCost(p);
     if (p.gold < cost * 1.3) return;
-    const order = this.aggression > 0.65 ? ['mil', 'def', 'eco'] : this.diplomacy > 0.5 ? ['eco', 'def', 'mil'] : ['def', 'eco', 'mil'];
+    const order = this.m.tech || (this.aggression > 0.65 ? ['mil', 'def', 'eco'] : this.diplomacy > 0.5 ? ['eco', 'def', 'mil'] : ['def', 'eco', 'mil']);
     const options = TECH_IDS.filter((id) => techAvailable(p, id).ok);
     options.sort((a, b) => order.indexOf(TECHS[a].branch) - order.indexOf(TECHS[b].branch) || TECHS[a].tier - TECHS[b].tier);
     if (options.length) g.startResearch(p, options[r.chance(0.7) ? 0 : r.int(0, options.length - 1)]);
@@ -252,7 +264,7 @@ export class BotBrain {
         return;
       }
     }
-    if (p.troops > max * 0.9) g.bankDeposit(p, 0.25);
+    if (p.troops > max * this.m.bankAt) g.bankDeposit(p, this.m.bankShare);
   }
 
   _counterAttack() {
@@ -284,7 +296,14 @@ export class BotBrain {
     if (!counts.size) return false;
     // Mantiene la población hacia el 43 % del máximo (donde más crece) y
     // ataca con los soldados que sobren por encima
-    const keep = max * (0.45 - this.aggression * 0.15);
+    // (doc-2.15) Una nación con carácter que ya es grande deja su prudencia y
+    // remata como las de siempre (lo lanzado, si lo tiene, lo conserva)
+    const big = this.profile !== '' && p.tiles >= g.map.landCount * BIG_SHARE;
+    const agg = big ? Math.max(this.aggression, this.baseAggression) : this.aggression;
+    const mKeep = big ? Math.min(0, this.m.keep) : this.m.keep;
+    const mOdds = big ? Math.min(0, this.m.odds) : this.m.odds;
+    const mWars = big ? Math.max(0, this.m.wars) : this.m.wars;
+    const keep = max * (0.45 - agg * 0.15 + mKeep);
     const spare = Math.min(p.troops * 0.92, p.population() - keep);
     if (spare < max * 0.05) return false;
     // Pocas guerras a la vez (los agresivos, alguna más)
@@ -308,7 +327,7 @@ export class BotBrain {
       const mine = p.attacks.get(id);
       const ongoing = mine && !mine.done;
       const stop = t === runaway && !p.allies.has(t.id);
-      if (!ongoing && !stop && wars >= 1 + Math.round(this.aggression * 1.5)) continue;
+      if (!ongoing && !stop && wars >= Math.max(1, 1 + Math.round(agg * 1.5) + mWars)) continue;
       const defense = Math.max(1, t.troops - (pressed.get(id) || 0) * 0.5);
       const odds = spare / defense;
       // Tropas por casilla de RES 2 (la misma superficie)
@@ -316,8 +335,8 @@ export class BotBrain {
       // Mucha tropa por casilla = cada casilla cuesta más bajas (documento, 05.2)
       let score = Math.min(odds, 4) * 0.6 - Math.min(density / 600, 1) * 0.4;
       score += Math.min(shared / DOC_LEN, 300) / 600;
-      if (t.weak) score += 0.45; // colonias: presa fácil y con oro
-      if (pressed.has(id)) score += 0.3;
+      if (t.weak) score += this.m.colony; // colonias: presa fácil y con oro
+      if (pressed.has(id)) score += this.m.pressed;
       if (this.grudges.has(id)) score += 0.5;
       if (g.isTraitor(t)) score += 0.3;
       if (t === leader && leaderShare > 0.3) score += 0.8; // todos contra el que se escapa
@@ -326,14 +345,14 @@ export class BotBrain {
       if (ongoing) score += mine.troops < t.troops * 0.6 ? 0.5 : -0.6; // rematar, no amontonar
       score += r.float() * 0.25;
       // Solo si hay opciones: los agresivos se atreven con menos ventaja
-      if (odds < 1.15 - this.aggression * 0.5 && !(t.weak && odds > 0.6) && !(stop && odds > 0.35)) continue;
+      if (odds < 1.15 - agg * 0.5 + mOdds && !(t.weak && odds > 0.6) && !(stop && odds > 0.35)) continue;
       if (score > bestScore) {
         bestScore = score;
         best = t;
       }
     }
     if (!best) return false;
-    const send = Math.floor(Math.min(spare, Math.max(spare * (0.55 + this.aggression * 0.4), best.troops * 1.4)));
+    const send = Math.floor(Math.min(spare, Math.max(spare * (0.55 + agg * 0.4), best.troops * 1.4)));
     return send >= 1 && g.launchAttack(p, best.id, send);
   }
 
@@ -344,13 +363,14 @@ export class BotBrain {
   _maybeBuild(counts, coastal) {
     const g = this.game;
     const p = this.player;
+    const m = this.m;
     if (p.tiles < 120 * AREA) return false;
 
     let threat = null;
     for (const id of counts.keys()) {
       const t = g.players[id];
       if (p.allies.has(id)) continue;
-      if (t.troops > p.troops * 1.3 && (!threat || t.troops > threat.troops)) threat = t;
+      if (t.troops > p.troops * m.threat && (!threat || t.troops > threat.troops)) threat = t;
     }
 
     // ¿Hay algún silo enemigo que nos alcance? Entonces conviene tener antimisiles
@@ -367,19 +387,19 @@ export class BotBrain {
     let want = 'city';
     // Quiere cruzar el mar y no tiene puerto: el puerto va primero (aunque no tenga ciudades)
     if (this.needPort && (p.buildings.port || !coastal)) this.needPort = false;
-    if (threat && p.buildings.fort < 1 + Math.floor(p.tiles / (2500 * AREA))) want = 'fort';
+    if (threat && p.buildings.fort < 1 + m.forts + Math.floor(p.tiles / (2500 * AREA))) want = 'fort';
     else if (this.needPort) want = 'port';
     else if (this.saveFor) want = this.saveFor;
     // Su capital (doc-1.7: una sola mejora; doc-1.8: también cuesta tropas,
     // así que solo si va sobrada)
-    else if (p.capital && !p.capital.work && (p.capital.up || 0) < MECH.capital.maxLevel && p.troops > p.maxTroops() * 0.5 && g.rng.chance(0.35)) want = 'capUp';
+    else if (p.capital && !p.capital.work && (p.capital.up || 0) < MECH.capital.maxLevel && p.troops > p.maxTroops() * 0.5 && g.rng.chance(m.capUp)) want = 'capUp';
     // La primera fábrica (y sus trenes) en cuanto tiene un par de ciudades
-    else if (p.buildings.city >= 2 && p.buildings.factory < 1 && g.rng.chance(0.6)) want = 'factory';
-    else if (enemySilos && p.buildings.sam < 1 + Math.floor(p.tiles / (6000 * AREA)) && p.buildings.city >= 1 && g.rng.chance(0.4)) want = 'sam';
-    else if (coastal && p.buildings.city >= 1 && p.buildings.port < 1 + Math.floor(p.tiles / (5000 * AREA)) && g.rng.chance(0.4)) want = 'port';
-    else if (p.buildings.city >= 1 && p.buildings.factory < 1 + Math.floor(p.tiles / (3000 * AREA)) && g.rng.chance(0.35)) want = 'factory';
-    else if (p.tiles > 2000 * AREA && p.buildings.silo < 1 && p.buildings.city >= 2 && g.rng.chance(this.aggression * 0.4)) want = 'silo';
-    else if (p.active.port > 0 && p.buildings.warship < p.active.port && p.buildings.city >= 2 && g.rng.chance(0.25 + this.aggression * 0.3)) want = 'warship';
+    else if (p.buildings.city >= 2 && p.buildings.factory < 1 && g.rng.chance(m.factory1)) want = 'factory';
+    else if (enemySilos && p.buildings.sam < 1 + Math.floor(p.tiles / (6000 * AREA)) && p.buildings.city >= 1 && g.rng.chance(m.sam)) want = 'sam';
+    else if (coastal && p.buildings.city >= 1 && p.buildings.port < 1 + Math.floor(p.tiles / (m.portPer * AREA)) && g.rng.chance(m.port)) want = 'port';
+    else if (p.buildings.city >= 1 && p.buildings.factory < 1 + Math.floor(p.tiles / (m.factoryPer * AREA)) && g.rng.chance(m.factory)) want = 'factory';
+    else if (p.tiles > 2000 * AREA && p.buildings.silo < 1 && p.buildings.city >= 2 && g.rng.chance(this.bombAggression * 0.4 * m.silo)) want = 'silo';
+    else if (p.active.port > 0 && p.buildings.warship < p.active.port && p.buildings.city >= 2 && g.rng.chance(0.25 + this.aggression * 0.3 + m.warship)) want = 'warship';
 
     // Aún no lo desbloquea su ayuntamiento (doc-2.5): toca subirlo (si le
     // quedan tropas para la obra); mientras, ahorra para eso
@@ -403,7 +423,7 @@ export class BotBrain {
     // A veces mejora uno que ya tiene en vez de levantar otro (sale más barato).
     // Si ya tiene todas las ciudades que quería, solo mejora.
     const capped = want === 'city' && p.buildings.city >= 2 + Math.floor(p.tiles / (1500 * AREA));
-    if (want !== 'sam' && (capped || g.rng.chance(0.4))) {
+    if (want !== 'sam' && (capped || g.rng.chance(m.upgrade))) {
       // Con el tope de ciudades, mejora la ciudad o fábrica de menor nivel
       const kinds = capped ? ['city', 'factory'] : [want];
       let own = null;
@@ -562,7 +582,7 @@ export class BotBrain {
   _helpAllies(max) {
     const g = this.game;
     const p = this.player;
-    if (!p.allies.size || p.population() < max * 0.6 || !g.rng.chance(0.15)) return false;
+    if (!p.allies.size || p.population() < max * 0.6 || !g.rng.chance(this.m.help)) return false;
     for (const atk of g.attacks) {
       if (atk.done || !p.allies.has(atk.targetId) || p.allies.has(atk.attacker.id)) continue;
       return g.donate(p, g.players[atk.targetId], 'troops', 0.15);

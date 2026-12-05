@@ -17,6 +17,8 @@ export class Player {
     /** Multiplicadores del techo de tropas y de la regeneración (bots: 1/3 y ×0,5; naciones según la dificultad). */
     this.capMult = 1;
     this.regenMult = 1;
+    /** Carácter de una nación de la IA (src/ia-perfiles.js); '' si no tiene. Solo informa: quien decide es su BotBrain. */
+    this.aiProfile = '';
     /** Ritmo de regeneración del perfil de reglas (lo fija la partida al añadirlo). */
     this.paceRegen = 1;
     /** Economía de la partida: 'fixed' (oro pasivo fijo) o 'workers' (población = tropas + trabajadores). */

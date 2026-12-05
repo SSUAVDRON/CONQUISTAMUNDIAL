@@ -11,6 +11,83 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Naciones con carácter, reto diario y repeticiones guardadas (5-dic-2026).**
+Segunda entrega de lo que el documento de gameplay dejaba para después (P2: IA
+y retención).
+
+- **Caracteres de la IA** (`src/ia-perfiles.js`, regla `aiProfiles`). Cada
+  nación de la IA tiene uno de seis caracteres —🧭 expansionista, 🏭 industrial,
+  ⚓ comercial, 🛡 defensiva, 🗡 agresiva o 🕊 diplomática— y lo ves en su ficha,
+  con una frase de qué esperar. Están hechos solo con lo que la IA ya sabía
+  hacer: cada carácter mueve los umbrales con los que `BotBrain` decide a
+  quién atacar, qué construir y con quién pactar. **Ninguno recibe oro ni
+  tropas de más.** Tres reglas fijas, con su prueba:
+  - ninguno usa las bombas más que la IA de antes (silos y lanzamientos solo
+    pueden bajar, y se deciden con la agresividad sin carácter);
+  - lo que mueve la intensidad de la guerra suma (casi) cero entre los seis,
+    y una nación que ya tiene el 10 % de la tierra deja la prudencia de su
+    carácter y remata como las de siempre (una defensiva en cabeza alargaba
+    el final);
+  - con la regla apagada, la IA es bit a bit la de antes (misma huella).
+  El carácter sale de la semilla y del número de la nación, sin gastar el azar
+  de la partida: es el mismo en todos los equipos de una sala. **Competitivo
+  no los lleva** (`RANKED_FIXED_RULES` en `src/rangos.js`: la IA de las
+  clasificatorias sigue siendo la misma para todos); en una partida
+  personalizada se apagan con «Caracteres de la IA».
+- **Medido, no supuesto** (`node herramientas/ia-perfiles.js` →
+  `docs/ia-perfiles.md`). 24 semillas del mundo con 90 naciones, cada una
+  jugada con y sin caracteres. Con ellos la partida **no se alarga** (mediana
+  12:37 → 12:10; diferencia semilla a semilla −12 s ± 28 s) y **se lanzan
+  menos bombas** (4,2 → 3,8 por partida, la primera más tarde). El informe
+  dice también qué hace de verdad cada carácter, comparando cada nación
+  consigo misma sin carácter: la agresiva abre más guerras y firma menos
+  alianzas, la defensiva levanta más fuertes y abre menos guerras, la
+  diplomática firma más alianzas, la expansionista desembarca un 36 % más, la
+  industrial tiene más fábricas y más niveles. Las frases de la ficha solo
+  dicen lo que el informe confirma: la comercial, por ejemplo, no acaba con
+  más puertos, así que su frase habla de lo que sí se nota (más pactos y menos
+  caídas tempranas). Hicieron falta siete pasadas: las primeras variantes
+  alargaban la partida un minuto y se descartaron.
+- **Reto diario** (`src/reto-diario.js`, botón en la portada). Cada día, una
+  partida contra la IA que es la misma para todo el mundo: mapa (doce, en
+  orden barajado, sin repetir hasta pasar por todos), naciones, reglas
+  (Clásico y, la mitad de los días, un añadido de los de las partidas
+  públicas) y reparto (la semilla sale de la fecha). Entre semana la IA es
+  normal; el fin de semana, difícil. Cambia a medianoche, hora peninsular.
+  Tu marca del día es ganar lo antes posible (o, si no ganas, el máximo de
+  territorio); puedes repetirlo para mejorarla, y los días seguidos hacen
+  racha. Rendirse en el primer minuto no cuenta. **Todo se guarda en tu
+  navegador**: no hay tabla en el servidor ni se envía nada (eso sería
+  telemetría, y está sin decidir). Al compartir, el texto lleva tu marca y el
+  enlace es un reto normal de «Supera mi partida».
+- **Repeticiones guardadas** (`src/repeticion-guardada.js`). La repetición
+  del mapa de la pantalla final se perdía al salir. Ahora la de tus cinco
+  últimas partidas se guarda en tu dispositivo (IndexedDB), muy comprimida:
+  la primera foto por tramos y las demás solo con lo que cambia (una partida
+  mundial pasa de 10 MB a unos 230 KB, y vuelve idéntica). Se ve con «Ver
+  repetición» en «Última partida» o en la ficha de cada partida del
+  historial, con el mismo reproductor que la pantalla final
+  (`src/repeticion-ui.js`).
+- **Compartir como vídeo.** El botón «Vídeo» del reproductor crea un vídeo
+  corto de la repetición (cabecera con el mapa y el resultado, el mapa y un
+  pie con el tiempo y tu territorio) en el propio navegador —lienzo y
+  `MediaRecorder`; mp4 donde se puede, si no webm— y después lo comparte con
+  la hoja del sistema o lo descarga. Son dos pulsaciones porque el navegador
+  solo deja compartir justo después de una. Donde no se puede grabar vídeo,
+  comparte una imagen del mapa final. No se sube nada a ningún sitio.
+- **Arreglos de paso.** En la pantalla final, si te rendías y el mundo seguía
+  de fondo, «reproducir» no volvía al principio (la grabación seguía
+  creciendo): el reproductor se queda ahora con las fotos que hay al abrirlo.
+  Y la ficha de una partida del historial siempre se titulaba «Partida»
+  (había tres elementos con el mismo `id`): ya dice «Victoria · Europa».
+
+El motor pasa a `doc-2.15` (con caracteres, la IA decide distinto: versiones
+distintas no comparten sala). Las repeticiones deterministas —volver a simular
+la partida orden a orden— no se han hecho a propósito: atarían las partidas
+guardadas a una versión exacta del motor, que cambia a menudo. Pruebas en
+`tests/ia-perfiles.test.js`, `tests/reto-diario.test.js` y
+`tests/repeticion-guardada.test.js`.
+
 **Frentes: cómo va cada uno, dónde queda y la reserva al frente (5-dic-2026).**
 Primera entrega de lo que el documento de gameplay dejaba para después (P2:
 frentes, objetivos, IA y retención).
@@ -2820,6 +2897,12 @@ diplomacia y lealtad. Expanden, construyen, se alían con vecinos de su talla y
 contra el líder (y le abandonan si pasa del 35 %), envían refuerzos a aliados
 atacados, no perdonan una traición y contestan a tus emojis.
 
+Desde doc-2.15, además, cada nación tiene un **carácter** (expansionista,
+industrial, comercial, defensiva, agresiva o diplomática) que mueve esos
+rasgos y los umbrales con los que decide; se ve en su ficha. No les da oro ni
+tropas, no usan más las bombas y, apagando la regla «Caracteres de la IA», la
+IA es exactamente la de antes. Está medido en `docs/ia-perfiles.md`.
+
 ## Estructura del código
 
 ```
@@ -2851,6 +2934,7 @@ CONQUISTAMUNDIAL/
 │   ├── main.js         Bucle principal y unión de las piezas
 │   ├── game.js         Simulación: propiedad de casillas, ataques, barcos, victoria
 │   ├── bot.js          IA de las naciones rivales
+│   ├── ia-perfiles.js  Caracteres de la IA: los umbrales que mueve cada uno, el reparto por semilla y las frases de la ficha
 │   ├── map.js          Mundo procedural y carga de mapas reales
 │   ├── mapas-reales.js GENERADO: mapas reales (herramientas/mapas.js)
 │   ├── mapas-carga.js  En la web, descarga aparte el terreno y el relieve de los mapas
@@ -2869,6 +2953,9 @@ CONQUISTAMUNDIAL/
 │   ├── guia.js         Guía del juego (diálogo con pestañas)
 │   ├── resumen.js      Grabación de la partida (muestras, momentos, fotos del mapa), puesto final y gráficas
 │   ├── fin.js          Pantalla de fin: resumen, gráficas, momentos clave, repetición y compartir
+│   ├── repeticion-ui.js Reproductor de la repetición (pantalla final y ficha del historial) y «compartir como vídeo»
+│   ├── repeticion-guardada.js Repeticiones de las últimas partidas, comprimidas, en IndexedDB
+│   ├── reto-diario.js  Reto diario: la partida de cada día (por la fecha), la marca y la racha
 │   ├── rangos.js       Ligas, PL, MMR, colocación, escudo, temporadas e insignias
 │   ├── ladder.js       Tabla global de rangos (base de datos de Claude o api/rangos.php)
 │   ├── cuenta.js       Cuenta en la web: sesión, entrar, crear cuenta y sincronizar el perfil

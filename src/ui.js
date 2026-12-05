@@ -14,6 +14,7 @@ import { LUGARES } from './lugares.js';
 import { FichaUI } from './ficha-ui.js';
 import { batchable } from './lote.js';
 import { FrontTrend, frontStatus, frontZone } from './frentes.js';
+import { AI_PROFILES } from './ia-perfiles.js';
 import { buildingSummary, buildingsHtml, buildingsOf } from './gestor.js';
 import { CapitalPanel } from './ayuntamiento.js';
 import { ReservaUI } from './reserva-ui.js';
@@ -1016,6 +1017,16 @@ export class UI {
       swatch.style.cssText = `background:${rgbToCss(p.color)}`;
     }
     $('pn-nombre').textContent = p.name;
+    // (doc-2.15) Carácter de una nación de la IA: qué esperar de ella
+    const character = AI_PROFILES[p.aiProfile];
+    const chRow = $('pn-caracter');
+    chRow.hidden = !character;
+    if (character && chRow.dataset.id !== p.aiProfile) {
+      chRow.dataset.id = p.aiProfile;
+      const b = document.createElement('b');
+      b.textContent = `${character.icon} ${character.name}`;
+      chRow.replaceChildren(b, ` · ${character.short}`);
+    }
     // Exactas en la ficha desplegada; abreviadas en la compacta (y «No
     // disponible», nunca un 0, si el dato faltara)
     $('pn-tropas').textContent = fmtTroopsExact(p.troops);

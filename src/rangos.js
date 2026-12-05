@@ -42,6 +42,12 @@ export const AI_RATING = { facil: 800, normal: 1100, dificil: 1400, imposible: 1
 export const RANKED_AI = { mapSize: 'mundo', bots: 90, profile: 'clasico' };
 /** Sala clasificatoria (multijugador): también fija; menos bots para que el lockstep vaya holgado. */
 export const RANKED_ROOM = { mapSize: 'mundo', bots: 40, profile: 'clasico', difficulty: 'normal' };
+/**
+ * Reglas que el competitivo fija además del perfil: la IA de siempre, sin
+ * caracteres (doc-2.15), para que los resultados de una temporada se puedan
+ * comparar entre sí. Cambiarlo es una decisión de diseño, no un ajuste.
+ */
+export const RANKED_FIXED_RULES = Object.freeze({ aiProfiles: false });
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
