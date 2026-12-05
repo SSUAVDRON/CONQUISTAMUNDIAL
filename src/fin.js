@@ -327,6 +327,7 @@ export class PantallaFin {
     if (m.spent >= 1000) extra('🪙', `${formatNumber(Math.round(m.spent))} invertidos`);
     if (m.capitals) extra('🏰', plural(m.capitals, 'capital tomada', 'capitales tomadas'));
     if (m.points) extra('⭐', plural(m.points, 'lugar tomado', 'lugares tomados'));
+    if (m.disputes) extra('🎯', plural(m.disputes, 'punto en disputa ganado', 'puntos en disputa ganados'));
     if (m.landings) extra('⚓', plural(m.landings, 'desembarco', 'desembarcos'));
     if (m.sunk) extra('💥', plural(m.sunk, 'barco hundido', 'barcos hundidos'));
     if (m.missiles) extra('🚀', plural(m.missiles, 'misil', 'misiles'));

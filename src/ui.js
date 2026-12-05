@@ -56,7 +56,7 @@ const EVENT_ICONS = {
 const IMPORTANT = [
   /alianza|traiciona|traidor/i,
   /eliminad|derrotad|has conquistado/i,
-  /^💡|pacto|paz firmada|te ofrece la paz|🆘|^⭐|investigada|capitales|supremacía/i,
+  /^💡|pacto|paz firmada|te ofrece la paz|🆘|^⭐|^🎯|investigada|capitales|supremacía/i,
   /contra ti|casillas tuyas|iba hacia ti|tu antimisiles/i,
   /uno de tus puertos/i,
   /logro|comienza la conquista/i,
@@ -944,6 +944,12 @@ export class UI {
     this._objOff = false;
     this._objKey = '';
     this._objFlashUntil = 0;
+    // (doc-2.16) y la tarjeta del punto en disputa, también
+    this._dispRound = null;
+    this._dispOff = null;
+    this._dispPoints = null;
+    this._dispKey = '';
+    $('objetivo').classList.remove('disputa', 'urgente');
     $('objetivo').hidden = true;
     this._bindObjective();
     this._fullSince = 0;
@@ -1604,13 +1610,26 @@ export class UI {
     const box = $('objetivo');
     $('ob-cerrar').addEventListener('click', (e) => {
       e.stopPropagation();
+      // (doc-2.16) Con un punto en disputa en la tarjeta: se quita solo esta ronda
+      if (box.classList.contains('disputa')) {
+        this._dispOff = this._dispRound;
+        return;
+      }
       this._objOff = true;
       ocultar(box, { x: -10 });
       // Fuera de la partida guiada, queda apagado también para las siguientes (Ajustes → Partida)
       if (!this._obj?.guided) this.handlers.onObjectivesOff?.();
     });
-    // En el móvil, tocar la tarjeta enseña la pista
-    box.addEventListener('click', () => box.classList.toggle('ver-pista'));
+    // En el móvil, tocar la tarjeta enseña la pista; con un punto en disputa, lleva hasta él
+    box.addEventListener('click', () => {
+      if (!box.classList.contains('disputa')) {
+        box.classList.toggle('ver-pista');
+        return;
+      }
+      const pts = this._dispPoints || [];
+      if (!pts.length) return;
+      this.handlers.onLocatePoint?.(pts[(this._dispTap = (this._dispTap || 0) + 1) % pts.length]);
+    });
   }
 
   /**
@@ -1623,6 +1642,7 @@ export class UI {
   _updateObjective(game, human) {
     const box = $('objetivo');
     const tr = this._obj;
+    if (this._updateDispute(game, human, box)) return;
     const show = tr && !this._objOff && (tr.guided || this.objectives !== false) && human && human.alive && game.phase === 'playing';
     if (!show) {
       if (!box.hidden) box.hidden = true;
@@ -1666,6 +1686,72 @@ export class UI {
     }
     if (prog != null) $('ob-barra').style.transform = `scaleX(${prog.toFixed(3)})`;
     if (box.hidden) mostrar(box, { x: -10 });
+  }
+
+  /**
+   * Puntos en disputa (doc-2.16): mientras dura una ronda, la tarjeta de
+   * objetivos es suya (también con los objetivos apagados en Ajustes): el
+   * punto que más te toca —uno tuyo, el de un vecino o el más cercano—, lo
+   * que queda y el premio. Tocarla lleva hasta él (y, si hay varios, al
+   * siguiente); la × la quita esta ronda. Devuelve si la tarjeta es suya.
+   */
+  _updateDispute(game, human, box) {
+    const d = game.phase === 'playing' && human && human.alive && !this._obj?.guided ? game.dispute : null;
+    if (!d || this._dispOff === d.since) {
+      if (this._dispRound != null) {
+        // Se acabó (o se cerró): la tarjeta vuelve a lo suyo
+        this._dispRound = null;
+        this._dispPoints = null;
+        this._dispKey = '';
+        box.classList.remove('disputa', 'urgente', 'ver-pista');
+        this._objKey = '';
+        this._objAt = 0;
+        if (!box.hidden) box.hidden = true;
+      }
+      return false;
+    }
+    const left = game.disputeLeft();
+    if (this._dispRound !== d.since) {
+      this._dispRound = d.since;
+      this._dispTap = -1;
+      this._dispKey = '';
+    }
+    const key = `${left}|${game.ownerVersion}`;
+    if (key !== this._dispKey) {
+      this._dispKey = key;
+      // Primero los tuyos, luego los de tus vecinos y después por cercanía a tu capital
+      const from = human.capitalTile >= 0 ? human.capitalTile : human.spawnTile;
+      const fx = from >= 0 ? game.map.x(from) : 0;
+      const fy = from >= 0 ? game.map.y(from) : 0;
+      const nbs = game.neighborSummaryView ? game.neighborSummaryView(human).counts : null;
+      const rank = (pt) => {
+        const o = game.owner[pt.tile];
+        return o === human.id ? 0 : o && nbs && nbs.has(o) ? 1 : 2;
+      };
+      const dist = (pt) => (pt.x - fx) * (pt.x - fx) + (pt.y - fy) * (pt.y - fy);
+      const pts = game.disputedPoints().sort((a, b) => rank(a) - rank(b) || dist(a) - dist(b));
+      this._dispPoints = pts;
+      const pt = pts[0];
+      if (!pt) return false;
+      const o = game.owner[pt.tile];
+      const p = o ? game.players[o] : null;
+      const kind = rank(pt);
+      const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      $('ob-paso').textContent = `En disputa · ${clock} · +${formatNumber(d.gold)} de oro`;
+      $('ob-texto').textContent = kind === 0 ? `Conserva ${pt.name}` : kind === 1 ? `Toma ${pt.name} (de ${p.name})` : `${pt.name}, en disputa`;
+      const more = pts.length > 1 ? ` Hay ${pts.length} puntos en disputa: toca para ir de uno a otro.` : ' Toca para ir.';
+      $('ob-pista').textContent = `Sin guarnición mientras dura la cuenta. Quien lo tenga al acabar se lleva el premio.${more}`;
+      box.title = $('ob-pista').textContent;
+      box.classList.toggle('urgente', left <= 15);
+    }
+    $('ob-barra').style.transform = `scaleX(${Math.max(0, Math.min(1, (d.until - game.ticks) / Math.max(1, d.until - d.since))).toFixed(3)})`;
+    if ($('ob-barra-caja').hidden) $('ob-barra-caja').hidden = false;
+    if (!box.classList.contains('disputa')) {
+      box.classList.remove('cumplido', 'guiada', 'ver-pista');
+      box.classList.add('disputa');
+    }
+    if (box.hidden) mostrar(box, { x: -10 });
+    return true;
   }
 
   /**

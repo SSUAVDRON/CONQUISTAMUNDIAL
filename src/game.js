@@ -11,7 +11,7 @@ import { Attack } from './attack.js';
 import { BotBrain, ColonyBrain } from './bot.js';
 import { generateColonyNames, generateNames } from './names.js';
 import { assignNationColors, botColor } from './colors.js';
-import { POI, POI_TYPES, placePoints } from './estrategia.js';
+import { DISPUTA, DISPUTE_DIRS, POI, POI_TYPES, disputeCount, disputeGold, placePoints } from './estrategia.js';
 import { LUGARES, LUGAR_CFG, pickLugar } from './lugares.js';
 import { soilKinds } from './suelo.js';
 import { valueNoise } from './noise.js';
@@ -144,6 +144,11 @@ export class Game {
     /** Victoria por dominio (doc-2.8): quién tiene winShare y desde qué turno ({ id, since } o null). */
     this.dominion = null;
     this._dominionWarned = new Set(); // «id:umbral» ya avisados (35 %, 45 %)
+    /** Puntos en disputa (doc-2.16, regla `disputes`): la ronda en marcha ({ since, until, gold, ids }) o null. */
+    this.dispute = null;
+    this._disputeAt = 0; // turno en que toca abrir o resolver una ronda (0: regla apagada)
+    this._disputeLast = []; // los puntos de la ronda anterior (no repiten)
+    this._disputeNations = 0; // naciones que empezaron (con pocas en pie ya no se abren rondas)
     this.intents = [];
 
     // El renderizador activa esto para saber qué píxeles repintar
@@ -1646,6 +1651,162 @@ export class Game {
       }
     }
     return best;
+  }
+
+  // ------------------------------------------------- puntos en disputa (doc-2.16)
+
+  /** Segundos que le quedan a la ronda de puntos en disputa (o null si no hay ninguna). */
+  disputeLeft() {
+    return this.dispute ? Math.max(0, Math.ceil((this.dispute.until - this.ticks) / 10)) : null;
+  }
+
+  /** ¿Está en disputa ahora el punto `pt`? */
+  isDisputed(pt) {
+    return !!this.dispute && this.dispute.ids.includes(pt.id);
+  }
+
+  /** Los puntos en disputa ahora (vacío si no hay ronda). */
+  disputedPoints() {
+    const d = this.dispute;
+    return d ? this.points.filter((pt) => d.ids.includes(pt.id)) : [];
+  }
+
+  /** Lo que toca en `_disputeAt`: resolver la ronda en marcha o abrir otra. */
+  _tickDispute() {
+    if (this.dispute) {
+      this._resolveDispute();
+      this._disputeAt = this.ticks + DISPUTA.rest;
+      return;
+    }
+    // Con la tregua, o con la partida ya decidiéndose, no es el momento
+    const picks = this.inTruce() || this._disputesOver() ? [] : this._pickDisputes();
+    if (!picks.length) {
+      this._disputeAt = this.ticks + DISPUTA.retry;
+      return;
+    }
+    // El premio: lo que ingresa en un minuto la nación media (el mismo para quien sea)
+    let sum = 0;
+    let n = 0;
+    for (let i = 1; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (!p || !p.alive || p.weak) continue;
+      sum += p.goldPerTick();
+      n++;
+    }
+    const gold = disputeGold(n ? sum / n : 0, this.rules.priceMult);
+    this.dispute = { since: this.ticks, until: this.ticks + DISPUTA.hold, gold, ids: picks.map((pt) => pt.id) };
+    this._disputeAt = this.dispute.until;
+    // Mientras dura, sin guarnición: se pueden tomar como cualquier otra casilla
+    for (const pt of picks) this._garrisonStamp(pt.tile, -1);
+    const h = this.human;
+    if (!h || !h.alive) return;
+    const secs = Math.round(DISPUTA.hold / 10);
+    const mine = picks.filter((pt) => this.owner[pt.tile] === h.id);
+    if (mine.length) {
+      this._emit(`🎯 ${mine[0].name}, que es tuyo, entra en disputa: pierde su guarnición ${secs} s. Si lo conservas, te llevas ${formatNumber(gold)} de oro`, 'warn', { sfx: 'war', point: mine[0].id });
+    } else {
+      const what = picks.length === 1 ? `${picks[0].name} entra en disputa` : `${picks.length} puntos estratégicos entran en disputa`;
+      this._emit(`🎯 ${what}: sin guarnición ${secs} s. Quien tenga cada uno al acabar se lleva ${formatNumber(gold)} de oro`, 'info', { point: picks[0].id });
+    }
+  }
+
+  /**
+   * ¿Se está decidiendo ya la partida? Entonces no se abren más rondas: con
+   * alguien en su cuenta atrás o cerca de ella (el 70 % de lo que hace falta
+   * para ganar) o con menos del 40 % de las naciones que empezaron.
+   */
+  _disputesOver() {
+    if (this.dominion) return true;
+    const top = this.leader();
+    if (top && top.tiles >= this.map.landCount * this.rules.winShare * DISPUTA.leaderStop) return true;
+    let alive = 0;
+    for (let i = 1; i < this.players.length; i++) {
+      const p = this.players[i];
+      if (p && p.alive && !p.weak) alive++;
+    }
+    return alive < this._disputeNations * DISPUTA.aliveStop;
+  }
+
+  /**
+   * Los puntos que entran en disputa: estratégicos (no capitales), que no lo
+   * estuvieran en la ronda anterior y con dos naciones en pie (su dueña y
+   * otra que no sea su aliada, o dos cualesquiera si no es de ninguna) a su
+   * alrededor. Uno por cada `nationsPer` naciones, con el azar de la partida.
+   */
+  _pickDisputes() {
+    const W = this.map.width;
+    const H = this.map.height;
+    const nation = (id) => {
+      const p = id ? this.players[id] : null;
+      return p && p.alive && !p.weak ? id : 0;
+    };
+    let alive = 0;
+    for (let i = 1; i < this.players.length; i++) if (nation(i)) alive++;
+    const cands = [];
+    for (const pt of this.points) {
+      if (pt.kind === 'capital' || this._disputeLast.includes(pt.id)) continue;
+      const own = nation(this.owner[pt.tile]);
+      let other = 0;
+      let contested = false;
+      scan: for (const r of DISPUTA.near) {
+        for (const [dx, dy] of DISPUTE_DIRS) {
+          const x = pt.x + ((dx * r) >> 1);
+          const y = pt.y + ((dy * r) >> 1);
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const id = nation(this.owner[y * W + x]);
+          if (!id || id === own || (own && this.isAllied(own, id))) continue;
+          if (own || (other && other !== id)) {
+            contested = true;
+            break scan;
+          }
+          other = id;
+        }
+      }
+      if (contested) cands.push(pt);
+    }
+    const picks = [];
+    for (let k = disputeCount(alive, cands.length); k > 0; k--) picks.push(cands.splice(this.rng.int(0, cands.length - 1), 1)[0]);
+    return picks;
+  }
+
+  /**
+   * Se acaba la cuenta: cada punto recupera su guarnición y la nación que lo
+   * tenga en ese momento se lleva el premio, una sola vez (haberlo tomado y
+   * perdido por el camino no da nada; las colonias no cobran).
+   */
+  _resolveDispute() {
+    const d = this.dispute;
+    this.dispute = null;
+    this._disputeLast = d.ids;
+    const won = [];
+    for (const id of d.ids) {
+      const pt = this.points.find((x) => x.id === id);
+      if (!pt) continue;
+      this._garrisonStamp(pt.tile, 1);
+      const o = this.owner[pt.tile];
+      const p = o ? this.players[o] : null;
+      if (!p || !p.alive || p.weak) continue;
+      p.gold += d.gold;
+      p.income.conquest += d.gold;
+      p.stats.disputes = (p.stats.disputes || 0) + 1;
+      this.effects.push({ kind: 'disputa', x: pt.x + 0.5, y: pt.y + 0.5, owner: p.id, gold: d.gold, tick: this.ticks });
+      won.push({ pt, p });
+    }
+    const h = this.human;
+    if (!h) return;
+    const mine = won.filter((w) => w.p === h);
+    if (mine.length) {
+      const what = mine.length === 1 ? `${mine[0].pt.name} es tuyo al acabar la disputa` : `Te llevas ${mine.length} puntos en disputa`;
+      this._emit(`🎯 ${what}: +${formatNumber(d.gold * mine.length)} de oro`, 'good', { sfx: 'logro', point: mine[0].pt.id });
+      return;
+    }
+    const names = [...new Set(won.map((w) => w.p.name))];
+    if (!names.length) {
+      this._emit('🎯 Disputa resuelta: nadie se lleva el premio', 'info', { who: [] });
+      return;
+    }
+    const list = names.length > 3 ? `${names.slice(0, 3).join(', ')} y ${names.length - 3} más` : names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
+    this._emit(`🎯 Disputa resuelta: ${list} ${names.length === 1 ? 'se lleva' : 'se llevan'} el premio (${formatNumber(d.gold)} de oro por punto)`, 'info', { who: won.map((w) => w.p.id) });
   }
 
   /** Precio de la próxima tecnología de `p` (cada una encarece la siguiente). */
@@ -5087,6 +5248,7 @@ export class Game {
       // Sin sitio ahora: se vuelve a probar dentro de 30 s
       if (!this._spawnLugar()) this._queueLugar(this.ticks + 300);
     }
+    if (this._disputeAt && this.ticks >= this._disputeAt) this._tickDispute();
     this._checkVictory();
     this._flushBuildingNews();
     if (this.trace) this.trace.onTick(this);
@@ -5105,6 +5267,11 @@ export class Game {
     this._foundCapitals();
     this._placeCapitals();
     this._placeLugares();
+    // (doc-2.16) Puntos en disputa: la primera ronda, a los 2 min de empezar
+    if (this.rules.disputes && this.points.some((pt) => pt.kind !== 'capital')) {
+      this._disputeAt = this.ticks + DISPUTA.first;
+      this._disputeNations = this.players.filter((p) => p && p.alive && !p.weak).length;
+    }
     for (const bot of this.bots) bot.nextThink = this.ticks + this.rng.int(1, CONFIG.botThinkMax);
     this._emit('¡Comienza la conquista!', 'good', { sfx: 'start' });
     const h = this.human;

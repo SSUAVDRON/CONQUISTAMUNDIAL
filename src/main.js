@@ -681,7 +681,7 @@ function soloPresentation(game, opts) {
  * (objetivos.js, GUIDED_ORDER) y un mensaje corto en cada paso.
  */
 function startGuided() {
-  startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30 } });
+  startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30, disputes: false } });
 }
 
 /** Al empezar la guiada: qué hacer ahora mismo (el resto, en la tarjeta de objetivos). */
@@ -3486,6 +3486,15 @@ ui.on({
     const x = m.x(b.tile) + 0.5;
     const y = m.y(b.tile) + 0.5;
     camera.flyTo(x, y, Math.max(camera.zoom, 5 / RES));
+    state.ping = { x, y, t: performance.now(), danger: false, small: true };
+  },
+  // (doc-2.16) La tarjeta de un punto en disputa: ir hasta él
+  onLocatePoint: (pt) => {
+    if (!state.game || !pt) return;
+    const x = pt.x + 0.5;
+    const y = pt.y + 0.5;
+    camera.touched = true; // lo has pedido tú: la cámara que acompaña no te devuelve a tu país
+    camera.flyTo(x, y, Math.max(camera.zoom, 3 / RES));
     state.ping = { x, y, t: performance.now(), danger: false, small: true };
   },
   onManagerUpgrade: (kind, count) => {

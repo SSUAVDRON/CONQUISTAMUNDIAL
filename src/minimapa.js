@@ -179,6 +179,21 @@ export class Minimap {
         ctx.stroke();
       }
     }
+    // (doc-2.16) Puntos en disputa: puntos dorados que laten, para saber hacia dónde mirar
+    const dsp = this.game.phase === 'playing' ? this.game.dispute : null;
+    if (dsp) {
+      const r = (2.6 + Math.sin(now / 260) * 0.8) * dpr;
+      for (const pt of this.game.points) {
+        if (!dsp.ids.includes(pt.id)) continue;
+        ctx.beginPath();
+        ctx.arc((pt.x + 0.5) * k, (pt.y + 0.5) * k, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffce54';
+        ctx.fill();
+        ctx.lineWidth = dpr;
+        ctx.strokeStyle = 'rgba(20, 14, 4, 0.9)';
+        ctx.stroke();
+      }
+    }
     // Lo que ves ahora mismo
     const c = this.camera;
     const x = c.x * k;

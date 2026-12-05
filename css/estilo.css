@@ -8285,6 +8285,12 @@ body.arrancando #inicio { visibility: hidden; }
 #hud .objetivo.cumplido .ob-texto { text-decoration: line-through; text-decoration-color: #5fd38d; color: #b8f5cf; }
 #hud .objetivo.cumplido .ob-paso { color: #5fd38d; }
 #hud .objetivo.guiada { border-color: var(--oro, #f2b33d); }
+/* (doc-2.16) Con un punto en disputa: dorada, se toca para ir; roja los últimos 15 s */
+#hud .objetivo.disputa { border-color: #ffce54; box-shadow: 0 0 0 1px rgba(255, 206, 84, 0.55) inset; cursor: pointer; }
+#hud .objetivo.disputa .ob-paso { display: block; color: #ffce54; }
+#hud .objetivo.disputa.urgente { border-color: #ff7a6b; box-shadow: 0 0 0 1px rgba(255, 122, 107, 0.6) inset; }
+#hud .objetivo.disputa.urgente .ob-paso { color: #ff9c8f; }
+#hud .objetivo.disputa.urgente .ob-barra span { background: linear-gradient(90deg, #d9482b, #ff8f6b); }
 @media (max-width: 720px) {
   /* En el móvil, una sola línea bajo el puesto: el objetivo y su avance (la pista, al tocarla) */
   #hud .objetivo { padding: 6px 22px 7px 8px; gap: 6px; border-radius: 14px; }

@@ -135,6 +135,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Mapa', title: 'Puntos en disputa', text: 'Cada tres minutos, varios puntos estratégicos del mapa —núcleos industriales, puertos clave y pasos que estén entre dos naciones— entran en disputa durante 90 segundos: pierden su guarnición, laten en dorado con su cuenta atrás y quien tenga cada uno cuando acabe se lleva un premio de oro, el mismo para cualquiera. La tarjeta 🎯 te dice cuál te toca más de cerca y te lleva hasta él. Solo cobra quien lo tiene al final: tomarlo y perderlo no da nada. Se puede apagar en las partidas personalizadas y no entra en el competitivo.', art: 2 },
   { tag: 'Partida', title: 'Repeticiones guardadas y en vídeo', text: 'La repetición de tus cinco últimas partidas se queda guardada en tu dispositivo: ábrela con «Ver repetición» en «Última partida» o desde la ficha de cada partida de tu historial. Y con «Vídeo» —también en la pantalla final— el juego crea un vídeo corto de la partida sobre el mapa para compartirlo o descargarlo. Todo se hace en tu navegador: no se sube nada a ningún sitio.', art: 1 },
   { tag: 'Partida', title: 'Reto diario y naciones con carácter', text: 'Cada día hay un reto: la misma partida para todo el mundo (mismo mapa, mismas naciones, mismas reglas y mismo reparto). Está en la portada, en «Reto diario»: gana lo antes posible, mejora tu marca y no rompas la racha. Y las naciones de la IA ya no juegan todas igual: cada una tiene su carácter —expansionista, industrial, comercial, defensiva, agresiva o diplomática— y lo ves en su ficha. En tus combates, cada tarjeta dice cómo va ese frente (▲ avanzas, ■ frenado, ▼ pierdes) y hacia dónde queda, y el 🏰 lo refuerza con la reserva de tu ayuntamiento.', art: 2 },
   { tag: 'Partida', title: 'Murallas que crecen contigo y ayuntamiento más simple', text: 'La muralla de tu ayuntamiento ya no aparece por tramos en círculo: nace pequeña junto al edificio y se va levantando a la vez que crece tu territorio, siempre por dentro de tu frontera, sin tapar el frente. Y su panel se queda en lo justo: el castillo con su nivel, Mejorar, la Reserva y Mover. En el móvil es una sola fila y mudar el ayuntamiento es tocar «Mover» y luego el sitio nuevo en el mapa. ¿Quieres todos los números? El Arsenal del menú tiene ahora «Tu ayuntamiento, nivel a nivel».', art: 1 },
@@ -760,6 +761,7 @@ function rulesEditor(prefix, rules, onChange, ctx) {
         toggle('Desembarcos', 'boats'),
         toggle('Fábricas y trenes', 'factories'),
         toggle('Caracteres de la IA', 'aiProfiles'),
+        toggle('Puntos en disputa', 'disputes'),
       ),
     ),
   );

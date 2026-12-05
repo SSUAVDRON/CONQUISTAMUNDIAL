@@ -15,6 +15,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DOC_LEN = RES / 2;
 const DOC_AREA = DOC_LEN * DOC_LEN;
 
+/** (doc-2.16) Cuánto sube como objetivo un vecino que tiene un punto en disputa (lo que un rencor: 0,5). */
+const DISPUTE_PULL = 0.4;
+
 const FRIENDLY = ['👍', '🤝', '❤️', '😂'];
 const HOSTILE = ['😠', '⚔️', '👎', '🔥'];
 
@@ -176,7 +179,32 @@ export class BotBrain {
       if (g.owner[pt.tile] !== t.id) continue;
       v += pt.kind === 'capital' ? 0.3 : 0.15;
     }
-    return Math.min(0.9, v) * this.m.points;
+    v = Math.min(0.9, v);
+    // (doc-2.16) Si tiene un punto en disputa, ahora vale más: hay premio para quien lo tenga al acabar
+    if (g.dispute && this._disputeTile(t) >= 0) v += DISPUTE_PULL;
+    return v * this.m.points;
+  }
+
+  /** La casilla del punto en disputa que tiene `t` (el más cercano a esta nación), o −1. */
+  _disputeTile(t) {
+    const g = this.game;
+    const d = g.dispute;
+    if (!d) return -1;
+    const p = this.player;
+    const from = p.capitalTile >= 0 ? p.capitalTile : p.spawnTile;
+    const fx = from >= 0 ? g.map.x(from) : 0;
+    const fy = from >= 0 ? g.map.y(from) : 0;
+    let best = -1;
+    let bd = Infinity;
+    for (const pt of g.points) {
+      if (!d.ids.includes(pt.id) || g.owner[pt.tile] !== t.id) continue;
+      const dist = (pt.x - fx) * (pt.x - fx) + (pt.y - fy) * (pt.y - fy);
+      if (dist < bd) {
+        bd = dist;
+        best = pt.tile;
+      }
+    }
+    return best;
   }
 
   /**
@@ -353,7 +381,10 @@ export class BotBrain {
     }
     if (!best) return false;
     const send = Math.floor(Math.min(spare, Math.max(spare * (0.55 + agg * 0.4), best.troops * 1.4)));
-    return send >= 1 && g.launchAttack(p, best.id, send);
+    if (send < 1) return false;
+    // (doc-2.16) Si su rival tiene un punto en disputa, la ofensiva apunta hacia él
+    const aim = g.dispute ? this._disputeTile(best) : -1;
+    return aim >= 0 ? g.launchAttack(p, best.id, send, { focus: aim }) : g.launchAttack(p, best.id, send);
   }
 
   /**

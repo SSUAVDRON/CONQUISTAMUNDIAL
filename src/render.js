@@ -2758,13 +2758,16 @@ export class Renderer {
         ctx.arc(sx, sy, size * (0.78 + 0.12 * k), 0, Math.PI * 2);
         ctx.fill();
       }
-      if (!capital && chips) this._garrisonRing(sx, sy, POI_TYPES[pt.kind].color);
+      // (doc-2.16) En disputa: sin guarnición, con un anillo que late y la cuenta atrás encima
+      const disputed = !capital && !!game.dispute && game.dispute.ids.includes(pt.id);
+      if (disputed) this._disputeRing(sx, sy, size, now);
+      else if (!capital && chips) this._garrisonRing(sx, sy, POI_TYPES[pt.kind].color);
       // (doc-2.6) Con la etiqueta: una píldora oscura con filete dorado que
       // nace del icono, con su nombre y lo que da (como en la maqueta)
       const pill = !capital && chips && !(mine && pt.active !== human.id);
       if (pill) {
         const T = POI_TYPES[pt.kind];
-        const state = mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5';
+        const state = disputed ? 'en disputa' : mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5';
         const pillName = named || zr >= ZOOM.puntoNombreEnFicha ? T.name : '';
         const ps = this._poiPill(pillName, T.short, state, mine, Math.round(size * 0.55));
         const pw = ps.width / this.dpr;
@@ -2786,6 +2789,7 @@ export class Renderer {
         }
       }
       ctx.drawImage(spr, sx - w / 2, sy - w / 2, w, w);
+      if (disputed) this._disputeClock(sx, sy - size * 0.62, game.disputeLeft());
       if (capital || pill) continue;
       // (doc-2.3) Tuyo sin activar: la etiqueta para pagar, a cualquier zoom
       if (mine && pt.active !== human.id && !spawning) {
@@ -2800,8 +2804,42 @@ export class Renderer {
         this._markerName(T.name, sx, y, p ? '#ffffff' : '#f6d27a');
         y += 13;
       }
-      this._blitChip(this._chipSprite(T.short, T.color, mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5'), sx, y);
+      this._blitChip(this._chipSprite(T.short, T.color, disputed ? 'en disputa' : mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5'), sx, y);
     }
+  }
+
+  /**
+   * Punto en disputa (doc-2.16): un anillo dorado alrededor (donde estaba su
+   * guarnición) y otro que se abre y se apaga, para que se vea desde lejos.
+   */
+  _disputeRing(sx, sy, size, now) {
+    const ctx = this.ctx;
+    const r = Math.max(size * 0.95, POI.garrisonRadius * this.camera.zoom);
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255, 206, 84, 0.95)';
+    ctx.fillStyle = 'rgba(255, 206, 84, 0.12)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (this.anim) {
+      const k = (now % 1600) / 1600;
+      ctx.globalAlpha = 0.7 * (1 - k);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r * (1 + 0.7 * k), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** La cuenta atrás de un punto en disputa, encima de su icono («🎯 1:12»; en rojo los últimos 15 s). */
+  _disputeClock(sx, y, left) {
+    if (left == null) return;
+    const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    const spr = this._chipSprite(`🎯 ${text}`, left <= 15 ? '#ff7a6b' : '#ffce54');
+    const h = spr.height / this.dpr;
+    this._blitChip(spr, sx, y - h);
   }
 
   /** ¿La píldora (x, y, w, h) pisa un nombre del fotograma anterior o una píldora ya puesta? */
@@ -3581,6 +3619,15 @@ export class Renderer {
         const p = game.players[e.owner];
         fx.capture(e.x, e.y, p ? pcss(p) : '#ffd76a');
         fx.label(e.x, e.y - 1.6 * RES, `${LUGARES[e.lugar].icon} ${LUGARES[e.lugar].name}`, '#ffe3a1', 13, 2.2);
+        continue;
+      }
+      if (e.kind === 'disputa') {
+        // (doc-2.16) Punto en disputa resuelto: estalla en el color de quien cobra (el oro, si eres tú)
+        if (!visible) continue;
+        const p = game.players[e.owner];
+        fx.capture(e.x, e.y, p ? pcss(p) : '#ffd76a');
+        if (game.human && e.owner === game.human.id) fx.goldLabel(e.x, e.y - 1.2 * RES, e.gold, { px: 13 });
+        else fx.label(e.x, e.y - 1.6 * RES, '🎯 Disputa resuelta', '#ffe3a1', 13, 2.2);
         continue;
       }
       if (e.kind === 'capitalFound') {

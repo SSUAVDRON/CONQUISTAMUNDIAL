@@ -2,7 +2,7 @@
 // naciones, núcleos industriales, puertos clave y pasos de montaña, con
 // efectos claros para quien los controle. Se colocan con la semilla de la
 // partida (igual en todos los jugadores del multijugador).
-import { AREA, RES } from './config.js';
+import { AREA, RES, TICK_MS } from './config.js';
 import { Rng } from './rng.js';
 import { PLACES } from './names.js';
 
@@ -96,4 +96,57 @@ export function placePoints(map, seed) {
     }
   }
   return points;
+}
+
+// ------------------------------------------------- puntos en disputa (doc-2.16)
+// Objetivos estratégicos dinámicos (documento de gameplay, 05): cada cierto
+// tiempo, unos cuantos puntos estratégicos que ya existen (no las capitales)
+// y que tienen al menos dos naciones a su alrededor se vuelven importantes
+// durante un rato: pierden su guarnición y quien tenga cada uno cuando acabe
+// la cuenta se lleva un premio de oro.
+//
+// Lo que se cuida (y se comprueba en tests/disputa.test.js):
+//   · el premio es el mismo para cualquiera (lo que ingresa en un minuto la
+//     nación media): no premia ni castiga ir en cabeza;
+//   · se paga una sola vez, al acabar, a quien lo tenga en ese momento:
+//     tomarlo y perderlo varias veces no da nada;
+//   · un punto no repite en la ronda siguiente;
+//   · no cambia ninguna condición de victoria.
+// Todo con el azar de la partida (igual en todos los navegadores) y solo con
+// la regla `disputes`; apagada, la partida es exactamente la de antes.
+export const DISPUTA = {
+  first: 1200, // la primera ronda, a los 2 min de partida (el reloj del HUD no cuenta el despliegue)
+  hold: 900, // cada ronda dura 90 s
+  rest: 900, // y la siguiente llega 90 s después de resolverse
+  retry: 300, // sin puntos disputables (o con la partida ya decidiéndose): se vuelve a mirar a los 30 s
+  // Cuando la partida ya se está decidiendo no se abren más rondas (una ronda
+  // entonces solo la alargaba: docs/disputas.md): si queda en pie menos de
+  // esta parte de las naciones que empezaron…
+  aliveStop: 0.4,
+  // …o si alguien tiene ya esta parte de lo que hace falta para ganar (con la
+  // victoria al 50 %, el 35 % del mundo: el primer aviso de dominio). En el
+  // mundo caben tres rondas, todas antes
+  leaderStop: 0.7,
+  nationsPer: 8, // un punto por cada 8 naciones en pie…
+  max: 6, // …hasta 6 a la vez
+  goldSecs: 60, // premio: lo que ingresa en este tiempo la nación media (lo que le costaría activarlo)
+  goldMin: 60000, // con este mínimo (× el precio de las reglas)
+  near: [5 * RES, 10 * RES, 15 * RES], // a qué distancias se mira quién hay alrededor
+};
+
+/** Direcciones en que se mira alrededor de un punto (enteros: sin senos ni cosenos, igual en cualquier navegador). */
+export const DISPUTE_DIRS = [
+  [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [-1, 2], [-2, 2], [-2, 1],
+  [-2, 0], [-2, -1], [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [2, -1],
+];
+
+/** Cuántos puntos entran en disputa con `alive` naciones en pie y `candidates` puntos disputables. */
+export function disputeCount(alive, candidates) {
+  return Math.max(0, Math.min(candidates, DISPUTA.max, Math.max(1, Math.round(alive / DISPUTA.nationsPer))));
+}
+
+/** El premio de una ronda: `avgPerTick` es el oro por turno de la nación media. Redondeado a miles. */
+export function disputeGold(avgPerTick, priceMult = 1) {
+  const gold = Math.max(DISPUTA.goldMin * (priceMult || 1), (Number(avgPerTick) || 0) * (1000 / TICK_MS) * DISPUTA.goldSecs);
+  return Math.round(gold / 1000) * 1000;
 }

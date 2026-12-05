@@ -11,6 +11,61 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Puntos en disputa (5-dic-2026).** Tercera y última entrega de lo que el
+documento de gameplay dejaba para después (P2): los «objetivos estratégicos
+dinámicos». No hay sistema nuevo: son los puntos estratégicos que ya existían
+(núcleos industriales, puertos clave y pasos; no las capitales), que por rondas
+se vuelven importantes un rato.
+
+- **La regla** (`DISPUTA` en `src/estrategia.js`, regla `disputes`). A los 2
+  minutos de partida, y después cada 3, varios puntos que tengan dos naciones a
+  su alrededor (su dueña y otra que no sea su aliada) entran en disputa
+  durante 90 s: uno por cada ocho naciones en pie, hasta seis. Mientras dura
+  **pierden su guarnición** (se conquistan como cualquier otra casilla) y,
+  cuando acaba la cuenta, **la nación que tenga cada uno cobra un premio de
+  oro**. Tres cosas que pedía el documento, con su prueba:
+  - *nada que exprimir*: se cobra una vez, al acabar, por tenerlo en ese
+    momento; tomarlo y perderlo por el camino no da nada, las colonias no
+    cobran y un punto no repite en la ronda siguiente;
+  - *ni premio ni castigo por ir en cabeza*: el premio es el mismo para
+    cualquiera —lo que ingresa en un minuto la nación media, fijado al abrir la
+    ronda— y no depende de quién lo gane;
+  - *no cambia cómo se gana*: ninguna condición de victoria se toca.
+  Las rondas dejan de abrirse cuando la partida ya se está decidiendo (queda
+  en pie menos del 40 % de las naciones que empezaron, o alguien tiene el 70 %
+  de lo que hace falta para ganar: el 35 % del mundo) y durante la tregua.
+- **La IA también juega a esto**, solo con lo que ya sabía hacer: un vecino
+  con un punto en disputa le vale más como objetivo (lo mismo que un rencor) y
+  la ofensiva apunta hacia el punto, como cuando tú tocas un sitio del mapa.
+- **Cómo se ve.** El punto late con un anillo dorado y lleva encima su cuenta
+  atrás (roja los últimos 15 s); en el minimapa son puntos dorados. La tarjeta
+  🎯 del HUD pasa a ser de la ronda mientras dura: el punto que más te toca
+  (uno tuyo: «Conserva…»; el de un vecino: «Toma… (de Fulano)»; si no, el más
+  cercano), lo que queda y el premio; al tocarla la cámara va hasta él y, si
+  hay varios, al siguiente. La × la quita esa ronda. Al cobrar sale el oro
+  sobre el mapa, y en la pantalla final, «puntos en disputa ganados».
+- **Medido, no supuesto** (`node herramientas/disputas.js` →
+  `docs/disputas.md`). 48 semillas del mundo con 90 naciones, cada una jugada
+  con la regla y sin ella. **La partida no se alarga**: la media es la misma
+  (12:42 y 12:41; semilla a semilla −0 s ± 19 s, 25 de 48 acaban antes) y la
+  mediana de las diferencias es −13 s; la mediana de cada lado sube 20 s
+  (12:29 → 12:49), dentro del ruido. **Se lanzan menos bombas** (3,2 → 2,5 por
+  partida; la primera, 45 s más tarde). En las rondas: 2,8 por partida, 5,2
+  puntos cada una, el 41 % cambia de manos mientras dura, la nación más grande
+  cobra el 11 % de los premios y todo el premio junto es el 0,59 % del oro de
+  la partida. La primera versión (rondas hasta el final) alargaba la partida
+  20 s de media y se descartó: por eso ya no se abren cuando se está
+  decidiendo.
+- **Dónde no está.** Competitivo no la lleva (`RANKED_FIXED_RULES`), la
+  primera partida guiada tampoco, y en una partida personalizada se apaga con
+  «Puntos en disputa». Apagada, la partida es bit a bit la de antes (misma
+  huella).
+
+El motor pasa a `doc-2.16` (versiones distintas no comparten sala). La «fase
+de dominación» que el documento pedía probar ya existía desde doc-2.8 (cuenta
+atrás de 45 s al llegar al 50 %, con avisos al 35 % y al 45 %) y no se ha
+tocado. Pruebas en `tests/disputa.test.js`.
+
 **Naciones con carácter, reto diario y repeticiones guardadas (5-dic-2026).**
 Segunda entrega de lo que el documento de gameplay dejaba para después (P2: IA
 y retención).
@@ -2903,6 +2958,10 @@ rasgos y los umbrales con los que decide; se ve en su ficha. No les da oro ni
 tropas, no usan más las bombas y, apagando la regla «Caracteres de la IA», la
 IA es exactamente la de antes. Está medido en `docs/ia-perfiles.md`.
 
+Desde doc-2.16 van también a por los **puntos en disputa**: un vecino que
+tiene uno les vale más como objetivo y su ofensiva apunta hacia él
+(`docs/disputas.md`).
+
 ## Estructura del código
 
 ```
@@ -3097,6 +3156,10 @@ Mediciones (no son tests; regeneran su informe en `docs/`):
   empaquetada en el puerto 8082; sale con código 1 si hay solapes).
 - `node herramientas/duracion.js` → `docs/duracion.md`: duración de partidas
   completas sin pantalla.
+- `node herramientas/ia-perfiles.js` → `docs/ia-perfiles.md` y
+  `node herramientas/disputas.js` → `docs/disputas.md`: la misma partida del
+  mundo con una regla y sin ella, semilla a semilla (duración, bombas, guerras
+  y ventaja del líder), para los caracteres de la IA y los puntos en disputa.
 - `node herramientas/referencia.cjs` → `docs/rendimiento-referencia.md`: la
   misma partida siempre (semilla 7) en dos turnos fijos; simulación por turno
   y dibujo por fotograma, en ordenador y en móvil con la CPU ×4 más lenta

@@ -182,6 +182,7 @@ export function playerSummary(game, human, rec = null) {
     missiles: st.missiles || 0,
     sunk: st.sunk || 0,
     points: st.points || 0,
+    disputes: st.disputes || 0,
     capitals: st.capitals || 0,
     maxCities: st.maxCities || 0,
     maxFactories: st.maxFactories || 0,
@@ -218,6 +219,8 @@ export function momentOf(evt, game, human) {
   if (/domina el mundo|va en cabeza$/.test(text) && evt.kind === 'danger') return { icon: '🏁', text, tone: 'mal' };
   if (evt.sfx === 'alliance') return { icon: text.startsWith('📜') ? '📜' : text.startsWith('🕊') ? '🕊' : '🤝', text: text.replace(/^[🤝📜🕊]\s*/u, ''), tone: 'bien' };
   if (evt.sfx === 'betray' || /^Has roto (la alianza|el pacto)/.test(text)) return { icon: '💔', text: text.replace(/^💔\s*/u, ''), tone: evt.sfx === 'betray' ? 'mal' : '' };
+  // (doc-2.16) Puntos en disputa: solo es un momento tuyo el que cobras (que se abra una ronda no lo es)
+  if (text.startsWith('🎯')) return evt.kind === 'good' ? { icon: '🎯', text: text.replace(/^🎯\s*/u, ''), tone: 'bien' } : null;
   if (evt.point !== undefined) return { icon: '⭐', text: text.replace(/^⭐\s*/u, ''), tone: evt.kind === 'good' ? 'bien' : 'mal' };
   if (/^🚀|^💥/u.test(text)) return { icon: text.startsWith('💥') ? '💥' : '🚀', text: text.replace(/^[🚀💥]\s*/u, ''), tone: evt.kind === 'danger' ? 'mal' : evt.kind === 'good' ? 'bien' : '' };
   if (evt.sfx === 'war' && /te ataca/.test(text)) return { icon: '⚔', text: text.replace(/^⚔\s*/u, ''), tone: 'mal', key: `ataque:${text.split(' te ataca')[0]}` };
