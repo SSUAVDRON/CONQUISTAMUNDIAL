@@ -105,6 +105,9 @@ test('diagnóstico (?diag=1): registra turnos, envíos, frentes y reembolsos con
   const { Diagnostico } = await import('../src/diagnostico.js');
   const { game, h } = play({ profile: 'clasico' });
   sinPuntos(game);
+  h.taxes = true; // (las reglas base de estas pruebas lo traen apagado; en una partida normal está encendido)
+  const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+  const income0 = total(h.income);
   const diag = new Diagnostico(game, { build: 'test', mechVersion: MECH.version || 'doc', ruleset: rulesetId(game.rules) });
   game.launchAttack(h, 0, 4000);
   for (let i = 0; i < 5; i++) game.tick();
@@ -119,8 +122,21 @@ test('diagnóstico (?diag=1): registra turnos, envíos, frentes y reembolsos con
   assert.equal(envio.enviadas_vis, 400);
   const fin = data.eventos.find((e) => e.t === 'fin');
   assert.ok(fin.retirada && fin.reembolso > 0, 'la retirada de tierra libre devuelve lo que queda');
-  const turno = data.eventos.find((e) => e.t === 'turno');
-  assert.equal(turno.oroPasivo, MECH.baseGoldPerTickHuman);
+  // La cuenta del oro cuadra con lo que ingresó el motor, fuente a fuente: el
+  // pasivo lleva el impuesto del territorio (antes faltaba) y los eventos, la pesca
+  const turnos = data.eventos.filter((e) => e.t === 'turno');
+  assert.equal(turnos.length, 35);
+  assert.ok(turnos[0].oroPasivo > MECH.baseGoldPerTickHuman, 'el territorio también da oro');
+  const pasivo = turnos.reduce((a, e) => a + e.oroPasivo, 0);
+  const eventos = turnos.reduce((a, e) => a + e.oroEvento, 0);
+  const i = h.income;
+  assert.ok(i.tax > 0, 'hubo impuesto del territorio');
+  assert.ok(Math.abs(pasivo + eventos - (total(i) - income0)) < 1e-6, 'pasivo + eventos = todo lo ingresado');
+  // La pesca cuenta como evento (antes se perdía)
+  h.income.fishing += 500;
+  game.tick();
+  const ultimo = diag.exportar(false).eventos.filter((e) => e.t === 'turno').pop();
+  assert.ok(ultimo.oroEvento >= 500, 'la pesca sale en el oro de eventos');
   // Sin diagnóstico el motor no registra nada
   const other = play({ profile: 'clasico' });
   assert.equal(other.game.trace, null);

@@ -7,6 +7,7 @@ import { BUILDINGS, CONFIG, RES, TICK_MS } from './config.js';
 import { mutedRgb, rgbToCss, shadeRgb, territoryRgb, vividRgb } from './colors.js';
 import { fmtTroops, fmtTroopsCount, formatNumber, formatTroops } from './format.js';
 import { BATCH_NAMES } from './lote.js';
+import { ZOOM, ZOOM_PX } from './zoom.js';
 import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { WALL_RAYS, drawWall, profileOutline, wallProfile } from './muralla.js';
@@ -92,8 +93,6 @@ const SECOND_LABELS = 6;
 // Dónde buscar el trozo del nombre en la rejilla de los trozos (ver _findExclaves)
 const NAMED_NEAR = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]];
 const COLONY_LABEL_R = 30;
-const BOT_LABEL_ZOOM = 6;
-const COLONY_LABEL_ZOOM = 8;
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -1054,10 +1053,10 @@ export class Renderer {
     const wild = this._wildTmp;
     battles.length = 0;
     wild.length = 0;
-    const watch = this.anim && this.camera.zoom * RES >= 1.2;
+    const watch = this.anim && this.camera.zoom * RES >= ZOOM.combates;
     const glowFrom = this._glow.head;
     // El brillo solo se ve con casillas de más de un píxel y dentro de la pantalla
-    const glowOn = this.anim && this.camera.zoom * this.dpr >= 1.2;
+    const glowOn = this.anim && this.camera.zoom * this.dpr >= ZOOM_PX.brillo;
     const q = this._q;
     // Cada casilla que cambia repinta ella y sus vecinas; en un frente
     // compacto la misma casilla salía hasta 9 veces. Se apuntan sin repetir y
@@ -1168,7 +1167,7 @@ export class Renderer {
         if (Math.random() < p) fx.skirmish((t % W) + 0.5, ((t / W) | 0) + 0.5, Math.random() < 0.15);
       }
     }
-    if (wild.length && this.camera.zoom * RES >= 2) {
+    if (wild.length && this.camera.zoom * RES >= ZOOM.escaramuzasTierraLibre) {
       const p = Math.min(0.15, (2 * share) / wild.length);
       for (const t of wild) if (Math.random() < p) fx.dust((t % W) + 0.5, ((t / W) | 0) + 0.5);
     }
@@ -1246,7 +1245,7 @@ export class Renderer {
     const f = this._flash;
     if (!f.n) return;
     // Con el mapa muy alejado una casilla mide menos de un píxel: no se verían
-    if (this.camera.zoom * this.dpr < 1) return;
+    if (this.camera.zoom * this.dpr < ZOOM_PX.destello) return;
     const W = this.game.map.width;
     const buckets = this._buckets;
     for (const b of buckets) b.length = 0;
@@ -1672,7 +1671,7 @@ export class Renderer {
       ctx.drawImage(img, x0 * S, y0 * S, w * S, h * S, x0, y0, w, h);
       // Territorio: cada casilla, un cuadrado nítido. Alejado, con menos de un
       // píxel de pantalla por casilla, suavizado (si no, las fronteras salen a trozos)
-      ctx.imageSmoothingEnabled = z < 1;
+      ctx.imageSmoothingEnabled = z < ZOOM_PX.suavizado;
       ctx.drawImage(this.territoryCanvas, x0, y0, w, h, x0, y0, w, h);
       ctx.imageSmoothingEnabled = false;
       // Despliegue: las islas demasiado pequeñas para empezar, en sombra
@@ -1957,7 +1956,7 @@ export class Renderer {
 
   _drawBuildings(now) {
     const { ctx, game, camera } = this;
-    if (camera.zoom * RES < 1.1 || !game.buildings.length) return;
+    if (camera.zoom * RES < ZOOM.edificios || !game.buildings.length) return;
     const map = game.map;
     const size = this._buildingSize();
     const detail = size >= 14;
@@ -1965,7 +1964,7 @@ export class Renderer {
     // de su color (todos los de un país en un solo trazo); los tuyos y los de
     // tus aliados siguen con su icono. Al final de la partida eran cientos
     // de iconos de 11 px que solo llenaban el mapa
-    const far = camera.zoom * RES < 2.6;
+    const far = camera.zoom * RES < ZOOM.edificiosAjenosConIcono;
     const human = game.human;
     const dots = far ? (this._bDots ??= new Map()) : null;
     if (dots) for (const l of dots.values()) l.length = 0;
@@ -2023,8 +2022,8 @@ export class Renderer {
     const list = this._fortList;
     const { ctx, game, camera } = this;
     const z = camera.zoom;
-    if (!list.length || z * RES < 1.1) return;
-    const far = z * RES < 2.6;
+    if (!list.length || z * RES < ZOOM.edificios) return;
+    const far = z * RES < ZOOM.edificiosAjenosConIcono;
     const human = game.human;
     const map = game.map;
     // 0: en obras · 1: de otros · 2: de aliados · 3: tuyos
@@ -2144,7 +2143,7 @@ export class Renderer {
       if (!p) continue;
       const mine = p === human;
       const friend = mine || (human && human.allies.has(p.id));
-      if (zr < 0.6 && !friend) continue;
+      if (zr < ZOOM.capitalAjena && !friend) continue;
       const [sx, sy] = camera.worldToScreen(map.x(b.tile) + 0.5, map.y(b.tile) + 0.5);
       const radii = game.capitalRadii ? game.capitalRadii(b) : { wall: CONFIG.capitalWallRadius, outer: CONFIG.capitalOuterRadius };
       const wallR = radii.wall * camera.zoom;
@@ -2156,7 +2155,7 @@ export class Renderer {
       const lvl = b.up || 0;
       // Emblema: medallón de su metal (más dorado cuanto más nivel) con su
       // resplandor, el brillo que lo cruza, chispas y rayos a nivel 12
-      const fx = this.anim && (mine || zr >= 1.2);
+      const fx = this.anim && (mine || zr >= ZOOM.capitalAjenaEfectos);
       if (fx) drawCapitalFx(ctx, sx, sy, size, lvl, now, { back: true });
       const spr = this._capitalSprite(b, p, size);
       const w = spr.width / this.dpr;
@@ -2164,9 +2163,9 @@ export class Renderer {
       if (fx) drawCapitalFx(ctx, sx, sy, size, lvl, now, { back: false });
       const prog = game.capitalProgress ? game.capitalProgress(b) : null;
       if (prog !== null) this._drawConstruction(sx, sy, size, prog, now);
-      else if (lvl > 0 && (mine ? zr >= 0.9 : zr >= 2.4)) this._drawLevel(sx, sy, size, lvl);
+      else if (lvl > 0 && zr >= (mine ? ZOOM.capitalNivelPropio : ZOOM.capitalNivelAjeno)) this._drawLevel(sx, sy, size, lvl);
       // Lo que hay en su banco: la tuya siempre, las demás de cerca
-      if ((b.bank || 0) >= 1 && (mine || zr >= 2.4) && game.bankCap) this._drawBankTag(sx, sy + size * 0.62 + 3, b, p, mine);
+      if ((b.bank || 0) >= 1 && (mine || zr >= ZOOM.capitalBancoAjeno) && game.bankCap) this._drawBankTag(sx, sy + size * 0.62 + 3, b, p, mine);
     }
   }
 
@@ -2575,8 +2574,8 @@ export class Renderer {
     if (!game.lugares || !game.lugares.length) return;
     const zr = camera.zoom * RES;
     const size = clamp(zr * 5, 18, 34);
-    const chips = zr >= 0.9;
-    const named = zr >= 2;
+    const chips = zr >= ZOOM.lugarFicha;
+    const named = zr >= ZOOM.lugarNombre;
     const k = this.anim ? 0.5 + 0.5 * Math.sin(now / 360) : 0.5;
     const human = game.human;
     for (const l of game.lugares) {
@@ -2731,12 +2730,12 @@ export class Renderer {
     // Mientras se elige sitio, solo los iconos (pequeños y sin carteles): que no tapen el mapa
     const spawning = game.phase === 'spawn';
     const big = spawning ? Math.max(11, Math.min(18, zr * 2.4)) : Math.max(15, Math.min(32, zr * 3.6));
-    const chips = zr >= 1.3 && !spawning;
-    const named = zr >= 2.4 && !spawning;
+    const chips = zr >= ZOOM.puntoFicha && !spawning;
+    const named = zr >= ZOOM.puntoNombre && !spawning;
     const human = game.human;
     // Capitales: más pequeñas y, de lejos, solo las que importan (la tuya, las
     // de tus aliados, las conquistadas) salvo en la victoria por capitales
-    const allCaps = game.rules.victory === 'capitales' || zr >= 1.2;
+    const allCaps = game.rules.victory === 'capitales' || zr >= ZOOM.capitalesEstrategicas;
     const pills = (this._pillBoxes ??= []);
     pills.length = 0;
     for (const pt of game.points) {
@@ -2766,7 +2765,7 @@ export class Renderer {
       if (pill) {
         const T = POI_TYPES[pt.kind];
         const state = mine ? 'activo' : p && pt.active === p.id ? 'activo' : '🛡 ×5';
-        const pillName = named || zr >= 1.8 ? T.name : '';
+        const pillName = named || zr >= ZOOM.puntoNombreEnFicha ? T.name : '';
         const ps = this._poiPill(pillName, T.short, state, mine, Math.round(size * 0.55));
         const pw = ps.width / this.dpr;
         const ph = ps.height / this.dpr;
@@ -2898,7 +2897,7 @@ export class Renderer {
    */
   _drawRails() {
     const { ctx, game, camera } = this;
-    if (!game.rails.length || camera.zoom * RES < 1.1) return;
+    if (!game.rails.length || camera.zoom * RES < ZOOM.vias) return;
     const map = game.map;
     const W = camera.viewW;
     const H = camera.viewH;
@@ -2942,7 +2941,7 @@ export class Renderer {
         ctx.lineWidth = gw * 2.6;
         ctx.strokeStyle = 'rgba(48, 40, 32, 0.3)';
         ctx.stroke();
-        if (zr >= 5) {
+        if (zr >= ZOOM.traviesas) {
           ctx.setLineDash([gw * 0.7, gw * 1.7]);
           ctx.lineWidth = gw * 2.1;
           ctx.strokeStyle = 'rgba(122, 94, 66, 0.8)';
@@ -3219,7 +3218,7 @@ export class Renderer {
 
   /** Estela de espuma: unas pocas partículas por segundo mientras navega. */
   _maybeWake(s, len, rate) {
-    if (!this.anim || this.camera.zoom * RES < 2.5 || s.speed < 0.05 * RES) return;
+    if (!this.anim || this.camera.zoom * RES < ZOOM.estelas || s.speed < 0.05 * RES) return;
     // Con muchos barcos a la vista, menos espuma por barco (hacia el minuto 5
     // hay cien: eran 500 partículas en pantalla; la estela en «V» ya va en
     // cada barco). `_wakeK` sale de los barcos que navegaban el fotograma anterior
@@ -3302,7 +3301,7 @@ export class Renderer {
       if (spr) this._blitShip(spr, sx, sy, s.ang, len / L);
       else drawTransport(ctx, sx, sy, s.ang, len, col, own, 1, look);
       this._maybeWake(s, len, 8);
-      if (z * RES >= 4 || mine) {
+      if (z * RES >= ZOOM.barcoTropasAjeno || mine) {
         // Etiqueta con la bandera del dueño y sus tropas (ya pintada)
         const tone = human && b.targetId === human.id ? 2 : b.owner === human?.id ? 1 : 0;
         const tag = this._boatTag(p, fmtTroops(b.troops), tone);
@@ -3548,7 +3547,7 @@ export class Renderer {
       this._shipEnsign(p, sx, sy - r * 0.2, Math.round(clamp(r * 0.78, 10, 15)));
       this._maybeWake(s, len, 10);
       // Barra de vida: de cerca siempre; de lejos, solo si está tocado
-      if (z * RES >= 4 || ws.hp < CONFIG.warshipHp) this._hpBar(sx, sy + r + 6, r * 2, ws.hp / CONFIG.warshipHp);
+      if (z * RES >= ZOOM.buqueVida || ws.hp < CONFIG.warshipHp) this._hpBar(sx, sy + r + 6, r * 2, ws.hp / CONFIG.warshipHp);
     }
     for (const [id, st] of this._ships) {
       if (st.gen === gen) continue;
@@ -4441,7 +4440,7 @@ export class Renderer {
       }
       const b = p.capital;
       if (!b || this.game.buildingAt?.get(b.tile) !== b) return null;
-      if (zrCap < 0.6 && !(p === human || (human && human.allies.has(p.id)))) return null;
+      if (zrCap < ZOOM.capitalAjena && !(p === human || (human && human.allies.has(p.id)))) return null;
       return camera.worldToScreen(map.x(b.tile) + 0.5, map.y(b.tile) + 0.5);
     };
     for (const b of this.game.capitals || []) {
@@ -4469,8 +4468,8 @@ export class Renderer {
         if (names === 'jugadores' || (names === 'grandes' && !this._bigNations().has(p))) continue;
         const k = L.was ? 0.85 : 1;
         const minR = (p.weak ? COLONY_LABEL_R : BOT_LABEL_R) * k;
-        const minZoom = (p.weak ? COLONY_LABEL_ZOOM : BOT_LABEL_ZOOM) * k;
-        if (radiusPx < minR && camera.zoom * (RES / 2) < minZoom) continue;
+        const minZoom = (p.weak ? ZOOM.placaColonia : ZOOM.placaNacion) * k;
+        if (radiusPx < minR && camera.zoom * RES < minZoom) continue;
       }
       const len = Math.max(4, p.name.length + (allied ? 2 : 0));
       // Lo que cabe dentro del país…
@@ -4987,11 +4986,11 @@ export class Renderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // Alejado solo se dibujan las tuyas y las que te atacan
-    for (const atk of camera.zoom * RES < 2.5 ? this._humanAttacks() : game.attacks) {
+    for (const atk of camera.zoom * RES < ZOOM.flechasAjenas ? this._humanAttacks() : game.attacks) {
       if (atk.done || atk.troops < 1 || !atk.targetId || !atk.inFrontier.size) continue;
       const incoming = human && atk.targetId === human.id;
       const mine = human && atk.attacker === human;
-      if (!incoming && !mine && camera.zoom * RES < 2.5) continue;
+      if (!incoming && !mine && camera.zoom * RES < ZOOM.flechasAjenas) continue;
       const f = this._front(atk);
       if (!f || f.ang === null) continue;
       const [sx, sy] = camera.worldToScreen(f.x, f.y);
@@ -5045,7 +5044,7 @@ export class Renderer {
       // Tres clases que se distinguen por icono, color y borde: recibido (rojo,
       // borde grueso), ataque tuyo (verde) y expansión por tierra libre (azul, discontinuo)
       const expansion = !atk.targetId;
-      if (expansion && zr < 1.2) continue;
+      if (expansion && zr < ZOOM.chipExpansion) continue;
       const f = this._front(atk);
       if (!f) continue;
       let [x, y] = camera.worldToScreen(f.x, f.y);
@@ -5207,7 +5206,7 @@ export class Renderer {
     const { ctx, game, camera } = this;
     const map = game.map;
     const z = camera.zoom;
-    if (z < 0.6) return; // muy alejado no se distingue
+    if (z * RES < ZOOM.zonaInicial) return; // muy alejado no se distingue
     ctx.save();
     ctx.fillStyle = 'rgba(95, 211, 141, 0.32)';
     for (const t of info.zone) {

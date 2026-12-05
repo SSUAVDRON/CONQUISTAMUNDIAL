@@ -11,6 +11,16 @@ const MAX_EVENTS = 40000;
 /** Campos con tropas internas: al exportar se añade su cifra visible (`campo_vis`). */
 const TROOP_FIELDS = ['reserva', 'techo', 'trabajadores', 'regeneracion', 'enviadas', 'bajas', 'restantes', 'reembolso'];
 
+/**
+ * Lo ingresado por un jugador hasta ahora: el oro pasivo (base, impuesto del
+ * territorio, trabajadores y bonos) y el de eventos (comercio, pesca,
+ * conquistas, botín y regalos). Entre los dos suman todo `p.income`.
+ */
+function incomeOf(p) {
+  const i = p.income;
+  return { pasivo: i.base + i.tax + i.workers + i.bonus, eventos: i.trade + i.fishing + i.conquest + i.loot + i.gifts };
+}
+
 export class Diagnostico {
   /** `info`: { build, mechVersion, ruleset } de esta versión del juego. */
   constructor(game, info = {}) {
@@ -19,7 +29,9 @@ export class Diagnostico {
     this.dropped = 0;
     /** Jugadores que se registran turno a turno (por defecto, el humano local). */
     this.players = new Set(game.human ? [game.human.id] : []);
+    /** Lo ingresado por cada jugador hasta el turno anterior: { pasivo, eventos }. */
     this.lastIncome = new Map();
+    for (const id of this.players) if (game.players[id]) this.lastIncome.set(id, incomeOf(game.players[id]));
     this.header = { ...info, seed: game.seed, rules: game.rules, perfil: game.profile.id, mapa: game.map.width + '×' + game.map.height, inicio: new Date().toISOString() };
     game.trace = this;
   }
@@ -34,11 +46,13 @@ export class Diagnostico {
     for (const id of this.players) {
       const p = game.players[id];
       if (!p || !p.alive) continue;
-      const gb = p.goldBreakdown();
-      const i = p.income;
-      const events = i.trade + i.conquest + i.loot + i.gifts;
-      const before = this.lastIncome.get(id) ?? events;
-      this.lastIncome.set(id, events);
+      // Lo que el motor le ha ingresado de verdad en este turno, por diferencia
+      // con el anterior: así la suma de los turnos cuadra con `p.income`. (Un
+      // jugador añadido después no tiene turno anterior: su primer registro
+      // lleva el oro pasivo calculado y ningún evento.)
+      const now = incomeOf(p);
+      const before = this.lastIncome.get(id);
+      this.lastIncome.set(id, now);
       this.push({
         t: 'turno',
         tick: game.ticks,
@@ -48,8 +62,8 @@ export class Diagnostico {
         techo: p.maxTroops(),
         trabajadores: p.workers,
         regeneracion: p.growthPerTick(),
-        oroPasivo: gb.base + gb.workers + gb.bonus,
-        oroEvento: events - before,
+        oroPasivo: before ? now.pasivo - before.pasivo : p.goldPerTick(),
+        oroEvento: before ? now.eventos - before.eventos : 0,
         oro: p.gold,
       });
     }
