@@ -11,9 +11,17 @@
 
 declare(strict_types=1);
 
+// Los errores de PHP van al registro del servidor, nunca a la respuesta (que
+// es JSON y la lee el juego; y un aviso con rutas del servidor no es para nadie)
+ini_set('display_errors', '0');
+
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+// Qué copia de la API contesta (la pone herramientas/hostinger.sh al publicar):
+// para comprobar desde fuera que producción sirve la suya y no la de desarrollo
+if (is_file(__DIR__ . '/version.txt')) header('X-Trinchera-Api: ' . preg_replace('/[^A-Za-z0-9 .:_-]/', '', substr((string) @file_get_contents(__DIR__ . '/version.txt'), 0, 60)));
 
 function responder(int $codigo, array $cuerpo): void {
     http_response_code($codigo);
@@ -63,6 +71,9 @@ function ruta_sqlite(): ?string {
             $fuera = dirname($dir);
             if (!is_writable($fuera)) return null;
             array_shift($sub); // la carpeta «api»
+            // web/ es la copia publicada de producción (…/web/api/, que la
+            // raíz sirve como /api/): su base de datos es la de la raíz
+            if ($sub === ['web']) $sub = [];
             $sufijo = $sub ? '-' . preg_replace('/[^a-z0-9]+/', '-', strtolower(implode('-', array_reverse($sub)))) : '';
             return $fuera . '/trinchera-rangos' . $sufijo . '.sqlite';
         }
@@ -138,14 +149,28 @@ function conectar(array $c): PDO {
         $pdo->exec('PRAGMA journal_mode = WAL');
         $pdo->exec('PRAGMA busy_timeout = 3000');
     }
-    // Límites de uso (de las dos API)
-    $pdo->exec('CREATE TABLE IF NOT EXISTS rangos_limite (
+    // Límites de uso (de todas las API). `t` es la última vez que se tocó la
+    // fila: las que llevan días sin usarse se borran (antes se quedaban para
+    // siempre, una por cada conexión que hubiera pasado por aquí)
+    $pdo->exec('CREATE TABLE IF NOT EXISTS limites (
         clave VARCHAR(80) PRIMARY KEY,
         ventana BIGINT NOT NULL,
-        n INT NOT NULL
+        n INT NOT NULL,
+        t BIGINT NOT NULL
     )');
+    if (random_int(1, 300) === 1) purgar_limites($pdo);
     return $pdo;
 }
+
+/** Borra los límites que llevan días sin usarse (una petición de cada 300 pasa por aquí). */
+function purgar_limites(PDO $pdo): void {
+    $pdo->prepare('DELETE FROM limites WHERE t < ?')->execute([time() - LIMITE_VIDA_S]);
+    // (la tabla de antes, sin fecha: ya no se usa)
+    $pdo->exec('DROP TABLE IF EXISTS rangos_limite');
+}
+
+// Lo que vive una fila de límites sin usarse (la ventana más larga es de un día)
+const LIMITE_VIDA_S = 8 * 86400;
 
 /** ¿Es MySQL? (si no, SQLite) */
 function es_mysql(PDO $pdo): bool {
@@ -168,20 +193,34 @@ function texto($v, int $max): string {
     return mb_substr(trim($s), 0, $max);
 }
 
-/** Hash de la IP (con la sal), para los límites. */
+/**
+ * La conexión de quien llama, para los límites: su IPv4 o, en IPv6, su red
+ * /64 (una casa o un móvil tienen una /64 entera: contando por dirección,
+ * bastaba cambiar de dirección dentro de ella para saltarse cualquier límite).
+ */
+function conexion(): string {
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $bin = @inet_pton($ip);
+    if ($bin === false || strlen($bin) !== 16) return $ip;
+    // Una IPv4 escrita como IPv6 (::ffff:a.b.c.d) es esa IPv4
+    if (substr($bin, 0, 12) === "\0\0\0\0\0\0\0\0\0\0\xff\xff") return (string) inet_ntop(substr($bin, 12));
+    return inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
+}
+
+/** Hash de la conexión (con la sal), para los límites. */
 function ip_hash(array $c): string {
-    return substr(hash('sha256', ($c['sal'] ?? '') . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 40);
+    return substr(hash('sha256', ($c['sal'] ?? '') . conexion()), 0, 40);
 }
 
 /** ¿Han pasado `segundos` desde la última escritura de `clave`? (y la anota) */
 function tras_espera(PDO $pdo, string $clave, int $segundos): bool {
     $ahora = time();
-    $st = $pdo->prepare('SELECT ventana FROM rangos_limite WHERE clave = ?');
+    $st = $pdo->prepare('SELECT ventana FROM limites WHERE clave = ?');
     $st->execute([$clave]);
     $fila = una($st);
     if ($fila && $ahora - (int) $fila['ventana'] < $segundos) return false;
-    if ($fila) $pdo->prepare('UPDATE rangos_limite SET ventana = ?, n = 1 WHERE clave = ?')->execute([$ahora, $clave]);
-    else $pdo->prepare('INSERT INTO rangos_limite (clave, ventana, n) VALUES (?, ?, 1)')->execute([$clave, $ahora]);
+    if ($fila) $pdo->prepare('UPDATE limites SET ventana = ?, n = 1, t = ? WHERE clave = ?')->execute([$ahora, $ahora, $clave]);
+    else $pdo->prepare('INSERT INTO limites (clave, ventana, n, t) VALUES (?, ?, 1, ?)')->execute([$clave, $ahora, $ahora]);
     return true;
 }
 
@@ -189,12 +228,12 @@ function tras_espera(PDO $pdo, string $clave, int $segundos): bool {
 function dentro_del_limite(PDO $pdo, string $clave, int $segundos, int $maximo): bool {
     $ahora = time();
     $ventana = intdiv($ahora, $segundos);
-    $st = $pdo->prepare('SELECT ventana, n FROM rangos_limite WHERE clave = ?');
+    $st = $pdo->prepare('SELECT ventana, n FROM limites WHERE clave = ?');
     $st->execute([$clave]);
     $fila = una($st);
     if (!$fila) {
         try {
-            $pdo->prepare('INSERT INTO rangos_limite (clave, ventana, n) VALUES (?, ?, 1)')->execute([$clave, $ventana]);
+            $pdo->prepare('INSERT INTO limites (clave, ventana, n, t) VALUES (?, ?, 1, ?)')->execute([$clave, $ventana, $ahora]);
             return true;
         } catch (PDOException $e) {
             // Otra petición la ha creado a la vez (dos primeras a la vez): se
@@ -206,11 +245,19 @@ function dentro_del_limite(PDO $pdo, string $clave, int $segundos, int $maximo):
         }
     }
     if ((int) $fila['ventana'] !== $ventana) {
-        $pdo->prepare('UPDATE rangos_limite SET ventana = ?, n = 1 WHERE clave = ?')->execute([$ventana, $clave]);
+        $pdo->prepare('UPDATE limites SET ventana = ?, n = 1, t = ? WHERE clave = ?')->execute([$ventana, $ahora, $clave]);
         return true;
     }
     if ((int) $fila['n'] >= $maximo) return false;
-    $pdo->prepare('UPDATE rangos_limite SET n = n + 1 WHERE clave = ?')->execute([$clave]);
+    $pdo->prepare('UPDATE limites SET n = n + 1, t = ? WHERE clave = ?')->execute([$ahora, $clave]);
     return true;
+}
+
+/** Cuántas lleva `clave` en su ventana actual (sin contar otra). */
+function usados(PDO $pdo, string $clave, int $segundos): int {
+    $st = $pdo->prepare('SELECT ventana, n FROM limites WHERE clave = ?');
+    $st->execute([$clave]);
+    $fila = una($st);
+    return $fila && (int) $fila['ventana'] === intdiv(time(), $segundos) ? (int) $fila['n'] : 0;
 }
 

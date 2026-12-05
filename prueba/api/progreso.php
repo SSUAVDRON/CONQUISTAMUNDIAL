@@ -11,11 +11,17 @@
 //              inventario: las claves de los objetos («marco:laurel»)
 //              cofre: { ultimo, listo_en, espera_ms } del cofre de suministros (ms; listo_en 0 = ya)
 //   migrar   { saldo, objetos }                 → la cartera. Solo la primera vez: trae las monedas
-//              (hasta limites.migracion) y los objetos conocidos de este dispositivo;
-//              después no cambia nada
+//              (hasta limites.migracion) y, de los objetos de este dispositivo, los que se
+//              compran o salen en cofres; después no cambia nada
 //   reclamar { ref, importe, motivo, objeto? }  → { ok, saldo, ahora }  ({ ok, repetida, saldo } si esa ref ya estaba)
-//              ref «tipo:…» (tipo: una clave de limites salvo «migracion»); importe de 0 a limites[tipo]
+//              ref «tipo:…» (tipo: una clave de limites salvo «migracion»); importe de 0 a lo
+//              que da ese premio: limites[tipo] y, en los que se sabe cuál es («nivel:<n>»,
+//              «gesta:<id>», «temporada:T<n>:<paso>» y los cofres), justo lo suyo
+//              `objeto` solo en un cofre («cofre:<de dónde sale>»), y de los que ese cofre saca
 //              409 { error, espera_ms } si el cofre de suministros («cofre:suministros:…») no está lleno
+//              409 si el cofre es de la tienda («cofre:tienda:<tipo>:…») y no consta comprado
+//              429 { error, tope: true } si ya van demasiados premios de ese tipo en el día (o en
+//              la semana): no se pierde, el juego lo deja en cola y lo manda más tarde
 //   comprar  { ref, objeto, motivo? }           → { ok, saldo, ahora }  ({ ok, repetida, saldo } si esa ref ya estaba)
 //              ref «tipo:…» con un tipo que no sea de reclamación (p. ej. «compra:…»)
 //              400 si no se vende; 409 si ya lo tienes (los «impulso:…» y los «cofre:…» se repiten);
@@ -30,7 +36,10 @@
 // Seguridad: cada reclamación o compra se apunta una sola vez por cuenta (la
 // `ref` es la clave: reintentar nunca suma ni cobra dos veces), todo en una
 // transacción, y el saldo nunca baja de 0 (UPDATE … WHERE saldo >= precio,
-// y un CHECK debajo). La hora es la del servidor. Límites de uso por cuenta.
+// y un CHECK debajo). La hora es la del servidor. Límites de uso por cuenta,
+// y un tope de premios por tipo (TOPES). Que el premio se haya ganado lo
+// sigue diciendo el juego (el servidor no ve las partidas): esto acota cuánto
+// puede sacar quien mande peticiones a mano, no lo impide del todo.
 //
 // En pruebas: TRINCHERA_DSN=sqlite:/ruta/base.db (ver comun.php).
 
@@ -44,6 +53,28 @@ const MOVIMIENTOS_VISTOS = 50;
 const REF_MIGRACION = 'migracion:1';
 define('OPERACIONES_CUENTA_HORA', max(1, (int) (getenv('TRINCHERA_PROGRESO_HORA') ?: 600)));
 define('LECTURAS_CUENTA_HORA', 2 * OPERACIONES_CUENTA_HORA);
+
+const DIA_S = 86400;
+const SEMANA_S = 7 * DIA_S;
+// Cuántos premios de cada tipo caben por cuenta en un día (o en una semana):
+// bastante más de lo que da el juego jugando sin parar, y muy por debajo de
+// lo que se podía pedir a mano (600 a la hora de lo que fuera)
+const TOPES = [
+    'partida' => [DIA_S, 40],          // el juego da 20 al día en cada dispositivo
+    'nivel' => [DIA_S, 40],
+    'diaria' => [DIA_S, 16],           // 3 al día, y se pueden recoger las de 3 días atrás
+    'diaria-bonus' => [DIA_S, 5],
+    'semanal' => [SEMANA_S, 16],       // 5 a la semana (y las de la anterior)
+    'semanal-bonus' => [SEMANA_S, 3],
+    'especial' => [SEMANA_S, 8],       // 3 por temporada
+    'gesta' => [DIA_S, 60],
+    'cofre' => [DIA_S, 30],            // 6 de suministros y los de niveles, temporada y tienda
+    'temporada' => [SEMANA_S, 40],     // 30 pasos por temporada
+    'liga' => [SEMANA_S, 4],           // uno por cola al cambiar de temporada
+];
+// Cofres de la tienda que se pueden abrir sin que conste su compra en la
+// cuenta (los comprados en el dispositivo antes de tener cuenta)
+const COFRES_DE_ANTES = 3;
 
 /** Hora del servidor en milisegundos. */
 function ahora_ms(): int {
@@ -64,7 +95,92 @@ function economia(): array {
         'objetos' => array_fill_keys(array_map('strval', $d['objetos']), true),
         'cofre_ms' => max(0, (int) ($d['cofres']['suministros']['cadaMs'] ?? 0)),
         'tienda' => tienda_de($d['tienda'] ?? null),
+        'premios' => [
+            'nivel' => array_map('intval', is_array($d['premios']['nivel'] ?? null) ? $d['premios']['nivel'] : []),
+            'gesta' => array_map('intval', is_array($d['premios']['gesta'] ?? null) ? $d['premios']['gesta'] : []),
+            'temporada' => array_values(array_map('intval', is_array($d['premios']['temporada'] ?? null) ? $d['premios']['temporada'] : [])),
+        ],
+        'temporada' => ['inicio' => (int) ($d['temporada']['inicio'] ?? 0), 'dias' => max(1, (int) ($d['temporada']['dias'] ?? 30))],
+        'cofres' => cofres_de($d['cofres'] ?? null),
+        'origen' => is_array($d['origenCofres'] ?? null) ? $d['origenCofres'] : [],
+        'pool' => array_map('strval', is_array($d['pool'] ?? null) ? $d['pool'] : []),
     ];
+}
+
+/** Los cofres de economia.json: tipo => [max, rarezas que saca]. */
+function cofres_de($c): array {
+    $out = [];
+    foreach (is_array($c) ? $c : [] as $tipo => $def) {
+        if (!is_array($def)) continue;
+        $out[(string) $tipo] = [
+            'max' => max(0, (int) ($def['max'] ?? 0)),
+            'rarezas' => array_fill_keys(array_map('strval', is_array($def['rarezas'] ?? null) ? $def['rarezas'] : []), true),
+        ];
+    }
+    return $out;
+}
+
+/**
+ * El tipo del cofre que sale de `origen` (lo que va tras «cofre:» en la ref),
+ * o null si de ahí no sale ninguno: «suministros:<cuándo>»,
+ * «tienda:<tipo>:<cuándo>» (uno que se vende), «nivel:<n>»,
+ * «semanal-bonus:<semana>» o «temporada:T<n>:<paso>».
+ */
+function tipo_cofre(string $origen, array $eco): ?string {
+    $p = explode(':', $origen);
+    $tipo = null;
+    switch ($p[0]) {
+        case 'suministros':
+            if (count($p) === 2) $tipo = 'suministros';
+            break;
+        case 'tienda':
+            if (count($p) === 3 && array_key_exists('cofre:' . $p[1], $eco['precios'])) $tipo = $p[1];
+            break;
+        case 'nivel':
+            if (count($p) === 2) $tipo = $eco['origen']['nivel'][$p[1]] ?? null;
+            break;
+        case 'semanal-bonus':
+            if (count($p) === 2) $tipo = $eco['origen']['semanal-bonus'] ?? null;
+            break;
+        case 'temporada':
+            if (count($p) === 3 && preg_match('/^T\d{1,4}$/', $p[1])) $tipo = $eco['origen']['temporada'][$p[2]] ?? null;
+            break;
+    }
+    return is_string($tipo) && isset($eco['cofres'][$tipo]) ? $tipo : null;
+}
+
+/** ¿Es la temporada `n` la de ahora, la anterior o la siguiente? (como temporadaEn() del juego) */
+function temporada_cerca(int $n, array $eco): bool {
+    $ahora = intdiv(ahora_ms() - $eco['temporada']['inicio'], $eco['temporada']['dias'] * DIA_MS) + 1;
+    return abs($n - max(1, $ahora)) <= 1;
+}
+
+/**
+ * Lo más que puede dar la reclamación `ref` y, si es un cofre, su tipo:
+ * [máximo, tipo de cofre o null]. 400 si esa recompensa no existe en el juego.
+ */
+function tope_de(string $ref, string $tipo, array $eco): array {
+    $resto = substr($ref, strlen($tipo) + 1);
+    $max = $eco['limites'][$tipo];
+    $no = fn() => responder(400, ['error' => 'Esa recompensa no existe.']);
+    switch ($tipo) {
+        case 'nivel':
+            if (!preg_match('/^[1-9]\d{0,2}$/', $resto) || !isset($eco['premios']['nivel'][(int) $resto])) $no();
+            return [min($max, $eco['premios']['nivel'][(int) $resto]), null];
+        case 'gesta':
+            if (!isset($eco['premios']['gesta'][$resto])) $no();
+            return [min($max, $eco['premios']['gesta'][$resto]), null];
+        case 'temporada':
+            if (!preg_match('/^T(\d{1,4}):([1-9]\d{0,2})$/', $resto, $m)) $no();
+            $premios = $eco['premios']['temporada'];
+            if ((int) $m[2] > count($premios) || !temporada_cerca((int) $m[1], $eco)) $no();
+            return [min($max, $premios[(int) $m[2] - 1]), null];
+        case 'cofre':
+            $cofre = tipo_cofre($resto, $eco);
+            if ($cofre === null) $no();
+            return [min($max, $eco['cofres'][$cofre]['max']), $cofre];
+    }
+    return [$max, null];
 }
 
 /** Las reglas de las ofertas del día de economia.json (vacías si faltan). */
@@ -161,10 +277,15 @@ function ref_de($v): array {
     return [$v, $m[1]];
 }
 
-/** Un objeto del catálogo («marco:laurel»), o null si no viene; 400 si no existe. */
-function objeto_de($v, array $eco): ?string {
+/**
+ * El objeto que trae una reclamación («marco:laurel»), o null si no viene.
+ * Solo lo da un cofre, y solo de lo que ese cofre puede sacar: 400 si no.
+ */
+function objeto_de($v, array $eco, ?string $cofre): ?string {
     if ($v === null || $v === '') return null;
     if (!is_string($v) || !isset($eco['objetos'][$v])) responder(400, ['error' => 'Ese objeto no existe.']);
+    if ($cofre === null) responder(400, ['error' => 'Ese premio no trae ningún objeto.']);
+    if (!isset($eco['pool'][$v]) || !isset($eco['cofres'][$cofre]['rarezas'][$eco['pool'][$v]])) responder(400, ['error' => 'Ese objeto no sale de ese cofre.']);
     return $v;
 }
 
@@ -273,8 +394,10 @@ switch ($accion) {
         $saldo = (int) max(0, min($eco['limites']['migracion'] ?? 0, $saldo));
         $lista = $cuerpo['objetos'] ?? [];
         if (!is_array($lista)) responder(400, ['error' => 'Lista de objetos no válida.']);
+        // Solo lo que se compra o sale en cofres: lo demás (lo que dan los
+        // niveles y las gestas) no se «tiene», se gana jugando
         $objetos = [];
-        foreach ($lista as $o) if (is_string($o) && isset($eco['objetos'][$o])) $objetos[$o] = true;
+        foreach ($lista as $o) if (is_string($o) && isset($eco['pool'][$o])) $objetos[$o] = true;
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
         asegurar_cartera($pdo, $yo);
         $ahora = ahora_ms();
@@ -301,16 +424,35 @@ switch ($accion) {
     case 'reclamar': {
         [$ref, $tipo] = ref_de($cuerpo['ref'] ?? null);
         if ($tipo === 'migracion' || !array_key_exists($tipo, $eco['limites'])) responder(400, ['error' => 'Esa recompensa no existe.']);
-        $maximo = $eco['limites'][$tipo];
+        [$maximo, $cofre] = tope_de($ref, $tipo, $eco);
         $importe = $cuerpo['importe'] ?? null;
         if (!is_int($importe) || $importe < 0 || $importe > $maximo) responder(400, ['error' => 'Esa cantidad de monedas no vale para esta recompensa.', 'maximo' => $maximo]);
         $motivo = texto($cuerpo['motivo'] ?? '', 80) ?: $tipo;
-        $objeto = objeto_de($cuerpo['objeto'] ?? null, $eco);
+        $objeto = objeto_de($cuerpo['objeto'] ?? null, $eco, $cofre);
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
         asegurar_cartera($pdo, $yo);
         $ahora = ahora_ms();
         $pdo->beginTransaction();
         if (!apuntar($pdo, $yo, $importe, $motivo, $ref, $objeto, $ahora)) repetida($pdo, $yo);
+        // Tope de premios de este tipo (solo cuentan los nuevos: repetir una
+        // ref no gasta). Si no cabe, no se apunta nada y el juego lo reintenta
+        [$ventana, $caben] = TOPES[$tipo] ?? [DIA_S, 100];
+        if (!dentro_del_limite($pdo, "tope:$tipo:$yo", $ventana, $caben)) {
+            $pdo->rollBack();
+            responder(429, ['error' => 'Has recogido muchos premios de este tipo seguidos: este se guarda y entra más tarde.', 'tope' => true]);
+        }
+        if ($cofre !== null && str_starts_with($ref, 'cofre:tienda:')) {
+            // Un cofre de la tienda: tantos abiertos como comprados (y unos pocos de antes de tener cuenta)
+            $st = $pdo->prepare('SELECT COUNT(*) AS n FROM movimientos WHERE cuenta_id = ? AND ref LIKE ?');
+            $st->execute([$yo, "cofre:tienda:$cofre:%"]);
+            $abiertos = (int) una($st)['n'];
+            $st = $pdo->prepare('SELECT COUNT(*) AS n FROM movimientos WHERE cuenta_id = ? AND objeto = ?');
+            $st->execute([$yo, "cofre:$cofre"]);
+            if ($abiertos > (int) una($st)['n'] + COFRES_DE_ANTES) {
+                $pdo->rollBack();
+                responder(409, ['error' => 'Ese cofre no consta como comprado en tu cuenta.', 'saldo' => fila_cartera($pdo, $yo)['saldo']]);
+            }
+        }
         if (str_starts_with($ref, 'cofre:suministros:')) {
             // El cofre gratis: solo si ya se ha llenado (con la hora del servidor)
             $st = $pdo->prepare('UPDATE carteras SET cofre_suministros = ? WHERE cuenta_id = ? AND cofre_suministros <= ?');

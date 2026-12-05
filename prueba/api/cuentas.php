@@ -41,9 +41,13 @@
 // de identidad firmado y lo manda aquí, que comprueba la firma, el destinatario
 // y el nonce. La tabla cuenta_proveedores une (proveedor, sujeto) → cuenta. La
 // primera vez: si el proveedor da un correo verificado que ya tiene cuenta, se
-// vincula a ella (la contraseña sigue valiendo); si no, cuenta nueva sin
-// contraseña (hash «!»; puede ponerse una con «¿Olvidaste la contraseña?») y,
-// si no hay correo, con uno de relleno que no existe (…@sin-correo.invalid).
+// vincula a ella, y la contraseña que tuviera DEJA de valer y se cierran sus
+// sesiones: al registrarse con correo no se comprueba que el correo sea de
+// quien lo escribe, así que esa contraseña pudo ponerla otra persona antes
+// (y se quedaría dentro de la cuenta del dueño del correo). Se puede poner
+// otra con «¿Olvidaste la contraseña?», que sí pasa por el correo. Si no
+// había cuenta, una nueva sin contraseña (hash «!») y, si no hay correo, con
+// uno de relleno que no existe (…@sin-correo.invalid).
 //
 // En pruebas: TRINCHERA_DSN=sqlite:/ruta/base.db (ver comun.php).
 
@@ -58,7 +62,11 @@ require __DIR__ . '/identidad.php';
 const PERFIL_MAX = 65536;              // bytes del perfil en JSON
 define('REGISTROS_IP_HORA', max(1, (int) (getenv('TRINCHERA_REGISTROS_HORA') ?: 10)));
 const ENTRADAS_IP_HORA = 60;
+// Intentos de entrar con un correo: 10 cada 15 minutos desde una misma
+// conexión (quien falla se bloquea a sí mismo, no al dueño de la cuenta, que
+// entra desde otra) y 100 desde donde sea (contra quien prueba desde muchas)
 const ENTRADAS_CORREO_15MIN = 10;
+const ENTRADAS_CORREO_TOTAL_15MIN = 100;
 // Hash de relleno (de una contraseña que nadie tiene) para los correos que no existen
 const DUMMY_HASH = '$2y$10$YZkO2steD8kdIz.v/Z9htuMas/IOsQp2FoSaydnQAr3DeoAmh3lLe';
 define('GUARDADOS_CUENTA_HORA', max(1, (int) (getenv('TRINCHERA_GUARDADOS_HORA') ?: 240)));
@@ -99,6 +107,8 @@ function url_publica(array $c): string {
     if (!in_array($host, $hosts, true)) $host = $hosts[0];
     // La carpeta del juego: la de api/ hacia arriba (…/prueba/ en la de pruebas)
     $dir = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/api/cuentas.php')))), '/');
+    // …/web/api/ es la copia publicada de producción: el juego está en la raíz
+    if ($dir === '/web') $dir = '';
     return 'https://' . $host . $dir . '/';
 }
 
@@ -170,6 +180,7 @@ switch ($accion) {
         $email = correo_verificado($datos);
         $nueva = false;
         $vinculada = false;
+        $claveRetirada = false;
         $pdo->beginTransaction();
         try {
             $st = $pdo->prepare('SELECT cuenta_id FROM cuenta_proveedores WHERE proveedor = ? AND sujeto = ?');
@@ -179,12 +190,19 @@ switch ($accion) {
             $unida = $id > 0;
             if (!$id && $email !== '') {
                 // Ya tenía cuenta con ese correo (verificado por el proveedor): se vincula
-                $st = $pdo->prepare('SELECT id FROM cuentas WHERE email = ?');
+                $st = $pdo->prepare('SELECT id, hash FROM cuentas WHERE email = ?');
                 $st->execute([$email]);
                 $f = una($st);
                 if ($f) {
                     $id = (int) $f['id'];
                     $vinculada = true;
+                    if (tiene_clave($f['hash'])) {
+                        // Esa contraseña se puso sin comprobar el correo: pudo
+                        // ser de otra persona. Deja de valer, y sus sesiones también
+                        $pdo->prepare('UPDATE cuentas SET hash = ? WHERE id = ?')->execute(['!', $id]);
+                        $pdo->prepare('DELETE FROM sesiones WHERE cuenta_id = ?')->execute([$id]);
+                        $claveRetirada = true;
+                    }
                 }
             }
             if (!$id) {
@@ -216,7 +234,7 @@ switch ($accion) {
         }
         $st = $pdo->prepare('SELECT email, nombre FROM cuentas WHERE id = ?');
         $st->execute([$id]);
-        responder(200, ['token' => $token, 'cuenta' => publica(una($st)), 'acceso' => acceso($pdo, $id), 'nueva' => $nueva, 'vinculada' => $vinculada]);
+        responder(200, ['token' => $token, 'cuenta' => publica(una($st)), 'acceso' => acceso($pdo, $id), 'nueva' => $nueva, 'vinculada' => $vinculada, 'clave_retirada' => $claveRetirada]);
     }
 
     case 'registro': {
@@ -247,7 +265,8 @@ switch ($accion) {
         $email = correo_valido($cuerpo['email'] ?? null);
         $password = contrasena($cuerpo['password'] ?? null, false);
         if (!dentro_del_limite($pdo, 'ent:' . $ip, 3600, ENTRADAS_IP_HORA)) responder(429, ['error' => 'Demasiados intentos desde esta conexión. Prueba más tarde.']);
-        if (!dentro_del_limite($pdo, 'entc:' . substr(hash('sha256', $email), 0, 40), 900, ENTRADAS_CORREO_15MIN)) responder(429, ['error' => 'Demasiados intentos con este correo. Espera unos minutos.']);
+        if (!dentro_del_limite($pdo, 'entc:' . substr(hash('sha256', $email . '|' . $ip), 0, 40), 900, ENTRADAS_CORREO_15MIN)) responder(429, ['error' => 'Demasiados intentos con este correo. Espera unos minutos.']);
+        if (!dentro_del_limite($pdo, 'entt:' . substr(hash('sha256', $email), 0, 40), 900, ENTRADAS_CORREO_TOTAL_15MIN)) responder(429, ['error' => 'Demasiados intentos con este correo. Espera unos minutos.']);
         $st = $pdo->prepare('SELECT id, email, nombre, hash FROM cuentas WHERE email = ?');
         $st->execute([$email]);
         $f = una($st);

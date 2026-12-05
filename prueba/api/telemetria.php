@@ -13,8 +13,8 @@
 //
 // Eventos y tramos permitidos (lo demás se descarta): ver EVENTOS. Como mucho
 // 12 eventos por petición y 60 peticiones por hora desde una conexión (el
-// límite usa el hash de la IP con sal y caduca solo; no se guarda junto a los
-// recuentos).
+// límite usa el hash con sal de la IP —de su red /64 en IPv6—, que no se
+// guarda junto a los recuentos y se borra a los 8 días sin uso: comun.php).
 
 declare(strict_types=1);
 
