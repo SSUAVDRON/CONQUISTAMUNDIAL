@@ -7,11 +7,13 @@
 // - En la web (Hostinger u otro hosting): un servidor MQTT público por
 //   WebSocket seguro conecta navegadores de distintos dispositivos. Es gratis
 //   y sin cuentas, pero público: cualquiera que conozca el canal puede leer o
-//   escribir, así que el juego valida todo lo que recibe.
+//   escribir, así que el juego valida todo lo que recibe y cada mensaje va
+//   firmado por su autor (firma.js): nadie puede hablar en nombre de otro.
 // - Si no hay ninguno (o con ?red=local): BroadcastChannel entre pestañas del
 //   mismo navegador, para probar.
 import { MqttClient } from './mqtt.js';
 import { RelayClient, relayUrl } from './relay.js';
+import { createIdentity, importPeerKey, verifySig, isKeyId } from './firma.js';
 
 /** Servidores MQTT públicos por WebSocket seguro, en orden de preferencia. */
 /** Índice del repetidor propio (api/relay.php) entre los servidores del transporte. */
@@ -43,14 +45,31 @@ function tabPeerId() {
 }
 
 /**
+ * Identidad con clave de esta página (firma.js): su identificador sale de la
+ * clave, y con ella firma todo lo que manda. null sin WebCrypto (página sin
+ * HTTPS): entonces vale el identificador de siempre y la red va sin firmar.
+ */
+let PAGE_IDENTITY = null;
+export function pageIdentity() {
+  if (!PAGE_IDENTITY) PAGE_IDENTITY = createIdentity();
+  return PAGE_IDENTITY;
+}
+
+/** Número de cada canal que abre esta página: siempre mayor que el del anterior (también tras recargar). */
+let EPOCH = 0;
+function nextEpoch() {
+  EPOCH = Math.max(Date.now(), EPOCH + 1);
+  return EPOCH;
+}
+
+/**
  * Elige el transporte. `prefer`: 'local' (solo pestañas), un índice de
  * servidor MQTT (el del anfitrión, que llega en el enlace de invitación) o
  * nada (el primero que responda).
  */
-export async function connectTransport({ prefer = null, brokerUrl = null, peerId = null, brokers = null } = {}) {
+export async function connectTransport({ prefer = null, brokerUrl = null, peerId = null, brokers = null, identity = undefined } = {}) {
   // `brokers`: otra lista de servidores en lugar de BROKERS (para pruebas: ?brokers=ws://…,ws://…)
   const list = Array.isArray(brokers) && brokers.length ? brokers : BROKERS;
-  const pid = peerId || tabPeerId();
   const claude = hasWindow ? window.claude : null;
   if (claude && typeof claude.use === 'function') {
     try {
@@ -60,6 +79,11 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
       /* sin room: probamos las alternativas */
     }
   }
+  // Fuera de Claude (donde el remitente lo pone la plataforma): identidad con
+  // clave. `identity`: una guardada (volver a entrar tras recargar) o null
+  // (sin firma); con `peerId` a mano (pruebas), sin firma
+  const ident = identity !== undefined ? identity : peerId ? null : await pageIdentity();
+  const pid = ident ? ident.id : peerId || tabPeerId();
   if (prefer !== 'local' && typeof WebSocket !== 'undefined') {
     // El repetidor de la propia web (si la hay): una vía más que llega siempre que llegue la página
     const relay = relayUrl();
@@ -75,7 +99,7 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
     if (brokerUrl) {
       try {
         const client = await new MqttClient(brokerUrl, { clientId: `trinchera-${tabPeerId()}-${Math.random().toString(36).slice(2, 6)}` }).connect(5000);
-        return viaRelay(new MqttTransport(client, -1, brokerUrl, pid));
+        return viaRelay(new MqttTransport(client, -1, brokerUrl, pid, BROKERS, ident));
       } catch {
         /* sigue con los públicos */
       }
@@ -94,7 +118,7 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
     }
     const won = await firstByPreference(attempts.map((p) => () => p), { keep: true });
     if (won) {
-      const t = new MqttTransport(won.value, idx[won.index], null, pid, list);
+      const t = new MqttTransport(won.value, idx[won.index], null, pid, list, ident);
       attempts.forEach((p, k) => {
         if (k === won.index) return;
         p.then(
@@ -105,7 +129,7 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
       return t;
     }
   }
-  if (typeof BroadcastChannel !== 'undefined') return new LocalTransport(pid);
+  if (typeof BroadcastChannel !== 'undefined') return new LocalTransport(pid, ident);
   return null;
 }
 
@@ -214,14 +238,17 @@ class LocalBus {
 /** Número de mensaje de esta página (con el par, identifica cada mensaje para descartar copias). */
 let MSG_SEQ = 0;
 /** Copias recientes que se recuerdan por canal para descartar las repetidas. */
-const DEDUPE_KEEP = 4096;
+const DEDUPE_KEEP = 2048;
 /** Un par «solo por el repetidor»: oído por él hace menos de esto y por ningún servidor público. */
 const RELAY_ONLY_MS = 5000;
 
 /**
  * Canal sobre uno o varios servidores MQTT a la vez (los del transporte, y
  * los que se le sumen después): publica en todos y entrega cada mensaje una
- * sola vez (por su par y su número `k`; los que no lo llevan, tal cual).
+ * sola vez. Las copias de un mensaje firmado se reconocen por su texto exacto
+ * (antes, por el par y el número `k`: cualquiera podía adelantarse con esos
+ * dos datos y hacer que el de verdad se tirase por repetido); los que van sin
+ * firma, por su par y su `k`.
  */
 class MqttBus {
   constructor(transport, name) {
@@ -252,17 +279,20 @@ class MqttBus {
       } catch {
         return;
       }
-      if (m && typeof m === 'object' && typeof m.peer === 'string' && m.peer !== this.transport.peerId) {
+      const own = !!m && typeof m === 'object' && typeof m.peer === 'string';
+      if (own && m.peer !== this.transport.peerId) {
         let v = this.via.get(m.peer);
-        if (!v) this.via.set(m.peer, (v = { m: 0, r: 0 }));
-        if (client.isRelay) {
+        if (!v && this.via.size < 512) this.via.set(m.peer, (v = { m: 0, r: 0 }));
+        if (!v) {
+          /* demasiados pares distintos (alguien inventándoselos): no se apuntan más */
+        } else if (client.isRelay) {
           v.r = Date.now();
           // Alguien que solo llega por el repetidor: a ritmo rápido ya
           if (Date.now() - v.m > RELAY_ONLY_MS) client._wake?.();
         } else v.m = Date.now();
       }
-      if (m && typeof m === 'object' && typeof m.peer === 'string' && m.k != null) {
-        const key = `${m.peer}|${m.k}`;
+      const key = !own ? null : typeof m.s === 'string' ? payload : m.k != null ? `${m.peer}|${m.k}` : null;
+      if (key !== null) {
         if (this.seen.has(key)) return;
         this.seen.add(key);
         this.order.push(key);
@@ -298,7 +328,9 @@ class MqttBus {
     const now = Date.now();
     let need = false;
     for (const [peer, v] of this.via) {
-      if (now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS) need = true;
+      // (solo cuentan los pares del canal: con un nombre inventado, cualquiera
+      // nos hacía mandarlo todo por el repetidor de la web)
+      if (now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS && (!this.known || this.known(peer))) need = true;
       else if (now - Math.max(v.r, v.m) > 60000 && now - this._viaPrune > 10000) this.via.delete(peer);
     }
     if (now - this._viaPrune > 10000) this._viaPrune = now;
@@ -308,7 +340,7 @@ class MqttBus {
   /** Pares que solo se oyen por el repetidor (diagnóstico). */
   relayOnlyPeers() {
     const now = Date.now();
-    return [...this.via].filter(([, v]) => now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS).map(([p]) => p);
+    return [...this.via].filter(([p, v]) => now - v.r < RELAY_ONLY_MS && now - v.m > RELAY_ONLY_MS && (!this.known || this.known(p))).map(([p]) => p);
   }
 
   onMessage(fn) {
@@ -347,24 +379,26 @@ class MqttBus {
 }
 
 class LocalTransport {
-  constructor(peerId = tabPeerId()) {
+  constructor(peerId = tabPeerId(), identity = null) {
     this.kind = 'local';
     this.peerId = peerId;
-    this.lobby = new PeerChannel(new LocalBus('vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+    this.identity = identity;
+    this.lobby = new PeerChannel(new LocalBus('vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS, identity, name: 'vestibulo' });
   }
 
   async join(name) {
-    return new PeerChannel(new LocalBus(`sala:${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
+    return new PeerChannel(new LocalBus(`sala:${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS, identity: this.identity, name: `sala-${name}` });
   }
 
   close() {
-    this.lobby.leave();
+    this.lobby.leave({ now: true });
   }
 }
 
 export class MqttTransport {
-  constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId(), list = BROKERS) {
+  constructor(client, brokerIndex, brokerUrl = null, peerId = tabPeerId(), list = BROKERS, identity = null) {
     this.kind = 'mqtt';
+    this.identity = identity;
     this.list = list;
     /** El servidor principal (el que va en los enlaces); `clients`, todos a los que está conectado. */
     this.client = client;
@@ -377,7 +411,7 @@ export class MqttTransport {
     this.peerId = peerId;
     this.closed = false;
     this._retries = new Map();
-    this.lobby = new PeerChannel(new MqttBus(this, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS });
+    this.lobby = new PeerChannel(new MqttBus(this, 'vestibulo'), this.peerId, { timeout: LOBBY_TIMEOUT_MS, identity, name: 'vestibulo' });
   }
 
   /** Índices de los servidores a los que está conectado ahora. */
@@ -419,35 +453,82 @@ export class MqttTransport {
   }
 
   async join(name) {
-    return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS });
+    return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS, identity: this.identity, name: `sala-${name}` });
   }
 
   close() {
     this.closed = true;
     for (const t of this._retries.values()) clearTimeout(t);
     this._retries.clear();
-    this.lobby.leave();
+    this.lobby.leave({ now: true });
     for (const c of this.clients) c.client.close();
   }
 }
 
 // ------------------------------------------- canal con presencia (común)
 
+/** Pares de los que se recuerda la clave y por dónde iban (también de los que ya se fueron). */
+const SIG_KEEP = 256;
+
+/** Lo que se firma: canal, número de canal y de mensaje, tipo, tema, destinatario del saludo y contenido. */
+function sigText(name, m, body) {
+  return `${JSON.stringify([name, m.ep, m.n, m.t, m.topic ?? null, m.to ?? null, m.re ?? null])}\n${body}`;
+}
+
+/** El contenido de un mensaje, tal como se firmó (el mismo texto en quien manda y en quien recibe). */
+function bodyOf(m) {
+  return m.t === 'adios' ? '' : String(JSON.stringify(m.t === 'e' ? m.data : m.presence));
+}
+
 /**
  * Presencia por latidos: cada par repite la suya cada 1,5 s; quien calla más
  * de STALE_MS se marca «reconectando» (stale) y, pasado `timeout`, sale de la
  * lista. Al volver con la misma identidad recupera su sitio.
+ *
+ * Con `identity` (firma.js) el canal va firmado. Cada mensaje lleva el número
+ * de este canal (`ep`), el suyo (`n`) y la firma (`s`), y solo se acepta:
+ * - si la firma es de la clave de ese par (su identificador sale de la clave);
+ * - si el par ha demostrado que está aquí ahora: al saludarse, cada uno firma
+ *   el número de canal del otro, que antes no existía. Sin eso, alguien podría
+ *   repetir mensajes viejos de un jugador (su rendición, su despedida);
+ * - una sola vez (los repetidos se tiran), y nada de un canal ya cerrado.
+ * `name` es el canal: una firma hecha para una sala no vale en otra.
  */
 export class PeerChannel {
-  constructor(bus, peerId, { timeout = LOBBY_TIMEOUT_MS } = {}) {
+  constructor(bus, peerId, { timeout = LOBBY_TIMEOUT_MS, identity = null, name = '' } = {}) {
     this.bus = bus;
     this.peerId = peerId;
     this.timeout = timeout;
+    this.identity = identity && identity.id === peerId ? identity : null;
+    this.name = name;
+    this.ep = this.identity ? nextEpoch() : 0;
+    this.sig = new Map(); // par → { key, ep, fresh, lo, hi, seen, told, greeted, bye }
+    this._n = 0;
+    // Firmar y comprobar es asíncrono: una cola de salida y otra de entrada conservan el orden
+    this._tx = Promise.resolve();
+    this._rx = Promise.resolve();
+    this._rxN = 0;
+    this._asked = 0;
+    this._bye = null;
+    this._byeReady = Promise.resolve();
+    this._closing = null;
+    this.heardAt = Date.now();
     this.mine = {};
     this.others = new Map(); // peer → { presence, updatedAt, lastSeen }
     this.topics = new Map(); // tema → Set(fn)
     this.peerFns = new Set();
     this.open = true;
+    if (this.identity) {
+      // La despedida se firma ya: al cerrar la página no da tiempo
+      const bye = { t: 'adios', peer: peerId, ep: this.ep, n: 0 };
+      this._byeReady = this.identity.sign(sigText(name, bye, '')).then(
+        (s) => {
+          this._bye = { ...bye, s };
+        },
+        () => {},
+      );
+    }
+    bus.known = (peer) => this.others.has(peer);
     bus.onMessage((m) => this._recv(m));
     this._hb = setInterval(() => {
       this._send({ t: 'p', presence: this.mine });
@@ -460,19 +541,133 @@ export class PeerChannel {
       if (!on || !this.open) return;
       const grace = Date.now() - STALE_MS - 1;
       for (const info of this.others.values()) info.lastSeen = Math.max(info.lastSeen, grace);
-      this._send({ t: 'hola', presence: this.mine });
+      this._send({ t: 'hola', presence: this.mine }, { pk: true });
     });
-    this._onHide = () => this.leave();
+    this._onHide = () => this.leave({ now: true });
     if (hasWindow) window.addEventListener('pagehide', this._onHide);
-    this._send({ t: 'hola', presence: this.mine });
+    this._send({ t: 'hola', presence: this.mine }, { pk: true });
   }
 
-  _send(m) {
-    if (this.open) this.bus.send({ ...m, peer: this.peerId });
+  /** `pk`: con mi clave pública (saludos). `to` y `re`: saludo a ese par, firmando su número de canal. */
+  _send(m, { pk = false, to = null, re = null } = {}) {
+    if (!this.open || this._closing) return;
+    const id = this.identity;
+    if (!id) {
+      this.bus.send({ ...m, peer: this.peerId });
+      return;
+    }
+    // Lo que viaja es una copia de lo firmado (si quien lo manda lo cambia después, la firma sigue valiendo)
+    const body = bodyOf(m);
+    const out = { ...m, peer: this.peerId, ep: this.ep, n: ++this._n };
+    if (m.t === 'e') out.data = body === 'undefined' ? undefined : JSON.parse(body);
+    else out.presence = JSON.parse(body);
+    if (pk) out.pk = id.pk;
+    if (to) {
+      out.to = to;
+      out.re = re;
+    }
+    const text = sigText(this.name, out, body);
+    this._tx = this._tx
+      .then(() => id.sign(text))
+      .then(
+        (s) => {
+          if (this.open) this.bus.send({ ...out, s });
+        },
+        () => {},
+      );
   }
 
   _recv(m) {
     if (!m || typeof m !== 'object' || typeof m.peer !== 'string' || m.peer === this.peerId) return;
+    if (!this.identity) {
+      this._handle(m);
+      return;
+    }
+    if (!isKeyId(m.peer) || typeof m.s !== 'string' || !Number.isSafeInteger(m.ep) || !Number.isSafeInteger(m.n) || typeof m.t !== 'string') return;
+    if (this._rxN > 4000) return; // (una avalancha: lo que no quepa se pierde, como en cualquier corte)
+    this._rxN++;
+    this._rx = this._rx
+      .then(() => this._admit(m))
+      .then(
+        (ok) => {
+          this._rxN--;
+          if (ok && this.open) this._handle(m);
+        },
+        () => {
+          this._rxN--;
+        },
+      );
+  }
+
+  /** ¿Se acepta este mensaje firmado? (es de quien dice, es de ahora y no está repetido) */
+  async _admit(m) {
+    let st = this.sig.get(m.peer);
+    if (!st) {
+      // Su clave viene en su saludo; sin ella, se le pide que salude
+      if (typeof m.pk !== 'string') {
+        this._ask();
+        return false;
+      }
+      const key = await importPeerKey(m.peer, m.pk);
+      if (!key || !this.open) return false;
+      st = { key, ep: 0, fresh: false, lo: 0, hi: 0, seen: new Set(), told: 0, greeted: 0, bye: 0 };
+      if (this.sig.size >= SIG_KEEP) {
+        for (const p of [...this.sig.keys()]) {
+          if (!this.others.has(p)) this.sig.delete(p);
+          if (this.sig.size < SIG_KEEP) break;
+        }
+      }
+      this.sig.set(m.peer, st);
+    }
+    if (!(await verifySig(st.key, sigText(this.name, m, bodyOf(m)), m.s)) || !this.open) return false;
+    // Es suyo. ¿Y de ahora? Lo de un canal suyo anterior (o ya cerrado) no vale
+    if (m.ep < st.ep || m.ep === st.bye) return false;
+    if (m.ep > st.ep) Object.assign(st, { ep: m.ep, fresh: false, lo: 0, hi: 0, seen: new Set(), told: 0 });
+    const toMe = m.to === this.peerId;
+    if (toMe && m.re === this.ep && !st.fresh) {
+      // Desde este saludo en adelante: lo que mandó antes no se puede repetir aquí
+      st.fresh = true;
+      st.lo = m.n - 1;
+    }
+    if (m.t === 'hola' || (toMe && st.told !== st.ep)) this._greet(m.peer, st);
+    if (!st.fresh) {
+      if (m.t !== 'hola' && !toMe) this._ask();
+      return false;
+    }
+    if (m.t === 'adios') {
+      st.bye = m.ep;
+      return true;
+    }
+    if (m.n <= st.lo || st.seen.has(m.n)) return false;
+    st.seen.add(m.n);
+    if (m.n > st.hi) st.hi = m.n;
+    if (st.seen.size > 1024) {
+      const lo = st.hi - 512;
+      for (const n of st.seen) if (n <= lo) st.seen.delete(n);
+      if (lo > st.lo) st.lo = lo;
+    }
+    return true;
+  }
+
+  /** Saludo a un par: mi presencia y mi clave, firmando su número de canal. */
+  _greet(peer, st) {
+    const now = Date.now();
+    if (st.told === st.ep && now - st.greeted < 1000) return;
+    st.told = st.ep;
+    st.greeted = now;
+    this._send({ t: 'p', presence: this.mine }, { pk: true, to: peer, re: st.ep });
+  }
+
+  /** Hay alguien de quien falta la clave o el saludo: se saluda otra vez y todos responden. */
+  _ask() {
+    const now = Date.now();
+    if (now - this._asked < 2000) return;
+    this._asked = now;
+    this._send({ t: 'hola', presence: this.mine }, { pk: true });
+  }
+
+  _handle(m) {
+    this.heardAt = Date.now();
     if (m.t === 'p' || m.t === 'hola') {
       const prev = this.others.get(m.peer);
       const presence = m.presence && typeof m.presence === 'object' ? m.presence : {};
@@ -483,7 +678,8 @@ export class PeerChannel {
         updatedAt: changed ? Date.now() : prev.updatedAt,
         lastSeen: Date.now(),
       });
-      if (m.t === 'hola') this._send({ t: 'p', presence: this.mine });
+      // (con firma, a un «hola» se responde con el saludo: ver _admit)
+      if (m.t === 'hola' && !this.identity) this._send({ t: 'p', presence: this.mine });
       if (!prev) this._notify({ joined: [this._peer(m.peer)] });
       else if (changed || wasStale) this._notify({ updated: [this._peer(m.peer)] });
     } else if (m.t === 'adios') {
@@ -493,6 +689,11 @@ export class PeerChannel {
       if (info) info.lastSeen = Date.now();
       this._deliver(m.topic, m.data, m.peer, false);
     }
+  }
+
+  /** Milisegundos sin oír a nadie del canal (ni latidos ni mensajes). */
+  quiet() {
+    return Date.now() - this.heardAt;
   }
 
   _expire() {
@@ -581,9 +782,7 @@ export class PeerChannel {
     return this.bus.onConnection(fn);
   }
 
-  leave() {
-    if (!this.open) return Promise.resolve();
-    this._send({ t: 'adios' });
+  _close() {
     this.open = false;
     clearInterval(this._hb);
     this._unConn?.();
@@ -591,6 +790,37 @@ export class PeerChannel {
     this.bus.close();
     this.topics.clear();
     this.peerFns.clear();
-    return Promise.resolve();
+  }
+
+  /**
+   * Deja el canal avisando a los demás. Con firma, antes sale lo que quedara
+   * por firmar (una orden o un aviso mandados justo antes de salir); `now`
+   * (al cerrar la página, o al cerrar la conexión entera): ya, con la
+   * despedida que se dejó firmada.
+   */
+  leave({ now = false } = {}) {
+    if (!this.open) return Promise.resolve();
+    if (!this.identity) {
+      this._send({ t: 'adios' });
+      this._close();
+      return Promise.resolve();
+    }
+    if (now) {
+      if (this._bye) this.bus.send(this._bye);
+      this._close();
+      return Promise.resolve();
+    }
+    if (this._closing) return this._closing;
+    clearInterval(this._hb);
+    this.topics.clear();
+    this.peerFns.clear();
+    this._closing = this._tx
+      .then(() => this._byeReady)
+      .then(() => {
+        if (!this.open) return;
+        if (this._bye) this.bus.send(this._bye);
+        this._close();
+      });
+    return this._closing;
   }
 }

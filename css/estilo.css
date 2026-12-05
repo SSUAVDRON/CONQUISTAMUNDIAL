@@ -3010,6 +3010,7 @@ body.sin-animaciones .sala-esqueleto span { animation: none; }
 #inicio .ficha-titulo.cara { opacity: 0.7; }
 /* Ficha de compra */
 .dialogo-pequeno { width: min(380px, 100%); }
+.dvo-texto { margin: 0 0 4px; font-size: 14px; line-height: 1.45; }
 .compra-cuerpo { display: flex; flex-direction: column; align-items: center; gap: var(--e3); text-align: center; }
 .compra-muestra { display: grid; place-items: center; min-height: 110px; padding: var(--e3); width: 100%; border-radius: var(--r-m); background: radial-gradient(circle at 50% 40%, rgba(233, 185, 85, 0.16), transparent 70%), rgba(0, 0, 0, 0.2); }
 .compra-muestra canvas { border-radius: var(--r-s); }

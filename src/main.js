@@ -30,6 +30,8 @@ import { Social } from './social.js';
 import { SocialUI } from './social-ui.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
 import { connectTransport, RELAY_INDEX, BROKER_NAMES } from './net.js';
+import { createIdentity } from './firma.js';
+import { clearSession, loadSession, saveSession, touchSession } from './reentrada.js';
 import { COUNTDOWN_MS, MIN_HUMANS, NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
 import { PUBLIC_CLAIM_MS, PUBLIC_CUTOFF_MS, lobbyFromId, publicCounts, publicInfo, publicSettings } from './publicas.js';
 import { MECH_VERSION, PROFILES, startOffsets } from './mecanicas.js';
@@ -465,6 +467,8 @@ function enterGame(game) {
   game.onEvent = (evt) => {
     try {
       if (state.rec && state.rec.game === game) state.rec.onEvent(evt);
+      // Repitiendo la partida tras volver a entrar: lo que pasa es el pasado (sin avisos ni sonidos)
+      if (state.net?.recovering) return;
       if (!state.demo) sound.onEvent(evt);
       // Botín al eliminar a alguien: monedas que vuelan del mapa a tu oro
       if (evt.loot && !state.demo && evt.tick >= game.ticks - 2 && state.renderer?.anim) {
@@ -784,8 +788,16 @@ function applySettings() {
 
 // --------------------------------------------------------- multijugador
 
+/** La partida en línea guardada para volver tras recargar ya no vale (se salió de ella o terminó). */
+function forgetSession() {
+  clearInterval(state.sessionTimer);
+  state.sessionTimer = 0;
+  clearSession();
+}
+
 function leaveOnline() {
   clearInterval(state.rematchWatch);
+  forgetSession();
   const net = state.net;
   const sala = state.sala;
   // El anfitrión deja una partida en curso: avisa a todos (interrupción
@@ -1371,16 +1383,21 @@ function copyText(text, ok, fail) {
   else fail();
 }
 
-async function beginOnlineGame(sala, payload, hostPeer) {
+/** `reentry`: se vuelve a una partida ya empezada tras recargar ({ pub }: su partida pública, si lo era). */
+async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {}) {
   if (state.sala !== sala) return;
   // La sala del emparejamiento ya ha empezado (y la escuadra, con ella)
   state.match = null;
   clearInterval(state.matchTimer);
   home.renderParty(null);
-  const pub = state.pub && state.pub.sala === sala ? state.pub.lobby : null;
+  const pub = reentry ? reentry.pub || null : state.pub && state.pub.sala === sala ? state.pub.lobby : null;
   const myPeer = sala.myPeer();
   const index = payload.players.findIndex((p) => p.peer === myPeer);
   if (index < 0) {
+    if (reentry) {
+      leaveOnline();
+      return;
+    }
     if (pub) {
       leaveOnline();
       home.flash?.('Llegaste justo cuando empezaba: únete a la siguiente partida pública.');
@@ -1412,13 +1429,16 @@ async function beginOnlineGame(sala, payload, hostPeer) {
     profile.rangoOnline.pendiente = { tipo: 'sala', inicio: Date.now(), partida: state.rankedMatch };
     saveProfile(profile);
     // MMR de los demás: el que anuncian firmado para esta sala (si no cuadra, 1000)
-    const claims = sala.rankClaims();
     state.rankedMmr = new Map();
-    ranksReady = Promise.all(payload.players.map(async (p) => {
-      const v = await verifiedRank(sala.code, claims.get(p.peer)).catch(() => null);
-      state.rankedMmr.set(p.peer, v ? v.mmr : 1000);
-      if (v) rankPoints.set(p.peer, v.puntos);
-    }));
+    // (de vuelta tras recargar, se da un momento a que lleguen los rangos que anuncian los demás)
+    ranksReady = (reentry ? new Promise((r) => setTimeout(r, 1500)) : Promise.resolve()).then(() => {
+      const claims = sala.rankClaims();
+      return Promise.all(payload.players.map(async (p) => {
+        const v = await verifiedRank(sala.code, claims.get(p.peer)).catch(() => null);
+        state.rankedMmr.set(p.peer, v ? v.mmr : 1000);
+        if (v) rankPoints.set(p.peer, v.puntos);
+      }));
+    });
   }
   // La simulación espera a la sincronización (si no, cada uno avanzaría por su cuenta)
   state.holdSim = true;
@@ -1455,8 +1475,13 @@ async function beginOnlineGame(sala, payload, hostPeer) {
   const enter = () => {
     if (entered || state.sala !== sala || state.game !== game) return;
     entered = true;
-    startOnlineGame(sala, game, payload, { index, hostPeer, myPeer });
+    startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry: !!reentry });
   };
+  // De vuelta a una partida en marcha: sin presentación, directo a alcanzarla
+  if (reentry) {
+    enter();
+    return;
+  }
   // Presentación (3 s): los participantes de la sala (y su rango en la clasificatoria) y las naciones.
   // Dura lo mismo para todos; el anfitrión espera además a que todos hayan cargado.
   {
@@ -1485,13 +1510,28 @@ async function beginOnlineGame(sala, payload, hostPeer) {
 }
 
 /** La red de la partida en línea (lockstep), sus avisos y la entrada en partida. */
-function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer }) {
+function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry = false }) {
   // Los humanos se añaden primero: el jugador i tiene id i + 1 (en cooperativo,
   // cada pareja comparte el id de su nación)
   const groups = coopGroups(payload.players.length, game.rules.coop);
   const playerOf = (i) => groups.findIndex((g) => g.includes(i)) + 1;
   const peerToPlayer = new Map(payload.players.map((p, i) => [p.peer, playerOf(i)]));
-  state.net = new NetSync(sala.room, game, { isHost: sala.isHost, hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer) });
+  // De vuelta tras recargar: siempre como invitado (si el anfitrión era yo, ya lo lleva otro) y desde cero
+  state.net = new NetSync(sala.room, game, { isHost: reentry ? false : sala.isHost, hostPeer: reentry && hostPeer === myPeer ? null : hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer), reentry });
+  // Para volver si se recarga la página: se guarda en esta pestaña (reentrada.js).
+  // Solo con identidad de clave (en la web): es lo que permite seguir siendo el mismo jugador
+  if (!reentry) {
+    const ident = transport && transport.identity;
+    const pub = state.pubPlaying;
+    if (ident && typeof ident.save === 'function') {
+      ident.save().then(
+        (key) => state.net && state.game === game && game.phase !== 'ended' && saveSession({ version: RULES_FINGERPRINT, code: sala.code, peer: myPeer, key, payload, hostPeer, pub: pub ? pub.id || null : null }),
+        () => {},
+      );
+    }
+  }
+  clearInterval(state.sessionTimer);
+  state.sessionTimer = setInterval(() => (state.game === game && game.phase !== 'ended' ? touchSession() : forgetSession()), 20000);
   // Desincronización: se dice claro y, si es tu equipo el que ya no coincide,
   // la clasificatoria no cuenta (antes era solo una nota pequeña y contaba)
   state.net.onDesync = (who) => {
@@ -1505,11 +1545,35 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer }) {
     } else ui.hint('Un jugador se ha desincronizado: su partida ya no coincide con la tuya', 'warn');
   };
   // (doc-2.4) Si se va el anfitrión, el siguiente toma el relevo y la partida sigue
-  state.net.onHostChange = ({ next, me, done }) => {
-    if (state.game !== game || game.phase === 'ended') return;
+  state.net.onHostChange = ({ next, me, done, relieved, back }) => {
+    // (repitiendo la partida tras volver a entrar, estos cambios ya pasaron: sin avisos)
+    if (state.game !== game || game.phase === 'ended' || state.net?.recovering) return;
     const name = payload.players.find((p) => p.peer === next)?.name || 'otro jugador';
-    if (!done) ui.hint(me ? 'El anfitrión se ha ido: tomas el relevo y la partida sigue' : `El anfitrión se ha ido: ${name} toma el relevo y la partida sigue`, 'warn');
+    // Volví de un corte y, mientras, otro tomó el relevo: sigo de invitado (antes seguía a solas con otra partida)
+    if (relieved) ui.hint(`Tu conexión se cortó y ${name} lleva ahora la partida: sigues como invitado`, 'warn');
+    else if (back) ui.hint('El anfitrión ha vuelto: la partida sigue con él', 'good');
+    else if (!done) ui.hint(me ? 'El anfitrión se ha ido: tomas el relevo y la partida sigue' : `El anfitrión se ha ido: ${name} toma el relevo y la partida sigue`, 'warn');
     else if (me) ui.hint('Ahora eres el anfitrión: la partida sigue', 'good');
+  };
+  // La partida siguió sin mí y ya no se puede alcanzar (antes: «Esperando al
+  // anfitrión…» para siempre, o una partida distinta sin saberlo). Se dice
+  // claro por qué, con el informe de lo jugado, y la clasificatoria no cuenta
+  state.net.onDropped = (why) => {
+    if (game.phase === 'ended' || state.game !== game || state.endShown) return;
+    state.endShown = true;
+    const late = why === 'tarde';
+    if (state.ranked) {
+      state.rankedVoid = true;
+      state.rankedVoidReason = late ? 'Estuviste demasiado tiempo sin conexión' : 'Tu conexión se cortó y la partida siguió sin ti';
+    }
+    const progress = finishGame({ interrupted: true });
+    const extra = endExtra('interrumpida');
+    extra.motivo = late
+      ? 'Has estado demasiado tiempo sin conexión: la partida ha seguido sin ti y ya no se puede recuperar.'
+      : 'Tu conexión se cortó y otro jugador tomó el relevo desde antes de tus últimas órdenes: tu partida ya no coincide con la de los demás y no se puede recuperar tu sitio.';
+    extra.validez = state.ranked ? 'Clasificatoria anulada para ti: no cuenta para tu rango.' : 'Los demás siguen jugando; para ti queda en el historial como interrumpida.';
+    extra.actions = { nueva: { hidden: true }, seguir: { hidden: true }, menu: { label: state.pubPlaying ? 'Volver al inicio' : 'Volver a Multijugador' } };
+    ui.showEnd('Has salido de la partida', `Seguiste en ella ${formatTime(extra.stats.seconds)}.`, progress, extra);
   };
   // Rivales humanos para el Elo: su MMR (verificado) y su puesto al acabar
   state.rankedRivals = () =>
@@ -1796,6 +1860,8 @@ function finishGame({ interrupted = false } = {}) {
   const { game, human } = state;
   if (state.recorded || state.demo || !game || !human) return null;
   state.recorded = true;
+  // Acabada (o interrumpida) la partida en línea, una recarga ya no ofrece volver a ella
+  if (state.online) forgetSession();
   if (state.rec && state.rec.game === game) state.rec.finish();
   const result = gameResult();
   result.interrupted = interrupted;
@@ -1905,12 +1971,14 @@ function applyRanked(result) {
  * último puesto en que te retirabas (se guarda cada poco y al cerrar), sin
  * castigo aparte. Sin ninguno guardado, el último.
  */
-function settlePendingRanked() {
+function settlePendingRanked({ keep = null } = {}) {
   for (const r of [profile.rango, profile.rangoOnline]) {
     const reward = ensureSeason(r);
     if (reward) grantSeasonReward(reward, r);
     if (!r.pendiente) continue;
     const { tipo, partida, puesto, de } = r.pendiente;
+    // (la de una partida en línea a la que aún se puede volver espera a ver si se vuelve)
+    if (keep && tipo === 'sala' && partida === keep) continue;
     const place = puesto > 0 && de >= puesto ? { place: puesto, of: de } : null;
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez
     const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, [], { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
@@ -3054,8 +3122,10 @@ function frame(now) {
   try {
     updateSpeedBox();
     // (con el límite en 30, ir a 33 ms es ir bien: antes bajaba la resolución sola)
-    adaptQuality(pacer.norm(now - (state.lastRaw || now)));
-    if (state.lastRaw) telemetry.frame(now - state.lastRaw);
+    // (repitiendo una partida tras volver a entrar, los fotogramas son largos adrede: ni bajan la calidad ni cuentan)
+    const recovering = !!state.net?.recovering;
+    if (!recovering) adaptQuality(pacer.norm(now - (state.lastRaw || now)));
+    if (state.lastRaw && !recovering) telemetry.frame(now - state.lastRaw);
     state.lastRaw = now;
     if (game && game.phase !== 'ended') {
       // (fase 6) Lo que tarda la simulación por turno, para la telemetría de rendimiento
@@ -3366,7 +3436,8 @@ async function boot() {
     home.renderChip();
     home.renderHero();
     // Clasificatoria que quedó a medias al cerrar la página: cuenta como abandono
-    settlePendingRanked();
+    // (salvo la de una partida en línea a la que se ofrece volver: ver offerReentry)
+    settlePendingRanked({ keep: state.reentry ? `${state.reentry.code}.${state.reentry.payload.ronda}.${state.reentry.payload.seed >>> 0}` : null });
     // Colas separadas (DEV07): se avisa una vez de cómo queda el rango de antes
     if (profile.rangoMigrado && !profile.ajustes.avisoColas) {
       profile.ajustes.avisoColas = Date.now();
@@ -3574,15 +3645,87 @@ function watchServers(t) {
   }, 2000);
 }
 
+/**
+ * Partida en línea guardada en esta pestaña (se recargó la página a media
+ * partida): si es de esta versión y reciente, se ofrecerá volver. Con una
+ * invitación en la dirección no: se va a esa sala.
+ */
+{
+  const saved = loadSession(RULES_FINGERPRINT);
+  const invited = normalizeCode(startParams.get('sala'));
+  // (si la dirección aún lleva la invitación de esa misma sala, vale; si es de otra, se va a la otra)
+  state.reentry = saved && (!invited || invited === normalizeCode(saved.code)) ? saved : null;
+  if (saved && !state.reentry) clearSession();
+}
+
+/** Para volver a la partida hay que ser el mismo jugador: la red se abre con la identidad guardada. */
+async function restoreIdentity() {
+  const saved = state.reentry;
+  if (!saved || transportOpts.identity) return;
+  const ident = await createIdentity(saved.key).catch(() => null);
+  if (ident && ident.id === saved.peer) transportOpts.identity = ident;
+  else dropReentry();
+}
+
+/** No se vuelve a la partida guardada: se olvida y, si era clasificatoria, cuenta como dejarla. */
+function dropReentry() {
+  if (!state.reentry) return;
+  state.reentry = null;
+  clearSession();
+  settlePendingRanked();
+}
+
+/** «Estabas en una partida en línea»: volver a ella o dejarla. */
+function offerReentry(t) {
+  const saved = state.reentry;
+  if (!saved) return;
+  // Sin red, con otra identidad o ya en otra cosa: no hay vuelta
+  if (!t || !t.identity || t.identity.id !== saved.peer || state.sala || (state.game && !state.demo)) return dropReentry();
+  const el = document.getElementById('dialogo-volver');
+  const names = saved.payload.players.filter((p) => p.peer !== saved.peer).map((p) => p.name).filter(Boolean);
+  document.getElementById('dvo-texto').textContent = `Se recargó la página a media partida${names.length ? ` (con ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` y ${names.length - 3} más` : ''})` : ''}. Puedes volver: el juego la repite deprisa hasta alcanzar a los demás.`;
+  let accepted = false;
+  document.getElementById('dvo-volver').onclick = () => {
+    accepted = true;
+    cerrarDialogo(el);
+    reenterOnline(saved).catch((err) => {
+      reportError(err, 'volver a la partida');
+      leaveOnline();
+      dropReentry();
+      home.flash?.('No se ha podido volver a la partida.');
+    });
+  };
+  abrirDialogo(el, { foco: '#dvo-volver', sinFondo: true, alCerrar: () => !accepted && dropReentry() });
+}
+
+/** Vuelve a la partida guardada: misma sala, mismo inicio, y a repetirla desde el primer turno. */
+async function reenterOnline(saved) {
+  state.reentry = null;
+  if (!transport) throw new Error('sin red');
+  state.match = null;
+  if (state.mm) stopMatchmaking();
+  // (salir de lo que hubiera olvida la partida guardada: se vuelve a guardar al momento)
+  leaveOnline();
+  saveSession({ version: RULES_FINGERPRINT, code: saved.code, peer: saved.peer, key: saved.key, payload: saved.payload, hostPeer: saved.hostPeer, pub: saved.pub });
+  const sala = new Sala(transport, { code: saved.code, isHost: false, me: { ...myIdentity(), name: roomName(profile.nombre, RECRUIT_TAG) }, settings: saved.payload.settings, info: null });
+  state.sala = sala;
+  sala.resume(saved.payload);
+  sala.onStart = (payload, hostPeer) => beginOnlineGame(sala, payload, hostPeer);
+  await sala.open();
+  if (state.sala !== sala) return;
+  await beginOnlineGame(sala, saved.payload, saved.hostPeer, { reentry: { pub: saved.pub ? lobbyFromId(saved.pub, RULES_FINGERPRINT) : null } });
+}
+
 let connecting = null;
 function connectNet() {
   if (connecting) return connecting;
   home.setNetStatus('connecting');
-  connecting = connectTransport(transportOpts).then((t) => {
+  connecting = restoreIdentity().then(() => connectTransport(transportOpts)).then((t) => {
     connecting = null;
     transport = t;
     state.transport = t;
     home.setNetStatus(t ? t.kind : null);
+    if (state.reentry) whenBooted(() => offerReentry(t));
     // Salas públicas del vestíbulo (y cuántos hay en línea, para las partidas públicas de la portada)
     if (t) t.lobby.onPeers(() => home.setRooms(openRooms(t), t.lobby.peers().filter((p) => !p.stale).length));
     if (t && t.kind === 'mqtt') watchServers(t);
@@ -3594,7 +3737,8 @@ function connectNet() {
 
 {
   const code = normalizeCode(startParams.get('sala'));
-  if (code.length === 5) {
+  // (si se va a ofrecer volver a la partida de esa sala, no se abre su ficha de invitación)
+  if (code.length === 5 && !state.reentry) {
     state.pendingEntry = code;
     home.showLobby();
     home.renderEntry(entryStub(code), { estado: 'buscando' });

@@ -11,6 +11,69 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Red: mensajes firmados, un solo anfitrión y volver tras recargar (5-dic-2026).**
+
+Cuarta entrega del pulido. Las reglas de la partida no cambian (`doc-2.12`);
+cambia el protocolo de red (versión 6: todos los de una sala tienen que estar
+en la misma versión del juego, como siempre) y lo que pasa cuando la conexión
+falla.
+
+- **Cada mensaje va firmado por quien lo manda** (`src/firma.js`, `src/net.js`).
+  En los servidores públicos cualquiera que conozca el canal de una sala
+  puede publicar en él; antes bastaba poner el identificador de otro jugador
+  para rendirle, mover sus tropas o hacerse pasar por el anfitrión. Ahora cada
+  página tiene un par de claves (ECDSA P-256, WebCrypto), su identificador
+  sale de la clave pública («K» y 15 caracteres) y todo lo que emite lleva
+  firma, época y contador: lo que no viene firmado por su autor se tira, y un
+  mensaje grabado no vale repetido, ni en otra sala, ni para quien entra
+  después. Dentro de Claude no hace falta (el remitente lo pone la
+  plataforma) y sin HTTPS no hay WebCrypto: ahí la red va como antes.
+  **Límite conocido:** el anfitrión reparte los turnos, así que un anfitrión
+  tramposo (o quien reenvía turnos durante un relevo) aún puede inventarse
+  órdenes de otros; cerrarlo pide que cada orden lleve la firma de su autor
+  hasta el final. Queda apuntado.
+- **Nunca dos anfitriones** (`NetSync`, `src/multiplayer.js`). Antes, con un
+  corte de más de 15 s, el anfitrión seguía jugando solo, los demás nombraban
+  a otro y al volver había dos partidas distintas sin que nadie lo supiera.
+  Ahora: el anfitrión **se para** si se queda sin red o deja de oír a los
+  demás (a los 2,5 s guarda las órdenes, a los 4 s se detiene: «Sin señal de
+  los demás jugadores: esperando…»); cada relevo lleva un **mandato** que
+  sube, y si dos dicen mandar gana el mandato más alto (a igualdad, quien iba
+  antes en la sala) y el otro **cede y sigue de invitado**; quien se daba por
+  ido vuelve a contar en cuanto se le oye; el que toma el relevo **espera el
+  acuse** de todos (por qué turno va cada uno) y no sigue hasta alcanzar al
+  más adelantado (antes esperaba 1,5 s a ciegas), como mucho 4 s sin poder
+  avanzar; quien va muy atrás (más de 15 s de partida) **cede el relevo** al
+  siguiente en vez de tomarlo desde su turno atrasado; y si quien debía
+  tomarlo no lo hace en 9 s, pasa el siguiente.
+- **Si ya no se puede seguir, se dice.** Quien vuelve de un corte y resulta
+  que jugó a solas algo que los demás no vieron (se comprueba turno a turno
+  contra los del nuevo anfitrión), o lleva tanto fuera que ya nadie guarda lo
+  que le falta, sale con «Has salido de la partida», el motivo y su informe;
+  en clasificatoria no le cuenta. Antes se quedaba en «Esperando al
+  anfitrión…» para siempre o seguía una partida que ya no era la de los demás.
+- **Volver tras recargar** (`src/reentrada.js`). Al empezar una partida en
+  línea se guarda en la pestaña (sessionStorage) el código de la sala, el
+  inicio y la identidad de red de la página. Si se recarga, al arrancar sale
+  «Estabas en una partida»: con «Volver a la partida» se entra con la misma
+  identidad y el juego **repite la partida desde el primer turno** con lo que
+  guardan los demás (el historial ya solo guarda los turnos con órdenes, así
+  que cabe la partida entera) hasta alcanzarlos («Recuperando la partida…
+  N %»); mientras tanto no suenan avisos ni se mandan órdenes. Si quien
+  recarga era el anfitrión, otro toma el relevo y él vuelve de invitado.
+  Quien ha vuelto a entrar no toma relevos mientras haya otro que pueda.
+  «No volver» lo olvida (en clasificatoria cuenta como haberla dejado). Vale
+  20 minutos y solo con la misma versión del juego; no existe dentro de
+  Claude (allí la identidad la da la plataforma). En un móvil, repetir una
+  partida larga puede tardar un par de minutos.
+- **Pruebas:** `tests/firma.test.js` (suplantación, repetición, otra sala,
+  saludo perdido), `tests/relevo.test.js` (anfitrión aislado, dos a la vez,
+  acuse, anfitrión que vuelve, órdenes a solas, atrasado que cede, relevo que
+  no llega, reentrada de invitado y de anfitrión, partida entera desde el
+  turno 1, demasiado tarde) y `tests/reentrada.test.js` (lo guardado). Además,
+  probado en navegador con dos pestañas: recarga el invitado, recarga el
+  anfitrión y «No volver».
+
 **Servidor: clasificación, monedero, cuentas y despliegue (5-dic-2026).**
 
 Tercera entrega del pulido. Nada de la partida: las reglas (`doc-2.12`) y el
@@ -2598,6 +2661,8 @@ CONQUISTAMUNDIAL/
 │   ├── salida.js       Texto de la salida durante el despliegue (zona inicial, recortes, terreno, sitio libre, rival)
 │   ├── rivales.js      Rivales en línea durante el despliegue (quiénes, cuántos han elegido sitio, texto del panel)
 │   ├── net.js          Transporte: room de Claude o pestañas del navegador
+│   ├── firma.js        Identidad de red de cada página (par de claves) y firma de sus mensajes
+│   ├── reentrada.js    Partida en línea guardada en la pestaña para volver a ella tras recargar
 │   ├── cloud.js        Perfil en la nube y clasificación global (db + user)
 │   ├── icons.js        Iconos de edificios, emblemas y patrones
 │   └── rng.js, noise.js, heap.js, colors.js, names.js, format.js

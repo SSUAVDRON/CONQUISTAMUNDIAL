@@ -55,6 +55,7 @@
       "./src/ficha-ui.js": "./src/ficha-ui.js?v=ea0ca204c0",
       "./src/fichas.js": "./src/fichas.js?v=36aef93ccb",
       "./src/fin.js": "./src/fin.js?v=a220a4b58a",
+      "./src/firma.js": "./src/firma.js?v=0162f503c6",
       "./src/format.js": "./src/format.js?v=3a70a55999",
       "./src/fx.js": "./src/fx.js?v=1a9dc2f33f",
       "./src/game.js": "./src/game.js?v=3a00c01680",
@@ -69,7 +70,7 @@
       "./src/ladder.js": "./src/ladder.js?v=da1e0ca734",
       "./src/loading.js": "./src/loading.js?v=cef79b0cc7",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=df66b9731f",
+      "./src/main.js": "./src/main.js?v=dba534309f",
       "./src/map.js": "./src/map.js?v=e7cfa8e2b3",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -77,11 +78,11 @@
       "./src/minimapa.js": "./src/minimapa.js?v=7d98b2d50b",
       "./src/movimiento.js": "./src/movimiento.js?v=2e2c86f275",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
-      "./src/multiplayer.js": "./src/multiplayer.js?v=e31a5bf8d2",
+      "./src/multiplayer.js": "./src/multiplayer.js?v=e9f7a2a04f",
       "./src/muralla.js": "./src/muralla.js?v=0466edc996",
       "./src/musica.js": "./src/musica.js?v=bd930d8a5f",
       "./src/names.js": "./src/names.js?v=700e2cf33d",
-      "./src/net.js": "./src/net.js?v=a82a87c3c8",
+      "./src/net.js": "./src/net.js?v=649230a45e",
       "./src/noise.js": "./src/noise.js?v=142ffe2f2b",
       "./src/objetivos.js": "./src/objetivos.js?v=0594ab4d6a",
       "./src/pantalla-activa.js": "./src/pantalla-activa.js?v=e906b96d71",
@@ -99,6 +100,7 @@
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rango-fin.js": "./src/rango-fin.js?v=43272e8165",
       "./src/rangos.js": "./src/rangos.js?v=66a1177a9f",
+      "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
       "./src/render.js": "./src/render.js?v=739d9890c7",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
@@ -127,7 +129,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=f74ae884f6">
+  <link rel="stylesheet" href="css/estilo.css?v=ee3df8e54c">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -1548,6 +1550,15 @@
     </div>
   </div>
 
+  <!-- Volver a una partida en línea tras recargar la página (reentrada.js) -->
+  <div id="dialogo-volver" class="pantalla dialogo" aria-labelledby="dvo-titulo" hidden>
+    <div class="dialogo-caja dialogo-pequeno">
+      <header class="dialogo-cab"><h2 id="dvo-titulo">Estabas en una partida</h2></header>
+      <div class="dialogo-cuerpo"><p id="dvo-texto" class="dvo-texto"></p><p class="nota">Si no vuelves, cuenta como haberla dejado.</p></div>
+      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>No volver</button><button type="button" id="dvo-volver" class="principal">Volver a la partida</button></div>
+    </div>
+  </div>
+
   <!-- Ficha pública de un jugador -->
   <div id="dialogo-jugador" class="pantalla dialogo" aria-labelledby="dj-nombre" hidden>
     <div class="dialogo-caja dialogo-pequeno ficha-jugador">
@@ -1634,6 +1645,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=df66b9731f"></script>
+  <script type="module" src="./src/main.js?v=dba534309f"></script>
 </body>
 </html>
