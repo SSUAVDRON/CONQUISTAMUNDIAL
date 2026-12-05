@@ -3,20 +3,32 @@
 // compilación (__BUILD__) y lo que se guarda al instalar (__PRECACHE__: la
 // página, el mapa del mundo, los iconos y el manifiesto).
 //
-//  - La página: primero la red (así llegan las versiones nuevas) y, sin
-//    conexión, la guardada: contra la IA se puede jugar sin internet.
+//  - La página del juego: primero la red (así llegan las versiones nuevas) y,
+//    sin conexión, la guardada: contra la IA se puede jugar sin internet. Con
+//    una copia guardada, la red tiene unos segundos para contestar: en una
+//    conexión que no responde (el móvil con una raya de cobertura) sale la
+//    guardada en vez de quedarse en blanco, y la nueva se guarda por detrás.
 //  - Mapas, miniaturas e iconos llevan su huella en el nombre: si están
 //    guardados, de la caché (no cambian nunca); si no, de la red y se guardan.
 //  - Las fuentes de Google: la guardada y, por detrás, se refresca.
 //  - La API (api/…) y la web de prueba (prueba/…), siempre de la red: no se
-//    tocan.
-//  - Al activarse una compilación nueva se borran las cachés viejas.
+//    tocan. Tampoco nada que no sea de lo de arriba (antes se guardaba
+//    cualquier cosa que se pidiera, con su dirección entera).
+//  - Al activarse una compilación nueva se borran las cachés viejas DE ESTE
+//    SITIO: la raíz y …/prueba/ comparten origen, y cada una borraba las de
+//    la otra.
 
-const BUILD = "c6de90b 2026-12-05 02:00 UTC";
+const BUILD = "6234a12 2026-12-05 02:30 UTC";
 const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png"];
-const CACHE = `trinchera-${BUILD}`;
 const SCOPE = new URL('./', self.registration.scope);
+// Las cachés de este sitio (su carpeta va en el nombre)
+const PREFIX = `trinchera@${SCOPE.pathname}@`;
+const CACHE = PREFIX + BUILD;
 const HASHED = /^(mapas|mini|icono)-[a-z0-9-]+\.(json|png)$/;
+// Lo que se guarda al instalar, por su ruta
+const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
+// Lo que se espera a la red al abrir la página si ya hay una copia guardada
+const ESPERA_RED_MS = 4000;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -31,23 +43,32 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('trinchera-') && k !== CACHE).map((k) => caches.delete(k))))
+      // (las «trinchera-…» son las de antes de separar por sitio: ya no las usa nadie)
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith(PREFIX) && k !== CACHE) || k.startsWith('trinchera-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-/** Primero la red; si falla, lo guardado (con `key`, una sola entrada para la página). */
-async function networkFirst(request, key = request) {
+/**
+ * Primero la red; si falla (o el servidor da error), lo guardado (con `key`,
+ * una sola entrada para la página). Con `espera` > 0 y una copia guardada, la
+ * red solo tiene ese tiempo: después sale la copia, y la respuesta de la red
+ * se guarda igual cuando llegue (para la próxima vez).
+ */
+async function networkFirst(event, request, key = request, espera = 0) {
   const cache = await caches.open(CACHE);
-  try {
-    const res = await fetch(request);
-    if (res && res.ok) cache.put(key, res.clone());
+  const hit = await cache.match(key, { ignoreSearch: true });
+  const red = fetch(request).then((res) => {
+    if (res && res.ok) return cache.put(key, res.clone()).then(() => res, () => res);
     return res;
-  } catch (err) {
-    const hit = await cache.match(key, { ignoreSearch: true });
-    if (hit) return hit;
-    throw err;
-  }
+  });
+  if (!hit) return red;
+  // Que el trabajador siga vivo hasta guardar la nueva, aunque ya se haya respondido
+  event.waitUntil(red.catch(() => {}));
+  const llega = red.then((res) => (res && res.ok ? res : null), () => null);
+  if (!(espera > 0)) return (await llega) || hit;
+  const tarde = new Promise((done) => setTimeout(() => done(null), espera));
+  return (await Promise.race([llega, tarde])) || hit;
 }
 
 /** Lo guardado; si no está, de la red (y se guarda). */
@@ -86,12 +107,15 @@ self.addEventListener('fetch', (event) => {
   const rel = url.pathname.slice(SCOPE.pathname.length);
   if (rel.startsWith('api/') || rel.startsWith('prueba/')) return;
   if (req.mode === 'navigate') {
-    event.respondWith(networkFirst(req, new URL('./', SCOPE).href));
+    // Solo la página del juego: otra dirección del sitio no es «la guardada»
+    // (ni se sirve en su lugar ni la pisa en la caché)
+    if (rel === '' || rel === 'index.html') event.respondWith(networkFirst(event, req, SCOPE.href, ESPERA_RED_MS));
     return;
   }
   if (HASHED.test(rel)) {
     event.respondWith(cacheFirst(req));
     return;
   }
-  event.respondWith(networkFirst(req));
+  // Lo demás que se guardó al instalar (el manifiesto): la red y, sin ella, lo guardado
+  if (SHELL.has(url.pathname)) event.respondWith(networkFirst(event, req));
 });
