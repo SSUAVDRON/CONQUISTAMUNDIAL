@@ -11,6 +11,58 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Medir antes de tocar: economía por minuto, sesión larga y tabla de zoom (5-dic-2026).**
+
+Octava entrega, segunda parte, y cierre del repaso del documento de gameplay.
+No cambia ni las reglas ni lo que se ve: son herramientas de medida, un arreglo
+del diagnóstico y orden en el dibujo. El estado de cada punto del documento
+—hecho o pendiente, con su motivo— está en la sección 11 de
+`docs/auditoria-gameplay.md`.
+
+- **Economía de la partida, minuto a minuto**
+  (`node herramientas/economia-partida.js` → `docs/economia-partida.md` y
+  `.json`). Partidas rápidas completas sin pantalla, deterministas por semilla
+  (el mundo, 90 naciones de la IA y un «jugador» llevado por la IA difícil).
+  Por minuto, para el «jugador», para quien va primero y para el mundo: oro
+  que entra por fuente (pasivo, comercio y pesca, conquista y botín), oro
+  gastado, oro parado (en minutos del propio ingreso), tropas y techo,
+  edificios y niveles, silos y bombas lanzadas, nivel del ayuntamiento y
+  cambios de frontera (casillas ganadas y perdidas; tierra que pasa de libre a
+  nación y de nación a nación). Con `--comparar informe-anterior.json` añade
+  el antes y después con las mismas semillas: es la condición para tocar
+  cualquier número de equilibrio. No recoge nada de partidas de jugadores.
+- **Lo que dice hoy** (6 semillas, mediana de fin 12:18). Con la IA no sobra
+  oro: el ganador gasta del 98 % al 100 % de lo que ingresa. La partida se
+  decide por botín entre el minuto 10 y el 12 (al líder le entran 2,5M por
+  minuto en el 9 y 10,3M en el 10). Las bombas son pocas (de 0 a 5 por partida
+  entre todas las naciones) y casi todas del que ya va ganando. Entre el 16 %
+  y el 28 % de la tierra cambia de nación cada minuto. Es IA contra IA: para
+  saber si a las personas les sobra oro hacen falta partidas de personas.
+- **Diagnóstico local (`?diag=1`).** El oro pasivo de cada turno no sumaba el
+  impuesto del territorio y el de eventos no sumaba la pesca. Ahora las dos
+  cifras salen de lo que el motor ha ingresado de verdad en ese turno, así que
+  la suma de los turnos cuadra con el total por fuentes.
+- **Tabla de zoom** (`src/zoom.js`). Los 25 umbrales que deciden qué se ve a
+  cada distancia (ayuntamientos, edificios como puntos o con icono, niveles,
+  fichas y nombres de puntos y lugares, vías, flechas de ataques ajenos,
+  estelas, placas…) estaban sueltos por `src/render.js`, cada uno con su
+  número. Ahora están juntos, con nombre, ordenados y repartidos en las cuatro
+  escalas del documento (mundial, continental, regional y cercana). Los
+  valores son los mismos: no cambia nada de lo que se ve.
+- **Sesión larga** (`node herramientas/sesion-larga.cjs` →
+  `docs/sesion-larga.md`). Treinta minutos seguidos en el navegador, a
+  velocidad real y partida tras partida, en un perfil de móvil (CPU cuatro
+  veces más lenta) y otro de ordenador. Cada minuto: fps, tiempo por fotograma
+  (p50, p95, p99), tareas largas, simulación y dibujo, ritmo de la partida,
+  memoria tras recoger la basura y nodos de la página. Compara el primer
+  tercio con el último y la memoria en el menú entre partidas.
+
+Pruebas: `tests/zoom.test.js` (la tabla tiene los valores que llevaba el
+dibujo, no quedan umbrales sueltos, lo tuyo sale antes que lo ajeno y la ficha
+antes que el nombre, y cada umbral cae en su escala) y la del diagnóstico
+ampliada (la suma de los turnos cuadra con lo ingresado, impuesto y pesca
+incluidos); 546 en total.
+
 **Gestor de edificios, puestos en línea y oro restante (5-dic-2026).**
 
 Octava entrega, primera parte: lo que quedaba del documento de gameplay sobre

@@ -1,19 +1,19 @@
 # Economía de la partida rápida, minuto a minuto
 
-Generado por `node herramientas/economia-partida.js` (compilación 907c7ca; motor doc-2.13; perfil clasico-25). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA (dificil) con el techo y la regeneración de un humano; semillas 1, 2, 3, 4, 5, 6; tope de 30 min. Es una simulación local y determinista: sirve para comparar reglas con las mismas semillas, no para saber cómo juega una persona.
+Generado por `node herramientas/economia-partida.js` (compilación 8c3290f; motor doc-2.13; perfil clasico-25). El mundo con 90 naciones de la IA (normal), sus colonias y un «jugador» llevado por la IA (dificil) con el techo y la regeneración de un humano; semillas 1, 2, 3, 4, 5, 6; tope de 30 min. Es una simulación local y determinista: sirve para comparar reglas con las mismas semillas, no para saber cómo juega una persona.
 
 **Mediana de fin: 12:18** (de 11:09 a 14:20).
 
 ## Por partida: el ganador
 
-| Semilla | Fin | Gana | Motivo | Oro ingresado | Pasivo | Comercio y pesca | Conquista y botín | Gastado | Sin gastar al final |
-|---|---|---|---|---|---|---|---|---|---|
-| 1 | 11:09 | Chad | dominio | 64,0M | 10 % | 25 % | 64 % | 63,0M (98 %) | 1,02M |
-| 2 | 11:55 | Tanzania | dominio | 66,5M | 11 % | 34 % | 55 % | 65,7M (99 %) | 797k |
-| 3 | 11:37 | Guinea | dominio | 75,8M | 10 % | 28 % | 62 % | 75,5M (100 %) | 344k |
-| 4 | 12:44 | Argentina | dominio | 54,4M | 13 % | 36 % | 50 % | 53,8M (99 %) | 612k |
-| 5 | 12:40 | Camerún | dominio | 96,0M | 10 % | 28 % | 63 % | 95,9M (100 %) | 43,4k |
-| 6 | 14:20 | el jugador | dominio | 54,7M | 20 % | 41 % | 39 % | 54,1M (99 %) | 562k |
+| Semilla | Fin | Gana | Motivo | Oro ingresado | Pasivo | Comercio y pesca | Conquista y botín | Gastado | Sin gastar al final | Bombas de todos (la primera) | Bombas del ganador |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11:09 | Chad | dominio | 64,0M | 10 % | 25 % | 64 % | 63,0M (98 %) | 1,02M | 0 | 0 |
+| 2 | 11:55 | Tanzania | dominio | 66,5M | 11 % | 34 % | 55 % | 65,7M (99 %) | 797k | 5 (9:28) | 4 |
+| 3 | 11:37 | Guinea | dominio | 75,8M | 10 % | 28 % | 62 % | 75,5M (100 %) | 344k | 4 (8:34) | 4 |
+| 4 | 12:44 | Argentina | dominio | 54,4M | 13 % | 36 % | 50 % | 53,8M (99 %) | 612k | 0 | 0 |
+| 5 | 12:40 | Camerún | dominio | 96,0M | 10 % | 28 % | 63 % | 95,9M (100 %) | 43,4k | 1 (12:04) | 1 |
+| 6 | 14:20 | el jugador | dominio | 54,7M | 20 % | 41 % | 39 % | 54,1M (99 %) | 562k | 3 (12:45) | 2 |
 
 Cómo leer las tablas de abajo. Cada fila es la mediana, entre las partidas que siguen en juego, de lo ocurrido **durante ese minuto**. «Entra/min» es todo el oro ingresado en el minuto y las tres columnas siguientes, su reparto. «Otras salidas» es el oro que se va sin ser un gasto (tributos y regalos dados, lo que se llevan al tomarle el ayuntamiento). «Oro parado» es el oro que tiene al cerrar el minuto dividido por lo que ingresó en él: cuántos minutos de su propio ingreso guarda sin gastar. «Tropas» cuenta también las que tiene en ataques y barcos (por eso puede pasar del techo). «Edificios» no incluye el ayuntamiento; entre paréntesis, la suma de sus niveles. «Bombas» son las lanzadas en el minuto. «Casillas + / −» son las que gana y pierde en el minuto. El gasto junta edificios, mejoras, buques y bombas (el motor los apunta juntos) y, aparte, la investigación.
 

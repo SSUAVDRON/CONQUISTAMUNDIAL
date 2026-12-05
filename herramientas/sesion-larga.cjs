@@ -10,7 +10,9 @@
 // edificios y barcos, como en una partida de verdad) y, cuando la partida
 // acaba o lo eliminan, vuelve al menú y empieza otra. Cada minuto apunta:
 // fps, tiempo por fotograma (p50, p95, p99), tareas largas, simulación y
-// dibujo, memoria (tras forzar la recogida de basura) y nodos de la página.
+// dibujo, el ritmo de la partida (si el equipo no da para más, el juego va
+// más lento en vez de acumular retraso), memoria (tras forzar la recogida de
+// basura) y nodos de la página.
 //
 // Al final compara el primer tercio de la sesión con el último y la memoria
 // en el menú entre partida y partida: si algo se degrada o se queda memoria
@@ -125,6 +127,7 @@ function snapshot(page) {
     return {
       fase: g ? g.phase : 'menú',
       minuto: g ? +(Math.max(0, g.ticks - (window.__sesionT0 ?? 300)) / 600).toFixed(1) : null,
+      turnos: g ? g.ticks : null,
       vivos: g ? g.players.filter((p) => p && p.alive).length : null,
       edificios: g ? g.buildings.length : null,
       barcos: g ? g.boats.length + (g.warships ? g.warships.length : 0) : null,
@@ -205,17 +208,25 @@ async function run(prof, minutes) {
   const rows = [];
   let game = 1;
   let brain = await startGame(page);
+  // Para el ritmo: turnos jugados entre una medida y la siguiente, frente a los que tocaban (10 por segundo)
+  const mark = async () => ({ t: Date.now(), turnos: await page.evaluate(() => window.__trinchera.game.ticks) });
+  let before = await mark();
   const t0 = Date.now();
   for (let m = 1; m <= minutes; m++) {
     const s = await sample(page, SAMPLE_MS);
     const st = await snapshot(page);
-    rows.push({ min: m, partida: game, ...s, ...st });
-    console.error(`${prof.name} · min ${m}/${minutes} · partida ${game} (min ${st.minuto ?? '—'}) · ${s.fps} fps · p95 ${s.p95} ms · ${st.memoria ?? '—'} MB`);
+    const secs = (Date.now() - before.t) / 1000;
+    const playing = st.fase === 'playing' && st.turnos != null && st.turnos >= before.turnos && secs > 5;
+    const ritmo = playing ? Math.round(((st.turnos - before.turnos) / (secs * 10)) * 100) : null;
+    before = { t: Date.now(), turnos: st.turnos ?? 0 };
+    rows.push({ min: m, partida: game, ritmo, ...s, ...st });
+    console.error(`${prof.name} · min ${m}/${minutes} · partida ${game} (min ${st.minuto ?? '—'}) · ${s.fps} fps · p95 ${s.p95} ms · ritmo ${ritmo ?? '—'} % · ${st.memoria ?? '—'} MB`);
     if (m < minutes && (st.fin || st.fase === 'ended' || st.humano === false)) {
       const how = await toMenu(page);
       menus.push({ partida: game, como: how, ...(await snapshot(page)) });
       game++;
       brain = (await startGame(page)) && brain;
+      before = await mark();
     }
     // Cada vuelta dura un minuto de reloj
     const wait = t0 + m * 60000 - Date.now();
@@ -267,15 +278,16 @@ function report(results, minutes) {
     out.push(`## ${prof.name}`);
     out.push('');
     out.push(`- **Fotogramas:** ${n1(median(rows.map((x) => x.fps)))} fps de mediana (el peor minuto, ${Math.min(...rows.map((x) => x.fps))}); p95 del fotograma ${n1(median(rows.map((x) => x.p95)))} ms de mediana y ${n1(Math.max(...rows.map((x) => x.p95)))} ms en el peor minuto. Dentro del presupuesto de ${n1(prof.budget)} ms: ${inBudget} de ${rows.length} minutos.`);
+    out.push(`- **Ritmo de la partida:** ${n1(median(rows.map((x) => x.ritmo)))} % del tiempo real de mediana (el peor minuto, ${Math.min(...rows.filter((x) => x.ritmo != null).map((x) => x.ritmo))} %). Por debajo de 100, el equipo no da para los 10 turnos por segundo y el juego va más lento en vez de acumular retraso.`);
     out.push(`- **Bloqueos:** ${stalls} de ${rows.length} minutos con alguna tarea de ${STALL_MS} ms o más (la más larga de la sesión, ${Math.max(...rows.map((x) => x.largasMax))} ms).`);
     out.push(`- **Degradación:** p95 del primer tercio ${n1(median(first.map((x) => x.p95)))} ms → último tercio ${n1(median(last.map((x) => x.p95)))} ms; fps ${n1(median(first.map((x) => x.fps)))} → ${n1(median(last.map((x) => x.fps)))}. (Cada partida pesa más según avanza; lo que importa es que una partida nueva vuelva a empezar ligera: se ve en la tabla.)`);
     out.push(`- **Memoria** (tras recoger la basura): de ${n1(mem[0]?.[1])} MB en el minuto 1 a ${n1(mem[mem.length - 1]?.[1])} MB en el ${rows.length}; máximo ${n1(Math.max(...mem.map((x) => x[1])))} MB; tendencia ${n1(slope(mem))} MB por minuto. En el menú, entre partidas: ${menuMem.map((x) => `${n1(x.memoria)} MB`).join(' → ') || '—'}${menus.some((x) => x.como === 'recarga') ? ' (alguna vuelta al menú fue recargando la página: no cuenta)' : ''}.`);
     out.push(`- **Partidas jugadas:** ${r.games}${r.brain ? '' : ' (sin IA para el «jugador»: no se pudo cargar)'}. Errores de la página: ${r.errors.length ? r.errors.slice(0, 5).join(' · ') : 'ninguno'}.`);
     out.push('');
-    out.push('| Min | Partida (su minuto) | fps | fotograma p50 / p95 / p99 (ms) | peor fotograma | tareas largas (máx.) | simulación p95 | dibujo p95 | memoria (MB) | nodos | naciones vivas | edificios | barcos |');
-    out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    out.push('| Min | Partida (su minuto) | fps | fotograma p50 / p95 / p99 (ms) | peor fotograma | tareas largas (máx.) | simulación p95 | dibujo p95 | ritmo | memoria (MB) | nodos | naciones vivas | edificios | barcos |');
+    out.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const x of rows) {
-      out.push(`| ${x.min} | ${x.partida} (${x.minuto ?? '—'}) | ${x.fps} | ${n1(x.p50)} / ${n1(x.p95)} / ${n1(x.p99)} | ${x.peor} ms | ${x.largas} (${x.largasMax} ms) | ${n1(x.sim95)} ms | ${n1(x.dib95)} ms | ${n1(x.memoria)} | ${x.nodos} | ${x.vivos ?? '—'} | ${x.edificios ?? '—'} | ${x.barcos ?? '—'} |`);
+      out.push(`| ${x.min} | ${x.partida} (${x.minuto ?? '—'}) | ${x.fps} | ${n1(x.p50)} / ${n1(x.p95)} / ${n1(x.p99)} | ${x.peor} ms | ${x.largas} (${x.largasMax} ms) | ${n1(x.sim95)} ms | ${n1(x.dib95)} ms | ${x.ritmo == null ? '—' : `${x.ritmo} %`} | ${n1(x.memoria)} | ${x.nodos} | ${x.vivos ?? '—'} | ${x.edificios ?? '—'} | ${x.barcos ?? '—'} |`);
     }
     out.push('');
   }

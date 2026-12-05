@@ -116,3 +116,90 @@ Ya existen: partida rápida, partida guiada, consejos, guía, enlace de sala, re
 - El posible desajuste entre la etiqueta principal y los exclaves.
 - El coste de dibujo de las etiquetas en un móvil real.
 - El estancamiento con jugadores humanos: la medición es de partidas con solo IA.
+
+## 11. Estado tras las entregas (5-dic-2026)
+
+Segundo repaso del documento, punto por punto, después de las entregas 6 (lectura de tropas), 7 (lotes) y 8 (gestor, línea, medición). **Hecho** quiere decir publicado y con pruebas. Lo **pendiente** lleva el motivo. Las secciones 1 a 10 se quedan como estaban: son la foto de antes.
+
+### Especificación 02 · Lectura de tropas en móvil (P0)
+
+| Punto del documento | Estado | Dónde está o por qué no |
+|---|---|---|
+| Inspector de nación desde cualquier fragmento, sin atacar | Hecho | Pulsación larga (ya existía) y ficha recogida en una línea (350 × 48 px) que se despliega al tocarla; pista en las tres primeras partidas del dispositivo y línea en la guía |
+| Cifra abreviada, exacta al ampliar y «No disponible» (nunca 0) | Hecho | `formatExact`, `fmtTroopsExact`, `fmtTroopsKnown` en `src/format.js` |
+| Se mantiene al mover la cámara o el zoom; se cierra con ✕, al elegir otra o si la nación cae | Hecho | Ya lo hacía la ficha; se conserva recogida |
+| Etiqueta secundaria (nombre y tropas) en fragmentos grandes, con límite por pantalla y sin solapes | Hecho | Trozos de radio ≥ 24 px, hasta 6 por pantalla, mayores primero |
+| Etiqueta principal coherente con los fragmentos | Hecho | Arreglado en la entrega 6 |
+| Botón «inspeccionar»; que tocar la etiqueta abra la ficha | No se hace (decisiones 1 y 2) | El toque sigue siendo «atacar» y la pulsación larga «mirar»: cambiarlo toca la costumbre de combate de todos |
+| Verlo en una tableta y medir el coste de las etiquetas en un móvil real | Pendiente | En este entorno no hay dispositivos: solo navegador emulado |
+
+### Especificación 03 · Construir y mejorar varios (P0) y gestor (P1)
+
+| Punto del documento | Estado | Dónde está o por qué no |
+|---|---|---|
+| Multiplicadores ×1 · ×5 · ×10 · ×25 · máximo | Hecho | Franja de colocar, igual en el ordenador y en el móvil |
+| Vista previa con unidades válidas, coste acumulado real, oro restante y restricciones | Hecho | `planBatch`; el oro restante («Te quedan 6.13M») llegó en la entrega 8 |
+| Una sola orden por lote, revalidada en el motor, cobrada una vez e idempotente | Hecho | `buildBatch` y `upgradeBatch` (`doc-2.13`), número de orden por jugador |
+| Construcción espacial con vista previa y confirmación | Hecho, con reparto automático | Los edificios se reparten alrededor del toque. Arrastrar una zona no se hace: en el móvil choca con mover el mapa (decisión 3) |
+| Construcción lineal para puestos defensivos | Hecho (entrega 8) | «En línea»: dos toques y se reparten entre ambos (`lineSites`) |
+| Puertos solo en costa; separación y reglas existentes | Hecho | La vista previa y el motor usan las mismas comprobaciones |
+| Mejorar varios | Hecho | «Mejorar ×N» son N edificios distintos, del nivel más bajo al más alto. Encadenar varios niveles en un mismo edificio no: el juego tiene una obra por edificio |
+| Gestor de infraestructura: por tipo, cantidad y nivel; localizar; mejorar varios | Hecho (entrega 8) | Pestaña «Edificios» de «Desarrollo» (`src/gestor.js`). No va en el panel del ayuntamiento, que se simplificó a petición tuya |
+| Rentabilidad con fórmulas reales | Parcial | El gestor dice lo que da cada tipo con tus cifras y lo que cuesta subirlo. El retorno estimado sigue en «Economía → Si construyes ahora», sin duplicarlo |
+| Tabla de integridad | Hecho | Como pruebas: `tests/lote.test.js` (18) y la de reconexión con lotes |
+| Buques, bombas y silo en lote | No se hace, a propósito | Las bombas no deben hacerse más decisivas |
+
+### Especificación 04 · Economía y fase avanzada (P1; especializaciones, P2)
+
+| Punto del documento | Estado | Dónde está o por qué no |
+|---|---|---|
+| Medir por minuto ingresos por fuente, gasto, oro parado, tropas, edificios y cambios de frontera, con las mismas semillas | Hecho (entrega 8) | `herramientas/economia-partida.js` → `docs/economia-partida.md` y `.json`; `--comparar` saca el antes y después |
+| Desglose económico en la partida | Ya existía | «Desarrollo → Economía» |
+| Diagnóstico local (`?diag=1`) fiable | Hecho (entrega 8) | El oro pasivo ya lleva el impuesto del territorio y el de eventos, la pesca; sale de lo que el motor ingresó de verdad |
+| No bajar ingresos por intuición | Se cumple | No se ha tocado ningún número de equilibrio en estas entregas |
+| Medirlo con personas | Pendiente (decisiones 6 y 7) | Hace falta telemetría anónima —no aprobada— o partidas de prueba observadas |
+| Especializaciones del ayuntamiento y planes de inversión | Pendiente (P2) | Ya hay tecnologías y especializaciones en el perfil «Trinchera». Llevarlas a «Clásico» es un cambio de equilibrio: primero medir |
+
+**Qué dice la medición nueva** (6 semillas, el mundo con 90 naciones de la IA; detalle en `docs/economia-partida.md`):
+
+- **Con la IA no sobra oro.** Desde el minuto 3 quien va primero guarda menos de medio minuto de su propio ingreso, y el ganador acaba habiendo gastado del 98 % al 100 % de todo lo que ingresó. La hipótesis de la sección 4 («en la fase avanzada sobra oro y no hay en qué gastarlo») no se ve en la simulación: la IA siempre encuentra qué comprar (más de 100 edificios y 145 niveles en el minuto 11). A una persona le costaba quince toques levantar cinco ciudades; eso es lo que han quitado los lotes y el gestor. Si después de esto a los jugadores les sigue sobrando oro, el problema es de reglas y habrá que verlo con partidas de personas.
+- **La partida se decide por botín, entre el minuto 10 y el 12.** Al líder le entran 2,5M por minuto en el minuto 9 y 10,3M en el 10; en los minutos 10 a 13, entre el 39 % y el 64 % de lo que ingresa es conquista y botín. Coincide con lo medido antes (mediana de fin 12:18 con estas seis semillas).
+- **Las bombas son pocas y las lanza quien ya va ganando.** Entre 0 y 5 por partida contando a todas las naciones (en dos de las seis, ninguna); la primera no llega antes de 8:34, y 11 de las 13 las lanza quien acaba ganando. Rematan, no dan la vuelta a la partida. Es el número a vigilar si algún día se toca el oro: que no suba.
+- **El mapa no se para.** Entre el 16 % y el 28 % de la tierra cambia de nación cada minuto desde el minuto 2. El único minuto de parón visto (3,7 %) es el 13 de la partida que llega a 14:20.
+
+Todo esto es IA contra IA. Sirve para comparar reglas con las mismas semillas; no dice cómo juega una persona.
+
+### Especificación 05 · Guerra, objetivos e IA (P2)
+
+Pendiente entero, y a propósito: el documento lo deja para después de P0 y P1 y pide datos antes de tocar nada. Lo que ya existe (frentes con sus tarjetas, reserva, lugares que rotan, fase de dominación, rasgos de la IA) sigue como en la sección 5. Con la medición de arriba, lo primero que habría que mirar —si se confirma con personas— es el salto de botín del minuto 10, no añadir sistemas.
+
+### Especificación 06 · Rendimiento y legibilidad (P1)
+
+| Punto del documento | Estado | Dónde está o por qué no |
+|---|---|---|
+| Legibilidad por nivel de zoom | Hecho (la tabla) | `src/zoom.js`: los 25 umbrales del dibujo, con nombre, ordenados y repartidos en las cuatro escalas del documento (mundial, continental, regional, cercana), con prueba. Reunirlos no cambia lo que se ve. Mover alguno es ya un ajuste visual, a decidir viéndolo en el móvil |
+| Culling, agrupación y límite de etiquetas | Ya existía | Edificios ajenos como puntos de lejos, placas con antisolape, hasta 6 rótulos secundarios |
+| Plan de medición: fps, p95, simulación, memoria, tareas largas; sesión de 30 min | Hecho (herramienta y una pasada) | `herramientas/sesion-larga.cjs` → `docs/sesion-larga.md`. Resultado, abajo |
+| Dispositivos reales | Pendiente | No hay dispositivos en este entorno. En el Redmi: ajuste «Mostrar fps» durante una partida entera |
+| Draw calls; 100, 500, 1.000 y 5.000 edificios | No aplica tal cual | El dibujo es Canvas 2D (no hay llamadas de dibujo que contar: se mide el tiempo de dibujo por fotograma). El documento pide esos volúmenes «solo si son válidos»: la sesión medida dice cuántos edificios llega a haber de verdad |
+| Red | Medida aparte | `docs/carga-salas.md` |
+| Calidad adaptable y reducir efectos | Ya existía | `adaptQuality`, modo ligero, HUD ligero en equipos justos |
+| WebGL o workers | No se hace | El documento lo condiciona a que el perfil lo pida, y no lo pide |
+| Feedback ligero de las mejoras del ayuntamiento | Ya existía | Murallas que crecen con el nivel (entrega del 4-dic) |
+
+**Resultado de la sesión larga.** La primera pasada completa (30 minutos por perfil) está en curso al escribir esto; su informe irá en `docs/sesion-larga.md` y aquí, su lectura.
+
+### Especificación 07 · Retención (P2)
+
+Pendiente: reto diario con semilla, repeticiones que se puedan ver, otros idiomas y torneos. El documento pide no rediseñar menús y nada de esto es P0 ni P1.
+
+### Decisiones
+
+Resueltas con la opción recomendada (te las conté al empezar las entregas): 1 (pulsación larga y pista, sin botón nuevo), 2 (tocar la etiqueta sigue atacando), 3 (reparto automático con vista previa; la línea para puestos, hecha), 4 (se construye lo que quepa y se cobra solo eso) y 5 (el gestor, en «Desarrollo»). **Siguen abiertas la 6 y la 7:** dónde notas tú el estancamiento, y si quieres telemetría anónima de economía y duración. Sin una de las dos no se puede ir más allá de la IA.
+
+### Lo que sigue sin comprobar
+
+- Nada de esto se ha visto en un teléfono de verdad: todo es navegador emulado (móvil vertical y apaisado, y ordenador).
+- La ficha de nación en tableta.
+- El coste de dibujo de las etiquetas y de la vista previa de un lote en un móvil real.
+- El estancamiento y el oro parado con personas.

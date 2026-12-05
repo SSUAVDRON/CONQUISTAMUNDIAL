@@ -80,6 +80,7 @@ async function playOne(seed, brainLevel, maxMin, profile) {
   let prev = null; // acumulados al cerrar el minuto anterior
   let owners = null; // dueño de cada casilla entonces
   const minutes = [];
+  let firstBomb = null; // segundo de partida en que vuela la primera bomba
   const t0 = Date.now();
 
   const row = (p, before, gained, lost) => {
@@ -124,6 +125,7 @@ async function playOne(seed, brainLevel, maxMin, profile) {
   while (game.phase !== 'ended' && game.ticks < CONFIG.spawnTicks + maxMin * 60 * TPS) {
     game.tick();
     if (game.phase === 'spawn') continue;
+    if (firstBomb == null && game.missiles.length) firstBomb = (game.ticks - CONFIG.spawnTicks) / TPS;
     if (!prev) {
       prev = snapshot();
       owners = Uint16Array.from(game.owner);
@@ -190,7 +192,10 @@ async function playOne(seed, brainLevel, maxMin, profile) {
     s: (game.ticks - CONFIG.spawnTicks) / TPS,
     winner: w ? (w === h ? 'el jugador' : w.name) : null,
     reason: game.winReason || null,
-    ganador: w ? { ingresado: all(w.income), pasivo: part(w, PASSIVE), comercio: part(w, TRADE), guerra: part(w, WAR), regalos: part(w, ['gifts']), gastado: all(w.spent), oro: w.gold } : null,
+    ganador: w ? { ingresado: all(w.income), pasivo: part(w, PASSIVE), comercio: part(w, TRADE), guerra: part(w, WAR), regalos: part(w, ['gifts']), gastado: all(w.spent), oro: w.gold, bombas: w.stats.missiles } : null,
+    // Bombas lanzadas por todos en toda la partida, y cuándo la primera
+    bombas: game.players.reduce((a, p) => a + (p ? p.stats.missiles : 0), 0),
+    primeraBomba: firstBomb,
     minutes,
     wall: Math.round((Date.now() - t0) / 1000),
   };
@@ -269,11 +274,11 @@ function report(results, meta, before) {
   lines.push('');
   lines.push('## Por partida: el ganador');
   lines.push('');
-  lines.push('| Semilla | Fin | Gana | Motivo | Oro ingresado | Pasivo | Comercio y pesca | Conquista y botín | Gastado | Sin gastar al final |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|');
+  lines.push('| Semilla | Fin | Gana | Motivo | Oro ingresado | Pasivo | Comercio y pesca | Conquista y botín | Gastado | Sin gastar al final | Bombas de todos (la primera) | Bombas del ganador |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of results) {
     const g = r.ganador;
-    lines.push(`| ${r.seed} | ${r.ended ? clock(r.s) : 'no acaba'} | ${r.winner || '—'} | ${r.reason || '—'} | ${g ? k(g.ingresado) : '—'} | ${g ? pct(g.pasivo) : '—'} | ${g ? pct(g.comercio) : '—'} | ${g ? pct(g.guerra) : '—'} | ${g ? `${k(g.gastado)} (${pct(g.ingresado > 0 ? g.gastado / g.ingresado : 0)})` : '—'} | ${g ? k(g.oro) : '—'} |`);
+    lines.push(`| ${r.seed} | ${r.ended ? clock(r.s) : 'no acaba'} | ${r.winner || '—'} | ${r.reason || '—'} | ${g ? k(g.ingresado) : '—'} | ${g ? pct(g.pasivo) : '—'} | ${g ? pct(g.comercio) : '—'} | ${g ? pct(g.guerra) : '—'} | ${g ? `${k(g.gastado)} (${pct(g.ingresado > 0 ? g.gastado / g.ingresado : 0)})` : '—'} | ${g ? k(g.oro) : '—'} | ${num(r.bombas)}${r.primeraBomba != null ? ` (${clock(r.primeraBomba)})` : ''} | ${g ? num(g.bombas) : '—'} |`);
   }
   lines.push('');
   lines.push('Cómo leer las tablas de abajo. Cada fila es la mediana, entre las partidas que siguen en juego, de lo ocurrido **durante ese minuto**. «Entra/min» es todo el oro ingresado en el minuto y las tres columnas siguientes, su reparto. «Otras salidas» es el oro que se va sin ser un gasto (tributos y regalos dados, lo que se llevan al tomarle el ayuntamiento). «Oro parado» es el oro que tiene al cerrar el minuto dividido por lo que ingresó en él: cuántos minutos de su propio ingreso guarda sin gastar. «Tropas» cuenta también las que tiene en ataques y barcos (por eso puede pasar del techo). «Edificios» no incluye el ayuntamiento; entre paréntesis, la suma de sus niveles. «Bombas» son las lanzadas en el minuto. «Casillas + / −» son las que gana y pierde en el minuto. El gasto junta edificios, mejoras, buques y bombas (el motor los apunta juntos) y, aparte, la investigación.');
