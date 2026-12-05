@@ -11,6 +11,48 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Memoria y descarga: mapas grandes en móviles y actualizaciones ligeras (5-dic-2026).**
+
+Quinta entrega del pulido. Las reglas no cambian y la simulación da exactamente
+lo mismo (misma huella de partida antes y después, en tres mapas).
+
+- **Menos memoria por casilla.** En el mapa del mundo (8 millones de casillas)
+  cada tabla de 32 bits por casilla son 32 MB. Fuera `_closed` (la búsqueda de
+  ruta por agua marca «cerrado» con un segundo sello en la tabla que ya había),
+  `_parent` pasa a 1 byte (guarda la dirección de llegada, no la casilla), las
+  etiquetas de masas de tierra y de agua van en 16 bits cuando caben (siempre,
+  salvo mapas con más de 32 767 masas) y la marca de repintado del terreno es de
+  1 byte. Unos **112 MB menos** en el mapa del mundo. (Probado y descartado:
+  sellos de 16 bits; en el mundo se agotarían cada ~19 s y limpiar la tabla
+  cuesta más de lo que ahorra.)
+- **Lienzos que se sueltan.** Las murallas guardaban hasta tres lienzos por
+  capital (de hasta 2048 px, 16 MB cada uno) y no se liberaban nunca: ahora se
+  sueltan las que llevan 12 s sin dibujarse y, al salir de la partida, todas
+  las cachés de dibujo (murallas, barcos, etiquetas de banco, rastros, «tú»,
+  viñeta).
+- **Aviso en móviles con poca memoria.** Con 2 GB o menos (según el navegador)
+  y un mapa de más de 4,5 millones de casillas, un aviso al entrar («Este
+  dispositivo tiene poca memoria… prueba uno regional»), una vez por sesión. No
+  bloquea nada.
+- **El arte, en su archivo.** Insignias, banderas, emblemas y estandartes
+  (~590 KB) salen de la página a `arte-<huella>.js`, que el navegador guarda un
+  año: cada actualización del juego baja la página (2,7 MB en vez de 3,3) y no
+  el arte. Si ese archivo no llega (un corte en la primera visita), se pide
+  hasta tres veces más y, si tampoco, se dice con un botón de reintentar en vez
+  de dejar la pantalla de carga para siempre. Los ficheros únicos
+  (`dominia.html`, el fragmento del enlace de Claude) lo siguen llevando dentro.
+- **El trabajador de servicio no vuelve a bajar lo que no cambia.** Al instalar
+  una versión nueva copiaba otra vez el mapa del mundo y los iconos; ahora lo
+  que lleva huella en el nombre se copia de la caché de la versión anterior.
+- **La fuente no frena el primer pintado.** La hoja de Google Fonts llega como
+  `media="print"` y se activa al cargar; el arranque la espera (1,2 s como
+  mucho, igual que antes), así que el menú sigue saliendo con sus letras.
+
+Pendiente a propósito: el territorio se guarda tres veces (casillas, lienzo y
+«dueño anterior»), y `_annexFail` sigue en 32 bits; tocarlos pide rehacer el
+pintado. Servir la fuente desde el propio sitio queda para la revisión de
+privacidad previa al lanzamiento.
+
 **Red: mensajes firmados, un solo anfitrión y volver tras recargar (5-dic-2026).**
 
 Cuarta entrega del pulido. Las reglas de la partida no cambian (`doc-2.12`);
@@ -2023,7 +2065,7 @@ bash herramientas/hostinger.sh produccion   # → carpeta web/ (la raíz): lo mi
   `api/`, a `web/api/`), hace un commit y sube. Después, **purga la caché de
   la CDN** en hPanel.
 - El `.htaccess` de la raíz sirve `web/index.html` en `/` (la dirección no
-  cambia) y los `mapas-*.json` y `mini-*.png` que pide desde `web/`. La API
+  cambia) y los `mapas-*.json`, `mini-*.png` y `arte-*.js` que pide desde `web/`. La API
   de producción (`/api/…`) es **`web/api/`**, la copia que se validó en
   prueba, con la base de datos de la raíz; la carpeta `api/` de la raíz es la
   de desarrollo (cambia con cada subida a `main`) y solo responde si en

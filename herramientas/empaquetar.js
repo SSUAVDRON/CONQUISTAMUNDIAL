@@ -32,6 +32,15 @@ const DIST = join(ROOT, 'dist');
 /** Ancho de las miniaturas de los mapas (el doble de 168, lo que ocupan en el menú) */
 const MINI_WIDTH = 336;
 
+/**
+ * Arte que casi nunca cambia (insignias de rango, banderas, emblemas,
+ * estandartes): en la web va en su propio archivo, con la huella de su
+ * contenido en el nombre (arte-<huella>.js). El navegador lo guarda para
+ * siempre y cada actualización del juego baja solo lo demás (antes, todo otra
+ * vez). En los ficheros únicos (el del enlace de Claude) sigue dentro.
+ */
+const ART_MODULES = ['arte-emblemas', 'arte-estandartes', 'arte-progreso', 'arte-rangos', 'banderas', 'banderas-extra'];
+
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*'\.\/([\w-]+)\.js';?[ \t]*$/gm;
 // (también generadores: `export function* nombre`)
 const EXPORT_RE = /^export\s+(async\s+function\*?|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
@@ -43,9 +52,11 @@ const EXPORT_RE = /^export\s+(async\s+function\*?|function\*?|class|const|let)\s
  * del mar y ríos, que salen de rios.js) se devuelve aparte en `maps`, mapa a
  * mapa, para descargarlo solo cuando haga falta (ver src/mapas-carga.js).
  */
-async function bundleModules({ externalMaps = false } = {}) {
+async function bundleModules({ externalMaps = false, externalArt = false } = {}) {
   const files = (await readdir(SRC)).filter((f) => f.endsWith('.js')).sort();
   const parts = [];
+  const artParts = [];
+  const artNames = [];
   let maps = null;
   for (const file of files) {
     const name = file.slice(0, -3);
@@ -89,26 +100,73 @@ async function bundleModules({ externalMaps = false } = {}) {
     if (/^\s*(import|export)\b/m.test(code)) {
       throw new Error(`${file}: sintaxis de import/export no soportada por el empaquetador`);
     }
-    parts.push(`__define('${name}', function () {\n${code}\nreturn { ${exported.join(', ')} };\n});`);
+    if (externalArt && ART_MODULES.includes(name)) artNames.push(name);
+    if (externalArt && ART_MODULES.includes(name)) artParts.push(`__arte['${name}'] = function (__require) {\n${code}\nreturn { ${exported.join(', ')} };\n};`);
+    else parts.push(`__define('${name}', function () {\n${code}\nreturn { ${exported.join(', ')} };\n});`);
   }
+  const art = artParts.length
+    ? `(function () {
+'use strict';
+var __arte = (window.__TRINCHERA_ARTE = window.__TRINCHERA_ARTE || {});
+${artParts.join('\n')}
+})();
+`
+    : null;
+  const artFile = art ? `arte-${createHash('sha256').update(art).digest('hex').slice(0, 12)}.js` : null;
+  // Con el arte en su archivo (que se registra en window.__TRINCHERA_ARTE
+  // antes de este script), el juego arranca cuando está; si ese archivo no
+  // llegó (un corte de red en la primera visita), se pide otra vez y, si
+  // tampoco, se dice en vez de dejar la pantalla de carga para siempre.
+  const start = art
+    ? `const __falta = () => ${JSON.stringify(artNames)}.some((n) => !__arte[n]);
+if (!__falta()) __require('main');
+else (function __pedir(n) {
+  const s = document.createElement('script');
+  s.src = ${JSON.stringify(artFile)};
+  const otra = () => {
+    s.remove();
+    if (n < 2) return void setTimeout(() => __pedir(n + 1), 700 * (n + 1));
+    const d = document.createElement('div');
+    d.setAttribute('role', 'alert');
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:24px;background:#0c1118;color:#eadfc6;font:600 16px/1.5 system-ui,sans-serif;text-align:center';
+    const p = document.createElement('p');
+    p.textContent = 'No se ha podido descargar una parte del juego. Comprueba la conexión y vuelve a intentarlo.';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Reintentar';
+    b.style.cssText = 'margin-top:14px;padding:10px 22px;border:1px solid #c9a24a;border-radius:8px;background:#1a2230;color:#f0d48a;font:700 15px system-ui,sans-serif';
+    b.onclick = () => location.reload();
+    const caja = document.createElement('div');
+    caja.append(p, b);
+    d.append(caja);
+    document.body.append(d);
+  };
+  s.onload = () => (__falta() ? otra() : __require('main'));
+  s.onerror = otra;
+  document.head.append(s);
+})(0);`
+    : `__require('main');`;
   const js = `(function () {
 'use strict';
 const __factories = {};
 const __cache = {};
+const __arte = typeof window !== 'undefined' ? (window.__TRINCHERA_ARTE = window.__TRINCHERA_ARTE || {}) : {};
 function __define(name, factory) { __factories[name] = factory; }
 function __require(name) {
   if (!(name in __cache)) {
-    if (!__factories[name]) throw new Error('Módulo no encontrado: ' + name);
-    __cache[name] = __factories[name]();
+    if (__factories[name]) __cache[name] = __factories[name]();
+    else if (__arte[name]) __cache[name] = __arte[name](__require);
+    else throw new Error('Módulo no encontrado: ' + name);
   }
   return __cache[name];
 }
 ${parts.join('\n')}
-__require('main');
+${start}
 })();`;
   // Que el paquete sea JavaScript válido (si el compactador se equivocara, aquí se para)
   new Function(js);
-  return { js, maps };
+  if (art) new Function(art);
+  return { js, maps, art, artFile };
 }
 
 /**
@@ -136,7 +194,8 @@ async function main() {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
   const css = await readFile(join(ROOT, 'css', 'estilo.css'), 'utf8');
   const js = safeForScript((await bundleModules()).js);
-  const web = await bundleModules({ externalMaps: true });
+  const web = await bundleModules({ externalMaps: true, externalArt: true });
+  const artFile = web.artFile;
   const mapFiles = Object.fromEntries(Object.entries(web.maps).map(([id, m]) => [id, m.file]));
 
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1].trim();
@@ -145,7 +204,7 @@ async function main() {
     .trim();
   const viewport = /<meta name="viewport"[^>]*>/.exec(html)[0];
   // Hojas externas permitidas (la fuente del logotipo en Google Fonts)
-  const fonts = (html.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/g) || []).join('\n');
+  const fonts = (html.match(/<link rel="(?:stylesheet|preconnect)" href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g) || []).join('\n');
 
   const build = buildStamp();
   // (fase 5) Logotipo: el favicon (el escudo solo, img/logo-mini.svg, ~5 KB) va dentro; los iconos PNG, en
@@ -181,8 +240,8 @@ ${bodyHtml}
   const full = page(head, content);
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
   // en cuanto empieza a cargar, en paralelo con el resto
-  const webHead = `${baseHead}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">`;
-  const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n<script>\n${safeForScript(web.js)}\n</script>`;
+  const webHead = `${baseHead}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
+  const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
   await mkdir(DIST, { recursive: true });
@@ -191,6 +250,7 @@ ${bodyHtml}
   await rm(join(DIST, 'web'), { recursive: true, force: true });
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
+  if (artFile) await writeFile(join(DIST, 'web', artFile), web.art);
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
   // (fase 6) Web instalable: el manifiesto (nombre, colores e iconos) y el
   // trabajador de servicio (herramientas/sw.js, con esta compilación y lo que
@@ -210,7 +270,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file)];
+  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : [])];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);
@@ -224,7 +284,7 @@ ${bodyHtml}
   }
   const kb = (s) => `${Math.round((typeof s === 'number' ? s : Buffer.byteLength(s)) / 1024)} KB`;
   const n = Object.keys(web.maps).length;
-  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
+  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)}${artFile ? ` + arte ${kb(web.art)}` : ''} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
 }
 
 main().catch((err) => {

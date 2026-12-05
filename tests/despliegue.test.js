@@ -29,6 +29,24 @@ test('.htaccess: /api/ es la copia publicada (web/api/) si existe; y el script l
   assert.match(readFileSync(join(ROOT, 'api', '.htaccess'), 'utf8'), /\|txt\)\$/);
 });
 
+test('el arte con huella (arte-<huella>.js): la raíz lo sirve desde web/, se guarda un año y el script lo publica y comprueba', () => {
+  const ht = readFileSync(join(ROOT, '.htaccess'), 'utf8');
+  const regla = ht.split('\n').find((l) => l.includes('RewriteRule') && l.includes('mapas-') && l.includes('web/$1'));
+  assert.ok(regla && regla.includes('(arte-[a-z0-9]+\\.js)'), regla);
+  // La regla de «un año» va DESPUÉS de la de «comprobar siempre» de los .js: gana la última
+  const siempre = ht.indexOf('<FilesMatch "\\.(html|js|css|webmanifest)$">');
+  const anio = ht.indexOf('arte-[a-z0-9]+\\.js)$">');
+  assert.ok(siempre > 0 && anio > siempre, 'orden de las reglas de caché');
+  assert.match(ht.slice(anio, anio + 120), /max-age=31536000, immutable/);
+  const sh = readFileSync(join(ROOT, 'herramientas', 'hostinger.sh'), 'utf8');
+  assert.match(sh, /cp dist\/web\/index\.html [^\n]*dist\/web\/arte-\*\.js [^\n]*prueba\//);
+  assert.match(sh, /cp prueba\/index\.html [^\n]*prueba\/arte-\*\.js [^\n]*web\//);
+  assert.match(sh, /rm -f prueba\/index\.html [^\n]*prueba\/arte-\*\.js/);
+  assert.match(sh, /rm -f web\/index\.html [^\n]*web\/arte-\*\.js/);
+  // Y lo que la página pide tiene que estar: el script lo comprueba antes de subir
+  assert.match(sh, /grep -oE '[^']*arte-\[a-z0-9\]\*\\\.js[^']*' "\$CARPETA\/index\.html"/);
+});
+
 test('cada copia de la API dice cuál es, y la de web/ escribe enlaces a la raíz (la de prueba, a …/prueba/)', { skip }, async () => {
   const home = mkdtempSync(join(tmpdir(), 'despliegue-'));
   const web = join(home, 'public_html');

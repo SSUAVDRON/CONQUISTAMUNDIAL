@@ -37,9 +37,9 @@ function origen() {
 const respuesta = (cuerpo, ok = true) => ({ ok, status: ok ? 200 : 503, cuerpo, clone() { return this; } });
 
 /** Un trabajador de servicio de `sitio` («/» o «/prueba/») con la compilación `build`. */
-function trabajador(org, sitio, build, red) {
+function trabajador(org, sitio, build, red, precache = ['./', 'mapas-mundo-abc123.json', 'manifest.webmanifest', 'icono-192-abc123.png', 'arte-0123456789ab.js']) {
   const oyentes = {};
-  const src = PLANTILLA.replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(['./', 'mapas-mundo-abc123.json', 'manifest.webmanifest', 'icono-192-abc123.png'])};`);
+  const src = PLANTILLA.replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   const self = { registration: { scope: ORIGEN + sitio }, addEventListener: (t, fn) => (oyentes[t] = fn), skipWaiting: async () => {}, clients: { claim: async () => {} } };
   class Req {
     constructor(u) {
@@ -121,6 +121,40 @@ test('la página: la red por delante; si tarda, la guardada (y la nueva se guard
   modo = 'rapida';
   assert.equal((await nav('/otra-cosa.html')).res, null);
   assert.equal((await nav('/prueba/')).res, null, 'la web de prueba tiene su propio trabajador');
+});
+
+test('una compilación nueva no vuelve a bajar lo que lleva huella: lo copia de la caché anterior de su sitio', async () => {
+  const org = origen();
+  const red = async (u) => respuesta(`red ${u}`);
+  const v1 = trabajador(org, '/', 'b1', red);
+  await v1.instalar();
+  await v1.activar();
+  // Lo que guardó la primera, marcado para reconocerlo
+  const c1 = org.almacen.get('trinchera@/@b1');
+  for (const k of [...c1.keys()]) c1.set(k, respuesta(`de b1 ${k}`));
+  // La segunda: el mismo mapa y los mismos iconos, pero arte nuevo
+  const v2 = trabajador(org, '/', 'b2', red, ['./', 'mapas-mundo-abc123.json', 'manifest.webmanifest', 'icono-192-abc123.png', 'arte-ba9876543210.js']);
+  await v2.instalar();
+  const c2 = org.almacen.get('trinchera@/@b2');
+  const de = (ruta) => c2.get(ORIGEN + ruta).cuerpo;
+  assert.match(de('/mapas-mundo-abc123.json'), /^de b1 /, 'el mapa del mundo, copiado');
+  assert.match(de('/icono-192-abc123.png'), /^de b1 /);
+  assert.match(de('/arte-ba9876543210.js'), /^instalado /, 'el arte nuevo no estaba: se baja');
+  assert.match(de('/'), /^instalado /, 'la página siempre se baja: es lo que cambia');
+  assert.match(de('/manifest.webmanifest'), /^instalado /);
+  await v2.activar();
+  assert.ok(!org.almacen.has('trinchera@/@b1'), 'y la vieja se va al activarse');
+  // El arte con huella se sirve de la caché, como los mapas
+  assert.match((await v2.pedir('/arte-ba9876543210.js')).res.cuerpo, /^instalado /);
+  // La web de prueba no toma nada de las cachés de la raíz (otra carpeta, otros archivos)
+  const p = trabajador(org, '/prueba/', 'b3', red);
+  await p.instalar();
+  for (const [, r] of org.almacen.get('trinchera@/prueba/@b3')) assert.match(r.cuerpo, /^instalado /);
+  // Una copia estropeada (respuesta de error) no se hereda
+  c2.set(ORIGEN + '/mapas-mundo-abc123.json', respuesta('503', false));
+  const v3 = trabajador(org, '/', 'b4', red);
+  await v3.instalar();
+  assert.match(org.almacen.get('trinchera@/@b4').get(ORIGEN + '/mapas-mundo-abc123.json').cuerpo, /^instalado /);
 });
 
 test('sin copia guardada no hay nada que adelantar: se espera a la red', async () => {

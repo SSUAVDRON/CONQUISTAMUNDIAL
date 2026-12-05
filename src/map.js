@@ -75,14 +75,14 @@ export class GameMap {
   /** Masas de tierra (primer paso de lo derivado). */
   _deriveLand(queue) {
     const land = labelComponents(this, true, queue);
-    this.landBody = land.labels;
+    this.landBody = compactLabels(land.labels, land.sizes.length);
     this.landBodySizes = land.sizes;
   }
 
   /** Masas de agua (segundo paso). */
   _deriveWater(queue) {
     const water = labelComponents(this, false, queue);
-    this.waterBody = water.labels;
+    this.waterBody = compactLabels(water.labels, water.sizes.length);
     this.waterBodySizes = water.sizes;
   }
 
@@ -140,6 +140,15 @@ export class GameMap {
     this.coastal = coastal;
     this.coastTiles = coastTiles;
   }
+}
+
+/**
+ * La tabla de masas (a cuál pertenece cada casilla; -1: a ninguna) en 16 bits
+ * si caben, que es lo normal: mismos valores en la mitad de memoria (en el
+ * mundo, 16 MB menos cada una, la de tierra y la de agua).
+ */
+function compactLabels(labels, count) {
+  return count <= 0x7fff ? new Int16Array(labels) : labels;
 }
 
 /** Etiqueta componentes conexas (4-vecindad) de tierra o de agua (vecinas en línea: es de lo más lento al cargar un mapa). */
@@ -886,7 +895,7 @@ function realMapPlan(id, tope) {
         return false;
       }
       if (!labelSome(c.lab, tope)) return false;
-      c.map.landBody = c.lab.labels;
+      c.map.landBody = compactLabels(c.lab.labels, c.lab.sizes.length);
       c.map.landBodySizes = c.lab.sizes;
       c.lab = null;
       return true;
@@ -897,7 +906,7 @@ function realMapPlan(id, tope) {
         return false;
       }
       if (!labelSome(c.lab, tope)) return false;
-      c.map.waterBody = c.lab.labels;
+      c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
       c.map.waterBodySizes = c.lab.sizes;
       c.lab = null;
       c.queue = null;

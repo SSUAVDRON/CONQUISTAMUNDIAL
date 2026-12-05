@@ -174,10 +174,13 @@ export class Game {
     // Memoria reutilizable para búsquedas en anchura
     this._stampArr = new Uint32Array(map.size);
     this._stamp = 0;
-    this._parent = new Int32Array(map.size);
+    // De qué vecina se llegó a cada casilla (1 izquierda, 2 derecha, 3 arriba,
+    // 4 abajo; 0: es el origen): 1 byte por casilla en vez de guardar la
+    // casilla entera (4 bytes; en el mundo, 24 MB menos). Ver _from y _back
+    this._parent = new Uint8Array(map.size);
     this._queue = new Int32Array(map.size);
-    // Para A* por el mar
-    this._closed = new Uint32Array(map.size);
+    // Para A* por el mar (las casillas cerradas van en _stampArr con un
+    // segundo sello: antes había otra tabla de 32 bits solo para eso)
     this._gcost = new Int32Array(map.size);
     this._pathHeap = new MinHeap(4096);
     /** Rutas marítimas ya calculadas (el terreno no cambia): from·size+to → camino. */
@@ -4127,9 +4130,10 @@ export class Game {
     const map = this.map;
     const W = map.width;
     const terrain = map.terrain;
+    // Dos sellos: `stamp` = vista (abierta), `done` = cerrada
     const stamp = this._nextStamp();
+    const done = this._nextStamp();
     const seen = this._stampArr;
-    const closed = this._closed;
     const parent = this._parent;
     const g = this._gcost;
     const heap = this._pathHeap;
@@ -4140,15 +4144,15 @@ export class Game {
     // Se busca de `to` hacia `from` para que el camino salga ya en orden from → to
     heap.clear();
     seen[to] = stamp;
-    parent[to] = -1;
+    parent[to] = 0;
     g[to] = 0;
     heap.push(h(to), to);
     let found = false;
     let expanded = 0;
     while (heap.size > 0 && expanded < maxNodes) {
       const t = heap.pop();
-      if (closed[t] === stamp) continue;
-      closed[t] = stamp;
+      if (seen[t] === done) continue;
+      seen[t] = done;
       expanded++;
       if (t === from) {
         found = true;
@@ -4158,18 +4162,18 @@ export class Game {
       const c = map.neighbors(t, nb);
       for (let k = 0; k < c; k++) {
         const n = nb[k];
-        if (terrain[n] !== 0 || closed[n] === stamp) continue;
+        if (terrain[n] !== 0 || seen[n] === done) continue;
         if (corridor && !inCorridor(n)) continue;
         if (seen[n] === stamp && g[n] <= ng) continue;
         seen[n] = stamp;
         g[n] = ng;
-        parent[n] = t;
+        parent[n] = this._from(n, t, W);
         heap.push(ng + h(n), n);
       }
     }
     if (!found) return null;
     const path = [];
-    for (let t = from; t !== -1; t = parent[t]) path.push(t);
+    for (let t = from; t !== -1; t = this._back(t, W)) path.push(t);
     return Int32Array.from(path);
   }
 
@@ -4460,7 +4464,7 @@ export class Game {
     let tail = 0;
     queue[tail++] = from;
     seen[from] = stamp;
-    parent[from] = -1;
+    parent[from] = 0;
     depth[from] = 0;
     const near = [];
     let closest = -1;
@@ -4484,7 +4488,7 @@ export class Game {
         const n = nb[k];
         if (terrain[n] !== 0 || seen[n] === stamp) continue;
         seen[n] = stamp;
-        parent[n] = t;
+        parent[n] = this._from(n, t, W);
         depth[n] = d + 1;
         queue[tail++] = n;
       }
@@ -4492,7 +4496,7 @@ export class Game {
     const goal = near.length ? near[this.rng.int(0, near.length - 1)] : closest;
     if (goal < 0) return null;
     const back = [];
-    for (let t = goal; t !== -1; t = parent[t]) back.push(t);
+    for (let t = goal; t !== -1; t = this._back(t, W)) back.push(t);
     back.reverse();
     return back.length >= 2 ? Int32Array.from(back) : null;
   }
@@ -4550,10 +4554,21 @@ export class Game {
   _nextStamp() {
     if (this._stamp >= 0xfffffff0) {
       this._stampArr.fill(0);
-      this._closed.fill(0);
       this._stamp = 0;
     }
     return ++this._stamp;
+  }
+
+  /** Código (para _parent) de la vecina `t` desde la que se llegó a `n`. `W`: ancho del mapa. */
+  _from(n, t, W) {
+    const d = t - n;
+    return d === -1 ? 1 : d === 1 ? 2 : d === -W ? 3 : 4;
+  }
+
+  /** La casilla desde la que se llegó a `t` en la última búsqueda (-1 si `t` era el origen). */
+  _back(t, W) {
+    const c = this._parent[t];
+    return c === 0 ? -1 : c === 1 ? t - 1 : c === 2 ? t + 1 : c === 3 ? t - W : t + W;
   }
 
   /** Casilla costera del mismo dueño más cercana a `tile` (por tierra). */
@@ -4632,7 +4647,7 @@ export class Game {
         const n = nb[k];
         if (!map.navigable(n) || seen[n] === stamp) continue;
         seen[n] = stamp;
-        parent[n] = -1;
+        parent[n] = 0;
         queue[tail++] = n;
       }
       while (head < tail && tail < (restrict ? cap : cap / 3)) {
@@ -4650,7 +4665,7 @@ export class Game {
           const n = nb[k];
           if (terrain[n] !== 0 || seen[n] === stamp || (restrict && !inCorridor(n))) continue;
           seen[n] = stamp;
-          parent[n] = w;
+          parent[n] = this._from(n, w, W0);
           queue[tail++] = n;
         }
       }
@@ -4658,7 +4673,7 @@ export class Game {
     }
     if (found < 0) return null;
     const path = [];
-    for (let t = found; t !== -1; t = parent[t]) path.push(t);
+    for (let t = found; t !== -1; t = this._back(t, W0)) path.push(t);
     return Int32Array.from(path);
   }
 

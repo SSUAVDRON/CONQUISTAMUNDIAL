@@ -45,7 +45,7 @@ test('todos los logos de la página usan el símbolo (ninguno dibujado a mano)',
 
 test('la raíz de la web sirve los iconos con huella (y los guarda un año)', () => {
   const ht = readFileSync('.htaccess', 'utf8');
-  assert.match(ht, /\(mini\|icono\)-\[a-z0-9-\]\+\\\.png\)\)\$ web\/\$1/);
+  assert.match(ht, /\(mini\|icono\)-\[a-z0-9-\]\+\\\.png\)[^\n]*\)\$ web\/\$1/);
   assert.match(ht, /<FilesMatch "\^\(mapas-\[a-z0-9-\]\+\\\.json\|\(mini\|icono\)-/);
   const sh = readFileSync('herramientas/hostinger.sh', 'utf8');
   assert.match(sh, /dist\/web\/icono-\*\.png /);

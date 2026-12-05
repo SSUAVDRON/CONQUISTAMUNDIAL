@@ -441,7 +441,20 @@ document.getElementById('minimapa-plegar').addEventListener('click', () => {
   saveProfile(profile);
 });
 
+/**
+ * Móvil con poca memoria (lo dice el navegador, y solo Chrome): los mapas más
+ * grandes pueden hacer que cierre la pestaña sin avisar. Se dice una vez.
+ */
+let lowMemoryTold = false;
+function warnLowMemory(game) {
+  const gb = Number(navigator.deviceMemory) || 0;
+  if (lowMemoryTold || !TOUCH || !gb || gb > 2 || game.map.size < 4500000) return;
+  lowMemoryTold = true;
+  setTimeout(() => state.game === game && ui.hint(`Este dispositivo tiene poca memoria (${gb} GB) para un mapa tan grande. Si el navegador se cierra, prueba uno regional: Mediterráneo, Caribe…`, 'warn'), 3000);
+}
+
 function enterGame(game) {
+  warnLowMemory(game);
   const small = TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
   // En el ordenador, del ancho del panel de la izquierda (va justo encima)
   const desk = document.getElementById('hud').classList.contains('escritorio');
@@ -3424,13 +3437,31 @@ async function boot() {
   });
   const paint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   const atMost = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
+  // La hoja de la fuente ya no frena el primer pintado (llega como «print» y
+  // se activa al cargar): aquí se espera a ella y a sus letras, con tope
+  const fontsReady = () => {
+    const links = [...document.querySelectorAll('link[data-fuente]')];
+    const sheets = links.map(
+      (l) =>
+        new Promise((resolve) => {
+          if (l.sheet) return resolve();
+          l.addEventListener('load', resolve, { once: true });
+          l.addEventListener('error', resolve, { once: true });
+        }),
+    );
+    for (const l of links) l.media = 'all';
+    return Promise.all(sheets)
+      .then(() => (document.fonts?.load ? Promise.all(['700', '800', '900'].map((w) => document.fonts.load(`${w} 16px Cinzel`))) : null))
+      .then(() => document.fonts?.ready)
+      .catch(() => {});
+  };
   // En la web el mapa del mundo llega aparte: la descarga empieza ya, en
   // paralelo, pero el menú no lo espera (ver prewarmWorld)
   loadMapData().catch(() => {});
   try {
     loader?.step('Preparando el cuartel…', 0.45, 600, 'cuartel');
     // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
-    await Promise.all([atMost(document.fonts?.ready, 1200), atMost(loadFlags(), 1500)]);
+    await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500)]);
     loader?.step('Abriendo el cuartel general…', 0.85, 400, 'perfil');
     await paint();
     home.renderChip();

@@ -14,7 +14,7 @@ Options -Indexes
   # como api/… siguen apuntando a la raíz)
   RewriteRule ^$ web/index.html [L]
   # Los mapas, sus miniaturas y los iconos que pide web/index.html (relativos a la raíz)
-  RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png))$ web/$1 [L]
+  RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png)|(arte-[a-z0-9]+\.js))$ web/$1 [L]
   # La web instalable (fase 6): su trabajador de servicio y su manifiesto, desde la raíz (alcance «/»)
   RewriteRule ^(sw\.js|manifest\.webmanifest)$ web/$1 [L]
   # La API de producción: la copia publicada con el juego (web/api/). Si ahí
@@ -46,7 +46,7 @@ RedirectMatch 404 \.md$
     Header set Cache-Control "no-cache, must-revalidate"
     Header set Cache-Control "private, max-age=604800, immutable" env=TRINCHERA_HUELLA
   </FilesMatch>
-  <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png)$">
+  <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png|arte-[a-z0-9]+\.js)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>

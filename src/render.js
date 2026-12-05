@@ -233,6 +233,28 @@ function hexRgb(h) {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
+/** Suelta la memoria de un lienzo que ya no se usa (ancho 0: el navegador la libera al momento, también la de la gráfica). */
+function freeCanvas(c) {
+  if (!c || typeof c.getContext !== 'function') return;
+  c.width = 0;
+  c.height = 0;
+}
+
+/** Vacía una caché de lienzos (Map de lienzos, o de objetos que los llevan dentro) soltando su memoria. */
+function freeCache(cache) {
+  if (!cache) return;
+  for (const v of cache.values()) {
+    if (!v || typeof v !== 'object') continue;
+    if (typeof v.getContext === 'function') freeCanvas(v);
+    else for (const k in v) freeCanvas(v[k]);
+  }
+  cache.clear();
+}
+
+/** Las murallas que llevan este tiempo sin dibujarse (fuera de la pantalla) sueltan sus lienzos: cada una son hasta 16 MB. */
+const WALL_IDLE_MS = 12000;
+const WALL_SWEEP_MS = 4000;
+
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -427,11 +449,41 @@ export class Renderer {
     this.labels = [];
     this.labelById.clear();
     this.exclaves = [];
+    // Lienzos que antes se quedaban con su memoria al acabar la partida
+    // (murallas, barcos, rótulos de tropas, tu marca y la viñeta)
+    freeCache(this._wallCache);
+    freeCache(this._shipSprites);
+    freeCache(this._bankTags);
+    this._trailBoxes?.clear();
+    freeCanvas(this._youCanvas);
+    this._youCanvas = null;
+    freeCanvas(this._vignette?.c);
+    this._vignette = null;
     this._exComp = this._exQueue = null;
     this.hot = null;
     this._hotList = null;
     this.onRestored = null;
     this.disposed = true;
+  }
+
+  /**
+   * Las murallas que no se dibujan desde hace un rato sueltan sus lienzos (se
+   * rehacen al volver a verse, sin animación). Antes cada capital vista
+   * alguna vez se quedaba con los suyos toda la partida.
+   */
+  _sweepWalls(now) {
+    this._wallSweepAt = now;
+    if (!this._wallCache) return;
+    for (const e of this._wallCache.values()) {
+      if (now - e.seenAt <= WALL_IDLE_MS || (!e.wallCanvas && !e.fastCanvas && !e.canvas)) continue;
+      freeCanvas(e.wallCanvas);
+      freeCanvas(e.fastCanvas);
+      freeCanvas(e.canvas);
+      e.wallCanvas = e.fastCanvas = e.canvas = e.shown = null;
+      e.zkey = '';
+      e.wallKey = '';
+      e.drawn = -1;
+    }
   }
 
   /** Sube otra vez el territorio entero desde sus píxeles (barato: no hay que pintarlo). */
@@ -1004,21 +1056,21 @@ export class Renderer {
     // compacto la misma casilla salía hasta 9 veces. Se apuntan sin repetir y
     // se pintan una vez al final (mismo resultado: solo depende de `shown`)
     const size = shown.length;
+    // (la marca es 1 byte por casilla y se borra al acabar con la propia lista:
+    // antes era un sello de 32 bits por casilla, 32 MB en el mundo)
     if (!this._rpMark || this._rpMark.length !== size) {
-      this._rpMark = new Uint32Array(size);
+      this._rpMark = new Uint8Array(size);
       this._rpList = new Int32Array(4096);
-      this._rpStamp = 0;
+      this._rpOpen = false;
     }
-    if (++this._rpStamp > 0xfffffff0) {
-      this._rpMark.fill(0);
-      this._rpStamp = 1;
-    }
+    // (si la vez anterior no llegó al final —un fallo a medias—, se parte de cero)
+    if (this._rpOpen) this._rpMark.fill(0);
+    this._rpOpen = true;
     const mark = this._rpMark;
-    const stamp = this._rpStamp;
     let rpN = 0;
     const add = (i) => {
-      if (i < 0 || i >= size || mark[i] === stamp) return;
-      mark[i] = stamp;
+      if (i < 0 || i >= size || mark[i]) return;
+      mark[i] = 1;
       if (rpN >= this._rpList.length) {
         const a = new Int32Array(this._rpList.length * 2);
         a.set(this._rpList);
@@ -1089,6 +1141,8 @@ export class Renderer {
     }
     if (!pending) this._runN = 0;
     const list = this._rpList;
+    for (let j = 0; j < rpN; j++) mark[list[j]] = 0;
+    this._rpOpen = false;
     for (let j = 0; j < rpN; j++) this._paintOrDefer(list[j], W, near);
     // El brillo se pinta al final: así no lo pisa el repintado de los vecinos
     const g = this._glow;
@@ -2165,7 +2219,7 @@ export class Renderer {
     this._wallCache ??= new Map();
     let e = this._wallCache.get(b.id);
     if (!e) {
-      if (this._wallCache.size > 400) this._wallCache.clear();
+      if (this._wallCache.size > 400) freeCache(this._wallCache);
       e = { zkey: '', canvas: null, tile: -1, R: 0, cur: new Float32Array(WALL_RAYS), target: new Float32Array(WALL_RAYS), moving: false, ver: 0, drawn: -1, drawnAt: 0, drawnMean: 0, probeAt: -1e9, seenAt: -1e9, flashAt: 0, outline: null, wallCanvas: null, fastCanvas: null, shown: null, wallKey: '' };
       this._wallCache.set(b.id, e);
     }
@@ -2219,6 +2273,7 @@ export class Renderer {
       if (off) e.moving = true;
     }
     e.seenAt = now;
+    if (now - (this._wallSweepAt || 0) > WALL_SWEEP_MS) this._sweepWalls(now);
     if (e.moving) {
       const cur = e.cur;
       const tg = e.target;

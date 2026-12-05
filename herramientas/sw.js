@@ -24,17 +24,40 @@ const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
 const PREFIX = `trinchera@${SCOPE.pathname}@`;
 const CACHE = PREFIX + BUILD;
-const HASHED = /^(mapas|mini|icono)-[a-z0-9-]+\.(json|png)$/;
+const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[a-z0-9]+\.js)$/;
 // Lo que se guarda al instalar, por su ruta
 const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
 // Lo que se espera a la red al abrir la página si ya hay una copia guardada
 const ESPERA_RED_MS = 4000;
 
+/**
+ * Lo que lleva su huella en el nombre no cambia nunca: si la versión anterior
+ * ya lo guardó, se copia de su caché en vez de bajarlo otra vez (el mapa del
+ * mundo y el arte son casi todo el peso de una actualización).
+ */
+async function copiaAnterior(href) {
+  for (const k of await caches.keys()) {
+    if (!k.startsWith(PREFIX) || k === CACHE) continue;
+    const hit = await (await caches.open(k)).match(href);
+    if (hit && hit.ok) return hit;
+  }
+  return null;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(new URL(u, SCOPE), { cache: 'reload' }))))
+      .then(async (cache) => {
+        const bajar = [];
+        for (const u of PRECACHE) {
+          const url = new URL(u, SCOPE);
+          const anterior = HASHED.test(url.pathname.slice(SCOPE.pathname.length)) ? await copiaAnterior(url.href) : null;
+          if (anterior) await cache.put(url.href, anterior.clone());
+          else bajar.push(new Request(url, { cache: 'reload' }));
+        }
+        await cache.addAll(bajar);
+      })
       .then(() => self.skipWaiting()),
   );
 });

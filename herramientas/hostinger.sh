@@ -44,8 +44,8 @@ fi
 if [ "$DESTINO" = prueba ]; then
   npm run empaquetar >/dev/null
   mkdir -p prueba
-  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/sw.js prueba/manifest.webmanifest
-  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png dist/web/sw.js dist/web/manifest.webmanifest prueba/
+  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest
+  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png dist/web/arte-*.js dist/web/sw.js dist/web/manifest.webmanifest prueba/
   # API en PHP (rangos, cuentas, progreso…): en prueba/api/ crea su propia base
   # de datos (trinchera-rangos-prueba.sqlite, ver api/comun.php)
   rm -rf prueba/api
@@ -59,8 +59,8 @@ else
     exit 1
   fi
   mkdir -p web
-  rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/sw.js web/manifest.webmanifest
-  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/sw.js prueba/manifest.webmanifest web/
+  rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/arte-*.js web/sw.js web/manifest.webmanifest
+  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest web/
   # La API que se validó en prueba (la sirve la raíz como /api/: ver .htaccess)
   if [ -d prueba/api ]; then
     rm -rf web/api
@@ -72,7 +72,7 @@ else
 fi
 
 # Comprobación: están todos los mapas, miniaturas e iconos que pide index.html
-for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png)' "$CARPETA/index.html" | sort -u); do
+for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png|arte-[a-z0-9]*\.js)' "$CARPETA/index.html" | sort -u); do
   if [ ! -f "$CARPETA/$f" ]; then
     echo "Falta $CARPETA/$f, que pide index.html." >&2
     exit 1
