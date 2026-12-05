@@ -56,6 +56,8 @@ import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
 import { pintarYa } from './estandartes.js';
+import { Pacer } from './ritmo.js';
+import { PantallaActiva } from './pantalla-activa.js';
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
@@ -108,10 +110,21 @@ const quality = { level: 0, slowMs: 0, fastMs: 0, ema: 16.7, drops: 0, liteMs: 0
 // a 1,5× como mucho (en pantallas de 2,5-3× apenas se nota en el mapa y cuesta
 // el triple de píxeles), baja antes si va justo y no hay tooltip que calcular
 const TOUCH = !!window.matchMedia?.('(pointer: coarse)').matches;
+// (se pregunta en cada fotograma: la lista solo se rehace si cambia la densidad de la pantalla)
+let dprList = null;
+let dprOf = 0;
 function dprSteps() {
-  const native = Math.min(TOUCH ? 1.5 : 2, window.devicePixelRatio || 1);
-  return [...new Set([native, 1.5, 1.25, 1].filter((d) => d <= native))];
+  const dpr = window.devicePixelRatio || 1;
+  if (dpr !== dprOf) {
+    dprOf = dpr;
+    const native = Math.min(TOUCH ? 1.5 : 2, dpr);
+    dprList = [...new Set([native, 1.5, 1.25, 1].filter((d) => d <= native))];
+  }
+  return dprList;
 }
+// Ritmo de dibujo (qué fotogramas de la pantalla se pintan) y pantalla encendida en partida
+const pacer = new Pacer({ touch: TOUCH });
+const pantallaActiva = new PantallaActiva();
 function currentDpr() {
   // Ajuste «Resolución del mapa»: fija, o la automática (según los fps)
   const fixed = fixedDpr(profile.ajustes.resolucion, dprSteps()[0]);
@@ -397,9 +410,12 @@ const minimap = new Minimap(document.getElementById('minimapa-lienzo'), (wx, wy,
   else camera.centerOn(wx, wy);
 });
 const minimapBox = document.getElementById('minimapa');
+const finBox = document.getElementById('fin');
 // Su tamaño, para que la clasificación y la barra del centro no lo pisen
 if (typeof ResizeObserver !== 'undefined') {
-  const root = document.documentElement.style;
+  // (en #hud, que es donde se usan: en la raíz, cada cambio obligaba a
+  // recalcular los estilos de toda la página, menús incluidos)
+  const root = document.getElementById('hud').style;
   const setVar = (name, v) => {
     if (root.getPropertyValue(name) !== v) root.setProperty(name, v);
   };
@@ -551,7 +567,11 @@ async function startGame(opts) {
   if (state.mm) stopMatchmaking();
   state.match = null;
   leaveOnline();
-  const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : randomSeed();
+  // ?semilla=N en la dirección: la misma partida contra la IA cada vez (para
+  // medir y comparar, ver herramientas/referencia.cjs). Las clasificatorias,
+  // siempre al azar
+  const fija = opts.ranked ? NaN : Number(new URLSearchParams(location.search).get('semilla') ?? NaN);
+  const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : Number.isFinite(fija) ? fija >>> 0 : randomSeed();
   state.lastSeed = opts.guided ? null : seed;
   state.holdSim = true;
   try {
@@ -3018,20 +3038,19 @@ const NET_SLICE = { ms: SIM_SLICE_MS, behindMs: SIM_SLICE_BEHIND_MS, catchupMs: 
  */
 function frame(now) {
   requestAnimationFrame(frame);
-  // Ajuste «Límite de fotogramas»: los que sobran se saltan enteros (con 3 ms
-  // de margen, para no perder uno por el temblor del reloj). En el móvil,
-  // «sin límite» es 60: en pantallas de 90-120 Hz pintaba el doble para nada
-  // (más calor y batería, y menos tiempo para la partida)
-  const cap = profile.ajustes.fpsMax || (TOUCH ? 60 : 0);
-  if (cap && now - (state.shownAt || 0) < 1000 / cap - 3) return;
-  state.shownAt = now;
+  // Ajuste «Límite de fotogramas»: los que sobran se saltan enteros (ver
+  // ritmo.js). En el móvil, «sin límite» pinta la mitad en pantallas de
+  // 120 Hz o más (el doble de dibujo era más calor y batería para nada); las
+  // de 90 Hz van a 90 (antes se quedaban en 45: uno de cada dos)
+  if (!pacer.tick(now, profile.ajustes.fpsMax || 0)) return;
   countFps(now);
   const dt = Math.min(250, now - state.last);
   state.last = now;
   const game = state.game;
   try {
     updateSpeedBox();
-    adaptQuality(now - (state.lastRaw || now));
+    // (con el límite en 30, ir a 33 ms es ir bien: antes bajaba la resolución sola)
+    adaptQuality(pacer.norm(now - (state.lastRaw || now)));
     if (state.lastRaw) telemetry.frame(now - state.lastRaw);
     state.lastRaw = now;
     if (game && game.phase !== 'ended') {
@@ -3071,7 +3090,16 @@ function frame(now) {
   if (!state.demo) {
     try {
       dragEdgePan(dt);
-      state.renderer?.draw(now, { buildMode: state.buildMode, hoverTile: buildPreviewTile(now), ping: state.ping, spawn: state.spawnPreview, dragging: !!state.drag, safe: game && game.phase === 'spawn' ? safeBand(now) : null });
+      // Con la pantalla final encima (un velo oscuro y una tarjeta grande
+      // sobre el mapa) no hace falta pintarlo a todo ritmo: unas 15 veces por
+      // segundo si la partida sigue por detrás (te han eliminado y los demás
+      // continúan), unas 8 si ya acabó y el mapa no cambia. Así la pantalla
+      // final, sus gráficas y la repetición se quedan con el equipo entero
+      const tapado = !!game && !finBox.hidden && !camera.moving && !state.drag;
+      if (!tapado || now - (state.tapadoAt || 0) >= (game.phase === 'ended' ? 120 : 62)) {
+        state.tapadoAt = now;
+        state.renderer?.draw(now, { buildMode: state.buildMode, hoverTile: buildPreviewTile(now), ping: state.ping, spawn: state.spawnPreview, dragging: !!state.drag, safe: game && game.phase === 'spawn' ? safeBand(now) : null });
+      }
     } catch (err) {
       reportError(err, 'dibujo del mapa');
     }
@@ -3084,11 +3112,14 @@ function frame(now) {
       // (y las barras del panel avanzan a saltos pequeños en vez de con una
       // transición continua, que obligaba a recalcular estilos en todos los
       // fotogramas: ver «equipo-justo» en estilo.css)
-      const justo = quality.ema > 22 ? true : quality.ema < 17.5 ? false : !!ui.numbersGap;
-      if (justo !== !!ui.numbersGap) {
-        ui.numbersGap = justo ? 62 : 0;
+      // En el móvil, las cifras siempre a ~15 por segundo: a 60 o 90 no se
+      // leen mejor y cada escritura es un recálculo de estilos del panel
+      const justo = quality.ema > 22 ? true : quality.ema < 17.5 ? false : !!state.justo;
+      if (justo !== !!state.justo) {
+        state.justo = justo;
         document.body.classList.toggle('equipo-justo', justo);
       }
+      ui.numbersGap = justo || TOUCH ? 62 : 0;
       ui.liveNumbers(state.game, state.human);
       ui.animate(dt);
     } catch (err) {
@@ -3109,6 +3140,11 @@ function frame(now) {
     updatePointer(now);
   } catch (err) {
     reportError(err, 'minimapa y sonido');
+  }
+  // Pantalla encendida mientras dura la partida (y solo entonces)
+  if (now - (state.wakeAt || 0) > 1000) {
+    state.wakeAt = now;
+    pantallaActiva.set(profile.ajustes.pantallaActiva !== false && !state.demo && !!state.game && state.game.phase !== 'ended' && finBox.hidden);
   }
   if (!state.demo && state.human && now - state.lastHud > 200) {
     state.lastHud = now;
@@ -3513,6 +3549,7 @@ function openEntry() {
 }
 
 /** Diagnóstico: a qué servidores llega este jugador (y quién solo por el repetidor), cada 2 s. */
+let serversTimer = 0;
 function watchServers(t) {
   const tick = () => {
     if (transport !== t || t.closed) return;
@@ -3525,7 +3562,12 @@ function watchServers(t) {
     state.netDiag = { servidores: names, soloRepetidor: relayOnly.size };
   };
   tick();
-  setInterval(tick, 2000);
+  // (un temporizador por conexión: al reintentar se quedaban todos los anteriores)
+  clearInterval(serversTimer);
+  serversTimer = setInterval(() => {
+    if (transport !== t || t.closed) clearInterval(serversTimer);
+    else tick();
+  }, 2000);
 }
 
 let connecting = null;
@@ -3553,7 +3595,17 @@ function connectNet() {
     home.showLobby();
     home.renderEntry(entryStub(code), { estado: 'buscando' });
   }
-  connectNet();
+  // Con invitación, ya; si no, cuando la pestaña se vea (una pestaña abierta
+  // en segundo plano no ocupa sitio en los servidores de salas hasta mirarla)
+  if (state.pendingEntry || !document.hidden) connectNet();
+  else {
+    const alVer = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', alVer);
+      if (!transport) connectNet();
+    };
+    document.addEventListener('visibilitychange', alVer);
+  }
 }
 
 // Nube: perfil entre dispositivos y clasificación global

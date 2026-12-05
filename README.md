@@ -11,6 +11,57 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Fluidez en el móvil y fallos de entrada (5-dic-2026).**
+
+Segunda entrega del pulido. Solo interfaz y dibujo: las reglas (`doc-2.12`) y
+la simulación no cambian.
+- **Límite de fotogramas bien hecho** (`src/ritmo.js`, `Pacer`). El juego mide
+  el ritmo de la pantalla y decide qué fotogramas pinta con cuenta acumulada.
+  Antes comparaba «¿han pasado ya N ms desde el último?», y en un móvil de
+  90 Hz eso pintaba uno de cada dos: **45 fps** aunque el equipo diera para
+  más. Ahora, en el móvil sin límite: pantallas de 60, 75 y 90 Hz, a su ritmo;
+  de 120 Hz o más, la mitad (120 → 60, 144 → 72). Con el límite en 60 sobre
+  90 Hz salen 60 de media, no 45.
+- **La calidad adaptable ya no se confunde con el límite.** Con «30 fps»
+  (el preajuste Ahorro) cada fotograma dura 33 ms por diseño, pero la
+  resolución automática lo tomaba por un equipo lento: bajaba el mapa al
+  mínimo en 9 s y quitaba los efectos. Ahora mide contra el ritmo pedido
+  (`Pacer.norm`).
+- **Avisos y paneles más baratos.** Las medidas del HUD (alto del pie, del
+  minimapa, de la pila de avisos…) se escribían como variables CSS en la raíz
+  de la página: cada cambio recalculaba los estilos de todo, menús incluidos
+  (14 ms en el móvil de pruebas; en `#hud`, 8). La de los avisos, que cambia
+  en cada fotograma mientras uno se pliega, va solo a la columna que la usa y
+  solo con el valor final. Las cifras que ruedan se escriben 15 veces por
+  segundo en el móvil.
+- **Bajo la pantalla final, el mapa se pinta menos** (15 veces por segundo si
+  la partida sigue por detrás, 8 si ya acabó): las gráficas y la repetición se
+  quedan con el equipo.
+- **Pantalla siempre encendida durante la partida** (`src/pantalla-activa.js`,
+  ajuste nuevo en Ajustes › Partida, activado): el móvil ya no atenúa ni
+  bloquea la pantalla a mitad. Se suelta al acabar y en el menú.
+- **Paneles altos con la barra del navegador a la vista**: los límites de alto
+  del HUD usan `100dvh` donde existe (`--alto-visible`); con `100vh` se salían
+  por abajo en el móvil.
+- **Teclado y dedos.** Al cambiar de ventana con una tecla o un dedo puestos
+  ya no se queda el mapa deslizándose solo ni el siguiente toque pasa por
+  pellizco (`Input.reset`); los atajos del navegador (Ctrl+C, Ctrl+D, ⌘+1…)
+  no dan órdenes al juego; una tecla mantenida no repite órdenes (el zoom sí);
+  y capturar un puntero que ya no existe no rompe el gesto.
+- **Nombres y banderas** (`Renderer._findExclaves`). El nombre de un país va
+  a su punto más ancho, que no siempre está en su trozo más grande; como las
+  banderas de los trozos sueltos se saltaban «el mayor», ese trozo podía
+  quedarse sin nombre ni bandera. Ahora se salta el trozo del nombre.
+- **Limpieza.** `dprSteps()` ya no crea una lista por fotograma; el
+  diagnóstico de servidores usa un solo temporizador (al reintentar la
+  conexión se acumulaban); una pestaña abierta en segundo plano no se conecta
+  a los servidores de salas hasta que se mira.
+- **Medida reproducible** (`node herramientas/referencia.cjs` →
+  `docs/rendimiento-referencia.md`): siempre la misma partida (`?semilla=7`,
+  que vale para cualquier partida contra la IA salvo las clasificatorias),
+  medida en los turnos 300 y 6000 con la simulación parada. Sirve para
+  comparar una compilación con otra, que con el perfilado al azar no se podía.
+
 **Motor y órdenes a prueba de trampas (5-dic-2026, `doc-2.12`).**
 
 Primera entrega del pulido previo a la salida al público. Cierra los fallos
@@ -2414,6 +2465,8 @@ CONQUISTAMUNDIAL/
 │   ├── render.js       Dibujo en canvas: terreno, territorios, barcos, nombres
 │   ├── camera.js       Zoom y desplazamiento
 │   ├── input.js        Ratón, táctil y teclado
+│   ├── ritmo.js        Ritmo de dibujo: mide la pantalla (60, 90, 120 Hz…) y decide qué fotogramas se pintan con el límite elegido
+│   ├── pantalla-activa.js La pantalla no se apaga durante la partida (Screen Wake Lock)
 │   ├── ui.js           Interfaz de la partida: panel, construcción, diplomacia, avisos
 │   ├── home.js         Pantallas de inicio: navegación por páginas con historial, Competitivo, Crear partida, Multijugador, perfil y aspecto, tienda, progreso, ajustes y sala
 │   ├── ajustes.js      Ajustes: valores por defecto, preajustes de calidad gráfica y la descripción de cada opción
@@ -2522,6 +2575,10 @@ mientras se mejora el ayuntamiento: al volver, mismo turno, misma huella
 prueba comprueba que el filtro de órdenes de la red conoce todas las del motor
 (antes se perdían «mudar el ayuntamiento» y «activar lugar» en línea).
 
+`tests/ritmo.test.js` simula pantallas de 60, 90, 120 y 144 Hz con y sin
+límite y comprueba cuántos fotogramas se pintan; `tests/etiquetas.test.js`,
+que cada trozo grande de un país lleva o su nombre o su bandera.
+
 `tests/integridad.test.js` cubre lo que un cliente manipulado o un caso límite
 no puede romper: órdenes sin sus campos, valores que no son números, nombres
 heredados, la reserva de la capital frente a desembarcos y cercos, el número
@@ -2545,6 +2602,10 @@ Mediciones (no son tests; regeneran su informe en `docs/`):
   empaquetada en el puerto 8082; sale con código 1 si hay solapes).
 - `node herramientas/duracion.js` → `docs/duracion.md`: duración de partidas
   completas sin pantalla.
+- `node herramientas/referencia.cjs` → `docs/rendimiento-referencia.md`: la
+  misma partida siempre (semilla 7) en dos turnos fijos; simulación por turno
+  y dibujo por fotograma, en ordenador y en móvil con la CPU ×4 más lenta
+  (con el juego servido en el puerto 8093).
 - `node herramientas/aperturas.js` y `node herramientas/calibrar.js`, como
   antes.
 

@@ -21,6 +21,7 @@ export const SETTINGS_DEFAULTS = {
   minimapa: true,
   minimapaMovil: false, // en el móvil, plegado al empezar (se abre con el globo)
   estadisticas: true, // recuentos anónimos de cómo empiezan las partidas (telemetria.js)
+  pantallaActiva: true, // la pantalla no se apaga sola durante la partida (pantalla-activa.js)
   // Interfaz
   escalaUI: 1, // tamaño de los paneles de la partida
   // Sonido
@@ -88,7 +89,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda', 'camaraAuto', 'objetivos']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda', 'camaraAuto', 'objetivos', 'pantallaActiva']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);
@@ -114,7 +115,7 @@ export const SECTIONS = [
     items: [
       { key: 'calidad', type: 'presets', label: 'Calidad' },
       { key: 'resolucion', type: 'seg', label: 'Resolución del mapa', desc: 'Automática la baja sola si el equipo no llega a ~40 fps y la vuelve a subir si va sobrado.', options: [['auto', 'Automática'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']] },
-      { key: 'fpsMax', type: 'seg', label: 'Límite de fotogramas', desc: 'Con 30 fps el móvil gasta menos batería y se calienta menos. En el móvil, «Sin límite» llega como mucho a 60.', options: [[0, 'Sin límite'], [60, '60 fps'], [30, '30 fps']] },
+      { key: 'fpsMax', type: 'seg', label: 'Límite de fotogramas', desc: 'Con 30 fps el móvil gasta menos batería y se calienta menos. En el móvil, «Sin límite» sigue a la pantalla hasta 90 Hz; en las de 120 Hz o más pinta la mitad.', options: [[0, 'Sin límite'], [60, '60 fps'], [30, '30 fps']] },
       { key: 'efectosMapa', type: 'toggle', label: 'Animaciones del mapa', desc: 'Olas, brillos, estelas de los barcos, humo y el avance suave del territorio.' },
       { key: 'particulas', type: 'seg', label: 'Partículas', desc: 'Chispas de los frentes, humo y restos de las explosiones.', options: [['alta', 'Muchas'], ['normal', 'Normales'], ['baja', 'Pocas']] },
       { key: 'temblor', type: 'toggle', label: 'Temblor y destellos', desc: 'La cámara tiembla y la pantalla destella con las explosiones cercanas.' },
@@ -147,6 +148,7 @@ export const SECTIONS = [
       { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
       { key: 'objetivos', type: 'toggle', label: 'Objetivos', desc: 'Tarjeta 🎯 con el siguiente objetivo (funda el ayuntamiento, conquista una colonia, entra en el top 10…), que se tacha sola al cumplirlo.' },
       { key: 'infoAvanzada', type: 'toggle', label: 'Información avanzada siempre', desc: 'Las cifras detalladas de fichas y paneles a la vista. Si no, se ven manteniendo Mayús.' },
+      { key: 'pantallaActiva', type: 'toggle', label: 'Pantalla siempre encendida', desc: 'Durante la partida el móvil no atenúa ni bloquea la pantalla aunque pases un rato sin tocarla. Al acabar vuelve a lo normal.' },
       { key: 'minimapa', type: 'toggle', label: 'Minimapa', desc: 'El mapa pequeño de la esquina al empezar (se puede plegar en la partida).' },
       { key: 'estadisticas', type: 'toggle', label: 'Estadísticas anónimas', desc: 'Recuentos por día de cómo empiezan las partidas (salida, fundación, primera reserva, primera mejora y final), en tramos y sin tu nombre, cuenta ni dirección. Ayudan a equilibrar el juego. Si tu navegador pide «No rastrear», no se manda nada.' },
     ],

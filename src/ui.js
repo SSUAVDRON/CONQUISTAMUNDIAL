@@ -639,10 +639,13 @@ export class UI {
     // Su altura real, para que los avisos se coloquen encima cuando no caben al lado
     if (typeof ResizeObserver !== 'undefined') {
       const pie = $('pie-centro') || panel;
-      const root = document.documentElement.style;
+      // En #hud, que es donde se usan todas: escritas en la raíz, cada cambio
+      // obligaba a recalcular los estilos de la página entera (menús
+      // incluidos), y en un móvil eso son 14 ms por escritura frente a 8
+      const root = $('hud').style;
       // (solo si cambia: escribir lo mismo vuelve a medir y encadena avisos)
-      const setVar = (name, v) => {
-        if (root.getPropertyValue(name) !== v) root.setProperty(name, v);
+      const setVar = (name, v, st = root) => {
+        if (st.getPropertyValue(name) !== v) st.setProperty(name, v);
       };
       new ResizeObserver(() => setVar('--pj-alto', `${Math.round(pie.offsetHeight)}px`)).observe(pie);
       // Y la del banco (el minimapa va encima; en pantallas medianas, el pie a
@@ -664,8 +667,14 @@ export class UI {
         setVar('--dominio-alto', tall($('dominio')));
         setVar('--modo-alto', tall(!aviso.hidden && aviso.offsetHeight ? aviso : dock));
         setVar('--pista-alto', tall($('pista')));
-        setVar('--avisos-alto', tall($('avisos')));
+        // La altura de los avisos solo le sirve a la columna izquierda (su
+        // alto máximo) y cambia en cada fotograma mientras un aviso se pliega:
+        // se escribe allí, y solo el valor final
+        clearTimeout(avisosT);
+        avisosT = setTimeout(() => setVar('--avisos-alto', tall($('avisos')), izq), 140);
       };
+      const izq = $('columna-izquierda').style;
+      let avisosT = 0;
       const ro = new ResizeObserver(stack);
       for (const el of [$('dominio'), $('aviso'), $('pista'), $('avisos'), ficha]) if (el) ro.observe(el);
     }

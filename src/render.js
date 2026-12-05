@@ -1353,6 +1353,8 @@ export class Renderer {
         at[o] = i;
       }
     }
+    // (para _findExclaves: en qué trozo del país ha caído el nombre)
+    this._lbAt = at;
     this.labels = [];
     // El nombre no salta a su sitio nuevo: se desliza (ver _glideLabels)
     const old = (this._oldLabels ??= new Map());
@@ -1392,7 +1394,10 @@ export class Renderer {
    * lado de un río): llevan su bandera para saber de quién son. Sobre la
    * rejilla de los nombres (ya con la distancia a la frontera), tomando una
    * celda de cada 2×2: así es un recorrido rápido, en su propio fotograma.
-   * El trozo principal (donde va el nombre) no cuenta.
+   * El trozo donde va el nombre no cuenta. Ojo: el nombre va al punto más
+   * ancho del país, que no siempre está en el trozo más grande (una franja
+   * larga y estrecha frente a una isla redonda): antes se daba por hecho, y
+   * ese trozo grande se quedaba sin nombre ni bandera.
    */
   _findExclaves(W, H, F) {
     const out = [];
@@ -1446,18 +1451,29 @@ export class Renderer {
         if (ky > 0 && comp[k - W2] < 0 && own[fine - 2 * W] === o) (comp[k - W2] = id), (queue[tail++] = k - W2);
         if (ky < H2 - 1 && comp[k + W2] < 0 && own[fine + 2 * W] === o) (comp[k + W2] = id), (queue[tail++] = k + W2);
       }
-      id++;
       let list = pieces.get(o);
       if (!list) pieces.set(o, (list = []));
-      list.push([bestCell, bestD, size]);
+      list.push([bestCell, bestD, size, id]);
+      id++;
     }
+    const at = this._lbAt;
     for (const [o, list] of pieces) {
       if (list.length < 2) continue;
-      // El más grande lleva el nombre; los demás (como mucho 8, los mayores), su bandera
       list.sort((a, b) => b[2] - a[2]);
-      for (let i = 1; i < list.length && i <= 8; i++) {
-        const [cell, bd, size] = list[i];
-        if (size < 3 || bd < 2 || cell < 0) continue;
+      // El trozo del nombre: el de la celda donde cayó (si no se sabe, el mayor)
+      let named = list[0][3];
+      const cell = at && o < at.length ? at[o] : -1;
+      if (cell >= 0) {
+        const c = (((cell / W) | 0) >> 1) * W2 + ((cell % W) >> 1);
+        const cid = comp[c];
+        if (cid >= 0 && list.some((it) => it[3] === cid)) named = cid;
+      }
+      // Los demás (como mucho 8, los mayores), su bandera
+      let flags = 0;
+      for (let i = 0; i < list.length && flags < 8; i++) {
+        const [cell, bd, size, cid] = list[i];
+        if (cid === named || size < 3 || bd < 2 || cell < 0) continue;
+        flags++;
         out.push({ player: players[o], x: (cell % W) * F + F / 2, y: Math.floor(cell / W) * F + F / 2, r: bd * F });
       }
     }

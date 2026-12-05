@@ -30,7 +30,11 @@ export class Minimap {
     };
     canvas.addEventListener('pointerdown', (e) => {
       dragging = true;
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* puntero que ya no existe */
+      }
       jump(e, true);
       e.preventDefault();
     });

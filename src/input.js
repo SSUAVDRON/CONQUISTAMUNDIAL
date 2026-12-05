@@ -30,11 +30,29 @@ export class Input {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => this._key(e, true));
     window.addEventListener('keyup', (e) => this._key(e, false));
+    // Al cambiar de ventana o de pestaña con una tecla o el dedo puestos, el
+    // «soltar» no llega nunca: el mapa se quedaba deslizándose solo, o el
+    // siguiente toque se tomaba por un pellizco
+    window.addEventListener('blur', () => this.reset());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.reset();
+    });
     // La posición del lienzo solo cambia al girar o redimensionar: leerla en
     // cada movimiento del dedo obligaba al navegador a recalcular la página
     window.addEventListener('resize', () => {
       this._rect = null;
     });
+  }
+
+  /** Suelta todo lo que estuviera pulsado (teclas, dedos, clic mantenido) sin dar ninguna orden. */
+  reset() {
+    this.keys.clear();
+    clearTimeout(this.longPressTimer);
+    this._stopHold();
+    this.pointers.clear();
+    this.dragging = false;
+    this.pinchMid = null;
+    this.trail = null;
   }
 
   _pos(e) {
@@ -52,7 +70,12 @@ export class Input {
     // navegador del móvil aparece y desaparece sin que siempre llegue un resize)
     if (this.pointers.size === 0) this._rect = null;
     const [x, y] = this._pos(e);
-    this.canvas.setPointerCapture(e.pointerId);
+    // (el puntero puede haberse ido ya: sin la captura el gesto sigue valiendo)
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* puntero que ya no existe */
+    }
     const touch = e.pointerType !== 'mouse';
     this.pointers.set(e.pointerId, { x, y, sx: x, sy: y, button: e.button, shift: e.shiftKey, touch });
     if (this.pointers.size === 1) {
@@ -187,11 +210,19 @@ export class Input {
   }
 
   _key(e, down) {
+    // Soltar una tecla siempre cuenta (aunque el foco haya pasado a un campo)
+    if (!down) {
+      this.keys.delete(e.code);
+      return;
+    }
     const tag = e.target && e.target.tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    if (down) this.keys.add(e.code);
-    else this.keys.delete(e.code);
-    if (!down) return;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+    // Los atajos del navegador (Ctrl+C, Ctrl+D, Alt+←, ⌘+1…) no son órdenes del juego
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    this.keys.add(e.code);
+    // Tecla mantenida: el desplazamiento ya va por `keys` y el zoom sí se
+    // repite; lo demás (porcentaje, centrar, construir, Esc), una sola vez
+    if (e.repeat && !/^(Equal|Minus|NumpadAdd|NumpadSubtract)$/.test(e.code)) return;
     if (/^Digit[0-9]$/.test(e.code)) {
       const d = Number(e.code.slice(5));
       this.h.onRatio?.(d === 0 ? 1 : d / 10);

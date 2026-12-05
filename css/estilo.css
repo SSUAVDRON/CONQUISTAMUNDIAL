@@ -3,6 +3,10 @@
    antiguos (--acento, --oro, --oro-claro, --texto-suave, --bien…) quedan
    como alias de estos. */
 :root {
+  /* Alto visible de verdad: en el móvil, 100vh mide la pantalla con la barra
+     del navegador escondida, y con la barra a la vista los paneles altos se
+     salían por abajo. Donde existe, 100dvh sigue a la barra. */
+  --alto-visible: 100vh;
   /* Dorados, de claro a oscuro */
   --oro-100: #fff3cf;
   --oro-200: #ffe3a1;
@@ -84,6 +88,10 @@ html, body {
   display: block;
   touch-action: none;
   cursor: crosshair;
+}
+
+@supports (height: 100dvh) {
+  :root { --alto-visible: 100dvh; }
 }
 
 [hidden] { display: none !important; }
@@ -1211,7 +1219,7 @@ select option:checked { background-color: #2a3550; color: #fff; }
   flex-direction: column;
   gap: 8px;
   z-index: 5;
-  max-height: calc(100vh - var(--pj-alto, 120px) - 44px);
+  max-height: calc(var(--alto-visible) - var(--pj-alto, 120px) - 44px);
   pointer-events: none;
 }
 #columna-izquierda > * { pointer-events: auto; }
@@ -1889,7 +1897,7 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
   left: 50%;
   transform: translateX(-50%);
   width: min(760px, calc(100vw - 24px));
-  max-height: calc(100vh - var(--pj-alto, 120px) - 100px);
+  max-height: calc(var(--alto-visible) - var(--pj-alto, 120px) - 100px);
   overflow: auto;
   padding: 10px 14px 14px;
   z-index: 8;
@@ -1930,7 +1938,7 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
 .pd-tec.marcha { border-color: var(--acento); opacity: 1; }
 .pd-nivel { font-size: 9.5px !important; font-weight: 800 !important; letter-spacing: 0.08em; text-transform: uppercase; }
 @media (max-width: 720px), (max-height: 500px) and (orientation: landscape) {
-  #panel-desarrollo { top: calc(52px + env(safe-area-inset-top, 0px)); width: calc(100vw - 12px); max-height: calc(100vh - var(--pj-alto, 160px) - 70px); padding: 8px 10px 10px; }
+  #panel-desarrollo { top: calc(52px + env(safe-area-inset-top, 0px)); width: calc(100vw - 12px); max-height: calc(var(--alto-visible) - var(--pj-alto, 160px) - 70px); padding: 8px 10px 10px; }
   .pd-specs, .pd-ramas { grid-template-columns: 1fr; }
 }
 
@@ -2003,7 +2011,7 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
    el minimapa encima); los edificios en una barra abajo en el centro y los
    avisos abajo a la derecha. En el móvil, todo sigue en el panel de abajo. */
 #lista-clasificacion .oro, .lb-cab { display: none; }
-#hud.escritorio #columna-izquierda { width: 330px; max-height: calc(100vh - var(--pj-alto, 260px) - var(--mm-alto, 0px) - 60px); }
+#hud.escritorio #columna-izquierda { width: 330px; max-height: calc(var(--alto-visible) - var(--pj-alto, 260px) - var(--mm-alto, 0px) - 60px); }
 #hud.escritorio .lb-cab {
   display: grid;
   grid-template-columns: 18px 15px 1fr 46px 46px 46px;
@@ -4818,9 +4826,9 @@ body.sin-animaciones .arranque *, body.sin-animaciones #inicio.entrada * { anima
 .ficha-mejorar:active:not(:disabled) { transform: scale(0.98); }
 .ficha-mejorar:disabled { cursor: default; color: #c9d0db; background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.12); box-shadow: none; }
 .ficha-cerrar { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: var(--texto-suave); font: 700 15px/1 system-ui, sans-serif; cursor: pointer; }
-.ficha.ficha-hoja { width: 330px; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ficha.ficha-hoja { width: 330px; max-height: calc(var(--alto-visible) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .ficha.ficha-hoja .ficha-cab { padding-right: 26px; }
-.ficha { max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; }
+.ficha { max-height: calc(var(--alto-visible) - 16px); overflow-y: auto; scrollbar-width: thin; }
 #hud.escritorio .ficha.ficha-hoja { pointer-events: auto; }
 .ficha.ficha-hoja .ficha-mejorar { margin-top: 9px; }
 /* (doc-2.4) Ficha de un edificio tuyo tocado en el mapa: se puede pulsar también en el ordenador */
@@ -5335,7 +5343,7 @@ body #hud.hud3 #barra-superior #btn-rendirse:hover { background: rgba(229, 56, 5
 #hud.fase-despliegue #btn-rendirse, #hud.sin-rendirse #btn-rendirse { display: none !important; }
 
 /* ---------- Columnas: todo empieza bajo la barra ---------- */
-body #hud.hud3 #columna-izquierda { top: calc(var(--hud-top) + 8px); left: calc(8px + env(safe-area-inset-left, 0px)); width: 236px; max-height: calc(100vh - var(--hud-top) - var(--banco-alto, 0px) - 200px); }
+body #hud.hud3 #columna-izquierda { top: calc(var(--hud-top) + 8px); left: calc(8px + env(safe-area-inset-left, 0px)); width: 236px; max-height: calc(var(--alto-visible) - var(--hud-top) - var(--banco-alto, 0px) - 200px); }
 body #hud.hud3 #columna-derecha { top: calc(var(--hud-top) + 8px); right: calc(8px + env(safe-area-inset-right, 0px)); }
 body #hud.hud3 .despliegue { top: calc(var(--hud-top) + 10px); bottom: auto; }
 body #hud.hud3 #aviso { top: calc(var(--hud-top) + 12px); }
@@ -5467,7 +5475,7 @@ html.info-avanzada body #hud.hud3 .tip-mas { display: none; }
   /* Sonido, desarrollo y tu nación: columna a la derecha, bajo la barra */
   #hud.hud3 .bs-acciones { position: absolute; top: calc(100% + 8px); right: calc(8px + env(safe-area-inset-right, 0px)); flex-direction: column; gap: 6px; }
   body #hud.hud3 .bs-acciones button { width: 38px; height: 38px; border-radius: 11px; padding: 0; background: rgba(12, 16, 28, 0.92); border: 1px solid rgba(180, 138, 58, 0.45); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4); }
-  body #hud.hud3 #columna-izquierda { width: 168px; max-height: calc(100vh - var(--hud-top) - var(--pj-alto, 120px) - 160px); }
+  body #hud.hud3 #columna-izquierda { width: 168px; max-height: calc(var(--alto-visible) - var(--hud-top) - var(--pj-alto, 120px) - 160px); }
   body #hud#hud.hud3.h-lb-ampliada #columna-izquierda, html.info-avanzada body #hud.hud3 #columna-izquierda { width: min(300px, calc(100vw - 60px)); }
   body #hud.hud3 #lista-clasificacion li { grid-template-columns: 14px 14px minmax(0, 1fr) 42px; font-size: 11.5px; }
   #hud.hud3 .dato-lider { display: none; }
@@ -5494,7 +5502,7 @@ html.info-avanzada body #hud.hud3 .tip-mas { display: none; }
   #hud.hud3 .cifra-pob { grid-template-rows: auto auto; }
   #hud.hud3 .cifra-pob .bs-ic, #hud.hud3 .bs-ic { grid-row: 1 / 3; }
   body #hud.hud3 #barra-superior button { height: 28px; }
-  body #hud.hud3 #columna-izquierda { width: 180px; max-height: calc(100vh - var(--hud-top) - 70px); }
+  body #hud.hud3 #columna-izquierda { width: 180px; max-height: calc(var(--alto-visible) - var(--hud-top) - 70px); }
   body #hud.hud3 #pie-centro { width: min(520px, calc(100vw - 2 * 200px)); bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   body #hud.hud3 #pie-centro #panel-jugador { padding: 4px 8px 5px; }
   body #hud.hud3 #panel-jugador .ratio-titulo { font-size: 0; gap: 0; }
@@ -7973,7 +7981,7 @@ html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid v
 /* La ficha: encima del ayuntamiento en el ordenador; panel inferior en el móvil */
 #hud .reserva {
   position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 10px;
-  width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - var(--hud-top, 60px) - 24px); overflow: auto; overscroll-behavior: contain;
+  width: 360px; max-width: calc(100vw - 24px); max-height: calc(var(--alto-visible) - var(--hud-top, 60px) - 24px); overflow: auto; overscroll-behavior: contain;
   left: calc(16px + env(safe-area-inset-left, 0px)); bottom: calc(16px + var(--banco-alto, 220px) + 12px + env(safe-area-inset-bottom, 0px));
   padding: 14px 16px 16px; border-radius: 16px; border: 1px solid var(--hud-filete, rgba(214, 170, 80, 0.5));
   background: linear-gradient(180deg, rgba(24, 31, 52, 0.98), rgba(10, 14, 26, 0.98)); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 236, 190, 0.07);
@@ -8040,7 +8048,7 @@ html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid v
 @media (max-width: 720px), (max-height: 500px) {
   #hud .reserva {
     left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); width: auto; max-width: none;
-    bottom: calc(6px + env(safe-area-inset-bottom, 0px)); max-height: min(62vh, calc(100vh - var(--hud-top, 56px) - 16px));
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px)); max-height: min(62vh, calc(var(--alto-visible) - var(--hud-top, 56px) - 16px));
     padding: 8px 14px 14px; gap: 9px; border-radius: 18px 18px 14px 14px;
   }
   #hud .reserva.entra { animation: reservaSube 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -8051,7 +8059,7 @@ html body #hud.hud3 .cifra-pob.abre-reserva:focus-visible { outline: 2px solid v
   .reserva .rs-cerrar { width: 44px; height: 44px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-  #hud .reserva { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); width: min(380px, 60vw); max-height: calc(100vh - 16px); bottom: 8px; }
+  #hud .reserva { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); width: min(380px, 60vw); max-height: calc(var(--alto-visible) - 16px); bottom: 8px; }
 }
 @keyframes reservaSube { from { transform: translateY(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
@@ -8221,7 +8229,7 @@ body.arrancando #inicio { visibility: hidden; }
    herramientas/revisar-hud.cjs lo comprueba en varias pantallas.
    ===================================================================== */
 /* Ordenador: la columna de la izquierda llega hasta el ayuntamiento (antes se cortaba antes de tiempo en 1366×768) */
-html body #hud.hud3.escritorio #columna-izquierda { max-height: calc(100vh - var(--hud-top) - var(--banco-alto, 240px) - 46px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+html body #hud.hud3.escritorio #columna-izquierda { max-height: calc(var(--alto-visible) - var(--hud-top) - var(--banco-alto, 240px) - 46px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* Ordenador: el aviso central, bajo el cartel del dominio */
 html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(--dominio-alto, 80px)); }
 /* Móvil en vertical */
@@ -8237,7 +8245,7 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   html body #hud.hud3 #columna-derecha #avisos { position: fixed; top: auto; left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(var(--pila) + var(--dominio-alto, 0px) + var(--modo-alto, 0px) + var(--pista-alto, 0px)); width: min(280px, calc(100vw - 16px)); transition: bottom 0.2s ease; }
   html body #hud.hud3.fase-despliegue #columna-derecha #avisos { display: none; }
   /* La columna de la izquierda acaba encima de la pila */
-  html body #hud.hud3 #columna-izquierda { max-height: calc(100vh - var(--hud-top) - var(--pila) - var(--dominio-alto, 0px) - var(--modo-alto, 0px) - var(--pista-alto, 0px) - var(--avisos-alto, 0px) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  html body #hud.hud3 #columna-izquierda { max-height: calc(var(--alto-visible) - var(--hud-top) - var(--pila) - var(--dominio-alto, 0px) - var(--modo-alto, 0px) - var(--pista-alto, 0px) - var(--avisos-alto, 0px) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 }
 @media (max-width: 720px) and (min-height: 501px) and (max-height: 759px) {
   /* Pantallas bajas: solo el último aviso */
@@ -8258,7 +8266,7 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
 
   html body #hud.hud3 #pie-centro { bottom: calc(6px + env(safe-area-inset-bottom, 0px)); max-width: 620px; }
   /* La columna de la izquierda acaba encima del ayuntamiento */
-  html body #hud.hud3 #columna-izquierda { max-height: calc(100vh - var(--hud-top) - var(--banco-alto, 0px) - 30px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  html body #hud.hud3 #columna-izquierda { max-height: calc(var(--alto-visible) - var(--hud-top) - var(--banco-alto, 0px) - 30px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   /* Los avisos, arriba a la derecha sin tapar los botones del mapa */
   html body #hud.hud3 #columna-derecha { right: var(--der); }
 }
@@ -8275,7 +8283,7 @@ html body #hud.hud3.con-dominio #aviso { top: calc(var(--hud-top) + 10px + var(-
   html body #hud.hud3:not(.escritorio) { --izq: calc(8px + env(safe-area-inset-left, 0px)); --der: calc(60px + env(safe-area-inset-right, 0px)); --der-pie: calc(8px + env(safe-area-inset-right, 0px)); --pila: calc(var(--pj-alto, 90px) + 18px + env(safe-area-inset-bottom, 0px)); }
   html body #hud#hud.hud3:not(.escritorio).h-banco { --izq: calc(18px + var(--banco-w, 292px) + env(safe-area-inset-left, 0px)); }
   html body #hud.hud3:not(.escritorio) #pie-centro { max-width: 640px; }
-  html body #hud.hud3:not(.escritorio) #columna-izquierda { max-height: calc(100vh - var(--hud-top) - var(--banco-alto, 0px) - var(--mm-alto, 0px) - 40px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  html body #hud.hud3:not(.escritorio) #columna-izquierda { max-height: calc(var(--alto-visible) - var(--hud-top) - var(--banco-alto, 0px) - var(--mm-alto, 0px) - 40px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 }
 @media (max-height: 500px) and (orientation: landscape), (min-width: 721px) and (max-width: 1239px) and (min-height: 501px) {
   html body #hud.hud3:not(.escritorio) #pie-centro { left: var(--izq); right: var(--der-pie); width: auto; margin: 0 auto; transform: none; }
