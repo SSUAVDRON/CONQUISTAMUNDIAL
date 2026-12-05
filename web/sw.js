@@ -18,23 +18,46 @@
 //    SITIO: la raíz y …/prueba/ comparten origen, y cada una borraba las de
 //    la otra.
 
-const BUILD = "ce52a02 2026-12-05 03:30 UTC";
-const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png"];
+const BUILD = "0c5537b 2026-12-05 03:53 UTC";
+const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-89a87bc9f600.js"];
 const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
 const PREFIX = `trinchera@${SCOPE.pathname}@`;
 const CACHE = PREFIX + BUILD;
-const HASHED = /^(mapas|mini|icono)-[a-z0-9-]+\.(json|png)$/;
+const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[0-9a-f]+\.js)$/;
 // Lo que se guarda al instalar, por su ruta
 const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
 // Lo que se espera a la red al abrir la página si ya hay una copia guardada
 const ESPERA_RED_MS = 4000;
 
+/**
+ * Lo que lleva su huella en el nombre no cambia nunca: si la versión anterior
+ * ya lo guardó, se copia de su caché en vez de bajarlo otra vez (el mapa del
+ * mundo y el arte son casi todo el peso de una actualización).
+ */
+async function copiaAnterior(href) {
+  for (const k of await caches.keys()) {
+    if (!k.startsWith(PREFIX) || k === CACHE) continue;
+    const hit = await (await caches.open(k)).match(href);
+    if (hit && hit.ok) return hit;
+  }
+  return null;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(new URL(u, SCOPE), { cache: 'reload' }))))
+      .then(async (cache) => {
+        const bajar = [];
+        for (const u of PRECACHE) {
+          const url = new URL(u, SCOPE);
+          const anterior = HASHED.test(url.pathname.slice(SCOPE.pathname.length)) ? await copiaAnterior(url.href) : null;
+          if (anterior) await cache.put(url.href, anterior.clone());
+          else bajar.push(new Request(url, { cache: 'reload' }));
+        }
+        await cache.addAll(bajar);
+      })
       .then(() => self.skipWaiting()),
   );
 });
