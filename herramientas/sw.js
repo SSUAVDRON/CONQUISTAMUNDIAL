@@ -24,7 +24,7 @@ const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
 const PREFIX = `trinchera@${SCOPE.pathname}@`;
 const CACHE = PREFIX + BUILD;
-const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[a-z0-9]+\.js)$/;
+const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[0-9a-f]+\.js)$/;
 // Lo que se guarda al instalar, por su ruta
 const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
 // Lo que se espera a la red al abrir la página si ya hay una copia guardada

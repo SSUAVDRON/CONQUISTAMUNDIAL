@@ -32,10 +32,10 @@ test('.htaccess: /api/ es la copia publicada (web/api/) si existe; y el script l
 test('el arte con huella (arte-<huella>.js): la raíz lo sirve desde web/, se guarda un año y el script lo publica y comprueba', () => {
   const ht = readFileSync(join(ROOT, '.htaccess'), 'utf8');
   const regla = ht.split('\n').find((l) => l.includes('RewriteRule') && l.includes('mapas-') && l.includes('web/$1'));
-  assert.ok(regla && regla.includes('(arte-[a-z0-9]+\\.js)'), regla);
+  assert.ok(regla && regla.includes('(arte-[0-9a-f]+\\.js)'), regla);
   // La regla de «un año» va DESPUÉS de la de «comprobar siempre» de los .js: gana la última
   const siempre = ht.indexOf('<FilesMatch "\\.(html|js|css|webmanifest)$">');
-  const anio = ht.indexOf('arte-[a-z0-9]+\\.js)$">');
+  const anio = ht.indexOf('arte-[0-9a-f]+\\.js)$">');
   assert.ok(siempre > 0 && anio > siempre, 'orden de las reglas de caché');
   assert.match(ht.slice(anio, anio + 120), /max-age=31536000, immutable/);
   const sh = readFileSync(join(ROOT, 'herramientas', 'hostinger.sh'), 'utf8');
@@ -44,7 +44,15 @@ test('el arte con huella (arte-<huella>.js): la raíz lo sirve desde web/, se gu
   assert.match(sh, /rm -f prueba\/index\.html [^\n]*prueba\/arte-\*\.js/);
   assert.match(sh, /rm -f web\/index\.html [^\n]*web\/arte-\*\.js/);
   // Y lo que la página pide tiene que estar: el script lo comprueba antes de subir
-  assert.match(sh, /grep -oE '[^']*arte-\[a-z0-9\]\*\\\.js[^']*' "\$CARPETA\/index\.html"/);
+  assert.match(sh, /grep -oE '[^']*arte-\[0-9a-f\]\{12\}\\\.js[^']*' "\$CARPETA\/index\.html"/);
+});
+
+test('la comprobación del script solo toma por archivo de arte el que lo es (en la página hay otros «arte-….js»)', () => {
+  const sh = readFileSync(join(ROOT, 'herramientas', 'hostinger.sh'), 'utf8');
+  const patron = sh.match(/grep -oE '([^']+)' "\$CARPETA\/index\.html"/)[1];
+  const re = new RegExp(patron, 'g');
+  const pagina = '<script src="arte-89a87bc9f600.js"></script> // ver arte-grupos.js y arte-rangos.js · mapas-mundo-c9d36ef6b5f3.json icono-192-914a99a595.png';
+  assert.deepEqual(pagina.match(re), ['arte-89a87bc9f600.js', 'mapas-mundo-c9d36ef6b5f3.json', 'icono-192-914a99a595.png']);
 });
 
 test('cada copia de la API dice cuál es, y la de web/ escribe enlaces a la raíz (la de prueba, a …/prueba/)', { skip }, async () => {

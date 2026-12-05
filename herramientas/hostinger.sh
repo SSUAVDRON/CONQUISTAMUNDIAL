@@ -71,8 +71,10 @@ else
   CARPETA=web
 fi
 
-# Comprobación: están todos los mapas, miniaturas e iconos que pide index.html
-for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png|arte-[a-z0-9]*\.js)' "$CARPETA/index.html" | sort -u); do
+# Comprobación: están todos los mapas, miniaturas e iconos que pide index.html,
+# y el archivo del arte (su nombre es «arte-» y 12 cifras de huella: dentro de
+# la página hay otros textos que empiezan igual, como nombres de módulos)
+for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png|arte-[0-9a-f]{12}\.js)' "$CARPETA/index.html" | sort -u); do
   if [ ! -f "$CARPETA/$f" ]; then
     echo "Falta $CARPETA/$f, que pide index.html." >&2
     exit 1
