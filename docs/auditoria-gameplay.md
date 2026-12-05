@@ -197,7 +197,7 @@ Pendiente entero, y a propósito: el documento lo deja para después de P0 y P1 
 - **El dato que más importa: con una CPU así, la partida va más lenta que el reloj.** 83 % de mediana, y 41–50 % en los dos primeros minutos de cada partida mundial, cuando unas 390 naciones y colonias se expanden a la vez (cada turno cuesta más de lo que cabe en un fotograma y el juego frena en vez de acumular retraso). Hacia el final vuelve al 99 %. En un equipo así, una partida de 12 minutos dura unos 15: justo lo que no quieres. Si pasa en el Redmi, lo que hay que abaratar es la simulación del arranque, no el dibujo.
 - **Para comprobarlo sin cronómetro**, el «Contador de fps» de Ajustes ahora lo dice: si la partida va por debajo del 90 % de su ritmo, pone «juego al N %» debajo de los fps (`GamePace` en `src/ritmo.js`; solo lee, no toca la simulación; en línea no sale, ahí el ritmo lo marca la red). Probado en el navegador: con la CPU frenada sale «24 fps / juego al 43 %»; en el ordenador, solo «60 fps».
 - **Edificios de verdad:** en todo el mundo llega a haber unos 310 a la vez (y hasta 87 barcos). Los volúmenes de 500, 1.000 y 5.000 del documento no se dan en una partida rápida mundial.
-- **Por vigilar:** la página pasa de unos 5.000 nodos en la primera partida a unos 6.000–6.300 en las siguientes (salta tras la primera pantalla de fin y luego se queda ahí: en el ordenador la tercera partida suma unos 130 más, en el móvil baja 200). No crece sin tope, pero no he mirado qué se queda montado.
+- **Nodos de la página: no es una fuga.** Pasa de unos 5.000 en la primera partida a unos 6.000–6.300 en las siguientes. Mirado aparte (tres partidas cortas seguidas, contando por zonas): lo que sube tras la primera es el menú, que se rellena con lo de la partida jugada (unos 500), la pantalla de fin, que se queda rellena hasta la siguiente (unos 200 con una partida corta, más con una entera) y el HUD (unos 120). De la segunda a la tercera, 21 nodos más en el menú y nada en el resto.
 
 ### Especificación 07 · Retención (P2)
 
@@ -211,7 +211,6 @@ Resueltas con la opción recomendada (te las conté al empezar las entregas): 1 
 
 - Nada de esto se ha visto en un teléfono de verdad: todo es navegador emulado (móvil vertical y apaisado, y ordenador).
 - Si en el Redmi la partida va más lenta que el reloj al empezar una partida mundial (el contador de fps lo dice).
-- Qué nodos de la página se quedan montados tras la primera pantalla de fin.
 - La ficha de nación en tableta.
 - El coste de dibujo de las etiquetas y de la vista previa de un lote en un móvil real.
 - El estancamiento y el oro parado con personas.
