@@ -10398,6 +10398,38 @@ button.cp-am-nombre { cursor: pointer; }
 /* Las ventanas de Competitivo (historial, ligas y la guía de los PL) */
 .cp-vn:not([hidden]) { display: flex; flex-direction: column; gap: 14px; }
 .cp-vn .cp-grafica { margin-top: 0; }
+.cp-vn [hidden] { display: none !important; }
+
+/* El historial: su cola (heredada de la página, con el selector a la vista), la temporada y el resultado (C4) */
+.cp-hist-colas { align-self: flex-start; width: min(100%, 340px); }
+.cp-hist-colas button { min-height: 40px; }
+.cp-hist-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.cp-hist-temp { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--texto-2); font-size: 13px; }
+.cp-hist-temp select { min-height: 40px; max-width: 100%; }
+.cp-hist-res { display: flex; flex-wrap: wrap; gap: 6px; }
+.cp-hist-res button { min-height: 36px; padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); color: var(--texto-2); font-size: 13px; font-weight: 600; }
+.cp-hist-res button[aria-checked="true"] { border-color: rgba(242, 179, 61, 0.55); background: rgba(242, 179, 61, 0.2); color: var(--texto); }
+.cp-hist-cuenta { margin: 0; color: var(--texto-3); font-size: 12.5px; }
+.cp-hist-cuenta:empty { display: none; }
+.cp-hist-mas { align-self: center; min-height: 44px; padding-inline: 22px; }
+.cp-vn .cp-res small { overflow-wrap: anywhere; }
+.cp-partida.colocacion .cp-delta, .cp-partida.anulada .cp-delta { font-weight: 600; color: var(--texto-2); }
+
+/* La tabla de rangos completa: su cola, tu puesto, el buscador y la cuenta (C4) */
+.tabla-colas { align-self: flex-start; width: min(100%, 340px); }
+.tabla-colas button { min-height: 40px; }
+.tabla-colas .cp-beta { margin-left: 6px; }
+.ry-textos .ry-puesto { margin-top: 2px; color: var(--oro-claro); font-weight: 700; }
+.tabla-herr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tabla-buscar { flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--panel-borde); background: rgba(255, 255, 255, 0.05); }
+.tabla-buscar::placeholder { color: var(--texto-3); }
+.tabla-ir { min-height: 44px; white-space: nowrap; }
+.tabla-cuenta { margin: 0; color: var(--texto-3); font-size: 12.5px; }
+.tabla th.num { text-align: right; }
+.tabla th small { font-size: inherit; font-weight: 500; letter-spacing: 0; text-transform: none; }
+@media (pointer: coarse) {
+  .cp-hist-colas button, .tabla-colas button, .cp-hist-temp select, .cp-hist-res button { min-height: 44px; }
+}
 
 /* Portátiles bajos (1366 × 768): la escuadra se encoge para que «Buscar partida» quede a la vista sin desplazarse */
 @media (min-width: 1241px) and (max-height: 800px) {
@@ -10454,4 +10486,50 @@ button.cp-am-nombre { cursor: pointer; }
   .cp-pista-liga { gap: 6px; }
   .cp-premio-caja { grid-template-columns: 38px minmax(0, 1fr); }
   .cp-premio-monedas { grid-column: 2; }
+}
+
+/* Controles táctiles (C4). En pantallas táctiles, lo que se pulsa en Competitivo, su historial, la tabla de rangos
+   y el final de la partida mide al menos 44 × 44 px. Los botones sueltos crecen; los pequeños que van dentro de una
+   cabecera (el «?», «Ver completa», volver, cerrar…) amplían solo la zona que se toca, sin moverse de su sitio. */
+:where(.volver, .vn-cerrar, .cp-info, .cp-ficha-ver, .cp-presumir) { position: relative; }
+@media (pointer: coarse) {
+  #inicio .cp-colas button, #inicio .cp-atajo, #inicio .cp-am-pestanas button, #inicio .cp-am-enlace, #inicio .sub-pestanas button, #inicio .rango-yo .principal, #inicio .celda-boton { min-height: 44px; }
+  #inicio .volver::after, #inicio .vn-cerrar::after, #inicio .cp-info::after, #inicio .cp-ficha-ver::after, #inicio .cp-presumir::after { content: ""; position: absolute; }
+  #inicio .volver::after { inset: -3px; }
+  #inicio .vn-cerrar::after { inset: -2px; }
+  #inicio .cp-info::after { inset: -12px; }
+  #inicio .cp-ficha-ver::after { inset: -9px -4px; }
+  #inicio .cp-presumir::after { inset: -7px 0; }
+}
+@media (pointer: coarse) and (min-height: 500px) {
+  #fin .fin-botones > button { min-width: 44px; min-height: 44px; }
+}
+/* El final de una clasificatoria lleva un botón más («Ver historial»): en el móvil, en una fila con los demás no
+   cabía (a 320 px el texto se salía de los botones). Arriba los secundarios; abajo, a todo el ancho, «Buscar otra partida». */
+@media (max-width: 480px) {
+  #fin .fin-botones.con-historial { flex-wrap: wrap; }
+  #fin .fin-botones.con-historial > #fin-historial { flex: 1 1 auto; white-space: nowrap; }
+  #fin .fin-botones.con-historial > #fin-menu { flex: 1 1 auto; }
+  #fin .fin-botones.con-historial > .principal { flex: 1 1 100%; }
+}
+/* La tabla de rangos en el móvil: cabe entera (sin desplazarla de lado) y las cifras del historial van de dos en dos */
+.tabla-rangos .th-corto { text-decoration: none; }
+.tabla-leyenda { margin: 0; color: var(--texto-3); font-size: 12px; }
+@media (min-width: 521px) { .tabla-rangos .th-corto, .tabla-leyenda { display: none; } }
+@media (max-width: 520px) {
+  .tabla-rangos th, .tabla-rangos td { padding-left: 4px; padding-right: 4px; }
+  .tabla-rangos th { letter-spacing: 0.02em; }
+  .tabla-rangos th small, .tabla-rangos .th-largo { display: none; }
+  .tabla-rangos .celda-nacion { max-width: 31vw; }
+  .tabla-rangos .celda-nacion span { min-width: 0; }
+  .tabla-rangos .celda-nacion strong, .tabla-rangos .celda-nacion small { overflow: hidden; text-overflow: ellipsis; }
+  .tabla-rangos .celda-rango { gap: 4px; font-size: 12.5px; }
+}
+/* (a 320 px la columna de partidas no cabe: se quedan el puesto, la nación, la liga y los PL) */
+@media (max-width: 360px) {
+  .tabla-rangos .col-partidas, .tabla-leyenda .col-partidas { display: none; }
+}
+@media (max-width: 720px) {
+  .cp-vn .cp-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-vn .cp-cifras > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

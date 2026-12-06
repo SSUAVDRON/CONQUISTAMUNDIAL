@@ -45,7 +45,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
-import { LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, queueBoard, queueGame, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
+import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, ownPosition, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
@@ -233,6 +233,9 @@ function resultClass(h) {
   return h.delta < 0 ? 'derrota' : 'neutra';
 }
 
+/** Partidas que enseña el historial de Competitivo de una vez («Ver más» añade otras tantas). */
+const HISTORY_PAGE = 15;
+
 /** «hace 5 min», «hace 3 h», «hace 2 días». */
 function haceTiempo(t) {
   const m = Math.round((Date.now() - t) / 60000);
@@ -293,7 +296,7 @@ function plChart(pts, id) {
       <polygon points="${x(0)},${H} ${line} ${x(pts.length - 1)},${H}" fill="url(#cp-relleno-${id})"/>
       <polyline points="${line}" fill="none" stroke="#f2b33d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
   const dif = pts[pts.length - 1] - pts[0];
-  return [el('div', { class: 'cp-curva-cab' }, el('small', { text: 'Tus puntos' }), el('small', { class: dif >= 0 ? 'sube' : 'baja', text: `${dif >= 0 ? '+' : '−'}${Math.abs(dif)} en ${pts.length - 1} partidas` })), svg];
+  return [el('div', { class: 'cp-curva-cab' }, el('small', { text: 'Tus puntos' }), el('small', { class: dif >= 0 ? 'sube' : 'baja', text: `${dif >= 0 ? '+' : '−'}${Math.abs(dif)} en ${pts.length - 1} partida${pts.length === 2 ? '' : 's'}` })), svg];
 }
 
 /**
@@ -1037,6 +1040,8 @@ export class Home {
     this.progreso = new ProgresoUI(this);
     this.view = 'jugar';
     this.table = 'rangos';
+    this.rankQueue = 'ia'; // la cola de la tabla de rangos completa
+    this._rankSearch = '';
     this.ladder = { available: false, rows: [], error: '', myId: null, source: '' };
     this.global = { available: false, rows: [], error: '', stale: false, myId: null };
     this.rooms = [];
@@ -1269,6 +1274,26 @@ export class Home {
     $('cp-con-amigos').addEventListener('click', () => this._openInvite());
     // Lo que se consulta de vez en cuando se abre en una ventana: el historial, las ligas con sus premios y la guía de los PL
     $('cp-ver-historial').addEventListener('click', () => this._openCp('historial'));
+    // La ventana del historial: su cola (la hereda de la página), la temporada y el resultado
+    this._hist = { cola: 'ia', temporada: '', resultado: 'todas', n: HISTORY_PAGE };
+    const histTo = (patch) => {
+      Object.assign(this._hist, { n: HISTORY_PAGE }, patch);
+      this._renderHistoryWindow();
+    };
+    segmented($('cp-hist-colas'), [['ia', 'Contra la IA'], ['sala', 'En línea']], 'ia', (v) => histTo({ cola: v, temporada: '', resultado: 'todas' }));
+    segmented($('cp-hist-res'), HISTORY_RESULTS.map((f) => [f.id, f.label]), 'todas', (v) => histTo({ resultado: v }));
+    $('cp-hist-temporada').addEventListener('change', (e) => histTo({ temporada: e.target.value }));
+    $('cp-hist-mas').addEventListener('click', () => {
+      this._hist.n += HISTORY_PAGE;
+      this._renderHistoryWindow();
+    });
+    // «Ver completa»: la tabla de rangos de la cola que estás mirando
+    $('cp-top-ver')?.addEventListener('click', () => {
+      this.rankQueue = this.queue;
+      this._rankSearch = '';
+      this.table = 'rangos';
+      if (this.view === 'clasificacion') this.renderTable();
+    });
     $('cp-ver-ligas').addEventListener('click', () => this._openCp('ligas'));
     $('cp-ver-pl').addEventListener('click', () => this._openCp('guia'));
     for (const btn of document.querySelectorAll('[data-cp-ventana]')) btn.addEventListener('click', () => this._openCp(btn.dataset.cpVentana));
@@ -2876,7 +2901,10 @@ export class Home {
     if (!r) return;
     const cola = this.queue === 'sala' ? 'en línea' : 'contra la IA';
     const w = {
-      historial: { panel: 'cp-historial', titulo: 'Historial', sub: `Tus clasificatorias ${cola}`, pintar: () => (this._renderSeasonStats(r), this._renderRankedHistory(r)) },
+      historial: { panel: 'cp-historial', titulo: 'Historial', sub: 'Tus clasificatorias, por cola y temporada', pintar: () => {
+        Object.assign(this._hist, { cola: this.queue, temporada: '', resultado: 'todas', n: HISTORY_PAGE });
+        this._renderHistoryWindow();
+      } },
       ligas: { panel: 'cp-ligas', titulo: 'Ligas y recompensas', sub: seasonName(r.temporada), ancha: true, pintar: () => (this._renderLeagues(r), this._renderRewards(r)) },
       guia: { panel: 'cp-guia', titulo: 'Cómo funcionan los PL', sub: `Cola ${cola}`, ancha: true, pintar: () => renderPlGuide(r, this.queue) },
     }[name];
@@ -3501,29 +3529,76 @@ export class Home {
     $('cp-grafica').replaceChildren(...(pts.length >= 2 ? plChart(pts, 'ventana') : [el('p', { class: 'nota', text: 'Juega un par de clasificatorias para ver cómo evolucionan tus puntos.' })]));
   }
 
-  /** Historial de clasificatorias: franja de color por resultado, puesto, cola y ±PL. */
-  _renderRankedHistory(r) {
-    const hist = (r.historial || []).slice(0, 10);
+  /**
+   * La ventana del historial: las clasificatorias de UNA cola (la de la
+   * página al abrirla; se cambia con su selector, sin cambiar la de la
+   * página), filtradas por temporada y por resultado. Con la temporada de
+   * ahora, sus cifras y la curva de tus puntos; con una anterior, cómo acabó.
+   */
+  _renderHistoryWindow() {
+    const H = this._hist;
+    const r = H.cola === 'sala' ? this.profile.rangoOnline : this.profile.rango;
+    if (!r || !$('cp-hist-colas')) return;
+    const seasons = historySeasons(r);
+    if (!seasons.some((s) => s.id === H.temporada)) H.temporada = r.temporada;
+    // Los tres selectores, al día
+    [...$('cp-hist-colas').children].forEach((b, i) => b.setAttribute('aria-checked', String((i === 1) === (H.cola === 'sala'))));
+    rodar($('cp-hist-colas'));
+    [...$('cp-hist-res').children].forEach((b, i) => b.setAttribute('aria-checked', String(HISTORY_RESULTS[i].id === H.resultado)));
+    rodar($('cp-hist-res'));
+    const sel = $('cp-hist-temporada');
+    sel.replaceChildren(...seasons.map((s) => el('option', { value: s.id, text: `${s.label} (${s.n})` })));
+    sel.value = H.temporada;
+    sel.disabled = seasons.length < 2;
+    // Arriba: las cifras de la temporada de ahora o el resumen de la elegida
+    const current = H.temporada === r.temporada;
+    $('cp-stats').hidden = H.temporada === 'todas';
+    $('cp-grafica').hidden = !current;
+    if (current) this._renderSeasonStats(r);
+    else if (H.temporada !== 'todas') {
+      const a = (r.anteriores || []).find((x) => x.temporada === H.temporada);
+      const card = (label, value) => el('div', { class: 'cp-cifra' }, el('strong', { text: value }), el('small', { text: label }));
+      $('cp-stats').replaceChildren(
+        card('Acabaste en', a ? (a.sinLiga ? 'Sin clasificar' : rankOf(a.puntos).label) : '—'),
+        card('Mejor liga', a ? a.liga : '—'),
+        card('Partidas guardadas', String(seasons.find((s) => s.id === H.temporada)?.n || 0)),
+      );
+    }
+    // La lista
+    const all = filterHistory(r, { temporada: H.temporada, resultado: H.resultado });
+    const shown = all.slice(0, H.n);
     const list = $('cp-historial');
-    if (!hist.length) {
-      list.replaceChildren(el('li', { class: 'cp-vacio' }, emptyState('⚔', 'Aún no hay clasificatorias esta temporada', 'Tus partidas aparecerán aquí con el puesto y los puntos que ganes o pierdas.')));
+    const filtered = H.resultado !== 'todas';
+    $('cp-hist-cuenta').textContent = all.length ? `${all.length} partida${all.length === 1 ? '' : 's'}${shown.length < all.length ? ` · se ven las ${shown.length} últimas` : ''}` : '';
+    $('cp-hist-mas').hidden = shown.length >= all.length;
+    if (!all.length) {
+      const cola = queueLabel(H.cola);
+      list.replaceChildren(el('li', { class: 'cp-vacio' }, filtered
+        ? emptyState('🔎', 'Ninguna partida con ese filtro', 'Prueba con «Todas» o con otra temporada.')
+        : emptyState('⚔', current ? `Aún no hay clasificatorias ${cola} esta temporada` : `No hay clasificatorias ${cola} guardadas de esa temporada`, 'Tus partidas aparecen aquí con el puesto y los puntos que ganes o pierdas.')));
       return;
     }
     list.replaceChildren(
-      ...hist.map((h) => {
-        const won = !h.abandono && !h.anulada && h.puesto === 1;
-        const cls = resultClass(h);
-        // Rendido o fuera: su puesto de retirada (sin castigo aparte), con la bandera blanca
-        const where = h.puesto ? `${h.puesto}.º de ${h.de}` : '—';
-        const title = h.anulada ? 'Anulada' : h.abandono ? `🏳️ ${where}` : won ? 'Victoria' : where;
-        const delta = h.anulada ? 'No cuenta' : h.delta ? `${h.delta > 0 ? '+' : '−'}${Math.abs(h.delta)} PL` : 'Colocación';
-        const detail = `${h.tipo === 'sala' ? `En línea · ${h.rivales || 1} rival${h.rivales === 1 ? '' : 'es'}` : 'Contra la IA'}${h.previa ? ' · rango mixto' : ''}${h.anulada && h.motivo ? ` · ${h.motivo}` : ''}`;
-        const li = el('li', { class: `cp-partida ${cls}`, tabindex: '0' },
-          el('span', { class: 'cp-res' }, el('strong', { text: title })),
+      ...shown.map((h) => {
+        const row = historyRow(h);
+        // Debajo del título: tu puesto entre los jugadores (en línea), lo que duró y hasta dónde llegaste
+        const sub = [...row.puestos.filter((t) => /jugadores/.test(t)), ...row.datos, ...(H.temporada === 'todas' ? [seasonName(h.temporada).split(' · ')[0]] : [])].join(' · ') || row.cola;
+        const li = el('li', { class: `cp-partida ${row.clase} ${row.estado}`, tabindex: '0' },
+          el('span', { class: 'cp-res' }, el('strong', { text: row.titulo }), el('small', { text: sub })),
           el('span', { class: 'cp-tras' }, badgeCanvas(h.puntos, 18)),
-          el('span', { class: 'cp-delta', text: delta }),
+          el('span', { class: 'cp-delta', text: row.delta }),
           el('small', { class: 'cp-cuando', text: haceTiempo(h.fecha) }));
-        attachTip(li, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#fff">${esc(title)}</strong><div class="rt-fila"><span>${esc(rankOf(h.puntos).label)}</span><span class="rt-tipo">${esc(delta)}</span></div></div><p class="rt-linea">${esc(detail)}</p><p class="rt-linea">${esc(new Date(h.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</p>`);
+        attachTip(li, () => {
+          const line = (t, cls = '') => `<p class="rt-linea ${cls}">${esc(t)}</p>`;
+          return `<div class="rt-cab"><strong class="rt-nombre" style="color:#fff">${esc(row.titulo)}</strong><div class="rt-fila"><span>${esc(rankOf(h.puntos).label)}</span><span class="rt-tipo">${esc(row.delta)}</span></div></div>`
+            + line(row.cola)
+            + (row.puestos.length ? line(`${row.puestos.join(' · ')}${row.retirada ? ' · te retiraste' : ''}`) : '')
+            + (row.datos.length ? line(row.datos.join(' · ')) : '')
+            + row.lineas.map((l) => line(`${l.label}: ${l.texto} PL`, l.pl > 0 ? 'bien' : l.pl < 0 ? 'mal' : '')).join('')
+            + (row.motivo ? line(`Motivo: ${row.motivo}`) : '')
+            + line(`${seasonName(h.temporada).split(' · ')[0]} · ${new Date(h.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)
+            + line(`${row.regla}${row.id ? ` · partida ${row.id}` : ''}`);
+        });
         return li;
       }),
     );
@@ -3604,44 +3679,100 @@ export class Home {
     if (this.view === 'competitivo') this._renderTop(this._queueRank());
   }
 
+  /**
+   * La tabla de rangos completa de UNA cola (su selector, arriba): tu rango
+   * en esa cola con tu puesto en la tabla, la temporada, un buscador por
+   * nombre y las filas. La de en línea no se publica hasta que sus resultados
+   * se validen: se dice así, y nunca se enseña la otra en su lugar.
+   */
   _ranksTable() {
-    const r = this.profile.rango;
+    const cola = this.rankQueue === 'sala' ? 'sala' : 'ia';
+    const r = cola === 'sala' ? this.profile.rangoOnline : this.profile.rango;
+    const L = this.ladder;
+    const view = ladderView(L, { cola, temporada: r.temporada, busca: this._rankSearch });
     const placing = inPlacement(r);
     const k = rankOf(r.puntos);
+    const days = Math.max(0, Math.ceil((seasonEnd(r.temporada) - Date.now()) / 86400000));
+    const pos = ownPosition(view, r);
+    const selector = el('div', { class: 'segmentos tabla-colas', id: 'tabla-colas', role: 'radiogroup', 'aria-label': 'Cola de la tabla' });
+    segmented(selector, [['ia', 'Contra la IA'], ['sala', 'En línea']], cola, (v) => {
+      this.rankQueue = v;
+      this._rankSearch = '';
+      this.renderTable();
+      $('tabla-colas')?.querySelector('[aria-checked="true"]')?.focus();
+    });
+    selector.children[1].append(el('span', { class: 'cp-beta', text: ONLINE_BETA.etiqueta }));
     const me = el('div', { class: 'rango-yo' },
       badgeCanvas(r, 56),
       el('div', { class: 'ry-textos' },
-        el('small', { text: `${seasonName(r.temporada)} · cola contra la IA` }),
+        el('small', { text: `${seasonName(r.temporada)} · cola ${queueLabel(cola, { beta: true })}` }),
         el('strong', { text: placing ? `Colocación ${r.colocacion}/${PLACEMENT_GAMES}` : k.label, style: placing ? '' : `color: rgb(${k.league.color.join(',')})` }),
-        el('span', { text: placing ? 'Juega las partidas de colocación para tener liga.' : `${k.pl} PL · ${r.victorias} victorias en ${r.partidas} partidas · mejor: ${rankOf(Math.max(r.mejor, r.puntos)).label}` })),
-      el('button', { type: 'button', class: 'principal', onclick: () => this.go('competitivo'), text: 'Buscar partida' }));
-    const out = [me];
-    const L = this.ladder;
-    if (!L.available) {
+        el('span', { text: placing ? 'Juega las partidas de colocación para tener liga.' : `${k.pl} PL · ${r.victorias} victorias en ${r.partidas} partidas · mejor: ${rankOf(Math.max(r.mejor, r.puntos)).label}` }),
+        pos ? el('span', { class: 'ry-puesto', id: 'tabla-mi-puesto', text: pos }) : null),
+      el('button', { type: 'button', class: 'principal', onclick: () => {
+        this.go('competitivo');
+        if (this.queue !== cola && !(cola === 'ia' && this.party)) this._setQueue(cola);
+      }, text: 'Buscar partida' }));
+    const out = [selector, me];
+    if (view.estado === 'no-publicada') {
+      out.push(emptyState(view.vacio.icono, view.vacio.titulo, view.vacio.texto));
+      return out;
+    }
+    if (view.estado === 'no-disponible') {
       out.push(emptyState('🏅', 'La tabla de rangos global estará disponible pronto', L.error || 'Tu rango se guarda en este navegador y sube a la tabla cuando haya conexión.'));
       return out;
     }
-    const rows = L.rows.filter((x) => x.temporada === r.temporada);
-    if (!rows.length) {
+    if (view.estado === 'vacia') {
       out.push(emptyState('🏅', 'Nadie tiene rango todavía esta temporada', 'Juega una clasificatoria para estrenar la tabla.'));
       return out;
     }
-    const table = el('table', { class: 'tabla tabla-rangos' });
-    table.append(el('thead', {}, el('tr', {}, ...['#', 'Nación', 'Rango', 'PL', 'Partidas'].map((h) => el('th', { text: h })))));
+    // Buscador y «Ir a mi fila»: buscar no cambia el puesto de nadie
     const body = el('tbody');
-    rows.forEach((row, i) => {
-      const rk = rankOf(row.puntos);
-      body.append(
-        el('tr', { class: row.id === L.myId ? 'yo' : '' },
-          el('td', { class: 'num', text: String(i + 1) }),
-          el('td', {}, el('button', { type: 'button', class: 'celda-nacion celda-boton', title: 'Ver su ficha', onclick: () => this.openPlayerCard(row, 'rango') }, emblemCanvas(row.emblema, 22), el('span', {}, el('strong', { text: row.nombre }), row.titulo ? el('small', { text: row.titulo }) : null))),
-          el('td', {}, el('span', { class: 'celda-rango' }, badgeCanvas(row.puntos, 18), el('span', { text: rk.label, style: `color: rgb(${rk.league.color.join(',')})` }))),
-          el('td', { class: 'num', text: String(rk.pl) }),
-          el('td', { class: 'num', text: String(row.partidas) })),
+    const count = el('p', { class: 'tabla-cuenta', role: 'status' });
+    const fill = () => {
+      const v = ladderView(L, { cola, temporada: r.temporada, busca: this._rankSearch });
+      body.replaceChildren(
+        ...v.filas.map(({ row, puesto }) => {
+          const rk = rankOf(row.puntos);
+          return el('tr', { class: row.id === L.myId ? 'yo' : '' },
+            el('td', { class: 'num', text: String(puesto) }),
+            el('td', {}, el('button', { type: 'button', class: 'celda-nacion celda-boton', title: 'Ver su ficha', onclick: () => this.openPlayerCard(row, 'rango') }, emblemCanvas(row.emblema, 22), el('span', {}, el('strong', { text: row.nombre }), row.titulo ? el('small', { text: row.titulo }) : null))),
+            el('td', {}, el('span', { class: 'celda-rango' }, badgeCanvas(row.puntos, 18), el('span', { text: rk.label, style: `color: rgb(${rk.league.color.join(',')})` }))),
+            el('td', { class: 'num', text: String(rk.pl) }),
+            el('td', { class: 'num col-partidas', text: String(row.partidas) }));
+        }),
       );
+      count.textContent = v.busca
+        ? (v.filas.length ? `${v.filas.length} de ${v.total} naciones` : 'Ninguna nación con ese nombre en la tabla.')
+        : `${v.total} ${v.total === 1 ? 'nación' : 'naciones'} con rango · acaba en ${days} día${days === 1 ? '' : 's'}`;
+    };
+    const input = el('input', { type: 'search', id: 'tabla-buscar', class: 'tabla-buscar', placeholder: 'Buscar nación…', 'aria-label': 'Buscar una nación en la tabla', value: this._rankSearch, maxlength: 18, autocomplete: 'off', spellcheck: 'false' });
+    input.addEventListener('input', () => {
+      this._rankSearch = input.value;
+      fill();
     });
+    const mine = view.mio
+      ? el('button', { type: 'button', class: 'btn-sec tabla-ir', text: 'Ir a mi fila', onclick: () => {
+          if (this._rankSearch) {
+            this._rankSearch = '';
+            input.value = '';
+            fill();
+          }
+          body.querySelector('tr.yo')?.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+        } })
+      : null;
+    out.push(el('div', { class: 'tabla-herr' }, input, mine));
+    const table = el('table', { class: 'tabla tabla-rangos' });
+    table.append(el('thead', {}, el('tr', {},
+      el('th', { text: '#' }),
+      el('th', { text: 'Nación' }),
+      el('th', { text: 'Rango' }),
+      el('th', { class: 'num', title: 'Puntos de liga dentro de su división (de 0 a 100)' }, 'PL', el('small', { text: ' de división' })),
+      el('th', { class: 'num col-partidas', title: 'Partidas jugadas' }, el('span', { class: 'th-largo', text: 'Partidas' }), el('abbr', { class: 'th-corto', title: 'Partidas jugadas', text: 'PJ' })))));
+    fill();
     table.append(body);
-    out.push(table);
+    // (en el móvil las cabeceras van abreviadas: se dice debajo qué es cada una)
+    out.push(count, table, el('p', { class: 'tabla-leyenda' }, el('span', { text: 'PL: puntos de liga dentro de su división' }), el('span', { class: 'col-partidas', text: ' · PJ: partidas jugadas' })));
     if (L.source) out.push(el('p', { class: 'nota', text: L.source }));
     return out;
   }
@@ -4419,7 +4550,15 @@ export class Home {
     const box = $('tabla-clasificacion');
     if (anim && !sinMovimiento()) box.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
     if (this.table === 'rangos') {
+      // (si llega la tabla mientras escribes en el buscador, el cursor sigue donde estaba)
+      const typing = document.activeElement && document.activeElement.id === 'tabla-buscar' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
       box.replaceChildren(...this._ranksTable());
+      if (typing && $('tabla-buscar')) {
+        $('tabla-buscar').focus();
+        try {
+          $('tabla-buscar').setSelectionRange(typing[0], typing[1]);
+        } catch {}
+      }
       if (anim) this.h.onLadderRefresh?.();
     }
     else if (this.table === 'global') box.replaceChildren(...this._globalTable());

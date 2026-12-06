@@ -2063,13 +2063,15 @@ function applyRanked(result) {
   const abandon = !!frozen || leaving || !!state.human.surrendered;
   const place = frozen ? (r.pendiente.puesto > 0 && r.pendiente.de >= r.pendiente.puesto ? { place: r.pendiente.puesto, of: r.pendiente.de } : null) : leaving ? withdrawPlace(state.game, state.human) : { place: result.place, of: result.of };
   const before = { puntos: r.puntos, colocacion: r.colocacion };
+  // Para el historial: cuánto duró y hasta dónde llegaste
+  const facts = result ? { dur: result.seconds, terr: (result.maxShare || 0) * 100 } : {};
   let out;
   if (state.ranked === 'sala') {
     // Al retirarte, los que siguen en pie quedan por delante de ti (antes, el que iba el último de los vivos empataba contigo)
     const all = state.rankedRivals ? state.rankedRivals() : [];
     const rivals = frozen ? pendingRivals(r.pendiente) : leaving && place ? rivalsAtWithdrawal(all, place.place).map((h) => ({ mmr: h.mmr, place: h.place || Infinity })) : all;
-    out = applyRoomResult(r, place, rivals, { abandon, partida });
-  } else out = applyAiResult(r, place, { difficulty: state.rankedDifficulty, abandon, partida });
+    out = applyRoomResult(r, place, rivals, { abandon, partida, ...facts });
+  } else out = applyAiResult(r, place, { difficulty: state.rankedDifficulty, abandon, partida, ...facts });
   r.pendiente = null;
   saveProfile(profile);
   if (!out) return; // ese final ya se había aplicado (recarga o final repetido)

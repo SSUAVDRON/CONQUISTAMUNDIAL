@@ -3,7 +3,7 @@
 // qué tabla enseña cada cola, cómo se rotulan los PL de una fila, qué se dice
 // del premio de la temporada, cómo se describe la partida de cada cola y
 // cuándo se avisa de que no hay nadie más buscando.
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, inPlacement, rankOf, seasonReward } from './rangos.js';
+import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, inPlacement, rankOf, seasonName, seasonReward } from './rangos.js';
 import { MATCH_SEATS } from './emparejamiento.js';
 
 /**
@@ -191,4 +191,128 @@ export function matchLabel({ modo = 'normal', humanos = 1, ia = 0, dificultad = 
   const maquinas = ia === 1 ? '1 nación de la IA' : `${ia} naciones de la IA`;
   const detalle = `${gente}${ia > 0 ? `${humanos > 1 ? ' y ' : ' contra '}${maquinas}` : ''}${dificultad && ia > 0 ? ` (${dificultad})` : ''}`;
   return { titulo, detalle };
+}
+
+// ---------------------------------------------- historial y tabla (C4)
+
+/**
+ * Todas tus clasificatorias de una cola, de la más reciente a la más antigua:
+ * las de esta temporada y las archivadas de las anteriores (cada una con su
+ * `temporada`).
+ */
+export function rankedGames(rank) {
+  if (!rank) return [];
+  return [...(rank.historial || []).map((h) => ({ ...h, temporada: h.temporada || rank.temporada })), ...(rank.archivo || [])];
+}
+
+/** Los filtros de resultado del historial. */
+export const HISTORY_RESULTS = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'victorias', label: 'Victorias' },
+  { id: 'suben', label: 'Suben PL' },
+  { id: 'bajan', label: 'Bajan PL' },
+  { id: 'anuladas', label: 'Anuladas' },
+];
+
+/** ¿Pasa esta partida el filtro de resultado? */
+export function historyMatches(h, resultado = 'todas') {
+  if (resultado === 'victorias') return !h.anulada && !h.abandono && h.puesto === 1;
+  if (resultado === 'suben') return !h.anulada && h.delta > 0;
+  if (resultado === 'bajan') return !h.anulada && h.delta < 0;
+  if (resultado === 'anuladas') return !!h.anulada;
+  return true;
+}
+
+/**
+ * Las temporadas que se pueden elegir en el historial de una cola: la de
+ * ahora (aunque no tenga partidas), las anteriores con partidas guardadas y,
+ * si hay más de una, «Todas». Cada una con cuántas partidas tiene.
+ */
+export function historySeasons(rank) {
+  if (!rank) return [];
+  const games = rankedGames(rank);
+  const ids = [...new Set([rank.temporada, ...games.map((h) => h.temporada)])].sort().reverse();
+  const out = ids.map((id) => ({ id, actual: id === rank.temporada, label: id === rank.temporada ? 'Esta temporada' : seasonName(id), n: games.filter((h) => h.temporada === id).length }));
+  if (out.length > 1) out.push({ id: 'todas', actual: false, label: 'Todas las temporadas', n: games.length });
+  return out;
+}
+
+/** El historial de una cola, filtrado por temporada ('todas' o su id) y por resultado. */
+export function filterHistory(rank, { temporada = rank ? rank.temporada : '', resultado = 'todas' } = {}) {
+  return rankedGames(rank).filter((h) => (temporada === 'todas' || h.temporada === temporada) && historyMatches(h, resultado));
+}
+
+/** «12 min», «45 s», «1 h 5 min». */
+function durationText(s) {
+  if (!(s > 0)) return '';
+  if (s < 60) return `${Math.round(s)} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/**
+ * Lo que se dice de una partida del historial: su color y título (victoria,
+ * puesto, retirada o anulada), los PL o su estado (colocación / no cuenta),
+ * los puestos entre jugadores y entre naciones, duración y territorio si se
+ * guardaron, la cola, el desglose de los PL, el motivo de una anulada, y el
+ * identificador y la regla de la partida.
+ */
+export function historyRow(h) {
+  const won = !h.anulada && !h.abandono && h.puesto === 1;
+  const estado = h.anulada ? 'anulada' : h.colocacion > 0 || (!h.delta && !h.desglose) ? 'colocacion' : 'valida';
+  const where = h.puesto > 0 && h.de > 0 ? `${h.puesto}.º de ${h.de}` : '—';
+  const titulo = h.anulada ? 'Anulada' : h.abandono ? `🏳️ ${where}` : won ? 'Victoria' : where;
+  const delta = estado === 'anulada' ? 'No cuenta' : estado === 'colocacion' ? (h.colocacion > 0 ? `Colocación ${h.colocacion}/${PLACEMENT_GAMES}` : 'Colocación') : `${signed(h.delta || 0)} PL`;
+  const clase = h.anulada ? 'neutra' : won ? 'victoria' : h.delta > 0 ? 'buena' : h.delta < 0 ? 'derrota' : 'neutra';
+  const datos = [];
+  if (h.dur > 0) datos.push(durationText(h.dur));
+  if (h.terr > 0) datos.push(`${String(h.terr).replace('.', ',')} % del mapa`);
+  const cola = `${h.tipo === 'sala' ? `En línea · ${h.rivales || 1} rival${(h.rivales || 1) === 1 ? '' : 'es'}` : 'Contra la IA'}${h.previa ? ' · rango mixto' : ''}`;
+  return {
+    estado,
+    clase,
+    titulo,
+    delta,
+    puestos: h.anulada ? [] : resultPlaces(h).map((p) => p.texto),
+    retirada: !h.anulada && !!h.abandono,
+    datos,
+    cola,
+    lineas: estado === 'valida' ? breakdownRows(h.desglose) : [],
+    motivo: h.anulada && h.motivo ? String(h.motivo) : '',
+    id: h.partida ? String(h.partida) : '',
+    regla: h.version === 'clasico' || !h.version ? 'Perfil Clásico' : `Perfil ${h.version}`,
+  };
+}
+
+/** Filas que devuelve la tabla global como mucho (api/rangos.php y la del enlace). */
+export const LADDER_ROWS = 100;
+
+const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * La tabla completa de una cola en una temporada, con búsqueda por nombre:
+ * { estado, filas: [{ row, puesto }], total, mio }. Buscar no cambia el puesto
+ * de nadie (es el de la tabla entera). `estado`: 'no-publicada' (la cola en
+ * línea, hasta que se valide en el servidor), 'no-disponible' (sin conexión
+ * con la tabla), 'vacia' (nadie con rango aún) u 'ok'.
+ */
+export function ladderView(ladder, { cola = 'ia', temporada = '', busca = '' } = {}) {
+  const board = queueBoard(cola);
+  const base = { cola, filas: [], total: 0, mio: null, busca: fold(busca), vacio: board.vacio };
+  if (!board.publicada) return { ...base, estado: 'no-publicada' };
+  if (!ladder || !ladder.available) return { ...base, estado: 'no-disponible' };
+  const all = (ladder.rows || []).filter((x) => x.temporada === temporada);
+  if (!all.length) return { ...base, estado: 'vacia' };
+  const mine = ladder.myId ? all.findIndex((x) => x.id === ladder.myId) : -1;
+  const filas = all.map((row, i) => ({ row, puesto: i + 1 })).filter((f) => !base.busca || fold(f.row.nombre).includes(base.busca));
+  return { ...base, estado: 'ok', filas, total: all.length, mio: mine >= 0 ? { puesto: mine + 1, de: all.length } : null };
+}
+
+/** Tu posición en la tabla de una cola, dicha en una línea (o por qué no sales). */
+export function ownPosition(view, rank) {
+  if (!view || view.estado === 'no-publicada' || !rank) return '';
+  if (inPlacement(rank)) return 'Acaba la colocación para entrar en la tabla.';
+  if (view.mio) return `Tu puesto: ${view.mio.puesto}.º de ${view.mio.de}`;
+  if (view.estado !== 'ok') return '';
+  return view.total >= LADDER_ROWS ? `Fuera de los ${LADDER_ROWS} primeros` : 'Aún no apareces en la tabla: se actualiza al acabar una clasificatoria con conexión.';
 }

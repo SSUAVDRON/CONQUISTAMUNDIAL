@@ -39,7 +39,7 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/cofre-fx.js": "./src/cofre-fx.js?v=a0d04027b2",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
-      "./src/competitivo-datos.js": "./src/competitivo-datos.js?v=c8088473b0",
+      "./src/competitivo-datos.js": "./src/competitivo-datos.js?v=6defce6300",
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=05f637b94f",
       "./src/config.js": "./src/config.js?v=65e79ccd10",
       "./src/configurador.js": "./src/configurador.js?v=0df081958f",
@@ -65,7 +65,7 @@
       "./src/gestor.js": "./src/gestor.js?v=30eb3bf9fc",
       "./src/guia.js": "./src/guia.js?v=e8a2cfff28",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=2aead21de0",
+      "./src/home.js": "./src/home.js?v=4867e25b82",
       "./src/ia-perfiles.js": "./src/ia-perfiles.js?v=8ae87400f2",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
@@ -76,7 +76,7 @@
       "./src/loading.js": "./src/loading.js?v=60917bb931",
       "./src/lote.js": "./src/lote.js?v=0ebfb8dd89",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=8a28cca892",
+      "./src/main.js": "./src/main.js?v=3433a6f1f3",
       "./src/map.js": "./src/map.js?v=0c81604faf",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -105,7 +105,7 @@
       "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
       "./src/rango-fin.js": "./src/rango-fin.js?v=94d1e3c5f0",
-      "./src/rangos.js": "./src/rangos.js?v=c4fbadf878",
+      "./src/rangos.js": "./src/rangos.js?v=b6a630c78d",
       "./src/ratos.js": "./src/ratos.js?v=05aded236b",
       "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
@@ -133,14 +133,14 @@
       "./src/terreno.js": "./src/terreno.js?v=9a2fa86540",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=504d7fa444",
+      "./src/ui.js": "./src/ui.js?v=380193a789",
       "./src/ventana.js": "./src/ventana.js?v=863f10d097",
       "./src/zoom.js": "./src/zoom.js?v=4b4d168be0"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=94fceaa8fd">
+  <link rel="stylesheet" href="css/estilo.css?v=e2997fa3d0">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -671,9 +671,17 @@
           <div id="perfil-amigos" class="perfil-panel perfil-social vn-panel" data-vn="amigos" hidden></div>
           <!-- Competitivo: lo que antes eran apartados plegados de la página se abre aquí -->
           <div class="vn-panel cp-vn" data-vn="cp-historial" hidden>
+            <!-- La ventana hereda la cola de la página, con su selector a la vista -->
+            <div class="segmentos cp-hist-colas" id="cp-hist-colas" role="radiogroup" aria-label="Cola del historial"></div>
             <div id="cp-stats" class="cp-cifras"></div>
             <div id="cp-grafica" class="cp-grafica"></div>
+            <div class="cp-hist-filtros">
+              <label class="cp-hist-temp" for="cp-hist-temporada"><span>Temporada</span><select id="cp-hist-temporada"></select></label>
+              <div class="cp-hist-res" id="cp-hist-res" role="radiogroup" aria-label="Resultado"></div>
+            </div>
+            <p class="cp-hist-cuenta" id="cp-hist-cuenta" role="status"></p>
             <ol id="cp-historial" class="cp-partidas"></ol>
+            <button type="button" class="btn-sec cp-hist-mas" id="cp-hist-mas" hidden>Ver más</button>
           </div>
           <div class="vn-panel cp-vn" data-vn="cp-ligas" hidden>
             <ol id="cp-ligas" class="cp-ligas"></ol>
@@ -1680,6 +1688,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=8a28cca892"></script>
+  <script type="module" src="./src/main.js?v=3433a6f1f3"></script>
 </body>
 </html>

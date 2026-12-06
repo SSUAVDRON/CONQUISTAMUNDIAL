@@ -11,6 +11,60 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo, historial, tabla y controles táctiles · C4 (6-dic-2026).**
+Cuarta entrega del cotejo de Competitivo. No cambia cuántos PL da una partida
+ni la simulación (`MECH_VERSION` sigue en `doc-2.16`).
+
+- **El historial ya no se borra al cambiar de temporada** (`ensureSeason`,
+  `archiveEntry`, `src/rangos.js`). Las partidas de la temporada que acaba
+  pasan a `archivo`, cada una con su temporada (hasta `ARCHIVE` = 20); las
+  cifras de la nueva empiezan de cero y el premio se sigue dando una sola
+  vez. Para no engordar el perfil de la cuenta (tope de 64 KB en
+  `api/cuentas.php`), el archivo va resumido y, en la temporada en curso,
+  solo las `HISTORY_DETAIL` = 16 partidas más recientes guardan el desglose de
+  los PL: los dos rangos llenos pesan unos 29 KB.
+- **Ventana del historial con filtros** (`_renderHistoryWindow`,
+  `src/home.js`; datos en `src/competitivo-datos.js`). Hereda la cola de la
+  página, con su selector a la vista (cambiarlo no cambia la cola de la
+  página), y se filtra por temporada y por resultado (Todas, Victorias, Suben
+  PL, Bajan PL, Anuladas). Cada partida dice su estado sin ambigüedad: PL con
+  signo, «Colocación 3/5» o «No cuenta» con su motivo; debajo, tu puesto
+  entre los jugadores, lo que duró y el territorio máximo (se guardan desde
+  ahora con cada clasificatoria). Su ficha añade el desglose, la regla y el
+  identificador. Con una temporada anterior se enseña cómo acabó; «Ver más»
+  de 15 en 15.
+- **Tabla de rangos completa, por cola** (`_ranksTable`, `ladderView`,
+  `ownPosition`). Selector «Contra la IA / En línea · beta» (la de en línea
+  sigue sin publicarse: se dice, y no se enseña la otra en su lugar), tu
+  rango en esa cola con «Tu puesto: 24.º de 28», buscador por nombre (sin
+  tildes ni mayúsculas, y sin cambiar el puesto de nadie), «Ir a mi fila» y
+  cabeceras rotuladas («PL de división»). «Ver completa» abre la de la cola
+  que estás mirando. En el móvil la tabla cabe entera, sin desplazarla de
+  lado (antes se cortaba la última columna); a 320 px se quita «Partidas».
+- **Controles táctiles de 44 × 44 px** (bloque final de `css/estilo.css`,
+  solo con `pointer: coarse`). Crecen el selector de cola, los atajos, las
+  pestañas Amigos/Clan y de las tablas, las filas de la tabla y los botones
+  del final de la partida; el «?», «Ver completa», volver, cerrar y
+  «Presumir» amplían solo la zona que se toca, sin moverse. Quedan fuera los
+  nueve hitos de la pista de ligas (informativos, no son acciones).
+- **Final de una clasificatoria a 320 px**: con el botón «Ver historial» de
+  C3 el texto se salía de los botones. En el móvil la botonera va ahora en
+  dos filas, con «Buscar otra partida» a todo el ancho.
+- **Un rival con MMR 0** contaba como «sin nivel conocido» (1000). Ahora es
+  un 0. No afecta a nadie en la práctica (hacen falta cientos de derrotas
+  seguidas), pero el cálculo era incorrecto.
+
+**Hallazgo de las pruebas de la fórmula (sin cambiar nada).** La parte entre
+personas del MMR es de suma cero, pero la del puesto entre naciones no: está
+centrada en el cuarto de cabeza (rendimiento 0,75) y mueve de −15 a +5 de MMR
+por partida. Quien acabe en mitad de la tabla de naciones baja unos 5 de MMR
+por partida gane o pierda a sus rivales. Es una decisión de diseño pendiente
+(la especificación pide no tocar la fórmula sin simularla y aprobarla).
+
+Comprobado en el navegador a 320, 390 y 1440 px con un historial sembrado
+(dos colas, dos temporadas, anuladas y colocación) y la API de la tabla de
+mentira: sin desbordes, sin errores y sin controles de menos de 44 px.
+
 **Competitivo, resultado y partida · C3 (6-dic-2026).** Tercera entrega del
 cotejo de Competitivo: al acabar una clasificatoria se entiende qué ha pasado
 y qué hacer después. No cambia cuántos PL da una partida ni la simulación
@@ -3383,6 +3437,20 @@ naciones y los dos sobreviven a guardar y abrir el perfil, en colocación no
 hay desglose, los rótulos de puestos y líneas, lo que dice el menú de pausa en
 cada modalidad, y que la pantalla final de una clasificatoria ofrece «Buscar
 otra partida» (en línea, de vuelta a la cola) y «Ver historial».
+
+`tests/competitivo-historial.test.js` cubre el historial y la tabla (C4; T01,
+T09 y T10): el historial pasa al archivo al cambiar de temporada y el premio
+se da una vez, cada cola cierra la suya, el archivo va resumido y los dos
+rangos llenos caben en el perfil de la cuenta, los filtros por temporada y
+resultado, cómo se rotula cada partida (PL, colocación n/5, anulada con
+motivo, 0 PL de verdad, partidas de antes), la tabla de una sola cola con su
+búsqueda y tu posición, y que lo que se pulsa en pantallas táctiles mide
+44 × 44 px. `tests/competitivo-formula.test.js` documenta la fórmula que hay
+(T06): suma cero entre personas de 2 a 8 jugadores (280 salas con semilla) y
+en una temporada simulada, empates, monotonía contra la IA (en las cuatro
+dificultades) y en línea, límites con rangos extremos, el peso acotado del
+puesto entre naciones, que superar lo esperado nunca resta y que en
+colocación el MMR se mueve el doble.
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

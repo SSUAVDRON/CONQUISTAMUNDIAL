@@ -1213,6 +1213,8 @@ export class UI {
     set('fin-menu', a.menu, 'Menú');
     set('fin-seguir', a.seguir, 'Seguir mirando');
     set('fin-historial', a.historial || { hidden: true }, 'Ver historial');
+    // (con un botón más, en el móvil la botonera va en dos filas: ver css)
+    $('fin-historial').parentElement.classList.toggle('con-historial', !!a.historial);
   }
 
   hideEnd() {

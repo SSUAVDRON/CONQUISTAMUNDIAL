@@ -34,6 +34,14 @@ export const SHIELD_GAMES = 3;
 export const MMR_START = 1000;
 export const MAX_POINTS = 5000;
 const HISTORY = 40;
+/**
+ * Clasificatorias de temporadas anteriores que se conservan (el historial no
+ * se borra al cambiar de temporada). Van resumidas (`archiveEntry`): el perfil
+ * con cuenta tiene un tope de tamaño en el servidor (api/cuentas.php).
+ */
+export const ARCHIVE = 20;
+/** Partidas de la temporada que guardan todo su detalle (el desglose de los PL); las más antiguas van resumidas, como las del archivo. */
+export const HISTORY_DETAIL = 16;
 
 /** Nivel de la IA de cada dificultad (en la escala del MMR). */
 export const AI_RATING = { facil: 800, normal: 1100, dificil: 1400, imposible: 1700 };
@@ -128,7 +136,8 @@ export function newRank(date = new Date(), modalidad = 'ia') {
     mejor: 0, // mejores puntos de la temporada
     desincs: 0, // partidas anuladas por desincronización esta temporada (tope: DESYNC_VOIDS)
     pendiente: null, // partida clasificatoria empezada y sin terminar: { tipo, inicio, partida, puesto, de, rivales }
-    historial: [], // [{ fecha, puntos, delta, puesto, de, tipo }]
+    historial: [], // [{ fecha, puntos, delta, puesto, de, tipo }] de ESTA temporada
+    archivo: [], // las de temporadas anteriores (cada una con su `temporada`), hasta ARCHIVE
     anteriores: [], // [{ temporada, puntos, liga }]
   };
 }
@@ -167,6 +176,7 @@ export function normalizeRank(r, modalidad = 'ia') {
         }
       : null,
     historial: Array.isArray(r.historial) ? r.historial.filter((h) => h && Number.isFinite(h.puntos)).slice(0, HISTORY) : [],
+    archivo: Array.isArray(r.archivo) ? r.archivo.filter((h) => h && Number.isFinite(h.puntos) && typeof h.temporada === 'string' && /^\d{4}-[1-6]$/.test(h.temporada)).slice(0, ARCHIVE) : [],
     anteriores: Array.isArray(r.anteriores) ? r.anteriores.slice(0, 12) : [],
   };
 }
@@ -199,6 +209,23 @@ export function seasonReward(best) {
 }
 
 /**
+ * Una partida del historial, resumida para el archivo: lo que se enseña de
+ * ella (fecha, puntos, PL, puestos, estado, duración, territorio e
+ * identificador), sin el desglose de los PL ni la versión de las reglas.
+ */
+export function archiveEntry(h, season) {
+  const out = { fecha: h.fecha, puntos: h.puntos, delta: h.delta || 0, temporada: h.temporada || season, tipo: h.tipo === 'sala' ? 'sala' : 'ia' };
+  for (const k of ['puesto', 'de', 'rivales', 'colocacion', 'dur', 'terr']) if (Number.isFinite(h[k]) && h[k] > 0) out[k] = h[k];
+  if (Array.isArray(h.entre)) out.entre = h.entre.slice(0, 2);
+  for (const k of ['abandono', 'anulada', 'previa']) if (h[k]) out[k] = true;
+  if (h.anulada && h.motivo) out.motivo = String(h.motivo).slice(0, 60);
+  if (h.partida) out.partida = String(h.partida).slice(0, 64);
+  // (con liga y 0 PL de verdad: que no se confunda con una de colocación)
+  if (!out.delta && !out.anulada && !out.colocacion && Array.isArray(h.desglose)) out.desglose = [];
+  return out;
+}
+
+/**
  * Cambio de temporada: reinicio suave (el MMR se acerca a la mitad al de
  * partida y se repiten 2 partidas de colocación). Devuelve la recompensa de
  * la temporada anterior o null si no hacía falta.
@@ -206,6 +233,7 @@ export function seasonReward(best) {
 export function ensureSeason(r, date = new Date()) {
   const now = seasonOf(date);
   if (r.temporada === now) return null;
+  const old = r.temporada;
   const played = r.partidas > 0;
   // El premio es por la liga alcanzada: sin acabar la colocación no hay liga ni premio (C2)
   const placed = played && !inPlacement(r);
@@ -220,6 +248,9 @@ export function ensureSeason(r, date = new Date()) {
   r.victorias = 0;
   r.escudo = 0;
   r.desincs = 0;
+  // El historial no se borra: las partidas de la temporada que acaba pasan al
+  // archivo, cada una con su temporada (las cifras de la nueva empiezan de cero)
+  r.archivo = [...(r.historial || []).map((h) => archiveEntry(h, old)), ...(r.archivo || [])].slice(0, ARCHIVE);
   r.historial = [];
   return reward;
 }
@@ -263,10 +294,24 @@ function applyChange(r, { mmrDelta, pl, won, info, parts = null, raw = pl }) {
     if (parts) out.desglose = breakdownLines(parts, raw, out.delta, { shield: out.shieldUsed });
   }
   r.mejor = Math.max(r.mejor, r.puntos);
-  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: out.delta, temporada: r.temporada, version: RANKED_VERSION, ...info, ...(out.desglose ? { desglose: out.desglose.map((l) => [l.id, l.pl]) } : {}) });
-  r.historial.length = Math.min(r.historial.length, HISTORY);
+  // (las de colocación no dan PL: se anota cuál de las cinco fue)
+  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: out.delta, temporada: r.temporada, version: RANKED_VERSION, ...info, ...(placing ? { colocacion: r.colocacion } : {}), ...(out.desglose ? { desglose: out.desglose.map((l) => [l.id, l.pl]) } : {}) });
+  trimHistory(r);
   remember(r, info.partida);
   return out;
+}
+
+/**
+ * El historial de la temporada, en su tamaño: como mucho HISTORY partidas, y
+ * solo las HISTORY_DETAIL más recientes con todo su detalle (las demás se
+ * resumen: el perfil con cuenta tiene un tope de tamaño en el servidor).
+ */
+function trimHistory(r) {
+  r.historial.length = Math.min(r.historial.length, HISTORY);
+  for (let i = HISTORY_DETAIL; i < r.historial.length; i++) {
+    const h = r.historial[i];
+    if (h && (h.version || (h.desglose && h.desglose.length))) r.historial[i] = archiveEntry(h, r.temporada);
+  }
 }
 
 /** Anota la partida como resuelta. */
@@ -290,7 +335,7 @@ export function voidResult(r, { partida = '', motivo = '', desinc = false } = {}
   if (alreadyApplied(r, partida)) return null;
   if (desinc) r.desincs = (r.desincs || 0) + 1;
   r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: 0, tipo: r.modalidad === 'online' ? 'sala' : 'ia', anulada: true, ...(desinc ? { desinc: true } : {}), motivo: String(motivo).slice(0, 120), partida: partida || undefined, temporada: r.temporada, version: RANKED_VERSION });
-  r.historial.length = Math.min(r.historial.length, HISTORY);
+  trimHistory(r);
   remember(r, partida);
   return { void: true, motivo, before: r.puntos, after: r.puntos, delta: 0, ...(desinc ? { desincs: r.desincs, desincMax: DESYNC_VOIDS } : {}) };
 }
@@ -370,6 +415,14 @@ function plParts(r, parts, won) {
   return { pl: Math.round(pl), raw, parts: [...parts, { id: 'nivel', valor: lag }, ...(won ? [{ id: 'victoria', valor: 8 }] : [])] };
 }
 
+/** Lo que se sabe de la partida para el historial: duración (s) y territorio máximo (%, con un decimal). */
+function matchFacts(dur, terr) {
+  const out = {};
+  if (Number.isFinite(dur) && dur > 0) out.dur = Math.min(86400, Math.round(dur));
+  if (Number.isFinite(terr) && terr > 0) out.terr = Math.min(100, Math.round(terr * 10) / 10);
+  return out;
+}
+
 /**
  * El desglose de los PL de una partida, en líneas enteras que suman
  * exactamente `delta` (lo que de verdad cambió tu rango): cada parte
@@ -378,7 +431,7 @@ function plParts(r, parts, won) {
  * ('limite' o 'escudo') con esa diferencia. Devuelve [{ id, pl }].
  */
 export function breakdownLines(parts, raw, delta, { shield = false } = {}) {
-  const lines = parts.map((p) => ({ id: p.id, pl: Math.round(p.valor) }));
+  const lines = parts.map((p) => ({ id: p.id, pl: Math.round(p.valor) || 0 })); // (|| 0: nunca un −0)
   const whole = Math.round(raw);
   const fold = whole - lines.reduce((a, l) => a + l.pl, 0);
   if (fold && lines.length) lines.reduce((a, l) => (Math.abs(l.pl) > Math.abs(a.pl) ? l : a), lines[0]).pl += fold;
@@ -392,7 +445,7 @@ export function breakdownLines(parts, raw, delta, { shield = false } = {}) {
  * el puesto en el que te retiras (el de quedar eliminado en ese momento).
  * Sin puesto conocido, cuenta como el último.
  */
-export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), abandon = false, partida = '' } = {}) {
+export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), abandon = false, partida = '', dur = 0, terr = 0 } = {}) {
   if (alreadyApplied(r, partida)) return null;
   const perf = !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
   const ai = AI_RATING[difficulty] || AI_RATING.normal;
@@ -407,7 +460,7 @@ export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), aband
     mmrDelta: K * (perf - expected),
     ...pl,
     won,
-    info: { tipo: 'ia', puesto: place ? place.place : 0, de: place ? place.of : 0, abandono: abandon || undefined, partida: partida || undefined },
+    info: { tipo: 'ia', puesto: place ? place.place : 0, de: place ? place.of : 0, abandono: abandon || undefined, partida: partida || undefined, ...matchFacts(dur, terr) },
   });
 }
 
@@ -416,7 +469,7 @@ export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), aband
  * quién quedó por delante) y una parte pequeña según tu puesto entre todas
  * las naciones. `humans`: [{ mmr, place }] de los demás jugadores.
  */
-export function applyRoomResult(r, place, humans, { abandon = false, partida = '' } = {}) {
+export function applyRoomResult(r, place, humans, { abandon = false, partida = '', dur = 0, terr = 0 } = {}) {
   if (alreadyApplied(r, partida)) return null;
   // Rendirse o irse: cuenta el puesto en que te retiras, sin castigo aparte
   const perf = !place ? 0 : place.of <= 1 ? 1 : 1 - (place.place - 1) / (place.of - 1);
@@ -427,8 +480,10 @@ export function applyRoomResult(r, place, humans, { abandon = false, partida = '
   for (const h of humans) {
     const theirs = Number.isFinite(h.place) && h.place > 0 ? h.place : Infinity;
     s += mine < theirs ? 1 : mine === theirs ? 0.5 : 0;
-    e += 1 / (1 + 10 ** (((Number(h.mmr) || MMR_START) - r.mmr) / 400));
-    eRank += 1 / (1 + 10 ** (((Number(h.mmr) || MMR_START) - mmrFromPoints(r.puntos)) / 400));
+    // (un rival sin nivel conocido cuenta como uno de partida; uno con MMR 0 es un 0, no un desconocido)
+    const theirMmr = h.mmr != null && Number.isFinite(Number(h.mmr)) ? Number(h.mmr) : MMR_START;
+    e += 1 / (1 + 10 ** ((theirMmr - r.mmr) / 400));
+    eRank += 1 / (1 + 10 ** ((theirMmr - mmrFromPoints(r.puntos)) / 400));
   }
   const n = Math.max(1, humans.length);
   const elo = (s - e) / n; // de -1 a 1
@@ -443,7 +498,7 @@ export function applyRoomResult(r, place, humans, { abandon = false, partida = '
     mmrDelta: K * elo + 20 * nations,
     ...pl,
     won,
-    info: { tipo: 'sala', puesto: place ? place.place : 0, de: place ? place.of : 0, rivales: humans.length, entre, abandono: abandon || undefined, partida: partida || undefined },
+    info: { tipo: 'sala', puesto: place ? place.place : 0, de: place ? place.of : 0, rivales: humans.length, entre, abandono: abandon || undefined, partida: partida || undefined, ...matchFacts(dur, terr) },
   });
   if (entre) out.humanos = { place: entre[0], of: entre[1] };
   return out;
