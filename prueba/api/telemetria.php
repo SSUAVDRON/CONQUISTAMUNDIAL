@@ -4,7 +4,8 @@
 // Desde la fase 6, también el rendimiento en los minutos 1, 5, 10 y 15
 // (fps_mN, lento_mN y turno_mN), con el valor «dispositivo.papel.tramo»
 // (movil|tableta|pc . ia|anf|inv . tramo) para ver dónde y cuándo hay lag, y
-// los humanos de cada sala (sala).
+// los humanos de cada sala (sala). Desde C5, la cola en línea: cuánto se espera
+// hasta encontrar partida o dejar de buscar, y por qué se anula una clasificatoria.
 // No se guarda quién: ni cuenta, ni nombre, ni dirección IP, ni identificador
 // de dispositivo; solo (día, evento, tramo) → cuántas veces.
 //
@@ -26,6 +27,7 @@ const PAPELES = ['ia', 'anf', 'inv'];
 const TRAMOS_FPS = ['<20', '20-30', '30-45', '45-55', '55+'];
 const TRAMOS_LENTO = ['<25', '25-40', '40-70', '70-120', '120+'];
 const TRAMOS_TURNO = ['<2', '2-5', '5-10', '10-20', '20+'];
+const TRAMOS_COLA = ['0-15', '15-30', '30-60', '60-120', '120+'];
 
 /** «dispositivo.papel.tramo» para cada combinación. */
 function combinar(array $tramos): array {
@@ -43,6 +45,12 @@ $EVENTOS = [
     'reserva' => TRAMOS_S,
     'mejora' => TRAMOS_S,
     'fin' => ['victoria', 'derrota', 'abandono', 'tiempo'],
+    // La cola en línea (C5): cuánto se espera hasta encontrar partida o hasta
+    // dejar de buscar, si se quedó sin rivales, y por qué se anula una clasificatoria
+    'cola_espera' => TRAMOS_COLA,
+    'cola_cancela' => TRAMOS_COLA,
+    'cola_fin' => ['sin_rivales'],
+    'anulada' => ['anfitrion', 'desinc'],
 ];
 foreach ([1, 5, 10, 15] as $m) {
     $EVENTOS["fps_m$m"] = combinar(TRAMOS_FPS);
