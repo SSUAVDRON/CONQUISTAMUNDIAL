@@ -6,7 +6,7 @@
 import { PLACEMENT_GAMES, drawBadge, inPlacement, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
 import { rayosDeLiga } from './insignia-fx.js';
-import { queueLabel } from './competitivo-datos.js';
+import { breakdownRows, queueLabel, resultPlaces } from './competitivo-datos.js';
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const ease = (k) => 1 - (1 - k) ** 3;
@@ -74,6 +74,33 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
   scene.append(stage, info);
   box.append(scene);
 
+  // ---- Debajo: tus puestos (entre las personas y entre las naciones) y de dónde salen los PL
+  const detail = el('div', 'fr-detalle');
+  detail.hidden = true;
+  box.append(detail);
+  const showDetail = (rows = []) => {
+    const places = resultPlaces(last);
+    const parts = [];
+    if (places.length) {
+      const ul = el('ul', 'fr-puestos');
+      for (const p of places) ul.append(el('li', `fr-puesto fr-p-${p.id}`, p.texto));
+      if (o.abandon) ul.append(el('li', 'fr-puesto fr-p-retirada', 'Te retiraste'));
+      parts.push(ul);
+    }
+    if (rows.length) {
+      const dl = el('dl', 'fr-desglose');
+      for (const row of rows) {
+        const dd = el('dd', row.pl > 0 ? 'sube' : row.pl < 0 ? 'baja' : '', `${row.texto} PL`);
+        dl.append(el('dt', '', row.label), dd);
+      }
+      const total = o.delta > 0 ? `+${o.delta}` : o.delta < 0 ? `−${Math.abs(o.delta)}` : '0';
+      dl.append(el('dt', 'fr-total', 'Total'), el('dd', `fr-total ${o.delta > 0 ? 'sube' : o.delta < 0 ? 'baja' : ''}`, `${total} PL`));
+      parts.push(dl);
+    }
+    detail.replaceChildren(...parts);
+    detail.hidden = !parts.length;
+  };
+
   const setBar = (k01) => fill.style.setProperty('--p', Math.max(0, Math.min(1, k01)).toFixed(4));
   const colorOf = (k) => `rgb(${k.league.color.join(',')})`;
   const setLeague = (k) => {
@@ -81,7 +108,7 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
     title.style.color = colorOf(k);
     box.style.setProperty('--liga', k.league.color.join(', '));
   };
-  const place = last.puesto ? `${last.puesto}.º de ${last.de}` : '';
+  // (los puestos van debajo, en su fila: aquí ya no se repiten)
 
   // ---- Insignia viva: estado actual + efectos de transición
   const fx = { league: placingNow && !o.placementDone ? null : kb.league, div: kb.div, pop: 0, flash: 0, rays: 0, shake: 0, dim: 0 };
@@ -191,7 +218,8 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
     for (let i = 0; i < PLACEMENT_GAMES; i++) dots.append(el('i', i < r.colocacion - 1 ? 'hecha' : ''));
     plRow.append(dots);
     bar.hidden = true;
-    note.textContent = `${place ? `Puesto ${place}${o.abandon ? ' (te retiraste)' : ''}. ` : ''}${o.mmrDelta >= 0 ? 'Buena partida: tu nivel oculto sube.' : 'Tu nivel oculto baja un poco.'}`;
+    note.textContent = `Partida de colocación: no da PL, mide tu nivel. ${o.mmrDelta >= 0 ? 'Buena partida: tu nivel oculto sube.' : 'Tu nivel oculto baja un poco.'}`;
+    showDetail();
     (async () => {
       await wait(still ? 0 : 600);
       dots.children[r.colocacion - 1]?.classList.add('hecha', 'nueva');
@@ -205,11 +233,12 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
   delta.textContent = `${sign}${o.delta} PL`;
   delta.classList.add(o.delta > 0 ? 'sube' : o.delta < 0 ? 'baja' : 'igual');
   const why = [];
-  if (place) why.push(`Puesto ${place}${o.abandon ? ' (te retiraste)' : ''}`);
   if (o.shieldUsed) why.push('🛡 El escudo te ha librado de bajar');
   const finalNote = () => {
     const extra = o.placementDone ? `Empiezas con ${ka.pl} PL.` : o.promoted ? `¡Subes a ${ka.label}! Tienes escudo durante 3 partidas.` : o.demoted ? `Bajas a ${ka.label}.` : '';
     note.textContent = [extra, ...why].filter(Boolean).join(' · ');
+    // (al acabar la colocación no hay desglose: esos puntos son tu liga de entrada, no los PL de una partida)
+    showDetail(o.placementDone ? [] : breakdownRows(o.desglose));
   };
   if (still) {
     setLeague(ka);

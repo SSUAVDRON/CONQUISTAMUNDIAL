@@ -11,6 +11,40 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo, resultado y partida · C3 (6-dic-2026).** Tercera entrega del
+cotejo de Competitivo: al acabar una clasificatoria se entiende qué ha pasado
+y qué hacer después. No cambia cuántos PL da una partida ni la simulación
+(`MECH_VERSION` sigue en `doc-2.16`); solo se explica el resultado.
+
+- **De dónde salen los PL** (`breakdownLines`, `src/rangos.js`;
+  `breakdownRows`, `src/competitivo-datos.js`). Bajo el rango, la pantalla
+  final desglosa el cambio línea a línea: «Frente a los jugadores» y «Puesto
+  entre naciones» en línea, «Puesto frente a lo esperado» contra la IA,
+  «Nivel oculto», «Victoria» y, si actuaron, «Límite por partida» (−35/+50, el
+  +1 mínimo o el suelo de 0 puntos) y «Escudo de división». Las líneas son
+  enteras y suman EXACTAMENTE el total (el redondeo se lo lleva la parte
+  mayor). El desglose se guarda con la partida en el historial.
+- **Tu puesto, dicho dos veces cuando hay personas** (`resultPlaces`). En
+  línea: «2.º de 4 jugadores» y «7.º de 45 naciones»; contra la IA, solo el
+  de naciones. Si te rendiste o saliste, «Te retiraste». Antes «7.º de 45» no
+  decía si contaba a las personas o a todas las naciones.
+- **«Buscar otra partida» y «Ver historial»** en la pantalla final de una
+  clasificatoria (`endActions`, `rankedNext`, `src/main.js`). Contra la IA
+  empieza otra clasificatoria; en línea vuelve a Competitivo y entra en la
+  cola (antes ofrecía la revancha de sala, que no existe en clasificatoria).
+  «Ver historial» abre el de la cola de esa partida.
+- **El menú de pausa dice qué partida es** (`matchLabel`): «Clasificatoria en
+  línea · beta — 2 jugadores y 40 naciones de la IA», «Clasificatoria contra
+  la IA — Tú contra 90 naciones de la IA (Normal)», y lo mismo en partida
+  pública, en línea y contra la IA.
+- **Colocación**: la nota dice que esa partida no da PL y mide tu nivel; no
+  se enseña desglose (no hay PL que explicar), pero sí tus puestos.
+
+Comprobado en el navegador con una clasificatoria contra la IA (móvil 390 y
+PC) y con una clasificatoria en línea real entre dos pestañas: «2.º de 2
+jugadores · 42.º de 42 naciones · Te retiraste», −22 y −9 que suman −31, y
+«Buscar otra partida» devuelve a la cola en línea.
+
 **Competitivo, integridad en el cliente · C2 (6-dic-2026).** Segunda entrega
 del cotejo de Competitivo: cierra las formas de librarse de una derrota o de
 puntuar sin rivales. Cambia cómo se resuelve una clasificatoria (no la
@@ -3340,6 +3374,15 @@ cerrar la página cuesta lo mismo que perder jugando, sin puesto guardado
 cuentas como el último, los rivales se guardan saneados con el perfil y las
 anulaciones por desincronización tienen tope y vuelven a empezar con la
 temporada.
+
+`tests/competitivo-resultado.test.js` cubre el resultado de una clasificatoria
+(C3): el desglose suma exactamente el cambio de PL (redondeos, límite por
+partida, suelo de 0 puntos y escudo) en 240 combinaciones contra la IA y 80 en
+línea, el resultado en línea trae el puesto entre jugadores aparte del de
+naciones y los dos sobreviven a guardar y abrir el perfil, en colocación no
+hay desglose, los rótulos de puestos y líneas, lo que dice el menú de pausa en
+cada modalidad, y que la pantalla final de una clasificatoria ofrece «Buscar
+otra partida» (en línea, de vuelta a la cola) y «Ver historial».
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

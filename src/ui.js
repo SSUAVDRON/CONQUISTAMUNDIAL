@@ -279,6 +279,8 @@ export class UI {
     $('fin-menu').addEventListener('click', () => this.handlers.onExit?.(true));
     // Revancha: la misma partida (mapa, rivales y reglas) con otra semilla
     $('fin-nueva').addEventListener('click', () => this.handlers.onRematch?.());
+    // (clasificatorias: de la pantalla final al historial de Competitivo)
+    $('fin-historial').addEventListener('click', () => this.handlers.onRankedHistory?.());
     $('conf-no').addEventListener('click', () => cerrarDialogo($('confirmar')));
     $('conf-si').addEventListener('click', () => {
       cerrarDialogo($('confirmar'));
@@ -1210,6 +1212,7 @@ export class UI {
     set('fin-nueva', a.nueva, 'Revancha');
     set('fin-menu', a.menu, 'Menú');
     set('fin-seguir', a.seguir, 'Seguir mirando');
+    set('fin-historial', a.historial || { hidden: true }, 'Ver historial');
   }
 
   hideEnd() {

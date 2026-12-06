@@ -137,3 +137,58 @@ export const LONELY_NOTICE = {
   seguir: 'Seguir buscando',
   ia: 'Ir a la cola contra la IA',
 };
+
+// ------------------------------------------------- resultado y partida (C3)
+
+/** Cómo se llama cada línea del desglose de PL (`breakdownLines`, src/rangos.js). */
+export const PL_LINES = {
+  humanos: 'Frente a los jugadores',
+  naciones: 'Puesto entre naciones',
+  puesto: 'Puesto frente a lo esperado',
+  nivel: 'Nivel oculto',
+  victoria: 'Victoria',
+  limite: 'Límite por partida',
+  escudo: 'Escudo de división',
+};
+
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
+
+/**
+ * Las filas del desglose para la pantalla final: [{ id, label, pl, texto }].
+ * Acepta las líneas tal como salen del resultado ([{ id, pl }]) o como se
+ * guardan en el historial ([[id, pl]]). Las partes que no movieron nada se
+ * callan, salvo las que dicen de qué va la partida (personas, naciones o
+ * puesto), que salen siempre.
+ */
+export function breakdownRows(desglose) {
+  const always = new Set(['humanos', 'naciones', 'puesto']);
+  return (Array.isArray(desglose) ? desglose : [])
+    .map((l) => (Array.isArray(l) ? { id: l[0], pl: l[1] } : l))
+    .filter((l) => l && PL_LINES[l.id] && Number.isFinite(l.pl) && (l.pl !== 0 || always.has(l.id)))
+    .map((l) => ({ id: l.id, label: PL_LINES[l.id], pl: l.pl, texto: signed(l.pl) }));
+}
+
+/**
+ * Tus puestos en una clasificatoria, dichos sin ambigüedad: entre las
+ * personas (en línea) y entre todas las naciones. `h`: la partida tal como
+ * queda en el historial ({ puesto, de, entre: [puesto, de] }).
+ */
+export function resultPlaces(h) {
+  const out = [];
+  if (h && Array.isArray(h.entre) && h.entre[0] > 0 && h.entre[1] > 1) out.push({ id: 'jugadores', texto: `${h.entre[0]}.º de ${h.entre[1]} jugadores` });
+  if (h && h.puesto > 0 && h.de > 0) out.push({ id: 'naciones', texto: `${h.puesto}.º de ${h.de} naciones` });
+  return out;
+}
+
+/**
+ * Qué partida es esta, para el menú de pausa: la modalidad y quién juega
+ * (personas y naciones de la IA). `modo`: 'clasif-ia' | 'clasif-linea' |
+ * 'publica' | 'linea' | 'normal'.
+ */
+export function matchLabel({ modo = 'normal', humanos = 1, ia = 0, dificultad = '' } = {}) {
+  const titulo = { 'clasif-ia': 'Clasificatoria contra la IA', 'clasif-linea': 'Clasificatoria en línea · beta', publica: 'Partida pública', linea: 'Partida en línea', normal: 'Partida contra la IA' }[modo] || 'Partida';
+  const gente = humanos > 1 ? `${humanos} jugadores` : 'Tú';
+  const maquinas = ia === 1 ? '1 nación de la IA' : `${ia} naciones de la IA`;
+  const detalle = `${gente}${ia > 0 ? `${humanos > 1 ? ' y ' : ' contra '}${maquinas}` : ''}${dificultad && ia > 0 ? ` (${dificultad})` : ''}`;
+  return { titulo, detalle };
+}

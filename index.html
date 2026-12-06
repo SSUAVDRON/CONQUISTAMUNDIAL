@@ -39,7 +39,7 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/cofre-fx.js": "./src/cofre-fx.js?v=a0d04027b2",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
-      "./src/competitivo-datos.js": "./src/competitivo-datos.js?v=99e26a72f2",
+      "./src/competitivo-datos.js": "./src/competitivo-datos.js?v=c8088473b0",
       "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=05f637b94f",
       "./src/config.js": "./src/config.js?v=65e79ccd10",
       "./src/configurador.js": "./src/configurador.js?v=0df081958f",
@@ -65,7 +65,7 @@
       "./src/gestor.js": "./src/gestor.js?v=30eb3bf9fc",
       "./src/guia.js": "./src/guia.js?v=e8a2cfff28",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=fa8bc04f0a",
+      "./src/home.js": "./src/home.js?v=2aead21de0",
       "./src/ia-perfiles.js": "./src/ia-perfiles.js?v=8ae87400f2",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
@@ -76,7 +76,7 @@
       "./src/loading.js": "./src/loading.js?v=60917bb931",
       "./src/lote.js": "./src/lote.js?v=0ebfb8dd89",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=34addab51a",
+      "./src/main.js": "./src/main.js?v=8a28cca892",
       "./src/map.js": "./src/map.js?v=0c81604faf",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -104,8 +104,8 @@
       "./src/publicas-ui.js": "./src/publicas-ui.js?v=4d0092b31a",
       "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
-      "./src/rango-fin.js": "./src/rango-fin.js?v=aabc50d432",
-      "./src/rangos.js": "./src/rangos.js?v=96c4583dfb",
+      "./src/rango-fin.js": "./src/rango-fin.js?v=94d1e3c5f0",
+      "./src/rangos.js": "./src/rangos.js?v=c4fbadf878",
       "./src/ratos.js": "./src/ratos.js?v=05aded236b",
       "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
@@ -133,14 +133,14 @@
       "./src/terreno.js": "./src/terreno.js?v=9a2fa86540",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=1c09fb8b31",
+      "./src/ui.js": "./src/ui.js?v=504d7fa444",
       "./src/ventana.js": "./src/ventana.js?v=863f10d097",
       "./src/zoom.js": "./src/zoom.js?v=4b4d168be0"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=ed7eafdcc7">
+  <link rel="stylesheet" href="css/estilo.css?v=94fceaa8fd">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -1451,6 +1451,7 @@
         <button type="button" id="fin-compartir" class="btn-fantasma fin-btn-ico" title="Compartir el resultado"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2.2M5 4.8 8 2l3 2.8M3 8.5v4.3h10V8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="fb-txt">Compartir</span></button>
         <button type="button" id="fin-seguir" class="btn-fantasma fin-btn-ico" title="Cerrar el informe y seguir viendo el mapa"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span class="fb-txt">Seguir mirando</span></button>
         <button type="button" id="fin-menu">Menú</button>
+        <button type="button" id="fin-historial" hidden>Ver historial</button>
         <button type="button" id="fin-nueva" class="principal">Revancha</button>
       </div>
     </div>
@@ -1552,6 +1553,7 @@
     <div class="dialogo-caja dialogo-pequeno menu-partida">
       <header class="dialogo-cab"><h2 id="mp-titulo">Menú</h2><button type="button" class="dialogo-cerrar" data-cerrar aria-label="Cerrar">✕</button></header>
       <div class="dialogo-cuerpo">
+        <p class="mp-modo" id="mp-modo"><strong id="mp-modo-tit"></strong><span id="mp-modo-det"></span></p>
         <button type="button" class="principal grande mp-continuar" id="mp-continuar" data-cerrar>Continuar</button>
         <p class="mp-nota" id="mp-nota">La partida sigue mientras tanto.</p>
         <h3>Calidad gráfica</h3>
@@ -1678,6 +1680,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=34addab51a"></script>
+  <script type="module" src="./src/main.js?v=8a28cca892"></script>
 </body>
 </html>

@@ -3145,6 +3145,13 @@ export class Home {
     this._renderRankPlate();
   }
 
+  /** A Competitivo en la cola `queue` y, si se pide, con una de sus ventanas abierta ('historial'). */
+  showRanked(queue, ventana = '') {
+    this.go('competitivo', { replace: true, porton: false });
+    if (this.queue !== queue && !(queue === 'ia' && this.party)) this._setQueue(queue);
+    if (ventana) this._openCp(ventana);
+  }
+
   /** La cola elegida y qué hará «Buscar partida» (solo, en escuadra o buscando). */
   renderQueue() {
     if (!$('cp-buscar')) return;

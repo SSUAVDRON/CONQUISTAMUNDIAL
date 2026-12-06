@@ -228,7 +228,7 @@ export function ensureSeason(r, date = new Date()) {
  * Aplica un cambio de MMR y de PL. `perf`/`expected` en la escala de 0 a 1;
  * `pl` es el cambio de PL ya calculado (sin escudo ni límites).
  */
-function applyChange(r, { mmrDelta, pl, won, info }) {
+function applyChange(r, { mmrDelta, pl, won, info, parts = null, raw = pl }) {
   const before = r.puntos;
   const placing = inPlacement(r);
   r.mmr = clamp(r.mmr + mmrDelta, 0, 4000);
@@ -259,9 +259,11 @@ function applyChange(r, { mmrDelta, pl, won, info }) {
     r.puntos = after;
     out.after = after;
     out.delta = after - before;
+    // De dónde salen esos PL, línea a línea (suman exactamente el cambio)
+    if (parts) out.desglose = breakdownLines(parts, raw, out.delta, { shield: out.shieldUsed });
   }
   r.mejor = Math.max(r.mejor, r.puntos);
-  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: out.delta, temporada: r.temporada, version: RANKED_VERSION, ...info });
+  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: out.delta, temporada: r.temporada, version: RANKED_VERSION, ...info, ...(out.desglose ? { desglose: out.desglose.map((l) => [l.id, l.pl]) } : {}) });
   r.historial.length = Math.min(r.historial.length, HISTORY);
   remember(r, info.partida);
   return out;
@@ -352,13 +354,36 @@ export function splitRanks(old, date = new Date()) {
   return { ia: seed('ia', 'ia'), online: seed('online', 'sala'), historico: played ? { ...mixed, modalidad: 'mixta', pendiente: null, cerrado: date.getTime() } : null };
 }
 
-/** PL de una partida: lo que mejoras lo esperado, ajustado si tu MMR va por delante o por detrás de tu rango. */
-function plFor(r, gain, won) {
+/**
+ * PL de una partida: lo que mejoras lo esperado (`parts`: [{ id, valor }], una
+ * o varias partes), ajustado si tu MMR va por delante o por detrás de tu
+ * rango, más el extra por ganar, dentro de los límites. Devuelve { pl, raw,
+ * parts }: los PL, la suma antes de límites y redondeo, y todas las partes
+ * (las tuyas más 'nivel' y, si ganas, 'victoria') para el desglose.
+ */
+function plParts(r, parts, won) {
   const lag = clamp((r.mmr - mmrFromPoints(r.puntos)) / 50, -10, 10);
-  let pl = gain + lag + (won ? 8 : 0);
-  pl = clamp(pl, -35, 50);
+  const gain = parts.reduce((a, p) => a + p.valor, 0);
+  const raw = gain + lag + (won ? 8 : 0);
+  let pl = clamp(raw, -35, 50);
   if (gain >= 0 && pl < 1) pl = 1; // hacerlo mejor de lo esperado nunca resta
-  return Math.round(pl);
+  return { pl: Math.round(pl), raw, parts: [...parts, { id: 'nivel', valor: lag }, ...(won ? [{ id: 'victoria', valor: 8 }] : [])] };
+}
+
+/**
+ * El desglose de los PL de una partida, en líneas enteras que suman
+ * exactamente `delta` (lo que de verdad cambió tu rango): cada parte
+ * redondeada (el redondeo se lo lleva la mayor) y, si los límites por partida,
+ * el suelo de 0 puntos o el escudo cambiaron el total, una línea más
+ * ('limite' o 'escudo') con esa diferencia. Devuelve [{ id, pl }].
+ */
+export function breakdownLines(parts, raw, delta, { shield = false } = {}) {
+  const lines = parts.map((p) => ({ id: p.id, pl: Math.round(p.valor) }));
+  const whole = Math.round(raw);
+  const fold = whole - lines.reduce((a, l) => a + l.pl, 0);
+  if (fold && lines.length) lines.reduce((a, l) => (Math.abs(l.pl) > Math.abs(a.pl) ? l : a), lines[0]).pl += fold;
+  if (delta !== whole) lines.push({ id: shield ? 'escudo' : 'limite', pl: delta - whole });
+  return lines;
 }
 
 /**
@@ -377,9 +402,10 @@ export function applyAiResult(r, place, { difficulty = aiDifficultyFor(r), aband
   const expectedRank = expectedPerf(mmrFromPoints(r.puntos), ai);
   const won = !abandon && place && place.place === 1;
   const K = inPlacement(r) ? 120 : 60;
+  const pl = plParts(r, [{ id: 'puesto', valor: 60 * (perf - expectedRank) }], won);
   return applyChange(r, {
     mmrDelta: K * (perf - expected),
-    pl: plFor(r, 60 * (perf - expectedRank), won),
+    ...pl,
     won,
     info: { tipo: 'ia', puesto: place ? place.place : 0, de: place ? place.of : 0, abandono: abandon || undefined, partida: partida || undefined },
   });
@@ -410,12 +436,17 @@ export function applyRoomResult(r, place, humans, { abandon = false, partida = '
   const nations = perf - 0.75;
   const won = !abandon && place && place.place === 1;
   const K = inPlacement(r) ? 96 : 48;
-  return applyChange(r, {
+  // Tu puesto entre las PERSONAS de la sala (1 + las que quedaron por delante)
+  const entre = humans.length ? [1 + humans.filter((h) => (Number.isFinite(h.place) && h.place > 0 ? h.place : Infinity) < mine).length, humans.length + 1] : undefined;
+  const pl = plParts(r, [{ id: 'humanos', valor: 45 * eloRank }, { id: 'naciones', valor: 12 * nations }], won);
+  const out = applyChange(r, {
     mmrDelta: K * elo + 20 * nations,
-    pl: plFor(r, 45 * eloRank + 12 * nations, won),
+    ...pl,
     won,
-    info: { tipo: 'sala', puesto: place ? place.place : 0, de: place ? place.of : 0, rivales: humans.length, abandono: abandon || undefined, partida: partida || undefined },
+    info: { tipo: 'sala', puesto: place ? place.place : 0, de: place ? place.of : 0, rivales: humans.length, entre, abandono: abandon || undefined, partida: partida || undefined },
   });
+  if (entre) out.humanos = { place: entre[0], of: entre[1] };
+  return out;
 }
 
 /**

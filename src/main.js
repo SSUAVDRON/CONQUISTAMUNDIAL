@@ -60,7 +60,7 @@ import { cleanSkins } from './skins.js';
 import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
 import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker, lobbyDecision } from './emparejamiento.js';
-import { NO_RIVALS_TEXT } from './competitivo-datos.js';
+import { NO_RIVALS_TEXT, matchLabel } from './competitivo-datos.js';
 import { pintarYa } from './estandartes.js';
 import { GamePace, Pacer } from './ritmo.js';
 import { PantallaActiva } from './pantalla-activa.js';
@@ -872,6 +872,35 @@ function onlineEndActions(ended) {
   return { nueva: { label: open ? 'Unirse a la revancha' : 'Esperando la revancha…', disabled: !open, title: open ? '' : 'Cuando el anfitrión la abra, podrás unirte' }, menu: { label: 'Salir a Multijugador' } };
 }
 
+/**
+ * Botones de la pantalla final. En una clasificatoria (contra la IA o en
+ * línea): «Buscar otra partida» y «Ver historial» (C3); en el resto, los de
+ * siempre (revancha contra la IA o la de la sala).
+ */
+function endActions(ended) {
+  const a = onlineEndActions(ended);
+  if (state.ranked && !state.pubPlaying) {
+    a.nueva = { label: 'Buscar otra partida', title: state.ranked === 'sala' ? 'Vuelve a Competitivo y entra en la cola en línea' : 'Otra clasificatoria contra la IA' };
+    a.historial = { label: 'Ver historial', title: 'Tus clasificatorias de esta cola' };
+  }
+  return a;
+}
+
+/**
+ * De la pantalla final de una clasificatoria a Competitivo, en su cola: a
+ * buscar otra partida (en línea: entra en la cola; contra la IA la empieza
+ * `onRematch`) o a su historial.
+ */
+function rankedNext(what) {
+  const queue = state.ranked === 'sala' ? 'sala' : 'ia';
+  const wasOnline = state.online;
+  if (wasOnline && stillPlaying() && !state.coop) humanIntent({ type: 'surrender' });
+  finishGame();
+  backToMenu();
+  home.showRanked(queue, what === 'historial' ? 'historial' : '');
+  if (what === 'buscar' && queue === 'sala' && !state.mm && !state.sala) toggleMatchmaking();
+}
+
 /** Invitado con la pantalla final abierta: el botón se activa cuando el anfitrión abre la revancha. */
 function watchRematch() {
   clearInterval(state.rematchWatch);
@@ -879,7 +908,7 @@ function watchRematch() {
   const sala = state.sala;
   state.rematchWatch = setInterval(() => {
     if (state.sala !== sala || !state.online) clearInterval(state.rematchWatch);
-    else ui.setEndActions(onlineEndActions(true));
+    else ui.setEndActions(endActions(true));
   }, 700);
 }
 
@@ -2288,7 +2317,7 @@ function checkEnd() {
     camera.flyTo(map.width / 2, map.height / 2, fit, 1300);
     const won = game.winner === human || !!(game.winningAlliance && game.winningAlliance.includes(human));
     const extra = endExtra(won ? 'victoria' : 'fin');
-    extra.actions = onlineEndActions(true);
+    extra.actions = endActions(true);
     setTimeout(() => {
       if (state.game !== game) return;
       ui.showEnd(title, text, progress, extra);
@@ -2300,7 +2329,7 @@ function checkEnd() {
     telemetry.finish('derrota');
     const progress = finishGame();
     const extra = endExtra('derrota');
-    extra.actions = onlineEndActions(false);
+    extra.actions = endActions(false);
     setTimeout(() => {
       if (state.game !== game) return;
       // (la duración y tu máximo van en las cifras del informe)
@@ -3492,6 +3521,10 @@ ui.on({
     backToMenu();
     if (wasOnline) home.returnTo('multijugador');
   },
+  /** «Ver historial» de la pantalla final de una clasificatoria. */
+  onRankedHistory() {
+    if (state.ranked) rankedNext('historial');
+  },
   /** Botón «Rendirse»: pregunta con el puesto en que te retirarías. */
   onSurrenderAsk() {
     if (!stillPlaying() || state.coop) return;
@@ -3505,6 +3538,11 @@ ui.on({
   },
   /** Revancha: misma partida contra la IA; en línea, la revancha de grupo en la misma sala. */
   onRematch() {
+    // Clasificatoria en línea: no hay revancha en la sala; se vuelve a la cola (C3)
+    if (state.online && state.ranked === 'sala') {
+      rankedNext('buscar');
+      return;
+    }
     if (state.online) {
       if (state.sala?.isHost) openRematch();
       else joinRematch();
@@ -3881,6 +3919,17 @@ function openGameMenu() {
     }, { compact: true }),
   );
   syncPresetPicker(mpQ.firstElementChild, a);
+  // Qué partida es y quién juega: personas y naciones de la IA (C3)
+  const nations = state.game ? state.game.players.filter((p) => p && !p.weak) : [];
+  const people = Math.max(1, nations.filter((p) => p.isHuman).length);
+  const label = matchLabel({
+    modo: state.ranked === 'sala' ? 'clasif-linea' : state.ranked ? 'clasif-ia' : state.pubPlaying ? 'publica' : state.online ? 'linea' : 'normal',
+    humanos: people,
+    ia: Math.max(0, nations.length - people),
+    dificultad: state.online ? '' : DIFF_NAMES[state.ranked ? state.rankedDifficulty : state.lastOpts?.difficulty] || '',
+  });
+  document.getElementById('mp-modo-tit').textContent = label.titulo;
+  document.getElementById('mp-modo-det').textContent = label.detalle;
   document.getElementById('mp-salir').textContent = stillPlaying() ? 'Abandonar' : 'Volver al menú';
   // Rendirse: mientras sigues en pie (en el cooperativo no: la nación es de los dos)
   document.getElementById('mp-rendirse').hidden = !stillPlaying() || !!state.coop;
