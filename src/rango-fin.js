@@ -178,7 +178,8 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
     of.textContent = placingNow ? ` / ${PLACEMENT_GAMES} de colocación` : ` / ${span(ka)} PL`;
     delta.textContent = '0 PL';
     setBar(placingNow ? r.colocacion / PLACEMENT_GAMES : ka.pl / span(ka));
-    note.textContent = `${o.motivo || 'Se perdió al anfitrión'}: no cuenta ni a favor ni en contra. Queda en tu historial.`;
+    // (las anuladas por desincronización tienen tope por temporada: se dice cuántas llevas)
+    note.textContent = `${o.motivo || 'Se perdió al anfitrión'}: no cuenta ni a favor ni en contra. Queda en tu historial.${o.desincMax ? ` Anulaciones por desincronización esta temporada: ${o.desincs} de ${o.desincMax}; después contarán como retirada.` : ''}`;
     return;
   }
 

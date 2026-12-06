@@ -11,6 +11,46 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo, integridad en el cliente · C2 (6-dic-2026).** Segunda entrega
+del cotejo de Competitivo: cierra las formas de librarse de una derrota o de
+puntuar sin rivales. Cambia cómo se resuelve una clasificatoria (no la
+simulación: `MECH_VERSION` sigue en `doc-2.16`).
+
+- **Abandonar ya no sale más barato que perder** (`pendingRivals`,
+  `rivalsAtWithdrawal`, `src/rangos.js`). Una clasificatoria en línea que se
+  dejaba cerrando la página se resolvía SIN rivales: solo contaba el puesto
+  entre naciones (−9 PL como mucho) en vez del Elo contra las personas (hasta
+  −35). Ahora, con la partida a medias se guardan también los rivales (su
+  nivel y cómo quedaría cada uno si te fueras: los que siguen en pie, por
+  delante), desde el primer momento y con cada puesto. Sin ningún puesto
+  guardado cuentas como el último frente a todos.
+- **Perder la conexión cuenta como retirada**, igual que cerrar la página
+  (`state.net.onDropped`). Antes la partida se anulaba para ti: cortar la red
+  libraba de una derrota. Si vuelves a tiempo, sigues jugando como siempre.
+- **Desincronización: anulada, con tope** (`DESYNC_VOIDS` = 3 por temporada y
+  cola, `canVoidDesync`). Si tu partida deja de coincidir con la de los demás
+  no cuenta para ti, pero solo tres veces por temporada; después cuenta como
+  retirada en el último puesto guardado antes de desincronizarte. El resultado
+  dice cuántas llevas.
+- **Una escuadra sin rivales no empieza** (`lobbyDecision`,
+  `src/emparejamiento.js`; `autoMatch`). Pasados los 30 s de búsqueda, una
+  sala con solo tu escuadra empezaba como clasificatoria (y se repartían PL
+  entre amigos). Ahora deja de buscar y lo dice a toda la escuadra: «una
+  escuadra sola no juega clasificatoria»; el líder puede volver a buscar.
+- **El premio de temporada exige acabar la colocación** (`ensureSeason`). Con
+  una sola partida jugada se cobraban 🪙 150. Sin colocación acabada no hay
+  premio y la temporada queda en el resumen como «Sin clasificar» (y no cuenta
+  como mejor liga en el perfil).
+- **Arreglo**: tras una clasificatoria en línea anulada, la siguiente contra
+  la IA salía anulada también (la marca no se limpiaba al empezar).
+- Los textos lo dicen igual: la ficha del «?», «Rendirse» y la nueva regla
+  «Anulaciones» de «Cómo funcionan los PL», y la nota del premio.
+
+Comprobado con una clasificatoria en línea real entre dos pestañas
+(`?red=local`): se emparejan, juegan, una cierra la página y al volver su
+abandono se resuelve frente a su rival (MMR −63 en vez de −15); la otra sigue
+jugando sin anulación.
+
 **Competitivo, estados claros · C1 (6-dic-2026).** Primera entrega de las
 cinco que salen de cotejar la especificación de Competitivo con el juego. No
 toca ninguna regla ni la simulación (`MECH_VERSION` sigue en `doc-2.16`): solo
@@ -3291,6 +3331,15 @@ primeros y tu fila, los PL de una fila son los de su división, en colocación
 no aparece ninguna cifra de premio, las descripciones dicen «naciones de la
 IA», la marca de beta está en sus cuatro sitios, el aviso de cola vacía sale
 a los 45 s solo si no hay nadie más, y la cola solo cambia al pulsar su botón.
+
+`tests/competitivo-integridad.test.js` cubre la integridad de las
+clasificatorias (C2, T02–T05 de la especificación): el premio exige acabar la
+colocación, una anulada no gasta colocación, una escuadra sin rivales no
+empieza, un resultado o una anulación repetidos no se aplican dos veces,
+cerrar la página cuesta lo mismo que perder jugando, sin puesto guardado
+cuentas como el último, los rivales se guardan saneados con el perfil y las
+anulaciones por desincronización tienen tope y vuelven a empezar con la
+temporada.
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

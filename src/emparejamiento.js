@@ -30,6 +30,32 @@ export const LOBBY_WAIT_MS = 30000;
 /** Plazas de una sala del emparejamiento (las que se llenan con la cola). */
 export const MATCH_SEATS = 8;
 
+/** Sin nadie de la cola pasado el plazo, la sala aguanta esto antes de darse por vacía. */
+export const EMPTY_GRACE_MS = 3000;
+
+/**
+ * Lo que hace el anfitrión de una sala clasificatoria al mirarla:
+ *  · 'empezar'     llena, o pasado el plazo, con al menos un RIVAL dentro;
+ *  · 'esperar'     aún en plazo (o alguien sin estar listo);
+ *  · 'sin-rivales' pasado el plazo solo está la escuadra: una escuadra sola no
+ *                  juega clasificatoria (no habría con quién medirse);
+ *  · 'nadie'       pasado el plazo (y un margen), el anfitrión sigue solo.
+ * `squad`: cuántos de los que están dentro iban juntos al buscar (contando al
+ * anfitrión; 1 en una sala formada por la cola). Rivales = total − squad.
+ */
+export function lobbyDecision({ total = 1, seats = MATCH_SEATS, canStart = false, squad = 1, now = Date.now(), deadline = 0 } = {}) {
+  if (!deadline) return 'esperar';
+  const rivals = Math.max(0, total - Math.max(1, squad));
+  const full = total >= seats;
+  const late = now >= deadline;
+  if (canStart && total >= MIN_HUMANS && rivals >= 1 && (full || late)) return 'empezar';
+  if (late && rivals < 1) {
+    if (squad > 1) return 'sin-rivales';
+    return now >= deadline + EMPTY_GRACE_MS ? 'nadie' : 'esperar';
+  }
+  return 'esperar';
+}
+
 /** Margen de MMR según lo que lleva esperando (se abre poco a poco). */
 export function mmrWindow(waitMs) {
   return Math.min(1500, 200 + (Math.max(0, waitMs) / 1000) * 25);

@@ -196,6 +196,7 @@ export function bestLeaguePoints(profile) {
     if (!r) continue;
     if ((r.colocacion || 0) >= 5) best = Math.max(best ?? 0, r.mejor || 0, r.puntos || 0);
     for (const a of r.anteriores || []) {
+      if (a.sinLiga) continue; // (temporada sin acabar la colocación: no hubo liga)
       const v = a.mejor ?? a.puntos;
       if (Number.isFinite(v)) best = Math.max(best ?? 0, v);
     }

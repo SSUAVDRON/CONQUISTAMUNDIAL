@@ -126,7 +126,8 @@ export function newRank(date = new Date(), modalidad = 'ia') {
     victorias: 0,
     escudo: 0, // partidas que quedan con escudo tras ascender
     mejor: 0, // mejores puntos de la temporada
-    pendiente: null, // partida clasificatoria empezada y sin terminar: { tipo, inicio }
+    desincs: 0, // partidas anuladas por desincronización esta temporada (tope: DESYNC_VOIDS)
+    pendiente: null, // partida clasificatoria empezada y sin terminar: { tipo, inicio, partida, puesto, de, rivales }
     historial: [], // [{ fecha, puntos, delta, puesto, de, tipo }]
     anteriores: [], // [{ temporada, puntos, liga }]
   };
@@ -150,6 +151,7 @@ export function normalizeRank(r, modalidad = 'ia') {
     modalidad: r.modalidad === 'online' || r.modalidad === 'mixta' ? r.modalidad : modalidad,
     version: typeof r.version === 'string' ? r.version.slice(0, 24) : RANKED_VERSION,
     aplicadas: Array.isArray(r.aplicadas) ? r.aplicadas.filter((x) => typeof x === 'string').slice(0, APPLIED) : [],
+    desincs: Math.floor(num(r.desincs, 0, 0, 99)),
     pendiente: r.pendiente && typeof r.pendiente === 'object'
       ? {
           tipo: r.pendiente.tipo === 'sala' ? 'sala' : 'ia',
@@ -158,6 +160,10 @@ export function normalizeRank(r, modalidad = 'ia') {
           // Puesto en que te retirarías (se guarda durante la partida, por si se cierra)
           puesto: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.puesto) || 0))),
           de: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.de) || 0))),
+          // En línea: los demás jugadores (su nivel y su puesto) tal como quedarían si te retiraras
+          ...(Array.isArray(r.pendiente.rivales)
+            ? { rivales: r.pendiente.rivales.filter((h) => h && typeof h === 'object').slice(0, 16).map((h) => ({ mmr: Math.round(num(Number(h.mmr), MMR_START, 0, 4000)), place: Math.max(0, Math.min(999, Math.floor(Number(h.place) || 0))) })) }
+            : {}),
         }
       : null,
     historial: Array.isArray(r.historial) ? r.historial.filter((h) => h && Number.isFinite(h.puntos)).slice(0, HISTORY) : [],
@@ -201,8 +207,10 @@ export function ensureSeason(r, date = new Date()) {
   const now = seasonOf(date);
   if (r.temporada === now) return null;
   const played = r.partidas > 0;
-  const reward = played ? seasonReward(Math.max(r.mejor, r.puntos)) : null;
-  if (played) r.anteriores = [{ temporada: r.temporada, puntos: r.puntos, mejor: Math.max(r.mejor, r.puntos), liga: rankOf(Math.max(r.mejor, r.puntos)).label }, ...r.anteriores].slice(0, 12);
+  // El premio es por la liga alcanzada: sin acabar la colocación no hay liga ni premio (C2)
+  const placed = played && !inPlacement(r);
+  const reward = placed ? seasonReward(Math.max(r.mejor, r.puntos)) : null;
+  if (played) r.anteriores = [{ temporada: r.temporada, puntos: r.puntos, mejor: Math.max(r.mejor, r.puntos), liga: placed ? rankOf(Math.max(r.mejor, r.puntos)).label : 'Sin clasificar', ...(placed ? {} : { sinLiga: true }) }, ...r.anteriores].slice(0, 12);
   r.temporada = now;
   r.mmr = MMR_START + (r.mmr - MMR_START) * 0.5;
   r.colocacion = played ? PLACEMENT_GAMES - 2 : 0;
@@ -211,6 +219,7 @@ export function ensureSeason(r, date = new Date()) {
   r.partidas = 0;
   r.victorias = 0;
   r.escudo = 0;
+  r.desincs = 0;
   r.historial = [];
   return reward;
 }
@@ -270,15 +279,58 @@ export function alreadyApplied(r, id) {
 }
 
 /**
- * Partida anulada (en línea, si se pierde al anfitrión): no cuenta ni a favor
- * ni en contra, pero queda en el historial con su motivo. Una sola vez.
+ * Partida anulada (en línea, si se pierde al anfitrión o tu partida deja de
+ * coincidir con la de los demás): no cuenta ni a favor ni en contra, pero
+ * queda en el historial con su motivo. Una sola vez. Las anuladas por
+ * desincronización (`desinc`) se cuentan: tienen tope por temporada.
  */
-export function voidResult(r, { partida = '', motivo = '' } = {}) {
+export function voidResult(r, { partida = '', motivo = '', desinc = false } = {}) {
   if (alreadyApplied(r, partida)) return null;
-  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: 0, tipo: r.modalidad === 'online' ? 'sala' : 'ia', anulada: true, motivo: String(motivo).slice(0, 120), partida: partida || undefined, temporada: r.temporada, version: RANKED_VERSION });
+  if (desinc) r.desincs = (r.desincs || 0) + 1;
+  r.historial.unshift({ fecha: Date.now(), puntos: r.puntos, delta: 0, tipo: r.modalidad === 'online' ? 'sala' : 'ia', anulada: true, ...(desinc ? { desinc: true } : {}), motivo: String(motivo).slice(0, 120), partida: partida || undefined, temporada: r.temporada, version: RANKED_VERSION });
   r.historial.length = Math.min(r.historial.length, HISTORY);
   remember(r, partida);
-  return { void: true, motivo, before: r.puntos, after: r.puntos, delta: 0 };
+  return { void: true, motivo, before: r.puntos, after: r.puntos, delta: 0, ...(desinc ? { desincs: r.desincs, desincMax: DESYNC_VOIDS } : {}) };
+}
+
+/**
+ * Anulaciones por desincronización que se admiten por temporada y cola. Una
+ * desincronización suele ser un fallo (y entonces lo justo es que no cuente),
+ * pero también es la forma de librarse de una derrota con un cliente
+ * manipulado: pasado el tope, cuenta como retirada.
+ */
+export const DESYNC_VOIDS = 3;
+
+/** ¿Se puede anular todavía una partida por desincronización esta temporada? */
+export function canVoidDesync(r) {
+  return (r.desincs || 0) < DESYNC_VOIDS;
+}
+
+/**
+ * Los demás jugadores tal como quedan si te retiras AHORA en el puesto `mine`
+ * (rendirte, salir, cerrar la página o perder la conexión): los que siguen en
+ * pie quedan por delante de ti; los ya eliminados conservan su puesto, por
+ * detrás. rivals: [{ mmr, place, alive }]. Devuelve [{ mmr, place }] que se
+ * puede guardar (place 0 = sin puesto conocido).
+ */
+export function rivalsAtWithdrawal(rivals, mine) {
+  const ahead = Math.max(1, (Number.isFinite(mine) && mine > 0 ? mine : 2) - 1);
+  return (rivals || []).map((h) => {
+    const p = Number.isFinite(h.place) && h.place > 0 ? Math.floor(h.place) : 0;
+    return { mmr: Math.round(Number(h.mmr) || MMR_START), place: h.alive ? Math.min(p || ahead, ahead) : p };
+  });
+}
+
+/**
+ * Los rivales guardados con una clasificatoria en línea que quedó a medias
+ * (`r.pendiente`), listos para `applyRoomResult`. Sin puesto tuyo guardado
+ * cuentas como el último: todos quedan por delante. (Antes un abandono se
+ * resolvía sin rivales y salía mucho más barato que perder jugando.)
+ */
+export function pendingRivals(pendiente) {
+  const list = pendiente && Array.isArray(pendiente.rivales) ? pendiente.rivales : [];
+  const mine = pendiente && pendiente.puesto > 0;
+  return list.map((h) => ({ mmr: Number(h.mmr) || MMR_START, place: mine ? (h.place > 0 ? h.place : Infinity) : 1 }));
 }
 
 /**

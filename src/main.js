@@ -54,12 +54,13 @@ import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js'
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
 import { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } from './reto-diario.js';
 import { packReplay, replayIds, saveReplay } from './repeticion-guardada.js';
-import { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, ensureSeason, inPlacement, rankOf, seasonName, voidResult } from './rangos.js';
+import { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, canVoidDesync, ensureSeason, inPlacement, pendingRivals, rankOf, rivalsAtWithdrawal, seasonName, voidResult } from './rangos.js';
 import { renderRankChange } from './rango-fin.js';
 import { cleanSkins } from './skins.js';
 import { presentMatch } from './presentacion.js';
 import { configSnapshot } from './repeticion.js';
-import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker } from './emparejamiento.js';
+import { LOBBY_WAIT_MS, MATCH_SEATS, Matchmaker, lobbyDecision } from './emparejamiento.js';
+import { NO_RIVALS_TEXT } from './competitivo-datos.js';
 import { pintarYa } from './estandartes.js';
 import { GamePace, Pacer } from './ritmo.js';
 import { PantallaActiva } from './pantalla-activa.js';
@@ -594,6 +595,10 @@ async function startGame(opts) {
   // Clasificatoria: queda «pendiente» hasta que se aplique su resultado
   state.ranked = opts.ranked || null;
   state.rankedDone = false;
+  // (sin marcas de la partida anterior: tras una clasificatoria en línea anulada, la siguiente contra la IA salía anulada también)
+  state.rankedVoid = false;
+  state.rankedVoidDesync = false;
+  state.rankedFrozen = false;
   state.rankOut = null;
   if (state.mm) stopMatchmaking();
   state.match = null;
@@ -1057,7 +1062,7 @@ function searchRivals() {
   state.recruiter = new Matchmaker(transport, { version: RULES_FINGERPRINT, mmr, newCode: newRoomCode });
   state.recruiter.recruit(sala.code, { para: already, until: deadline, seats: sala.info.plazas, onRecruit: (peers) => state.match?.code === sala.code && state.match.expect.push(...peers) });
   // Quién va en la escuadra: los que entren después son rivales
-  sala.setInfo({ espera: deadline, escuadra: sala.status().players.map((p) => p.peer) });
+  sala.setInfo({ espera: deadline, escuadra: sala.status().players.map((p) => p.peer), sinRivales: false });
   sound.play('listo', 0.7, 0);
   if (home.party) home.renderParty(sala, transport.kind);
 }
@@ -1077,13 +1082,25 @@ function autoMatch(sala) {
   // Clasificatoria con amigos: espera a que el anfitrión pulse «Buscar rivales»
   if (!m.deadline) return;
   const st = sala.status();
-  // Espera a que entre más gente (LOBBY_WAIT_MS) salvo que la sala se llene
-  const full = st.total >= st.seats;
-  const late = Date.now() >= m.deadline;
-  if (st.canStart && st.total >= 2 && (full || late)) {
+  // Espera a que entre más gente (LOBBY_WAIT_MS) salvo que la sala se llene.
+  // Quién va en la escuadra lo dice la propia sala (los que estaban al buscar):
+  // los demás son rivales, y sin ninguno no hay clasificatoria (C2)
+  const mates = new Set(sala.roomInfo().escuadra);
+  const squad = m.group ? Math.max(1, st.players.filter((p) => mates.has(p.peer)).length) : 1;
+  const what = lobbyDecision({ total: st.total, seats: st.seats, canStart: st.canStart, squad, now: Date.now(), deadline: m.deadline });
+  if (what === 'empezar') {
     stopRecruiter();
     sala.beginCountdown();
-  } else if (late && st.total < 2 && Date.now() >= m.deadline + 3000) {
+  } else if (what === 'sin-rivales') {
+    // Solo está la escuadra: no empieza (una escuadra sola no puntúa). Se deja
+    // de buscar y el líder decide: volver a buscar o jugar una sala normal
+    m.deadline = 0;
+    stopRecruiter();
+    sala.setInfo({ espera: 0, escuadra: [], sinRivales: true });
+    sound.play('error', 0.6, 0);
+    if (home.party) home.renderParty(sala, transport ? transport.kind : undefined);
+    home.flash?.(NO_RIVALS_TEXT);
+  } else if (what === 'nadie') {
     // No ha venido nadie: fuera de la sala y otra vez a la cola
     state.match = null;
     stopRecruiter();
@@ -1445,6 +1462,8 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
   state.ranked = payload.settings.clasificatoria ? 'sala' : null;
   state.rankedDone = false;
   state.rankedVoid = false;
+  state.rankedVoidDesync = false;
+  state.rankedFrozen = false;
   state.rankOut = null;
   state.lastOpts = null;
   // Rango de cada uno (sala clasificatoria): el que anuncian firmado para esta sala
@@ -1465,6 +1484,13 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
         state.rankedMmr.set(p.peer, v ? v.mmr : 1000);
         if (v) rankPoints.set(p.peer, v.puntos);
       }));
+    }).then(() => {
+      // Con quién te mides queda guardado desde el principio: si cierras antes
+      // de que haya puestos, cuenta como el último frente a todos ellos (C2)
+      const p = profile.rangoOnline.pendiente;
+      if (!p || p.partida !== state.rankedMatch || p.rivales) return;
+      p.rivales = payload.players.filter((x) => x.peer !== myPeer).map((x) => ({ mmr: Math.round(state.rankedMmr.get(x.peer) ?? 1000), place: 0 }));
+      saveProfile(profile);
     });
   }
   // La simulación espera a la sincronización (si no, cada uno avanzaría por su cuenta)
@@ -1564,11 +1590,19 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
   state.net.onDesync = (who) => {
     if (state.game !== game || game.phase === 'ended') return;
     if (who === 'yo') {
-      if (state.ranked) {
-        state.rankedVoid = true;
-        state.rankedVoidReason = 'Tu partida se desincronizó de la del anfitrión';
+      // Clasificatoria: se anula mientras queden anulaciones esta temporada; agotadas,
+      // cuenta como retirada en el último puesto guardado antes de desincronizarse (C2)
+      const spare = state.ranked ? canVoidDesync(queueRank(state.ranked)) : false;
+      if (state.ranked && !state.rankedFrozen) {
+        notePendingPlace(); // (el último puesto fiable: desde aquí tu partida ya no es la de los demás)
+        state.rankedFrozen = true;
+        if (spare) {
+          state.rankedVoid = true;
+          state.rankedVoidDesync = true;
+          state.rankedVoidReason = 'Tu partida se desincronizó de la del anfitrión';
+        }
       }
-      ui.hint(state.ranked ? 'Tu partida ya no coincide con la de los demás: no contará para tu rango' : 'Tu partida ya no coincide con la de los demás: lo que ves puede ser distinto', 'danger');
+      ui.hint(!state.ranked ? 'Tu partida ya no coincide con la de los demás: lo que ves puede ser distinto' : state.rankedVoid ? 'Tu partida ya no coincide con la de los demás: no contará para tu rango' : 'Tu partida ya no coincide con la de los demás: contará como retirada (ya no te quedan anulaciones por desincronización esta temporada)', 'danger');
     } else ui.hint('Un jugador se ha desincronizado: su partida ya no coincide con la tuya', 'warn');
   };
   // (doc-2.4) Si se va el anfitrión, el siguiente toma el relevo y la partida sigue
@@ -1584,21 +1618,19 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
   };
   // La partida siguió sin mí y ya no se puede alcanzar (antes: «Esperando al
   // anfitrión…» para siempre, o una partida distinta sin saberlo). Se dice
-  // claro por qué, con el informe de lo jugado, y la clasificatoria no cuenta
+  // claro por qué, con el informe de lo jugado. En una clasificatoria cuenta
+  // como retirada en el puesto en que ibas, igual que cerrar la página (C2:
+  // antes se anulaba, y cortar la conexión libraba de una derrota)
   state.net.onDropped = (why) => {
     if (game.phase === 'ended' || state.game !== game || state.endShown) return;
     state.endShown = true;
     const late = why === 'tarde';
-    if (state.ranked) {
-      state.rankedVoid = true;
-      state.rankedVoidReason = late ? 'Estuviste demasiado tiempo sin conexión' : 'Tu conexión se cortó y la partida siguió sin ti';
-    }
     const progress = finishGame({ interrupted: true });
     const extra = endExtra('interrumpida');
     extra.motivo = late
       ? 'Has estado demasiado tiempo sin conexión: la partida ha seguido sin ti y ya no se puede recuperar.'
       : 'Tu conexión se cortó y otro jugador tomó el relevo desde antes de tus últimas órdenes: tu partida ya no coincide con la de los demás y no se puede recuperar tu sitio.';
-    extra.validez = state.ranked ? 'Clasificatoria anulada para ti: no cuenta para tu rango.' : 'Los demás siguen jugando; para ti queda en el historial como interrumpida.';
+    extra.validez = state.ranked ? (state.rankedVoid ? 'Clasificatoria anulada para ti: no cuenta para tu rango.' : 'Clasificatoria: cuenta como retirada en el puesto en el que ibas, igual que si hubieras cerrado la partida.') : 'Los demás siguen jugando; para ti queda en el historial como interrumpida.';
     extra.actions = { nueva: { hidden: true }, seguir: { hidden: true }, menu: { label: state.pubPlaying ? 'Volver al inicio' : 'Volver a Multijugador' } };
     ui.showEnd('Has salido de la partida', `Seguiste en ella ${formatTime(extra.stats.seconds)}.`, progress, extra);
   };
@@ -1607,7 +1639,7 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
     payload.players
       .map((p, i) => ({ p, player: game.players[playerOf(i)] }))
       .filter(({ p }) => p.peer !== myPeer)
-      .map(({ p, player }) => ({ mmr: state.rankedMmr?.get(p.peer) ?? 1000, place: player ? placement(game, player).place : Infinity }));
+      .map(({ p, player }) => ({ mmr: state.rankedMmr?.get(p.peer) ?? 1000, place: player ? placement(game, player).place : Infinity, alive: !!(player && player.alive) }));
   // Sin nadie que tome el relevo (no debería pasar: como mucho, tú mismo), la
   // partida se interrumpe con su informe completo (duración real, cifras,
   // motivo y si cuenta), una sola vez aunque lleguen avisos repetidos (DEV05)
@@ -1984,8 +2016,9 @@ function applyRanked(result) {
   const r = queueRank(state.ranked);
   const partida = (r.pendiente && r.pendiente.partida) || state.rankedMatch || '';
   if (state.rankedVoid) {
-    // Se perdió al anfitrión: anulada (no cuenta), con su motivo en el historial
-    const out = voidResult(r, { partida, motivo: state.rankedVoidReason || 'Se perdió al anfitrión' });
+    // Se perdió al anfitrión (o tu partida se desincronizó y aún te quedan
+    // anulaciones): anulada (no cuenta), con su motivo en el historial
+    const out = voidResult(r, { partida, motivo: state.rankedVoidReason || 'Se perdió al anfitrión', desinc: !!state.rankedVoidDesync });
     r.pendiente = null;
     saveProfile(profile);
     if (out) state.rankOut = { ...out, rank: { ...r } };
@@ -1995,12 +2028,19 @@ function applyRanked(result) {
   // Rendirse o salir a media partida: cuenta el puesto en que te retiras (el
   // de quedar eliminado ahora), sin castigo aparte
   const leaving = state.game.phase !== 'ended' && state.human.alive;
-  const abandon = leaving || !!state.human.surrendered;
-  const place = leaving ? withdrawPlace(state.game, state.human) : { place: result.place, of: result.of };
+  // Desincronizada y sin anulaciones: lo que ves ya no es la partida de los
+  // demás, así que cuenta lo último que se guardó antes (puesto y rivales)
+  const frozen = state.ranked === 'sala' && state.rankedFrozen && r.pendiente;
+  const abandon = !!frozen || leaving || !!state.human.surrendered;
+  const place = frozen ? (r.pendiente.puesto > 0 && r.pendiente.de >= r.pendiente.puesto ? { place: r.pendiente.puesto, of: r.pendiente.de } : null) : leaving ? withdrawPlace(state.game, state.human) : { place: result.place, of: result.of };
   const before = { puntos: r.puntos, colocacion: r.colocacion };
   let out;
-  if (state.ranked === 'sala') out = applyRoomResult(r, place, state.rankedRivals ? state.rankedRivals() : [], { abandon, partida });
-  else out = applyAiResult(r, place, { difficulty: state.rankedDifficulty, abandon, partida });
+  if (state.ranked === 'sala') {
+    // Al retirarte, los que siguen en pie quedan por delante de ti (antes, el que iba el último de los vivos empataba contigo)
+    const all = state.rankedRivals ? state.rankedRivals() : [];
+    const rivals = frozen ? pendingRivals(r.pendiente) : leaving && place ? rivalsAtWithdrawal(all, place.place).map((h) => ({ mmr: h.mmr, place: h.place || Infinity })) : all;
+    out = applyRoomResult(r, place, rivals, { abandon, partida });
+  } else out = applyAiResult(r, place, { difficulty: state.rankedDifficulty, abandon, partida });
   r.pendiente = null;
   saveProfile(profile);
   if (!out) return; // ese final ya se había aplicado (recarga o final repetido)
@@ -2025,7 +2065,8 @@ function settlePendingRanked({ keep = null } = {}) {
     if (keep && tipo === 'sala' && partida === keep) continue;
     const place = puesto > 0 && de >= puesto ? { place: puesto, of: de } : null;
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez
-    const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, [], { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
+    // (en línea, frente a los rivales guardados con la partida: antes se resolvía sin ellos y abandonar salía más barato que perder)
+    const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, pendingRivals(r.pendiente), { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
     r.pendiente = null;
     saveProfile(profile);
     if (!out) continue;
@@ -2043,13 +2084,17 @@ function settlePendingRanked({ keep = null } = {}) {
  */
 function notePendingPlace() {
   const { game, human } = state;
-  if (!state.ranked || state.rankedDone || state.demo || !game || !human || !human.alive || game.phase !== 'playing') return;
+  if (!state.ranked || state.rankedDone || state.rankedFrozen || state.demo || !game || !human || !human.alive || game.phase !== 'playing') return;
   const r = queueRank(state.ranked);
   if (!r.pendiente) return;
   const w = withdrawPlace(game, human);
-  if (r.pendiente.puesto === w.place && r.pendiente.de === w.of) return;
+  // En línea, también con quién te mides y cómo quedaría cada uno si te fueras ahora
+  const rivales = state.ranked === 'sala' && state.rankedRivals ? rivalsAtWithdrawal(state.rankedRivals(), w.place) : null;
+  const key = rivales ? JSON.stringify(rivales) : '';
+  if (r.pendiente.puesto === w.place && r.pendiente.de === w.of && (!rivales || JSON.stringify(r.pendiente.rivales || null) === key)) return;
   r.pendiente.puesto = w.place;
   r.pendiente.de = w.of;
+  if (rivales) r.pendiente.rivales = rivales;
   saveProfile(profile);
 }
 setInterval(notePendingPlace, 15000);

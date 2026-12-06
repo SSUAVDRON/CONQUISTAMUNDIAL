@@ -45,7 +45,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
-import { LONELY_NOTICE, ONLINE_BETA, boardRows, queueBoard, queueGame, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
+import { LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, queueBoard, queueGame, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
@@ -3113,8 +3113,8 @@ export class Home {
       attachTip($('cp-info'), () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#ffe08a">Cómo se puntúa</strong><div class="rt-fila"><span>${this.queue === 'sala' ? 'En línea' : 'Contra la IA'}</span><span class="rt-tipo">${esc(seasonName(this._queueRank().temporada))}</span></div></div><p class="rt-desc">${esc($('cp-como').textContent)}</p><p class="rt-linea">${esc(this._queueNote || '')}</p>${this.queue === 'sala' ? `<p class="rt-linea oro">${esc(ONLINE_BETA.texto)}</p>` : ''}`);
     }
     $('cp-como').textContent = online
-      ? `En línea: tus puntos salen de quién queda por delante de quién entre las personas de la sala (Elo, con el nivel de cada una) y, un poco, de tu puesto entre todas las naciones. Abandonar cuenta como quedar el último. Si se pierde al anfitrión, la partida se anula: no cuenta para nadie. Las ${PLACEMENT_GAMES} primeras partidas de la temporada son de colocación.`
-      : `Contra la IA: cuenta tu puesto final entre las ${RANKED_AI.bots + 1} naciones, comparado con lo que se espera de tu nivel frente a esa dificultad (la IA se ajusta a tu liga). Abandonar cuenta como quedar el último. Es el rango de la tabla de la temporada. Las ${PLACEMENT_GAMES} primeras partidas son de colocación.`;
+      ? `En línea: tus puntos salen de quién queda por delante de quién entre las personas de la sala (Elo, con el nivel de cada una) y, un poco, de tu puesto entre todas las naciones. Rendirte, salir o perder la conexión cuenta como retirarte en el puesto en el que vas: quedas por detrás de quien siga en pie. Si se pierde al anfitrión y nadie puede seguir, la partida se anula: no cuenta para nadie. Las ${PLACEMENT_GAMES} primeras partidas de la temporada son de colocación.`
+      : `Contra la IA: cuenta tu puesto final entre las ${RANKED_AI.bots + 1} naciones, comparado con lo que se espera de tu nivel frente a esa dificultad (la IA se ajusta a tu liga). Rendirte o salir cuenta como retirarte en el puesto en el que vas. Es el rango de la tabla de la temporada. Las ${PLACEMENT_GAMES} primeras partidas son de colocación.`;
     const h = this.profile.rangoHistorico;
     const box = $('cp-historico');
     box.hidden = !h;
@@ -3197,10 +3197,10 @@ export class Home {
         extra('Puedes moverte por el menú: la partida empezará sola.');
       } else if (sala.isHost) {
         setBtn('Buscar partida', { disabled: !!sala.countdown });
-        extra(this.party.status || (members.length > 1 ? `Escuadra de ${members.length}: completamos la sala con rivales de rango parecido durante 30 s.` : 'Invita con «+» o busca partida tú solo.'));
+        extra(this.party.status || (sala.roomInfo().sinRivales ? NO_RIVALS_TEXT : members.length > 1 ? `Escuadra de ${members.length}: completamos la sala con rivales de rango parecido durante 30 s. Sin rivales no empieza.` : 'Invita con «+» o busca partida tú solo.'));
       } else {
         setBtn('Esperando al líder…', { primary: false, disabled: true });
-        extra(this.party.status || (st.host ? 'El líder de la escuadra busca la partida. Mientras, puedes moverte por el menú.' : 'Buscando al líder de la escuadra…'));
+        extra(this.party.status || (sala.roomInfo().sinRivales ? NO_RIVALS_TEXT : st.host ? 'El líder de la escuadra busca la partida. Mientras, puedes moverte por el menú.' : 'Buscando al líder de la escuadra…'));
       }
       return;
     }
@@ -3572,7 +3572,7 @@ export class Home {
     const prev = r.anteriores || [];
     $('cp-anteriores').replaceChildren(
       ...(prev.length
-        ? [el('h3', { text: 'Temporadas anteriores' }), el('ul', {}, ...prev.slice(0, 6).map((a) => el('li', {}, badgeCanvas(a.mejor ?? a.puntos ?? 0, 20), el('span', { text: seasonName(a.temporada) }), el('strong', { text: a.liga || rankOf(a.mejor ?? a.puntos ?? 0).label }))))]
+        ? [el('h3', { text: 'Temporadas anteriores' }), el('ul', {}, ...prev.slice(0, 6).map((a) => el('li', {}, badgeCanvas(a.sinLiga ? { puntos: 0, colocacion: 0 } : (a.mejor ?? a.puntos ?? 0), 20), el('span', { text: seasonName(a.temporada) }), el('strong', { text: a.liga || rankOf(a.mejor ?? a.puntos ?? 0).label }))))]
         : []),
     );
   }

@@ -64,8 +64,9 @@ export function rankCell(points) {
 
 /**
  * Qué se dice del premio de la temporada con el rango `r`. En colocación no
- * se promete ninguna cifra: aún no hay liga. Con liga, lo que da la mejor
- * alcanzada y lo que daría la siguiente.
+ * se promete ninguna cifra: aún no hay liga, y sin acabarla no hay premio
+ * (`ensureSeason`). Con liga, lo que da la mejor alcanzada y lo que daría la
+ * siguiente.
  */
 export function rewardStatus(r) {
   if (inPlacement(r)) {
@@ -75,8 +76,8 @@ export function rewardStatus(r) {
       best: -1,
       coins: 0,
       titulo: 'Completa tu colocación',
-      texto: `Te ${left === 1 ? 'falta 1 partida' : `faltan ${left} partidas`} de colocación: el premio depende de la liga en la que entres.`,
-      nota: `Completa tu colocación (${r.colocacion} de ${PLACEMENT_GAMES}) para saber tu premio: depende de la mejor liga que alcances en la temporada.`,
+      texto: `Te ${left === 1 ? 'falta 1 partida' : `faltan ${left} partidas`} de colocación para optar a la recompensa: depende de la liga que alcances.`,
+      nota: `Completa tu colocación (${r.colocacion} de ${PLACEMENT_GAMES}) para optar a la recompensa de la temporada: depende de la mejor liga que alcances. Sin acabar la colocación no hay recompensa.`,
     };
   }
   const top = Math.max(r.mejor || 0, r.puntos || 0);
@@ -125,6 +126,9 @@ export function searchStatus(info) {
   const gente = others === 0 ? 'solo tú en cola' : `${others + 1} en cola`;
   return { gente, sola: others === 0 && (info.waited || 0) >= LONELY_AFTER_MS };
 }
+
+/** Lo que se dice a una escuadra cuya búsqueda acaba sin rivales (no empieza como clasificatoria). */
+export const NO_RIVALS_TEXT = 'No se han encontrado rivales: una escuadra sola no juega clasificatoria. Volved a buscar o jugad una sala normal en Multijugador.';
 
 /** El aviso de cola vacía. */
 export const LONELY_NOTICE = {

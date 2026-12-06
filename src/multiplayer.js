@@ -214,6 +214,8 @@ export function cleanRoomInfo(raw, fallbackName = 'Sala') {
     grupo: r.grupo === true,
     // Escuadra: quiénes iban juntos al buscar rivales (los demás que entren son rivales)
     escuadra: Array.isArray(r.escuadra) ? r.escuadra.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, MAX_HUMANS) : [],
+    // Escuadra: la última búsqueda acabó sin rivales (se dice a todos; una escuadra sola no juega clasificatoria)
+    sinRivales: r.sinRivales === true,
     // Partida pública de la portada (src/publicas.js): su id («mundial-123»)
     publica: typeof r.publica === 'string' && /^[a-z]{3,16}-\d{1,10}$/.test(r.publica) ? r.publica : '',
   };

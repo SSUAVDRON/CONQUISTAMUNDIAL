@@ -198,7 +198,8 @@ function rankBest(p) {
   const best = (r) => {
     if (!r) return 0;
     const placed = r.colocacion >= 5 ? Math.max(r.mejor || 0, r.puntos || 0) : 0;
-    return Math.max(placed, ...(r.anteriores || []).map((x) => x.mejor || x.puntos || 0));
+    // (una temporada que acabó sin terminar la colocación no dio liga: no cuenta)
+    return Math.max(placed, ...(r.anteriores || []).map((x) => (x.sinLiga ? 0 : x.mejor || x.puntos || 0)));
   };
   return Math.max(best(p.rango), best(p.rangoOnline), best(p.rangoHistorico));
 }

@@ -2,7 +2,7 @@
 // insignia, o «+» para invitar), la guía «Cómo funcionan los PL» con lo que te
 // daría tu próxima partida (calculado con tu rango) y el destello que cruza
 // tu insignia de vez en cuando.
-import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, UNRANKED, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
+import { DESYNC_VOIDS, LEAGUES, PLACEMENT_GAMES, RANKED_AI, SHIELD_GAMES, UNRANKED, inPlacement, nextGoal, paintBadgeIn, previewResults, rankOf, seasonReward } from './rangos.js';
 import { drawEmblemFramed } from './icons.js';
 import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
@@ -203,10 +203,11 @@ export function renderPlGuide(r, queue) {
       ? rule('podio', 'Qué cuenta en línea', 'Quién queda por delante de quién entre las personas de la sala, y un poco tu puesto entre todas las naciones. Ganar a gente de más nivel da más.')
       : rule('podio', 'Qué cuenta contra la IA', `Tu puesto entre las ${RANKED_AI.bots + 1} naciones, comparado con lo que se espera de tu liga. La IA sube de nivel contigo: de Fácil a Imposible.`),
     rule('balanza', 'Límites', 'Ganar da +8 PL extra. Ninguna partida da más de +50 ni quita más de 35, y hacerlo mejor de lo esperado nunca resta.'),
-    rule('bandera', 'Rendirse', 'Puedes rendirte cuando quieras: te retiras en el puesto en el que vas en ese momento (como si te eliminaran) y no hay castigo aparte. Si cierras la partida, cuenta el último puesto guardado.'),
+    rule('bandera', 'Rendirse', 'Puedes rendirte cuando quieras: te retiras en el puesto en el que vas en ese momento (como si te eliminaran) y no hay castigo aparte. Si cierras la partida o pierdes la conexión, cuenta el último puesto guardado.'),
+    ...(online ? [rule('balanza', 'Anulaciones', `Si se pierde al anfitrión y nadie puede seguir, la partida no cuenta para nadie. Si es tu partida la que deja de coincidir con la de los demás, no cuenta para ti: hasta ${DESYNC_VOIDS} veces por temporada; después cuenta como retirada. Una escuadra sin rivales no empieza.`)] : []),
     rule('corona', 'Ligas de élite', `Maestro y Challenger no tienen divisiones: los PL siguen sumando. Challenger empieza a ${legend.base - LEAGUES[LEAGUES.length - 2].base} PL de Maestro.`),
     ...(online ? [rule('ojo', 'En pruebas (beta)', ONLINE_BETA.texto)] : []),
-    rule('calendario', 'Temporadas', `Duran dos meses. Al acabar ganas monedas según tu mejor liga (de ${seasonReward(0).coins} en Hierro a ${seasonReward(legend.base).coins} en Challenger) y empiezas con 2 partidas de colocación cerca de tu nivel.`),
+    rule('calendario', 'Temporadas', `Duran dos meses. Al acabar, si completaste la colocación, ganas monedas según tu mejor liga (de ${seasonReward(0).coins} en Hierro a ${seasonReward(legend.base).coins} en Challenger) y empiezas con 2 partidas de colocación cerca de tu nivel.`),
   );
 }
 
