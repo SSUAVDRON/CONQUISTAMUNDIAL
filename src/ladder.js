@@ -87,7 +87,7 @@ export function setApiIdentity({ id, secreto }, storage = typeof localStorage !=
 }
 
 /** Id público (lo que devuelve la API para marcar tu fila): los 16 primeros del sha-256 del id. */
-async function publicId(id) {
+export async function publicId(id) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
   return Array.from(new Uint8Array(buf).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }

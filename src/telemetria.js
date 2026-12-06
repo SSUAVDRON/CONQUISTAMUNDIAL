@@ -49,6 +49,11 @@ export function playersBucket(n) {
   return n <= 1 ? '1' : n === 2 ? '2' : n <= 4 ? '3-4' : n <= 8 ? '5-8' : '9+';
 }
 
+/** Tramo de lo que se espera en la cola en línea (segundos) hasta encontrar partida o dejar de buscar. */
+export function queueWaitBucket(s) {
+  return s < 15 ? '0-15' : s < 30 ? '15-30' : s < 60 ? '30-60' : s < 120 ? '60-120' : '120+';
+}
+
 /** Tipo de dispositivo: «movil», «tableta» o «pc» (por el puntero y el tamaño de la pantalla). */
 export function deviceKind(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return 'pc';
@@ -87,6 +92,17 @@ export class Telemetry {
     if (!this.g || this.g.sent.has(e)) return;
     this.g.sent.add(e);
     this.queue.push({ e, v });
+  }
+
+  /**
+   * Un recuento suelto, fuera de una partida: de la cola en línea, cuánto se
+   * esperó hasta encontrar partida (`cola_espera`) o hasta dejar de buscar
+   * (`cola_cancela`), si se quedó sin rivales (`cola_fin`) y por qué se anuló
+   * una clasificatoria (`anulada`). Como todo lo demás: solo el tramo, nunca quién.
+   */
+  count(e, v) {
+    this.queue.push({ e, v });
+    this.flush();
   }
 
   /**

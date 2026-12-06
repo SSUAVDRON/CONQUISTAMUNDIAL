@@ -10488,6 +10488,15 @@ button.cp-am-nombre { cursor: pointer; }
   .cp-premio-monedas { grid-column: 2; }
 }
 
+/* Validación de las partidas en línea (C5): en el historial y en la tabla */
+.cp-res .cp-val { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; color: #c9d4e6; }
+.cp-res .cp-val::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.cp-res .cp-val.valida { color: #7fe0a0; }
+.cp-res .cp-val.pendiente { color: #f2cf7a; }
+.cp-res .cp-val.disputa { color: #ff9a8a; }
+.cp-res .cp-val.sinefecto { color: #a9b6cc; }
+.ry-oficial { display: block; font-size: 12px; color: #f2cf7a; }
+
 /* Controles táctiles (C4). En pantallas táctiles, lo que se pulsa en Competitivo, su historial, la tabla de rangos
    y el final de la partida mide al menos 44 × 44 px. Los botones sueltos crecen; los pequeños que van dentro de una
    cabecera (el «?», «Ver completa», volver, cerrar…) amplían solo la zona que se toca, sin moverse de su sitio. */

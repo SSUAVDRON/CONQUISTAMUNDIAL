@@ -45,7 +45,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
-import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, ownPosition, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
+import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, officialLine, onlinePosition, ownPosition, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
@@ -1043,6 +1043,8 @@ export class Home {
     this.rankQueue = 'ia'; // la cola de la tabla de rangos completa
     this._rankSearch = '';
     this.ladder = { available: false, rows: [], error: '', myId: null, source: '' };
+    // La tabla oficial en línea (del servidor: partidas confirmadas) y tu fila oficial
+    this.ladderOnline = { available: false, rows: [], error: '', myId: null, oficial: null };
     this.global = { available: false, rows: [], error: '', stale: false, myId: null };
     this.rooms = [];
 
@@ -1079,7 +1081,10 @@ export class Home {
     // Páginas: «← Volver», enlaces a otras páginas y el botón atrás del navegador o del móvil
     for (const b of document.querySelectorAll('#inicio [data-volver]')) b.addEventListener('click', () => this.back());
     for (const b of document.querySelectorAll('#inicio [data-pagina]')) b.addEventListener('click', () => this.go(b.dataset.pagina));
-    window.addEventListener('popstate', (e) => this._onPop(e.state));
+    window.addEventListener('popstate', (e) => {
+      this._onPop(e.state);
+      this._backArrived();
+    });
     // Escape en una página: atrás (si no hay un diálogo abierto, que se cierra antes)
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !PAGES.has(this.view) || !this.menuVisible()) return;
@@ -1603,8 +1608,33 @@ export class Home {
   closeLayer(capa) {
     const cur = history.state;
     if (!cur || cur.capa !== capa) return;
-    if (cur.n > 0) history.back();
-    else histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, this._slug(this.view));
+    if (cur.n > 0) {
+      // (ese «atrás» llega un poco después: lo que se abra encima espera en afterBack)
+      this._backPending = true;
+      history.back();
+    } else histOp('replaceState', { trinchera: true, vista: this.view, n: 0 }, this._slug(this.view));
+  }
+
+  /**
+   * Hace `fn` cuando haya llegado el «atrás» que dejó pendiente closeLayer (ya
+   * mismo si no hay ninguno). Una ventana abierta antes se cerraba sola: ese
+   * «atrás» la tomaba por la entrada que se iba.
+   */
+  afterBack(fn) {
+    if (!this._backPending) {
+      fn();
+      return;
+    }
+    this._afterBack = fn;
+    // (por si el navegador no avisa del «atrás»)
+    setTimeout(() => this._afterBack === fn && this._backArrived(), 500);
+  }
+
+  _backArrived() {
+    this._backPending = false;
+    const fn = this._afterBack;
+    this._afterBack = null;
+    fn?.();
   }
 
   /**
@@ -2904,6 +2934,8 @@ export class Home {
       historial: { panel: 'cp-historial', titulo: 'Historial', sub: 'Tus clasificatorias, por cola y temporada', pintar: () => {
         Object.assign(this._hist, { cola: this.queue, temporada: '', resultado: 'todas', n: HISTORY_PAGE });
         this._renderHistoryWindow();
+        // (en línea: se pregunta al servidor por las partidas aún sin confirmar)
+        this.h.onLadderRefresh?.();
       } },
       ligas: { panel: 'cp-ligas', titulo: 'Ligas y recompensas', sub: seasonName(r.temporada), ancha: true, pintar: () => (this._renderLeagues(r), this._renderRewards(r)) },
       guia: { panel: 'cp-guia', titulo: 'Cómo funcionan los PL', sub: `Cola ${cola}`, ancha: true, pintar: () => renderPlGuide(r, this.queue) },
@@ -3177,7 +3209,14 @@ export class Home {
   showRanked(queue, ventana = '') {
     this.go('competitivo', { replace: true, porton: false });
     if (this.queue !== queue && !(queue === 'ia' && this.party)) this._setQueue(queue);
-    if (ventana) this._openCp(ventana);
+    // La ventana, cuando el historial del navegador ya ha salido de la partida (si no, se cerraba al momento)
+    if (ventana) {
+      this.afterBack(() => {
+        if (!this.menuVisible()) return;
+        if (this.view !== 'competitivo') this.go('competitivo', { replace: true, porton: false });
+        this._openCp(ventana);
+      });
+    }
   }
 
   /** La cola elegida y qué hará «Buscar partida» (solo, en escuadra o buscando). */
@@ -3584,7 +3623,9 @@ export class Home {
         // Debajo del título: tu puesto entre los jugadores (en línea), lo que duró y hasta dónde llegaste
         const sub = [...row.puestos.filter((t) => /jugadores/.test(t)), ...row.datos, ...(H.temporada === 'todas' ? [seasonName(h.temporada).split(' · ')[0]] : [])].join(' · ') || row.cola;
         const li = el('li', { class: `cp-partida ${row.clase} ${row.estado}`, tabindex: '0' },
-          el('span', { class: 'cp-res' }, el('strong', { text: row.titulo }), el('small', { text: sub })),
+          el('span', { class: 'cp-res' }, el('strong', { text: row.titulo }), el('small', { text: sub }),
+            // (en línea: si el servidor ya la tiene confirmada)
+            row.validez ? el('small', { class: `cp-val ${row.validez.clase}`, text: row.validez.texto }) : null),
           el('span', { class: 'cp-tras' }, badgeCanvas(h.puntos, 18)),
           el('span', { class: 'cp-delta', text: row.delta }),
           el('small', { class: 'cp-cuando', text: haceTiempo(h.fecha) }));
@@ -3596,6 +3637,7 @@ export class Home {
             + (row.datos.length ? line(row.datos.join(' · ')) : '')
             + row.lineas.map((l) => line(`${l.label}: ${l.texto} PL`, l.pl > 0 ? 'bien' : l.pl < 0 ? 'mal' : '')).join('')
             + (row.motivo ? line(`Motivo: ${row.motivo}`) : '')
+            + (row.validez ? line(`${row.validez.texto}. ${row.validez.titulo}`, row.validez.clase === 'valida' ? 'bien' : row.validez.clase === 'disputa' ? 'mal' : '') : '')
             + line(`${seasonName(h.temporada).split(' · ')[0]} · ${new Date(h.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)
             + line(`${row.regla}${row.id ? ` · partida ${row.id}` : ''}`);
         });
@@ -3606,13 +3648,13 @@ export class Home {
 
   /**
    * Los mejores de la temporada EN LA COLA ELEGIDA: los cinco primeros y, si
-   * vas más abajo, tu fila. La tabla global es la de la cola contra la IA
-   * (DEV07); la de en línea no se publica hasta que su resultado se valide, y
-   * mientras tanto se dice así (no se enseña la otra en su lugar).
+   * vas más abajo, tu fila. Cada cola, su tabla (DEV07): la de la IA es la
+   * que sube cada navegador; la de en línea, la oficial del servidor, con las
+   * partidas que confirma otro participante (C5). Nunca una en lugar de la otra.
    */
   _renderTop(r) {
     const box = $('cp-top');
-    const L = this.ladder;
+    const L = this._ladderOf(this.queue);
     const board = queueBoard(this.queue);
     // (el título dice de qué cola es la tabla; en dos líneas, para que quepa entero en el móvil)
     $('cp-top-tit').replaceChildren(board.titulo, el('small', { text: board.subtitulo }));
@@ -3624,7 +3666,11 @@ export class Home {
     }
     const rows = boardRows(L, this.queue, r.temporada);
     if (!rows.length) {
-      box.replaceChildren(emptyState('🏅', L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla de la temporada aún no está disponible', L.available ? 'Juega una clasificatoria para estrenarla.' : L.error || 'Tu rango se guarda y sube a la tabla en cuanto haya conexión.'));
+      // (la de en línea dice lo suyo: sin servidor en este sitio, o sin partidas confirmadas aún)
+      const say = this.queue === 'sala' ? (L.available ? board.vacio : board.fuera) : null;
+      box.replaceChildren(say
+        ? emptyState(say.icono, say.titulo, say.texto)
+        : emptyState('🏅', L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla de la temporada aún no está disponible', L.available ? 'Juega una clasificatoria para estrenarla.' : L.error || 'Tu rango se guarda y sube a la tabla en cuanto haya conexión.'));
       return;
     }
     box.replaceChildren(
@@ -3680,20 +3726,41 @@ export class Home {
   }
 
   /**
+   * La tabla oficial en línea: { available, rows, myId, oficial } (`oficial`:
+   * tu fila en el servidor, con solo las partidas confirmadas). Se repinta
+   * donde se esté viendo, y el historial (el estado de cada partida).
+   */
+  setLadderOnline(state) {
+    this.ladderOnline = { ...this.ladderOnline, ...state };
+    if (this.view === 'clasificacion' && this.table === 'rangos' && this.rankQueue === 'sala') this.renderTable();
+    if (this.view === 'competitivo' && this.queue === 'sala') this._renderTop(this._queueRank());
+    if (this._hist && this._hist.cola === 'sala' && $('cp-historial')?.closest('[data-vn]') && !$('cp-historial').closest('[data-vn]').hidden) this._renderHistoryWindow();
+  }
+
+  /** La tabla de una cola: la de la IA o la oficial en línea. */
+  _ladderOf(queue) {
+    return queue === 'sala' ? this.ladderOnline : this.ladder;
+  }
+
+  /**
    * La tabla de rangos completa de UNA cola (su selector, arriba): tu rango
    * en esa cola con tu puesto en la tabla, la temporada, un buscador por
-   * nombre y las filas. La de en línea no se publica hasta que sus resultados
-   * se validen: se dice así, y nunca se enseña la otra en su lugar.
+   * nombre y las filas. La de en línea es la oficial del servidor: cuentan
+   * las partidas que confirma otro participante, así que tu fila puede ir
+   * por detrás de tu rango (y se dice). Nunca se enseña una en lugar de la otra.
    */
   _ranksTable() {
     const cola = this.rankQueue === 'sala' ? 'sala' : 'ia';
     const r = cola === 'sala' ? this.profile.rangoOnline : this.profile.rango;
-    const L = this.ladder;
+    const L = this._ladderOf(cola);
+    const board = queueBoard(cola);
     const view = ladderView(L, { cola, temporada: r.temporada, busca: this._rankSearch });
     const placing = inPlacement(r);
     const k = rankOf(r.puntos);
     const days = Math.max(0, Math.ceil((seasonEnd(r.temporada) - Date.now()) / 86400000));
-    const pos = ownPosition(view, r);
+    const pos = cola === 'sala' ? onlinePosition(view, L.oficial) : ownPosition(view, r);
+    // (en línea: tu fila oficial, si no coincide con tu rango de este dispositivo)
+    const official = cola === 'sala' && view.estado !== 'no-disponible' ? officialLine(L.oficial, r) : '';
     const selector = el('div', { class: 'segmentos tabla-colas', id: 'tabla-colas', role: 'radiogroup', 'aria-label': 'Cola de la tabla' });
     segmented(selector, [['ia', 'Contra la IA'], ['sala', 'En línea']], cola, (v) => {
       this.rankQueue = v;
@@ -3708,7 +3775,8 @@ export class Home {
         el('small', { text: `${seasonName(r.temporada)} · cola ${queueLabel(cola, { beta: true })}` }),
         el('strong', { text: placing ? `Colocación ${r.colocacion}/${PLACEMENT_GAMES}` : k.label, style: placing ? '' : `color: rgb(${k.league.color.join(',')})` }),
         el('span', { text: placing ? 'Juega las partidas de colocación para tener liga.' : `${k.pl} PL · ${r.victorias} victorias en ${r.partidas} partidas · mejor: ${rankOf(Math.max(r.mejor, r.puntos)).label}` }),
-        pos ? el('span', { class: 'ry-puesto', id: 'tabla-mi-puesto', text: pos }) : null),
+        pos ? el('span', { class: 'ry-puesto', id: 'tabla-mi-puesto', text: pos }) : null,
+        official ? el('span', { class: 'ry-oficial', id: 'tabla-oficial', text: official, title: 'En la tabla en línea solo cuentan las partidas que confirma otro participante.' }) : null),
       el('button', { type: 'button', class: 'principal', onclick: () => {
         this.go('competitivo');
         if (this.queue !== cola && !(cola === 'ia' && this.party)) this._setQueue(cola);
@@ -3719,11 +3787,15 @@ export class Home {
       return out;
     }
     if (view.estado === 'no-disponible') {
-      out.push(emptyState('🏅', 'La tabla de rangos global estará disponible pronto', L.error || 'Tu rango se guarda en este navegador y sube a la tabla cuando haya conexión.'));
+      out.push(board.fuera
+        ? emptyState(board.fuera.icono, board.fuera.titulo, board.fuera.texto)
+        : emptyState('🏅', 'La tabla de rangos global estará disponible pronto', L.error || 'Tu rango se guarda en este navegador y sube a la tabla cuando haya conexión.'));
       return out;
     }
     if (view.estado === 'vacia') {
-      out.push(emptyState('🏅', 'Nadie tiene rango todavía esta temporada', 'Juega una clasificatoria para estrenar la tabla.'));
+      out.push(cola === 'sala'
+        ? emptyState(board.vacio.icono, board.vacio.titulo, board.vacio.texto)
+        : emptyState('🏅', 'Nadie tiene rango todavía esta temporada', 'Juega una clasificatoria para estrenar la tabla.'));
       return out;
     }
     // Buscador y «Ir a mi fila»: buscar no cambia el puesto de nadie
@@ -3744,7 +3816,7 @@ export class Home {
       );
       count.textContent = v.busca
         ? (v.filas.length ? `${v.filas.length} de ${v.total} naciones` : 'Ninguna nación con ese nombre en la tabla.')
-        : `${v.total} ${v.total === 1 ? 'nación' : 'naciones'} con rango · acaba en ${days} día${days === 1 ? '' : 's'}`;
+        : `${v.total} ${v.total === 1 ? 'nación' : 'naciones'} con rango · acaba en ${days} día${days === 1 ? '' : 's'}${cola === 'sala' ? ' · solo partidas confirmadas' : ''}`;
     };
     const input = el('input', { type: 'search', id: 'tabla-buscar', class: 'tabla-buscar', placeholder: 'Buscar nación…', 'aria-label': 'Buscar una nación en la tabla', value: this._rankSearch, maxlength: 18, autocomplete: 'off', spellcheck: 'false' });
     input.addEventListener('input', () => {

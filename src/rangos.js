@@ -166,12 +166,14 @@ export function normalizeRank(r, modalidad = 'ia') {
           tipo: r.pendiente.tipo === 'sala' ? 'sala' : 'ia',
           inicio: Number(r.pendiente.inicio) || 0,
           partida: typeof r.pendiente.partida === 'string' ? r.pendiente.partida.slice(0, 64) : '',
+          // (en línea: las reglas de la sala, para el informe al servidor si se cierra la página)
+          ...(typeof r.pendiente.reglas === 'string' && r.pendiente.reglas ? { reglas: r.pendiente.reglas.slice(0, 40) } : {}),
           // Puesto en que te retirarías (se guarda durante la partida, por si se cierra)
           puesto: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.puesto) || 0))),
           de: Math.max(0, Math.min(999, Math.floor(Number(r.pendiente.de) || 0))),
           // En línea: los demás jugadores (su nivel y su puesto) tal como quedarían si te retiraras
           ...(Array.isArray(r.pendiente.rivales)
-            ? { rivales: r.pendiente.rivales.filter((h) => h && typeof h === 'object').slice(0, 16).map((h) => ({ mmr: Math.round(num(Number(h.mmr), MMR_START, 0, 4000)), place: Math.max(0, Math.min(999, Math.floor(Number(h.place) || 0))) })) }
+            ? { rivales: r.pendiente.rivales.filter((h) => h && typeof h === 'object').slice(0, 16).map((h) => ({ mmr: Math.round(num(Number(h.mmr), MMR_START, 0, 4000)), place: Math.max(0, Math.min(999, Math.floor(Number(h.place) || 0))), ...rivalKey(h) })) }
             : {}),
         }
       : null,
@@ -220,6 +222,8 @@ export function archiveEntry(h, season) {
   for (const k of ['abandono', 'anulada', 'previa']) if (h[k]) out[k] = true;
   if (h.anulada && h.motivo) out.motivo = String(h.motivo).slice(0, 60);
   if (h.partida) out.partida = String(h.partida).slice(0, 64);
+  // (en línea: si el servidor la confirmó, C5)
+  if (typeof h.val === 'string' && h.val.length === 1) out.val = h.val;
   // (con liga y 0 PL de verdad: que no se confunda con una de colocación)
   if (!out.delta && !out.anulada && !out.colocacion && Array.isArray(h.desglose)) out.desglose = [];
   return out;
@@ -364,8 +368,16 @@ export function rivalsAtWithdrawal(rivals, mine) {
   const ahead = Math.max(1, (Number.isFinite(mine) && mine > 0 ? mine : 2) - 1);
   return (rivals || []).map((h) => {
     const p = Number.isFinite(h.place) && h.place > 0 ? Math.floor(h.place) : 0;
-    return { mmr: Math.round(Number(h.mmr) || MMR_START), place: h.alive ? Math.min(p || ahead, ahead) : p };
+    return { mmr: Math.round(Number(h.mmr) || MMR_START), place: h.alive ? Math.min(p || ahead, ahead) : p, ...rivalKey({ id: h.id, vivo: h.alive }) };
   });
+}
+
+/**
+ * La clave firmada de un rival (16 hex) y si seguía en pie, para el informe
+ * de la partida al servidor (C5). Sin clave no se guarda nada de esto.
+ */
+function rivalKey(h) {
+  return typeof h.id === 'string' && /^[0-9a-f]{16}$/.test(h.id) ? { id: h.id, ...(h.vivo ? { vivo: 1 } : {}) } : {};
 }
 
 /**

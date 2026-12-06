@@ -7,12 +7,25 @@ import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, inPlacement, rankOf, 
 import { MATCH_SEATS } from './emparejamiento.js';
 
 /**
- * La cola en línea está en pruebas: su resultado lo calcula cada navegador
- * (aún no lo valida el servidor) y por eso no tiene tabla pública.
+ * La cola en línea está en pruebas: tu rango lo calcula tu navegador; en la
+ * tabla en línea solo cuentan las partidas que confirma otro participante
+ * (C5), pero el servidor aún no repite la partida para comprobarla.
  */
 export const ONLINE_BETA = {
   etiqueta: 'Beta',
-  texto: 'La cola en línea está en pruebas: tu rango se guarda y cuenta para tu premio de temporada, pero los resultados aún no se validan en el servidor y su tabla todavía no se publica.',
+  texto: 'La cola en línea está en pruebas: tu rango se guarda y cuenta para tu premio de temporada. En la tabla en línea solo cuentan las partidas que confirma otro participante; el servidor todavía no repite la partida para comprobarla.',
+};
+
+/**
+ * Cómo se dice, en el historial, lo que el servidor sabe de una partida en
+ * línea (`val`, la letra que guarda src/partidas.js): { clase, texto, titulo }.
+ */
+export const VALIDATION_TEXT = {
+  p: { clase: 'pendiente', texto: 'Pendiente de validación', titulo: 'Falta que otro participante confirme el resultado. Tu rango ya la cuenta; la tabla en línea, cuando se confirme.' },
+  v: { clase: 'valida', texto: 'Resultado validado', titulo: 'Otro participante confirmó el resultado: cuenta en la tabla en línea.' },
+  d: { clase: 'disputa', texto: 'En disputa', titulo: 'Los informes de los participantes no coinciden: no cuenta en la tabla en línea de ninguno.' },
+  s: { clase: 'sinefecto', texto: 'Validada, sin efecto en la tabla', titulo: 'Confirmada, pero no mueve la tabla en línea: demasiadas partidas seguidas contra los mismos rivales, o de una temporada ya cerrada.' },
+  r: { clase: 'disputa', texto: 'No registrada', titulo: 'El servidor no aceptó el informe de esta partida: no cuenta en la tabla en línea.' },
 };
 
 /** Rótulo de una cola: «contra la IA» o «en línea» (con «· beta» si se pide). */
@@ -22,8 +35,9 @@ export function queueLabel(queue, { beta = false } = {}) {
 
 /**
  * La tabla de la temporada de una cola. Cada cola enseña SOLO la suya: la de
- * la IA es la tabla global; la de en línea no se publica hasta que sus
- * resultados se validen (y entonces no se enseña la otra en su lugar).
+ * la IA es la que sube cada navegador; la de en línea es la oficial del
+ * servidor, con las partidas que confirma otro participante (C5). `vacio`:
+ * lo que se dice si no hay tabla que enseñar (sin servidor, o sin nadie aún).
  */
 export function queueBoard(queue) {
   if (queue === 'sala') {
@@ -31,11 +45,13 @@ export function queueBoard(queue) {
       cola: 'sala',
       titulo: 'Clasificación',
       subtitulo: 'Cola en línea',
-      publicada: false,
-      vacio: { icono: '⏳', titulo: 'Tabla en línea: pendiente de validación', texto: 'Se publicará cuando los resultados en línea se validen en el servidor. Mientras, tu rango en línea se guarda y cuenta para tu premio de temporada.' },
+      publicada: true,
+      nota: 'Cuentan las partidas que confirma otro participante.',
+      vacio: { icono: '⏳', titulo: 'Nadie tiene rango en línea todavía esta temporada', texto: 'En esta tabla cuentan las partidas que confirma otro participante. Acaba tu colocación con partidas confirmadas para estrenarla.' },
+      fuera: { icono: '🌐', titulo: 'La tabla en línea está en la web del juego', texto: 'Aquí tu rango en línea se guarda en tu perfil y cuenta para tu premio de temporada; la tabla oficial se lleva en el servidor de la web.' },
     };
   }
-  return { cola: 'ia', titulo: 'Clasificación', subtitulo: 'Cola contra la IA', publicada: true, vacio: null };
+  return { cola: 'ia', titulo: 'Clasificación', subtitulo: 'Cola contra la IA', publicada: true, nota: '', vacio: null, fuera: null };
 }
 
 /**
@@ -279,6 +295,8 @@ export function historyRow(h) {
     cola,
     lineas: estado === 'valida' ? breakdownRows(h.desglose) : [],
     motivo: h.anulada && h.motivo ? String(h.motivo) : '',
+    // En línea: lo que el servidor sabe de la partida (pendiente, validada, en disputa…)
+    validez: h.tipo === 'sala' && !h.anulada && VALIDATION_TEXT[h.val] ? VALIDATION_TEXT[h.val] : null,
     id: h.partida ? String(h.partida) : '',
     regla: h.version === 'clasico' || !h.version ? 'Perfil Clásico' : `Perfil ${h.version}`,
   };
@@ -292,9 +310,10 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 /**
  * La tabla completa de una cola en una temporada, con búsqueda por nombre:
  * { estado, filas: [{ row, puesto }], total, mio }. Buscar no cambia el puesto
- * de nadie (es el de la tabla entera). `estado`: 'no-publicada' (la cola en
- * línea, hasta que se valide en el servidor), 'no-disponible' (sin conexión
- * con la tabla), 'vacia' (nadie con rango aún) u 'ok'.
+ * de nadie (es el de la tabla entera). `ladder` es la tabla de ESA cola (la
+ * de en línea, la oficial del servidor). `estado`: 'no-publicada' (una cola
+ * sin tabla), 'no-disponible' (sin conexión con la tabla, o sin servidor),
+ * 'vacia' (nadie con rango aún) u 'ok'.
  */
 export function ladderView(ladder, { cola = 'ia', temporada = '', busca = '' } = {}) {
   const board = queueBoard(cola);
@@ -306,6 +325,30 @@ export function ladderView(ladder, { cola = 'ia', temporada = '', busca = '' } =
   const mine = ladder.myId ? all.findIndex((x) => x.id === ladder.myId) : -1;
   const filas = all.map((row, i) => ({ row, puesto: i + 1 })).filter((f) => !base.busca || fold(f.row.nombre).includes(base.busca));
   return { ...base, estado: 'ok', filas, total: all.length, mio: mine >= 0 ? { puesto: mine + 1, de: all.length } : null };
+}
+
+/**
+ * Tu posición en la tabla EN LÍNEA (la oficial): ahí cuentan solo las
+ * partidas confirmadas, así que la colocación es la del servidor (`oficial`:
+ * { colocacion, colocado, puntos, partidas } o null si aún no tienes fila).
+ */
+export function onlinePosition(view, oficial) {
+  if (!view || view.estado === 'no-publicada' || view.estado === 'no-disponible') return '';
+  if (view.mio) return `Tu puesto: ${view.mio.puesto}.º de ${view.mio.de}`;
+  if (!oficial || !(oficial.partidas > 0 || oficial.colocacion > 0)) return 'En esta tabla cuentan las partidas que confirma otro participante: aún no tienes ninguna.';
+  if (!oficial.colocado) return `Colocación en la tabla: ${oficial.colocacion} de ${PLACEMENT_GAMES} partidas confirmadas.`;
+  return view.total >= LADDER_ROWS ? `Fuera de los ${LADDER_ROWS} primeros` : 'Tu fila aparecerá al actualizarse la tabla.';
+}
+
+/**
+ * Tu rango oficial en línea, en una línea, cuando no coincide con el de tu
+ * perfil (partidas aún sin confirmar o en disputa); '' si coincide o no hay.
+ */
+export function officialLine(oficial, rank) {
+  if (!oficial || !oficial.colocado || !rank || oficial.temporada !== rank.temporada) return '';
+  if (!inPlacement(rank) && oficial.puntos === rank.puntos) return '';
+  const k = rankCell(oficial.puntos);
+  return `En la tabla (partidas confirmadas): ${k.liga} · ${k.pl} PL`;
 }
 
 /** Tu posición en la tabla de una cola, dicha en una línea (o por qué no sales). */

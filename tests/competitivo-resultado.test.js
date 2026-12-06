@@ -231,5 +231,20 @@ test('«Buscar otra partida» en línea vuelve a la cola (no hay revancha de sal
   // Y «Ver historial» abre el de la cola de la partida, sin portón
   const home = lee('src/home.js');
   assert.match(home, /showRanked\(queue, ventana = ''\) \{\s*this\.go\('competitivo', \{ replace: true, porton: false \}\);/);
+  // La ventana espera al «atrás» del navegador que saca de la partida: abierta antes, ese «atrás» la cerraba al momento
+  assert.match(home, /if \(cur\.n > 0\) \{[^}]*this\._backPending = true;\s*history\.back\(\);/);
+  assert.match(home, /if \(ventana\) \{\s*this\.afterBack\(\(\) => \{/);
+  assert.match(home, /window\.addEventListener\('popstate', \(e\) => \{\s*this\._onPop\(e\.state\);\s*this\._backArrived\(\);/);
+  // (sin «atrás» pendiente se abre ya; con él, cuando llega o, si el navegador no avisa, al rato)
+  const i2 = home.indexOf('  afterBack(fn) {');
+  const espera = new Function('fn', `const o = { _backPending: this.p, afterBack(fn) {${home.slice(home.indexOf('{', i2) + 1, home.indexOf('\n  }\n', i2))}}, _backArrived() { this._backPending = false; const f = this._afterBack; this._afterBack = null; f?.(); } }; o.afterBack(fn); return o;`);
+  let abiertas = 0;
+  espera.call({ p: false }, () => abiertas++);
+  assert.equal(abiertas, 1, 'sin «atrás» pendiente, al momento');
+  const o = espera.call({ p: true }, () => abiertas++);
+  assert.equal(abiertas, 1, 'con «atrás» pendiente, espera');
+  o._backArrived();
+  o._backArrived();
+  assert.equal(abiertas, 2, 'y se abre una sola vez cuando llega');
   assert.match(main, /onRankedHistory\(\) \{\s*if \(state\.ranked\) rankedNext\('historial'\);\s*\}/);
 });

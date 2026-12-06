@@ -23,7 +23,7 @@ import { loadMapData } from './mapas-carga.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
-import { Telemetry, deviceKind, privacyRequested } from './telemetria.js';
+import { Telemetry, deviceKind, privacyRequested, queueWaitBucket } from './telemetria.js';
 import { initPwa } from './pwa.js';
 import { initShortcuts } from './atajos.js';
 import { Social } from './social.js';
@@ -49,7 +49,8 @@ import { TAP_RADIUS_MAX, TAP_RADIUS_PX, nearestTileOf, resolveTap } from './toqu
 import { installGlobalHandlers, reportError, setErrorContext, setErrorNotifier } from './errores.js';
 import { abrirGuia } from './guia.js';
 import { Grabador, compactCurve, placement, withdrawPlace } from './resumen.js';
-import { Ladder } from './ladder.js';
+import { Ladder, rankRow } from './ladder.js';
+import { MatchRegistry, noteValidation, openValidations, reportData, reportRules } from './partidas.js';
 import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js';
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
 import { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } from './reto-diario.js';
@@ -967,6 +968,8 @@ function defaultRoomSettings() {
 /** «Buscar partida» en línea: entra en la cola (o sale, si ya estaba). */
 function toggleMatchmaking() {
   if (state.mm) {
+    // (cuánto se esperó antes de dejar de buscar: estadística anónima de la cola)
+    telemetry.count('cola_cancela', queueWaitBucket((Date.now() - (state.mmSince || Date.now())) / 1000));
     stopMatchmaking();
     return;
   }
@@ -977,12 +980,15 @@ function toggleMatchmaking() {
   const r = profile.rangoOnline;
   const reward = ensureSeason(r);
   if (reward) grantSeasonReward(reward, r);
+  state.mmSince = Date.now();
+  const found = () => telemetry.count('cola_espera', queueWaitBucket((Date.now() - state.mmSince) / 1000));
   state.mm = new Matchmaker(transport, {
     version: RULES_FINGERPRINT,
     mmr: r.mmr,
     newCode: newRoomCode,
     onUpdate: (info) => home.setSearch(info),
     onHost: (code, members) => {
+      found();
       // La sala espera LOBBY_WAIT_MS con los jugadores dentro: el mismo
       // emparejador sigue avisando a más gente de la cola (recruiter)
       const deadline = Date.now() + LOBBY_WAIT_MS;
@@ -1002,6 +1008,7 @@ function toggleMatchmaking() {
       });
     },
     onJoin: (code) => {
+      found();
       state.mm = null;
       state.match = { code, host: false };
       home.setSearch(null, 'encontrada');
@@ -1126,6 +1133,7 @@ function autoMatch(sala) {
     m.deadline = 0;
     stopRecruiter();
     sala.setInfo({ espera: 0, escuadra: [], sinRivales: true });
+    telemetry.count('cola_fin', 'sin_rivales');
     sound.play('error', 0.6, 0);
     if (home.party) home.renderParty(sala, transport ? transport.kind : undefined);
     home.flash?.(NO_RIVALS_TEXT);
@@ -1501,10 +1509,14 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
   if (state.ranked) {
     // Identificador de la partida (el mismo para todos): su resultado se aplica una vez (DEV07)
     state.rankedMatch = `${sala.code}.${payload.ronda}.${payload.seed >>> 0}`;
-    profile.rangoOnline.pendiente = { tipo: 'sala', inicio: Date.now(), partida: state.rankedMatch };
+    // (con las reglas de la sala: van en el informe de la partida al servidor, C5)
+    state.rankedRules = reportRules(roomRuleset(payload.settings.rules));
+    profile.rangoOnline.pendiente = { tipo: 'sala', inicio: Date.now(), partida: state.rankedMatch, reglas: state.rankedRules };
     saveProfile(profile);
     // MMR de los demás: el que anuncian firmado para esta sala (si no cuadra, 1000)
     state.rankedMmr = new Map();
+    // Y la clave con la que lo firman: identifica a cada uno en el informe de la partida
+    state.rankedIds = new Map();
     // (de vuelta tras recargar, se da un momento a que lleguen los rangos que anuncian los demás)
     ranksReady = (reentry ? new Promise((r) => setTimeout(r, 1500)) : Promise.resolve()).then(() => {
       const claims = sala.rankClaims();
@@ -1512,13 +1524,14 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
         const v = await verifiedRank(sala.code, claims.get(p.peer)).catch(() => null);
         state.rankedMmr.set(p.peer, v ? v.mmr : 1000);
         if (v) rankPoints.set(p.peer, v.puntos);
+        if (v) state.rankedIds.set(p.peer, v.id);
       }));
     }).then(() => {
       // Con quién te mides queda guardado desde el principio: si cierras antes
       // de que haya puestos, cuenta como el último frente a todos ellos (C2)
       const p = profile.rangoOnline.pendiente;
       if (!p || p.partida !== state.rankedMatch || p.rivales) return;
-      p.rivales = payload.players.filter((x) => x.peer !== myPeer).map((x) => ({ mmr: Math.round(state.rankedMmr.get(x.peer) ?? 1000), place: 0 }));
+      p.rivales = payload.players.filter((x) => x.peer !== myPeer).map((x) => ({ mmr: Math.round(state.rankedMmr.get(x.peer) ?? 1000), place: 0, ...(state.rankedIds.get(x.peer) ? { id: state.rankedIds.get(x.peer), vivo: 1 } : {}) }));
       saveProfile(profile);
     });
   }
@@ -1668,7 +1681,7 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
     payload.players
       .map((p, i) => ({ p, player: game.players[playerOf(i)] }))
       .filter(({ p }) => p.peer !== myPeer)
-      .map(({ p, player }) => ({ mmr: state.rankedMmr?.get(p.peer) ?? 1000, place: player ? placement(game, player).place : Infinity, alive: !!(player && player.alive) }));
+      .map(({ p, player }) => ({ mmr: state.rankedMmr?.get(p.peer) ?? 1000, place: player ? placement(game, player).place : Infinity, alive: !!(player && player.alive), id: state.rankedIds?.get(p.peer) || '' }));
   // Sin nadie que tome el relevo (no debería pasar: como mucho, tú mismo), la
   // partida se interrumpe con su informe completo (duración real, cifras,
   // motivo y si cuenta), una sola vez aunque lleguen avisos repetidos (DEV05)
@@ -1749,6 +1762,7 @@ const accountUI = new AccountUI(account, {
   // Borrar la cuenta se lleva también tu fila de la tabla de rangos
   onDeleted: () => {
     ladder.remove().catch(() => {});
+    registry.remove().catch(() => {});
   },
 });
 state.account = account; // para pruebas automáticas
@@ -2001,6 +2015,52 @@ function winText(game, mine, who, land) {
 // ------------------------------------------------------------ clasificatoria
 
 const ladder = new Ladder((st) => home.setLadder(st));
+/**
+ * Registro de las clasificatorias en línea (C5): cada partida se informa al
+ * servidor, firmada; cuando otro participante la confirma, cuenta en la tabla
+ * oficial en línea. Solo en la web del juego.
+ */
+const registry = new MatchRegistry({
+  enabled: () => Ladder.webAvailable(),
+  card: () => {
+    const row = rankRow(profile);
+    return { nombre: row.nombre, titulo: row.titulo, color: row.color, emblema: row.emblema };
+  },
+  onResult: (partida, resp) => {
+    if (noteValidation(profile.rangoOnline, partida, resp.estado)) saveProfile(profile);
+    if (resp.oficial) state.onlineOfficial = resp.oficial;
+    refreshOnlineBoard();
+  },
+});
+/** Vuelve a pedir la tabla oficial en línea (y la pinta donde se esté viendo). */
+function refreshOnlineBoard() {
+  registry.board(profile.rangoOnline.temporada).then((st) => home.setLadderOnline({ ...st, oficial: state.onlineOfficial || null }));
+}
+/** Pregunta al servidor por las partidas en línea aún sin confirmar (y por tu fila oficial). */
+function refreshValidations() {
+  registry.states(openValidations(profile.rangoOnline)).then((st) => {
+    if (!st) return;
+    let changed = false;
+    for (const [partida, e] of Object.entries(st.partidas)) changed = noteValidation(profile.rangoOnline, partida, e && e.estado) || changed;
+    if (changed) saveProfile(profile);
+    if (st.oficial) state.onlineOfficial = st.oficial;
+    refreshOnlineBoard();
+  });
+}
+/**
+ * Informa al servidor de tu resultado en una sala clasificatoria. `seen`:
+ * los demás como los viste al acabar ([{ id, place, alive }]).
+ */
+function reportRanked({ partida, reglas, tipo, puesto = 0, naciones = 0, seen = [], dur = 0, motivo = '' }) {
+  if (!Ladder.webAvailable()) return;
+  getIdentity()
+    .then((ident) => {
+      const build = (document.querySelector('meta[name="trinchera-build"]')?.getAttribute('content') || '').split(' ')[0];
+      const data = ident && reportData({ partida, temporada: profile.rangoOnline.temporada, reglas, build, yo: ident.id, rivales: seen, naciones, tipo, puesto, dur, motivo });
+      return data ? registry.report(data) : false;
+    })
+    .catch(() => {});
+}
 /** Sube tu fila a la tabla de rangos (y al perfil de la nube). */
 function pushRankRow() {
   ladder.push(profile);
@@ -2044,12 +2104,17 @@ function applyRanked(result) {
   // Cada cola, su progresión (DEV07): contra la IA o en línea
   const r = queueRank(state.ranked);
   const partida = (r.pendiente && r.pendiente.partida) || state.rankedMatch || '';
+  // Para el informe de la partida al servidor (en línea, C5): las reglas de la sala y cuántas naciones había
+  const reglas = (r.pendiente && r.pendiente.reglas) || state.rankedRules || '';
+  const naciones = state.game ? state.game.players.filter((x) => x && !x.weak).length : 0;
   if (state.rankedVoid) {
     // Se perdió al anfitrión (o tu partida se desincronizó y aún te quedan
     // anulaciones): anulada (no cuenta), con su motivo en el historial
     const out = voidResult(r, { partida, motivo: state.rankedVoidReason || 'Se perdió al anfitrión', desinc: !!state.rankedVoidDesync });
     r.pendiente = null;
     saveProfile(profile);
+    if (out) telemetry.count('anulada', state.rankedVoidDesync ? 'desinc' : 'anfitrion');
+    if (out && state.ranked === 'sala') reportRanked({ partida, reglas, tipo: 'anulada', naciones, seen: (state.rankedRivals ? state.rankedRivals() : []).map((h) => ({ id: h.id, place: 0, alive: true })), dur: result ? result.seconds : 0, motivo: state.rankedVoidReason || 'Se perdió al anfitrión' });
     if (out) state.rankOut = { ...out, rank: { ...r } };
     home.renderRanked?.();
     return;
@@ -2071,6 +2136,14 @@ function applyRanked(result) {
     const all = state.rankedRivals ? state.rankedRivals() : [];
     const rivals = frozen ? pendingRivals(r.pendiente) : leaving && place ? rivalsAtWithdrawal(all, place.place).map((h) => ({ mmr: h.mmr, place: h.place || Infinity })) : all;
     out = applyRoomResult(r, place, rivals, { abandon, partida, ...facts });
+    // Al servidor: tu puesto y cómo viste quedar a los demás (irte no es lo
+    // mismo que caer: tu nación sigue en el mapa de los demás)
+    if (out) {
+      const ended = state.game.phase === 'ended';
+      const kept = (list) => list.map((h) => ({ id: h.id, place: h.place, alive: !!h.vivo }));
+      const seen = frozen ? kept(r.pendiente.rivales || []) : leaving && place ? kept(rivalsAtWithdrawal(all, place.place)) : all.map((h) => ({ id: h.id, place: Number.isFinite(h.place) ? h.place : 0, alive: h.alive && !ended }));
+      reportRanked({ partida, reglas, tipo: frozen || leaving ? 'retirada' : 'fin', puesto: place ? place.place : 0, naciones, seen, dur: facts.dur || 0 });
+    }
   } else out = applyAiResult(r, place, { difficulty: state.rankedDifficulty, abandon, partida, ...facts });
   r.pendiente = null;
   saveProfile(profile);
@@ -2098,6 +2171,8 @@ function settlePendingRanked({ keep = null } = {}) {
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez
     // (en línea, frente a los rivales guardados con la partida: antes se resolvía sin ellos y abandonar salía más barato que perder)
     const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, pendingRivals(r.pendiente), { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
+    // (en línea: también se informa al servidor, como una retirada en ese puesto)
+    if (out && tipo === 'sala') reportRanked({ partida, reglas: r.pendiente.reglas || '', tipo: 'retirada', puesto: place ? place.place : 0, naciones: de, seen: (r.pendiente.rivales || []).map((h) => ({ id: h.id, place: h.place, alive: !!h.vivo })) });
     r.pendiente = null;
     saveProfile(profile);
     if (!out) continue;
@@ -2403,7 +2478,10 @@ const home = new Home(profile, {
     if (kind === 'sala') startRankedGroup();
     else startRanked();
   },
-  onLadderRefresh: () => ladder.refresh(),
+  onLadderRefresh: () => {
+    ladder.refresh();
+    refreshValidations();
+  },
   /** «Reintentar» en Multijugador: vuelve a buscar el servidor de salas. */
   onRetryNet() {
     if (connecting) return;
@@ -4405,6 +4483,9 @@ getCloud().then(async (c) => {
   cloud = c;
   // Tabla de rangos: en Claude, su base de datos; en la web, la API PHP; si no, local
   ladder.start(c, profile.rango.temporada);
+  // La de en línea: informes que quedaron sin enviar, partidas aún sin confirmar y la tabla oficial
+  if (!c && Ladder.webAvailable()) registry.flush().then(refreshValidations);
+  else home.setLadderOnline({ available: false, rows: [], myId: null, error: '' });
   if (!c) {
     // En la web, el bloque «Cuenta» dice si además está en tu cuenta
     home.setCloudNote(account ? '' : 'Tu perfil se guarda en este navegador.');

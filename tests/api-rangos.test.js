@@ -194,7 +194,7 @@ test('sin configurar nada: SQLite fuera de public_html (una para la raíz y otra
   const web = join(home, 'public_html');
   for (const sub of ['api', 'prueba/api', 'web/api']) {
     mkdirSync(join(web, sub), { recursive: true });
-    for (const f of ['rangos.php', 'comun.php']) copyFileSync(join(ROOT, 'api', f), join(web, sub, f));
+    for (const f of ['rangos.php', 'comun.php', 'rangos-comun.php']) copyFileSync(join(ROOT, 'api', f), join(web, sub, f));
   }
   const port = PORT + 1;
   const env = { ...process.env, TRINCHERA_ESPERA_ID: '2' };

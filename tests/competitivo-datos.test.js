@@ -17,18 +17,24 @@ function tabla(n, mia = -1) {
   return { available: true, myId: mia >= 0 ? `j${mia}` : '', rows: Array.from({ length: n }, (_, i) => ({ id: `j${i}`, nombre: `N${i}`, puntos: 2000 - i * 100, temporada: '2026-6' })) };
 }
 
-test('cada cola enseña solo su tabla: la de en línea, pendiente de validación (no la de la IA)', () => {
+test('cada cola enseña solo su tabla: la de en línea es la oficial del servidor (no la de la IA)', () => {
   const ia = queueBoard('ia');
   const sala = queueBoard('sala');
   assert.equal(ia.publicada, true);
-  assert.equal(sala.publicada, false);
+  assert.equal(sala.publicada, true, 'desde C5, con las partidas que confirma otro participante');
   assert.notEqual(ia.subtitulo, sala.subtitulo, 'el título dice de qué cola es');
   assert.match(ia.subtitulo, /contra la IA/);
   assert.match(sala.subtitulo, /en línea/);
-  assert.match(sala.vacio.titulo, /pendiente de validación/);
-  assert.match(sala.vacio.texto, /se guarda/, 'el rango en línea no se pierde');
-  // Con la tabla de la IA cargada, la cola en línea no enseña ni una fila
-  assert.deepEqual(boardRows(tabla(8), 'sala', '2026-6'), []);
+  assert.match(sala.vacio.texto, /confirma otro participante/, 'se dice qué cuenta en ella');
+  assert.match(sala.nota, /confirma otro participante/);
+  assert.match(sala.fuera.texto, /se guarda/, 'sin servidor (el enlace de Claude), el rango en línea no se pierde');
+  assert.equal(ia.fuera, null);
+  // Cada cola lee SU tabla: con la de la IA cargada, la de en línea (aún sin llegar) no enseña ni una fila
+  const home = lee('src/home.js');
+  assert.match(home, /_ladderOf\(queue\) \{\s*return queue === 'sala' \? this\.ladderOnline : this\.ladder;/);
+  assert.match(home, /_renderTop\(r\) \{\s*const box = \$\('cp-top'\);\s*const L = this\._ladderOf\(this\.queue\);/);
+  assert.deepEqual(boardRows({ available: false, rows: [] }, 'sala', '2026-6'), []);
+  assert.equal(boardRows(tabla(8), 'sala', '2026-6').length, 5, 'con su tabla, sus filas');
   assert.equal(boardRows(tabla(8), 'ia', '2026-6').length, 5);
 });
 
@@ -102,7 +108,8 @@ test('la cola en línea va marcada como beta: en el selector, junto a su rango, 
   assert.equal(queueLabel('ia', { beta: true }), 'contra la IA', 'la cola contra la IA no está en pruebas');
   assert.match(ONLINE_BETA.texto, /en pruebas/);
   assert.match(ONLINE_BETA.texto, /se guarda/);
-  assert.match(ONLINE_BETA.texto, /no se validan en el servidor/);
+  assert.match(ONLINE_BETA.texto, /solo cuentan las partidas que confirma otro participante/);
+  assert.match(ONLINE_BETA.texto, /todavía no repite la partida/, 'se dice lo que el servidor aún no hace');
   const home = lee('src/home.js');
   assert.match(home, /\$\('cp-colas'\)\.children\[1\]\.append\(el\('span', \{ class: 'cp-beta'/, 'en el selector de cola');
   assert.match(home, /\$\('cp-cola-rango'\)\.replaceChildren\([^;]*cp-beta/, 'junto a «Tu rango en línea»');

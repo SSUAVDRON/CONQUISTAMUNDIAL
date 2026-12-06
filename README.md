@@ -11,6 +11,69 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo, registro de partidas y validación en servidor · C5 (6-dic-2026).**
+Quinta y última entrega del cotejo de Competitivo. No cambia cuántos PL da una
+partida ni la simulación (`MECH_VERSION` sigue en `doc-2.16`).
+
+- **Cada clasificatoria en línea queda registrada en el servidor**
+  (`api/partidas.php`, `src/partidas.js`). Al acabar TU partida (eliminado,
+  retirado o al final), tu navegador manda un informe firmado con su clave
+  (ECDSA P-256, la de `src/identidad.js`): tu puesto y cómo viste quedar a los
+  demás. El informe no lleva PL ni MMR. El servidor guarda la partida (id,
+  temporada, cola, reglas, compilación, jugadores, MMR inicial de cada uno,
+  resultado y estado) una sola vez: reenviar un informe devuelve lo mismo y no
+  cambia nada. Sin conexión, el informe espera en el navegador (hasta 12) y
+  sale al volver a abrir el juego.
+- **Validación cruzada.** Un resultado solo cuenta cuando lo confirma el
+  informe de otro participante. Estados: `pendiente` (falta que otro lo
+  confirme), `valida`, `disputa` (los informes se contradicen: no cuenta para
+  quien contradice a la mayoría, ni para ninguno si son dos), `anulada`
+  (se perdió al anfitrión o se desincronizó) y `sinefecto` (confirmada, pero
+  no mueve la tabla: más de 6 partidas al día contra el mismo rival, o de una
+  temporada ya cerrada). Reglas distintas entre informes, un jugador sin
+  clave firmada o una firma que no cuadra: no se valida.
+- **Tabla oficial en línea, calculada por el servidor**
+  (`api/partidas-formula.php`: las mismas cuentas que `src/rangos.js`, con un
+  test que pasa 300 temporadas por las dos y exige el mismo resultado). El
+  servidor aplica cada resultado confirmado una vez, con el MMR que él guarda
+  de cada jugador; no se fía de los PL, las victorias ni el MMR que diga un
+  navegador. La pestaña «En línea · beta» de la tabla de rangos ya enseña esa
+  tabla (antes no se publicaba), con «Tu puesto» o tu colocación en ella.
+- **El historial dice si cada partida en línea está confirmada**: «Pendiente
+  de validación», «Resultado validado», «En disputa», «Validada, sin efecto
+  en la tabla» o «No registrada». Al abrirlo se pregunta al servidor por las
+  que siguen abiertas.
+- **Tu rango en este dispositivo no cambia de sitio**: se sigue calculando
+  aquí, al momento, como antes. La tabla oficial puede ir por detrás (solo
+  cuenta lo confirmado) y no coincidir al punto con tus PL locales.
+- **Lo que esto NO impide** (y por eso la cola sigue en beta): dos jugadores,
+  o dos navegadores de la misma persona, que se pongan de acuerdo para
+  informar de un resultado falso. Lo frena (una partida cada dos minutos por
+  fila y 6 al día contra el mismo rival), pero impedirlo exige que el
+  servidor juegue o repita la partida.
+- **Solo en la web del juego.** En el enlace de Claude no hay servidor: la
+  pestaña de la tabla en línea lo dice y no se registra nada.
+- **Privacidad.** El registro guarda la clave pública abreviada del
+  navegador, tu fila de la tabla (la misma identidad que en `api/rangos.php`)
+  y los puestos; no guarda la dirección IP (solo la huella con sal para los
+  límites, como el resto de la API). Borrar la cuenta quita tu fila oficial y
+  tus informes; el registro se borra solo a los 200 días.
+- **Estadísticas anónimas de la cola** (`api/telemetria.php`, con el ajuste
+  encendido): en tramos, cuánto se tarda en encontrar partida o en dejar de
+  buscar, si la búsqueda se quedó sin rivales y por qué se anula una
+  clasificatoria. El texto del ajuste lo dice.
+- **Fallo arreglado: «Ver historial» se cerraba solo.** Al pulsarlo en el
+  final de una clasificatoria, la ventana se abría y se cerraba antes de un
+  segundo: el «atrás» del navegador que saca de la partida llegaba después y
+  la tomaba por la entrada que se iba. Ahora la ventana espera a ese «atrás»
+  (`afterBack`, `src/home.js`).
+
+Comprobado en el navegador con dos pestañas que juegan una clasificatoria en
+línea contra un servidor PHP local: el primer informe queda pendiente, el
+segundo valida los dos, las filas oficiales se mueven una vez, los dos
+historiales dicen «Resultado validado» y la tabla en línea enseña tu
+colocación, sin errores en la página.
+
 **Competitivo, historial, tabla y controles táctiles · C4 (6-dic-2026).**
 Cuarta entrega del cotejo de Competitivo. No cambia cuántos PL da una partida
 ni la simulación (`MECH_VERSION` sigue en `doc-2.16`).
@@ -2708,7 +2771,10 @@ vez crea una base de datos SQLite **fuera de `public_html`** (junto a esa
 carpeta, donde la web no la puede servir): `trinchera-rangos.sqlite`, y
 `trinchera-rangos-prueba.sqlite` para el despliegue de `…/prueba/`. Para
 comprobarla, abre `https://tu-web/api/rangos.php?temporada=2026-6`: debe
-responder `{"filas":[]}` (o las filas que haya).
+responder `{"filas":[]}` (o las filas que haya). El registro de partidas en
+línea (`api/partidas.php`, C5) usa la misma base de datos y tampoco pide
+configuración: `https://tu-web/api/partidas.php?temporada=2026-6` responde
+igual.
 
 **Con MySQL en su lugar** (opcional, para mucho tráfico):
 
@@ -3253,6 +3319,9 @@ CONQUISTAMUNDIAL/
 ├── api/sesion.php      Tablas de cuentas y comprobación del token (no se sirve)
 ├── api/social.php      Amigos, invitaciones a sala y clanes
 ├── api/social-comun.php Tablas sociales, ficha pública y borrado (no se sirve)
+├── api/partidas.php    Registro de las clasificatorias en línea, validación cruzada y tabla oficial en línea
+├── api/partidas-formula.php Las cuentas del rango en línea en el servidor (no se sirve)
+├── api/rangos-comun.php Temporadas y limpieza de la ficha, comunes a rangos y partidas (no se sirve)
 ├── api/progreso.php    Monedero de la cuenta: saldo, reclamaciones sin duplicados, compras atómicas y hora del servidor
 ├── api/progreso-comun.php Tablas del monedero (no se sirve)
 ├── api/economia.json   GENERADO: límites, precios, objetos del catálogo y reglas de las ofertas del día (herramientas/economia.js; no se sirve)
@@ -3303,6 +3372,7 @@ CONQUISTAMUNDIAL/
 │   ├── perfil-ui.js    Perfil: carta de jugador, Resumen, Estadísticas, Historial, territorio animado y perfil público
 │   ├── perfil-datos.js Cuentas del perfil (sin DOM): filtros, récords, estilo de juego y ficha del perfil público
 │   ├── identidad.js    Identidad firmada (ECDSA P-256) para las salas clasificatorias
+│   ├── partidas.js     Informes firmados de las clasificatorias en línea: cola de envío, estados y tabla oficial
 │   ├── reto.js         Retos por enlace («Supera mi partida»)
 │   ├── portada.js      Portada animada del inicio (el mapa del mundo encuadra la región de la partida pública)
 │   ├── minimapa.js     Minimapa de la partida (clic para ir)
@@ -3451,6 +3521,20 @@ en una temporada simulada, empates, monotonía contra la IA (en las cuatro
 dificultades) y en línea, límites con rangos extremos, el peso acotado del
 puesto entre naciones, que superar lo esperado nunca resta y que en
 colocación el MMR se mueve el doble.
+
+`tests/api-partidas.test.js` arranca `api/partidas.php` con PHP y SQLite (C5;
+T02, T03 y T05): el primer informe queda pendiente y el segundo valida los
+dos, reenviar no cambia nada, un cliente manipulado (firma falsa, firma de
+otro, quien no jugó, clave no canónica, datos que no cuadran, la fila de
+otro), disputa entre dos y un mentiroso entre tres, reglas distintas,
+anuladas, retiradas, la tabla oficial contra la fórmula del juego, el tope de
+partidas contra un mismo rival, borrar, la cadencia, el cliente de verdad
+(`MatchRegistry`) contra el servidor, la paridad de la fórmula PHP con la de
+JavaScript (300 temporadas con semilla) y que las piezas internas no se
+sirven ni se guarda la IP. `tests/partidas.test.js` cubre el lado del
+navegador: qué lleva un informe y cuándo no se puede registrar, la cola de
+informes sin conexión, con 429, 500, 403 y 404, los estados en el historial y
+el archivo, y las estadísticas de la cola (solo el tramo, y solo encendidas).
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

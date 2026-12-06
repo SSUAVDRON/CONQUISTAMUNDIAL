@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ARCHIVE, HISTORY_DETAIL, PLACEMENT_GAMES, applyAiResult, applyRoomResult, archiveEntry, ensureSeason, newRank, normalizeRank, seasonReward, voidResult } from '../src/rangos.js';
-import { HISTORY_RESULTS, LADDER_ROWS, filterHistory, historyMatches, historyRow, historySeasons, ladderView, ownPosition, rankedGames } from '../src/competitivo-datos.js';
+import { HISTORY_RESULTS, LADDER_ROWS, VALIDATION_TEXT, filterHistory, historyMatches, historyRow, historySeasons, ladderView, officialLine, onlinePosition, ownPosition, rankedGames } from '../src/competitivo-datos.js';
 
 const lee = (ruta) => readFileSync(new URL(`../${ruta}`, import.meta.url), 'utf8');
 const SEP = new Date(2026, 8, 10); // temporada 2026-5
@@ -228,11 +228,18 @@ test('la duración y el territorio se guardan con la partida, saneados', () => {
 const fila = (id, nombre, puntos) => ({ id, nombre, puntos, temporada: '2026-6', partidas: 9 });
 const TABLA = { available: true, myId: 'yo', rows: [fila('a', 'Aldara', 2900), fila('b', 'Bórea', 2400), fila('c', 'Boreal', 1900), fila('yo', 'Mía', 900), fila('z', 'Otra época', 800)].map((x, i) => (i === 4 ? { ...x, temporada: '2026-5' } : x)) };
 
-test('la tabla completa es la de UNA cola: la de en línea no se publica (ni se enseña la otra)', () => {
+test('la tabla completa es la de UNA cola: la de en línea es la oficial del servidor (nunca la otra en su lugar)', () => {
+  // Sin servidor (o aún sin llegar), la de en línea no enseña filas, tenga lo que tenga la de la IA
+  const sinServidor = ladderView({ available: false, rows: [] }, { cola: 'sala', temporada: '2026-6' });
+  assert.equal(sinServidor.estado, 'no-disponible');
+  assert.deepEqual(sinServidor.filas, []);
   const linea = ladderView(TABLA, { cola: 'sala', temporada: '2026-6' });
-  assert.equal(linea.estado, 'no-publicada');
-  assert.deepEqual(linea.filas, []);
-  assert.match(linea.vacio.titulo, /pendiente de validación/);
+  assert.equal(linea.estado, 'ok', 'con su tabla, sus filas');
+  assert.match(linea.vacio.titulo, /Nadie tiene rango en línea/);
+  assert.equal(ladderView({ available: true, rows: [] }, { cola: 'sala', temporada: '2026-6' }).estado, 'vacia');
+  const home = lee('src/home.js');
+  const t = home.indexOf('  _ranksTable() {');
+  assert.match(home.slice(t, t + 600), /const L = this\._ladderOf\(cola\);/, 'la tabla de ESA cola');
   const ia = ladderView(TABLA, { cola: 'ia', temporada: '2026-6' });
   assert.equal(ia.estado, 'ok');
   assert.deepEqual(ia.filas.map((f) => [f.puesto, f.row.id]), [[1, 'a'], [2, 'b'], [3, 'c'], [4, 'yo']], 'solo las de esta temporada');
@@ -261,7 +268,21 @@ test('tu posición en la tabla, o por qué no sales', () => {
   assert.match(ownPosition(sinMi, conLiga), /^Aún no apareces en la tabla/);
   const llena = ladderView({ available: true, myId: 'nadie', rows: Array.from({ length: LADDER_ROWS }, (_, i) => fila(`f${i}`, `N${i}`, 3000 - i)) }, { cola: 'ia', temporada: '2026-6' });
   assert.equal(ownPosition(llena, conLiga), `Fuera de los ${LADDER_ROWS} primeros`);
-  assert.equal(ownPosition(ladderView(TABLA, { cola: 'sala', temporada: '2026-6' }), conLiga), '', 'sin tabla publicada no hay puesto que decir');
+  // En línea cuenta lo que el servidor tiene confirmado, no el rango de este dispositivo
+  const linea = ladderView(TABLA, { cola: 'sala', temporada: '2026-6' });
+  assert.equal(onlinePosition(linea, { colocacion: 5, colocado: true, partidas: 9, puntos: 900 }), 'Tu puesto: 4.º de 4');
+  const sinFila = ladderView({ ...TABLA, myId: 'nadie' }, { cola: 'sala', temporada: '2026-6' });
+  assert.match(onlinePosition(sinFila, null), /aún no tienes ninguna/);
+  assert.equal(onlinePosition(sinFila, { colocacion: 2, colocado: false, partidas: 2 }), `Colocación en la tabla: 2 de ${PLACEMENT_GAMES} partidas confirmadas.`);
+  assert.match(onlinePosition(sinFila, { colocacion: 5, colocado: true, partidas: 7, puntos: 900 }), /aparecerá al actualizarse/);
+  assert.equal(onlinePosition(ladderView({ available: false, rows: [] }, { cola: 'sala', temporada: '2026-6' }), null), '', 'sin servidor no hay puesto que decir');
+  // Tu fila oficial solo se dice aparte si no coincide con tu rango
+  const mio = ranked(900, 1100, 'online', NOV);
+  assert.equal(officialLine({ temporada: mio.temporada, colocado: true, puntos: 900 }, mio), '');
+  assert.equal(officialLine({ temporada: mio.temporada, colocado: true, puntos: 864 }, mio), 'En la tabla (partidas confirmadas): Plata IV · 64 PL');
+  assert.equal(officialLine({ temporada: mio.temporada, colocado: false, puntos: 0 }, mio), '');
+  assert.equal(officialLine({ temporada: '2026-5', colocado: true, puntos: 864 }, mio), '', 'de otra temporada no se compara');
+  assert.equal(officialLine(null, mio), '');
   assert.equal(ownPosition(ladderView(null, { cola: 'ia', temporada: '2026-6' }), conLiga), '');
   // (el tope de filas es el del servidor)
   assert.match(lee('api/rangos.php'), new RegExp(`const MAX_FILAS = ${LADDER_ROWS};`));
@@ -300,7 +321,8 @@ test('la tabla completa: selector de cola, tu puesto, buscador y cabeceras rotul
   const cuerpo = home.slice(i, home.indexOf('\n  // ------------------------------------------------------------- cabecera', i));
   assert.match(cuerpo, /const r = cola === 'sala' \? this\.profile\.rangoOnline : this\.profile\.rango;/, 'tu rango, el de esa cola');
   assert.match(cuerpo, /const view = ladderView\(L, \{ cola, temporada: r\.temporada, busca: this\._rankSearch \}\);/);
-  assert.match(cuerpo, /const pos = ownPosition\(view, r\);/);
+  assert.match(cuerpo, /const pos = cola === 'sala' \? onlinePosition\(view, L\.oficial\) : ownPosition\(view, r\);/);
+  assert.match(cuerpo, /officialLine\(L\.oficial, r\)/, 'en línea, tu fila oficial si va por detrás de tu rango');
   assert.match(cuerpo, /segmented\(selector, \[\['ia', 'Contra la IA'\], \['sala', 'En línea'\]\], cola,/);
   assert.match(cuerpo, /type: 'search', id: 'tabla-buscar'/);
   assert.match(cuerpo, /text: 'Ir a mi fila'/);
