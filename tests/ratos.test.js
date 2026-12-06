@@ -166,6 +166,18 @@ test('el menú no entra con una clase que luego se quita (parpadeaba)', () => {
   assert.equal(/classList\.(add|remove)\('entrada'\)/.test(home), false);
 });
 
+test('la página empaquetada arranca como la de desarrollo: <body> conserva «arrancando»', () => {
+  // (el menú no se pinta hasta que la pantalla de carga lo pide; el empaquetador
+  // escribía un <body> pelado y en la web publicada se pintaba desde el principio)
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<body[^>]*\sclass="[^"]*\barrancando\b/);
+  assert.match(css, /body\.arrancando\s+#inicio\s*\{\s*visibility:\s*hidden/);
+  const emp = readFileSync(new URL('../herramientas/empaquetar.js', import.meta.url), 'utf8');
+  assert.equal(/^<body>$/m.test(emp), false, 'no escribe un <body> sin clases');
+  assert.match(emp, /^\$\{bodyTag\}$/m, 'la página lleva la etiqueta con sus clases');
+  assert.match(emp, /\$\{bodyScript\}\$\{content\}/, 'y el fragmento se las pone antes del contenido');
+});
+
 test('las entradas que acaban en el estado natural no se quedan aplicadas', () => {
   // Fotogramas clave con solo «from» (o 0 %): acaban en el estilo propio del elemento
   const soloDesde = new Set();

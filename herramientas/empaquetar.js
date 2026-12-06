@@ -202,6 +202,12 @@ async function main() {
   const body = /<body[^>]*>([\s\S]*?)<\/body>/.exec(html)[1]
     .replace(/\s*<script type="module" src="(\.\/)?src\/main\.js(\?v=[0-9a-f]+)?"><\/script>\s*/, '\n')
     .trim();
+  // Las clases de <body> (p. ej. «arrancando»: el menú no se pinta hasta que
+  // la pantalla de carga lo pide) viajan con la página. El fragmento no tiene
+  // <body> propio: se las pone él mismo antes de que se pinte nada.
+  const bodyClass = ((/<body[^>]*\sclass="([^"]*)"/.exec(html) || [])[1] || '').trim().split(/\s+/).filter(Boolean);
+  const bodyTag = bodyClass.length ? `<body class="${bodyClass.join(' ')}">` : '<body>';
+  const bodyScript = bodyClass.length ? `<script>document.body && document.body.classList.add(${bodyClass.map((c) => JSON.stringify(c)).join(', ')});</script>\n` : '';
   const viewport = /<meta name="viewport"[^>]*>/.exec(html)[0];
   // Hojas externas permitidas (la fuente del logotipo en Google Fonts)
   const fonts = (html.match(/<link rel="(?:stylesheet|preconnect)" href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g) || []).join('\n');
@@ -224,7 +230,7 @@ async function main() {
   const head = `${baseHead}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
   const content = `${body}\n${stamp}\n<script>\n${js}\n</script>`;
-  const fragment = `${head}\n${content}\n`;
+  const fragment = `${head}\n${bodyScript}${content}\n`;
   const page = (headHtml, bodyHtml) => `<!doctype html>
 <html lang="es">
 <head>
@@ -232,7 +238,7 @@ async function main() {
 ${viewport}
 ${headHtml}
 </head>
-<body>
+${bodyTag}
 ${bodyHtml}
 </body>
 </html>

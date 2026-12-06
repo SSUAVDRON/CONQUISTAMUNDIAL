@@ -58,6 +58,13 @@ simulación no se toca (`MECH_VERSION` sigue en `doc-2.16`).
   oculta), la pastilla de la cabecera animaba su anchura (maquetación en cada
   fotograma; ahora se desliza con una transformación) y el disco de rayos de
   las ofertas de la Tienda medía el doble de lo que se ve.
+- **La web publicada arrancaba distinto que la de desarrollo**
+  (`herramientas/empaquetar.js`). `<body class="arrancando">` deja el menú sin
+  pintar hasta que la pantalla de carga lo pide, pero el empaquetador escribía
+  un `<body>` pelado: en la web y en el fichero único el menú se pintaba y
+  animaba debajo de la carga desde el primer momento, compitiendo con ella.
+  Ahora las clases de `<body>` viajan con la página (y el fragmento, que no
+  tiene `<body>` propio, se las pone él).
 
 Medido con Chromium sin pantalla y la CPU 4 veces más lenta, la versión
 anterior y esta una detrás de otra (móvil / ordenador):
