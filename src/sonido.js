@@ -127,7 +127,9 @@ export class Sound {
         /* sin permiso hasta el primer gesto */
       }
     }
-    if (this.canPlay()) this.prewarm(PREWARM_UI);
+    // (la fanfarria de las puertas, la primera: así al abrirse ya está hecha
+    // y no se sintetiza justo cuando empieza la animación)
+    if (this.canPlay()) this.prewarm(['apertura', ...PREWARM_UI]);
     return this.canPlay();
   }
 

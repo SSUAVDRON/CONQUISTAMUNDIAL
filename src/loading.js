@@ -193,8 +193,8 @@ export async function withLoading(title, steps, { minMs = 1300, onReady = null }
  * Pantalla de arranque (#arranque, en el HTML desde el principio): el logo
  * grande, consejos que rotan solos (animación CSS), el texto del paso y la
  * barra gruesa con su porcentaje (con transform: sigue avanzando aunque el
- * paso bloquee el hilo principal). Al terminar, las dos puertas se abren y
- * entra el menú.
+ * paso bloquee el hilo principal). Al terminar, el menú se pinta debajo, y
+ * cuando ya está quieto las dos puertas se abren y entra.
  */
 export function bootLoader() {
   const box = $('arranque');
@@ -257,12 +257,26 @@ export function bootLoader() {
      * se aleja, una línea dorada cruza la pantalla y las puertas se abren;
      * `onOpen()` justo cuando empiezan a abrirse (para que entre el menú).
      */
-    async done({ minMs = 500, onOpen = () => {}, tap = null } = {}) {
+    async done({ minMs = 500, onOpen = () => {}, ready = null, tap = null } = {}) {
       this.step('¡A las trincheras!', 1, 300);
       markSteps(list, marks.length);
       box.classList.add('listo');
-      // Un mínimo total (que no sea un parpadeo)
-      await wait(Math.max(200, minMs - (performance.now() - started)));
+      const listo = performance.now();
+      // El menú se pinta ya, debajo (la carga lo tapa entero): su primer
+      // pintado —el más caro: letras, lienzos e imágenes— pasa ahora y no
+      // mientras se abren las puertas, que así se mueven sin tirones.
+      // `ready()` espera a que acabe (con su tope)
+      document.body.classList.remove('arrancando');
+      await twoPaints();
+      if (ready) {
+        try {
+          await ready();
+        } catch {
+          /* se abre igualmente */
+        }
+      }
+      // Un mínimo total y con el 100 % a la vista (que no sea un parpadeo)
+      await wait(Math.max(0, 200 - (performance.now() - listo), minMs - (performance.now() - started)));
       // El navegador aún no deja sonar: «Toca para entrar» (ese toque abre las
       // puertas con su fanfarria). `tap()` se resuelve con el gesto.
       if (tap) {
@@ -273,7 +287,6 @@ export function bootLoader() {
         box.classList.remove('esperando');
       }
       const still = document.body.classList.contains('sin-animaciones') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      document.body.classList.remove('arrancando');
       if (still) {
         box.hidden = true;
         onOpen();

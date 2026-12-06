@@ -33,7 +33,7 @@ import {
   achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
 } from './profile.js';
 import { ahora as ahoraEco, comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
-import { cofresTexto, precioDe, soloCofre, ventaHoy } from './tienda.js';
+import { cofresTexto, diaTienda, precioDe, soloCofre, ventaHoy } from './tienda.js';
 
 /** ¿Se puede comprar hoy? (la tienda cambia cada día) → { key, precio, oferta? } o null */
 const ventaDe = (item) => ventaHoy(itemKey(item), ahoraEco());
@@ -48,6 +48,7 @@ import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './compe
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
+import { apurar, colaDeFondo } from './ratos.js';
 import { estClass } from './estandartes.js';
 import { revestir } from './estandarte-rango.js';
 import { PublicasUI } from './publicas-ui.js';
@@ -1039,6 +1040,16 @@ export class Home {
     this.global = { available: false, rows: [], error: '', stale: false, myId: null };
     this.rooms = [];
 
+    // Último gesto en el menú: lo que se adelanta en ratos libres espera a que esté quieto
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'scroll', 'keydown', 'touchmove']) {
+      $('inicio').addEventListener(ev, () => (this._touchAt = performance.now()), { capture: true, passive: true });
+    }
+    // Lo que el menú deja hecho por adelantado (Progreso, Tienda, la colección):
+    // a trocitos, con el menú quieto y a la vista (ratos.js)
+    this._fondo = colaDeFondo({
+      ocupado: () => document.body.classList.contains('arrancando') || this._busy(),
+      parado: () => $('inicio').hidden,
+    });
     const nav = document.querySelector('.ini-pestanas');
     for (const tab of nav.querySelectorAll('[data-vista]')) {
       tab.setAttribute('aria-controls', `vista-${tab.dataset.vista}`);
@@ -1746,9 +1757,7 @@ export class Home {
       this.renderChip();
       this.renderIdentity();
       this.renderCard();
-      this.renderPatterns();
-      this.renderAppearance();
-      this.renderPreview();
+      this._aspectStale(); // (se pinta ya si la ventana «Aspecto» está a la vista)
       this.renderHero();
     });
     this.h.onProfileChange?.(true);
@@ -2362,35 +2371,39 @@ export class Home {
   }
 
   /** Aspectos de edificios, barcos y bombas en la colección. */
-  _renderSkins() {
+  *_skinsPasos() {
     const p = this.profile;
     for (const [box, list, field] of [['sel-edificios', BUILDING_SKINS, 'skinEdificios'], ['sel-barcos', SHIP_SKINS, 'skinBarcos'], ['sel-bombas', BOMB_SKINS, 'skinBombas']]) {
       if (!$(box)) continue;
-      this._cartas($(box), list, { kind: 'skin', current: p[field], apply: (item) => (p[field] = item.id), art: (item) => this._itemIcon(item, 92) });
+      yield* this._cartasPasos($(box), list, { kind: 'skin', current: p[field], apply: (item) => (p[field] = item.id), art: (item) => this._itemIcon(item, 92) });
     }
   }
 
-  renderAppearance() {
+  /** Estandartes, marcos, colores del nombre, títulos y aspectos de la colección (a pasos: ver _aspectPasos). */
+  *_appearancePasos() {
     const p = this.profile;
     // Estandartes: la escena a lo ancho
-    this._cartas($('sel-estandartes'), BANNERS, { kind: 'estandarte', current: p.estandarte, apply: (b) => (p.estandarte = b.id), art: (b) => el('span', { class: `col-est ${estClass(b.id)}` }) });
+    yield* this._cartasPasos($('sel-estandartes'), BANNERS, { kind: 'estandarte', current: p.estandarte, apply: (b) => (p.estandarte = b.id), art: (b) => el('span', { class: `col-est ${estClass(b.id)}` }) });
     // Marcos: tu escudo dentro de cada uno
-    this._cartas($('sel-marcos'), FRAMES, { kind: 'marco', current: p.marco, apply: (f) => (p.marco = f.id), art: (f) => {
+    yield* this._cartasPasos($('sel-marcos'), FRAMES, { kind: 'marco', current: p.marco, apply: (f) => (p.marco = f.id), art: (f) => {
       const cv = el('canvas', { width: 208, height: 208, 'aria-hidden': 'true' });
       drawEmblemFramed(cv.getContext('2d'), p.emblema, f.id, 104, 104, 204);
       return cv;
     } });
     // Color del nombre: tu nombre escrito en ese color
-    this._cartas($('sel-color-nombre'), NAME_COLORS, { kind: 'color', current: p.colorNombre, apply: (n) => (p.colorNombre = n.id), art: (n) => el('span', { class: 'col-color-muestra', style: `color:${n.color || nameColorOf({ ...p, colorNombre: 'propio' })}`, text: p.nombre || 'Mi nación' }) });
+    yield* this._cartasPasos($('sel-color-nombre'), NAME_COLORS, { kind: 'color', current: p.colorNombre, apply: (n) => (p.colorNombre = n.id), art: (n) => el('span', { class: 'col-color-muestra', style: `color:${n.color || nameColorOf({ ...p, colorNombre: 'propio' })}`, text: p.nombre || 'Mi nación' }) });
     // Títulos: tu nombre con el título debajo, en una cinta
-    this._cartas($('sel-titulos'), TITLES, { kind: 'titulo', current: p.titulo, apply: (t) => (p.titulo = t.id), art: (t) => el('span', { class: 'col-titulo-cinta' }, el('small', { text: p.nombre || 'Mi nación' }), el('b', { text: t.id ? t.name : '—' })) });
-    this._renderSkins();
+    yield* this._cartasPasos($('sel-titulos'), TITLES, { kind: 'titulo', current: p.titulo, apply: (t) => (p.titulo = t.id), art: (t) => el('span', { class: 'col-titulo-cinta' }, el('small', { text: p.nombre || 'Mi nación' }), el('b', { text: t.id ? t.name : '—' })) });
+    yield* this._skinsPasos();
     for (const id of ['sel-estandartes', 'sel-marcos', 'sel-color-nombre', 'sel-titulos', 'sel-patrones', 'sel-formas', 'sel-simbolos', 'sel-edificios', 'sel-barcos', 'sel-bombas']) {
       teclasGrupo($(id));
       rodar($(id));
     }
+    yield;
     this._decorateCollection();
+    yield;
     this.renderCollectionNav();
+    yield;
   }
 
   /** ¿Se ve el menú de inicio (y no una sala o «Crear sala»)? */
@@ -2408,6 +2421,27 @@ export class Home {
     const a = this._screenAnim;
     if (a && a.playState === 'running') return false;
     return !$('inicio').hidden || !$('sala').hidden || !$('crear-sala').hidden;
+  }
+
+  /**
+   * Entrada del menú cuando se abren las puertas del arranque: la cabecera
+   * baja, las secciones entran una tras otra y el contenido sube escalonado.
+   * Son animaciones de la gráfica (transform y opacidad) que no dejan nada
+   * puesto al terminar.
+   */
+  playEntrance() {
+    const root = $('inicio');
+    if (sinMovimiento() || !root.animate) return;
+    const E = 'cubic-bezier(0.2, 0.9, 0.3, 1)';
+    // (un solo fotograma clave: acaba en lo que el elemento tenga de suyo)
+    const go = (node, from, ms, delay = 0, easing = E) => node.animate([{ offset: 0, opacity: 0, transform: from }], { duration: ms, delay, easing, fill: 'backwards' });
+    // Móvil: las secciones van en el dock de abajo, que cuelga de la cabecera: esta no se mueve y ellas suben
+    const dock = !!window.matchMedia?.('(max-width: 720px)').matches;
+    const bar = root.querySelector('.ini-barra');
+    if (bar && !dock) go(bar, 'translateY(-18px)', 700);
+    Array.from(root.querySelectorAll('.ini-pestanas > button')).forEach((b, i) => go(b, dock ? 'translateY(14px)' : 'translateY(-18px)', 550, Math.min(i, 5) * 40, 'cubic-bezier(0.2, 0.9, 0.3, 1.2)'));
+    const view = root.querySelector('.vista:not([hidden])');
+    Array.from(view ? view.children : []).forEach((c, i) => go(c, c.classList.contains('heroe') ? 'scale(0.94)' : 'translateY(26px) scale(0.985)', 750, [120, 200, 280, 360][i] ?? 420));
   }
 
   /** Entrada de una pantalla: se desliza desde un lado (`dir` 1 derecha, -1 izquierda, 0 fundido). */
@@ -2428,6 +2462,7 @@ export class Home {
     requestAnimationFrame(() => this._paintHero());
     this._renderPill();
     this._warmViews();
+    this._fondo.sigue();
   }
 
   hide() {
@@ -2451,6 +2486,7 @@ export class Home {
     }
     const prev = this.view;
     this.view = view;
+    this._touchAt = performance.now(); // cambiando de sección: el trabajo de fondo espera
     // Competitivo (y su clasificación) tiene su propia música; el resto, la del menú
     this.h.menuMood?.(view === 'competitivo' || PARENT[view] === 'competitivo' ? 'liga' : 'menu');
     // Al cambiar de sección, la ventana que hubiera abierta se cierra
@@ -2538,34 +2574,32 @@ export class Home {
   }
 
   /**
-   * Con el menú quieto, deja hechas las secciones que más cuestan la primera
-   * vez (Progreso y Tienda dibujan muchas imágenes): entrar en ellas es
-   * instantáneo. Cada paso va en un rato libre del navegador.
+   * Deja hechas las secciones que más cuestan la primera vez (Progreso y
+   * Tienda dibujan muchas imágenes): entrar en ellas es instantáneo. Van a
+   * la cola de fondo, por delante de la colección. Si no ha cambiado nada
+   * desde la última vez (`siCambia`), no cuestan nada.
    */
   _warmViews() {
-    if (this._warmed) return;
-    this._warmed = true;
-    const steps = [
-      () => this.progreso.render({ siCambia: true, oculto: true }),
-      () => this.progreso.renderTienda({ siCambia: true, oculto: true }),
-    ];
-    const idle = (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 400));
-    const run = () => {
-      const step = steps.shift();
-      if (!step) return;
-      // En partida o con otra pantalla encima no se trabaja: se deja para luego
-      if ($('inicio').hidden) {
-        this._warmed = false;
-        return;
-      }
+    if (this.view !== 'logros') this._fondo.pon('progreso', () => this.progreso.render({ siCambia: true, oculto: true }), 0);
+    if (this.view !== 'tienda') this._fondo.pon('tienda', () => this.progreso.renderTienda({ siCambia: true, oculto: true }), 1);
+  }
+
+  /**
+   * Al arrancar, con la pantalla de carga todavía delante: Progreso y Tienda
+   * se preparan ya (un respiro entre una y otra, para que la carga no se
+   * quede clavada). Así el primer cambio de sección es igual de rápido que
+   * los demás desde el primer momento.
+   */
+  async warmBehindLoader() {
+    this._warmViews();
+    for (const clave of ['progreso', 'tienda']) {
       try {
-        step();
+        this._fondo.ya(clave);
       } catch {
         /* se pintará al entrar */
       }
-      idle(run);
-    };
-    setTimeout(() => idle(run), 900);
+      await new Promise((ok) => setTimeout(ok, 0));
+    }
   }
 
   /** Coloca la pastilla de la barra de secciones tras la pestaña activa (deslizándose si `anim`). */
@@ -2577,10 +2611,28 @@ export class Home {
       u.style.opacity = '0';
       return;
     }
-    u.classList.toggle('sin-transicion', !anim || sinMovimiento());
-    u.style.width = `${tab.offsetWidth}px`;
-    u.style.transform = `translateX(${tab.offsetLeft}px)`;
+    const w = tab.offsetWidth;
+    const x = tab.offsetLeft;
+    // De dónde sale: de donde se ve ahora mismo (si aún iba de camino a otra pestaña) o de su último sitio
+    let from = this._pill;
+    if (this._pillAnim && this._pillAnim.playState === 'running' && from) {
+      const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(u).transform);
+      const v = m ? m[1].split(',').map(Number) : null;
+      if (v && v.length === 6 && Number.isFinite(v[0]) && Number.isFinite(v[4])) from = { x: v[4], w: from.w * v[0] };
+    }
+    this._pillAnim?.cancel();
+    this._pillAnim = null;
+    u.style.width = `${w}px`;
+    u.style.transform = `translateX(${x}px)`;
     u.style.opacity = '1';
+    this._pill = { x, w };
+    // Se desliza solo con transform (lo mueve la gráfica): ya está en su sitio
+    // y con su ancho, y la animación la trae desde donde estaba. Antes se
+    // animaba también el ancho, que es volver a maquetar la barra en cada
+    // fotograma justo cuando el navegador está ocupado pintando la sección nueva
+    if (anim && !sinMovimiento() && from && u.animate && (Math.abs(from.x - x) > 0.5 || Math.abs(from.w - w) > 0.5)) {
+      this._pillAnim = u.animate([{ transform: `translateX(${from.x}px) scaleX(${from.w / w})` }, { transform: `translateX(${x}px) scaleX(1)` }], { duration: 380, easing: 'cubic-bezier(0.2, 1.35, 0.4, 1)' });
+    }
     // Si la pestaña queda fuera (barra con scroll en pantallas estrechas), se trae a la vista
     const nav = tab.parentElement;
     if (nav.scrollWidth > nav.clientWidth + 2) {
@@ -2594,11 +2646,9 @@ export class Home {
     this.renderRanked();
     this.renderHero();
     this.renderCard();
-    this.renderAppearance();
     this.renderIdentity();
+    this._aspectStale(); // la ventana «Aspecto» se pinta al abrirla (o en ratos libres)
     this.renderProgress();
-    this.renderPatterns();
-    this.renderPreview();
     this.renderAchievements();
     this.renderTable();
     this.renderRooms();
@@ -3746,6 +3796,7 @@ export class Home {
 
   // --------------------------------------------------------------- perfil
 
+  /** Tu nombre y tus colores en sus campos (la carta del perfil y el escudo). */
   renderIdentity() {
     const p = this.profile;
     if (document.activeElement !== $('in-nombre')) $('in-nombre').value = p.nombre;
@@ -3753,23 +3804,84 @@ export class Home {
     $('tp-color').style.setProperty('--c', p.color);
     $('in-emb-fondo').value = p.emblema.bg;
     $('in-emb-figura').value = p.emblema.fg;
+  }
 
+  // ------------------------------------------------- «Aspecto», a demanda
+
+  /**
+   * La ventana «Aspecto» (la colección, el escudo, las banderas, los
+   * patrones…) son cientos de miniaturas. Pintarlas era tres cuartas partes
+   * de lo que tardaba el arranque y cada cambio del perfil, casi siempre sin
+   * verse. Ahora se apunta que hay que rehacerla: con la ventana a la vista
+   * se pinta en el momento; si no, al abrirla, y mientras tanto se adelanta
+   * en la cola de fondo, miniatura a miniatura (_aspectPasos).
+   */
+  _aspectStale() {
+    // Solo si ha cambiado algo de lo que enseña (el perfil, las monedas o la tienda del día):
+    // volver al menú con todo igual no la rehace
+    const sig = `${this._profileSig()}|${diaTienda(ahoraEco())}|${monedasDe(this.profile)}`;
+    if (sig !== this._aspectSig) {
+      this._aspectSig = sig;
+      this._fondo.pon('aspecto', () => this._aspectPasos(), 5);
+    }
+    if (ventanaAbierta() === 'aspecto') this._paintAspect();
+  }
+
+  /** ¿Se está usando el menú ahora mismo (un toque, la rueda, una tecla hace un momento)? */
+  _busy() {
+    return performance.now() - (this._touchAt || 0) < 700;
+  }
+
+  /** Pinta lo que quede pendiente de «Aspecto» (todo de una vez: se va a ver). */
+  _paintAspect() {
+    this._fondo.ya('aspecto');
+  }
+
+  /**
+   * «Aspecto» entera, parándose (`yield`) tras cada miniatura. Si el perfil
+   * cambia a medias, la cola la empieza de nuevo (_aspectStale): nunca se
+   * queda con datos viejos.
+   */
+  *_aspectPasos() {
+    try {
+      yield* this._aspectTodo();
+    } catch (err) {
+      this._aspectSig = null; // a medias: la próxima vez se rehace entera
+      throw err;
+    }
+  }
+
+  *_aspectTodo() {
+    const p = this.profile;
     this._renderFlagPicker();
+    yield;
     this._renderEmojiShop();
-
-    this._renderPresets();
-    this._renderSelector($('sel-formas'), SHAPES, p.emblema.shape, (item) => ({ ...p.emblema, shape: item.id }), (id) => {
-      p.emblema.shape = id;
+    yield;
+    yield* this._presetsPasos();
+    yield* this._cartasPasos($('sel-formas'), SHAPES, {
+      kind: 'emblema',
+      current: p.emblema.shape,
+      apply: (item) => (p.emblema.shape = item.id),
+      art: (item) => emblemCanvas({ ...p.emblema, shape: item.id, flag: '' }, 76),
     });
-    // Elegir un símbolo quita la bandera (si no, no se vería)
-    this._renderSelector($('sel-simbolos'), SYMBOLS, p.emblema.flag ? null : p.emblema.symbol, (item) => ({ ...p.emblema, symbol: item.id }), (id) => {
-      p.emblema.symbol = id;
-      p.emblema.flag = '';
-    });
-    this._renderPalettes();
     this._decorateCollection($('sel-formas'));
+    yield;
+    // Elegir un símbolo quita la bandera (si no, no se vería)
+    yield* this._cartasPasos($('sel-simbolos'), SYMBOLS, {
+      kind: 'emblema',
+      current: p.emblema.flag ? null : p.emblema.symbol,
+      apply: (item) => {
+        p.emblema.symbol = item.id;
+        p.emblema.flag = '';
+      },
+      art: (item) => emblemCanvas({ ...p.emblema, symbol: item.id, flag: '' }, 76),
+    });
     this._decorateCollection($('sel-simbolos'));
-    this._applyColFilter();
+    yield;
+    yield* this._palettesPasos();
+    yield* this._appearancePasos();
+    yield* this._patternsPasos();
+    this.renderPreview();
   }
 
   /** Estado de un objeto en su carta: equipado, tuyo, en venta (precio) o bloqueado (cómo se gana). */
@@ -3780,14 +3892,15 @@ export class Home {
   }
 
   /** Paso 1: escudos listos (forma, símbolo y colores de una vez). */
-  _renderPresets() {
+  *_presetsPasos() {
     const box = $('sel-presets');
     if (!box) return;
     const p = this.profile;
     const e = p.emblema;
     const lc = (c) => String(c || '').toLowerCase();
-    box.replaceChildren(
-      ...PRESETS.map((pr) => {
+    const out = [];
+    for (const pr of PRESETS) {
+      out.push((() => {
         const parts = [SHAPES.find((i) => i.id === pr.shape), SYMBOLS.find((i) => i.id === pr.symbol)].filter(Boolean);
         const missing = parts.filter((i) => !isUnlocked(p, i));
         const on = !e.flag && e.shape === pr.shape && e.symbol === pr.symbol && lc(e.bg) === lc(pr.bg) && lc(e.fg) === lc(pr.fg);
@@ -3808,8 +3921,10 @@ export class Home {
           title: locked ? `${pr.name}: ${precioDe(locked) ? `${locked.name.toLowerCase()} hoy no está en la tienda` : unlockText(locked)}` : pr.name,
           onclick: () => this._applyPreset(pr),
         }, emblemCanvas({ shape: pr.shape, symbol: pr.symbol, bg: pr.bg, fg: pr.fg, flag: '' }, 64), el('span', { class: 'asp-nombre', text: pr.name }), chip);
-      }),
-    );
+      })());
+      yield;
+    }
+    box.replaceChildren(...out);
   }
 
   /** Pone un escudo listo; si le falta una parte, se compra (o se dice cómo ganarla). */
@@ -3833,15 +3948,16 @@ export class Home {
   }
 
   /** Paso 4: colores heráldicos, cada uno como tu escudo pintado con ellos. */
-  _renderPalettes() {
+  *_palettesPasos() {
     const box = $('sel-paletas');
     if (!box) return;
     const e = this.profile.emblema;
     const lc = (c) => String(c || '').toLowerCase();
-    box.replaceChildren(
-      ...PALETTES.map(([name, bg, fg]) => {
-        const on = lc(e.bg) === lc(bg) && lc(e.fg) === lc(fg);
-        return el('button', {
+    const out = [];
+    for (const [name, bg, fg] of PALETTES) {
+      const on = lc(e.bg) === lc(bg) && lc(e.fg) === lc(fg);
+      out.push(
+        el('button', {
           type: 'button',
           role: 'radio',
           class: 'asp-paleta',
@@ -3853,9 +3969,11 @@ export class Home {
             this.h.sound?.('equipar');
             this._profileChanged();
           },
-        }, emblemCanvas({ shape: e.shape, symbol: e.symbol, bg, fg, flag: '' }, 44), el('span', { class: 'asp-nombre', text: name }));
-      }),
-    );
+        }, emblemCanvas({ shape: e.shape, symbol: e.symbol, bg, fg, flag: '' }, 44), el('span', { class: 'asp-nombre', text: name })),
+      );
+      yield;
+    }
+    box.replaceChildren(...out);
     teclasGrupo(box);
   }
 
@@ -3941,17 +4059,18 @@ export class Home {
     this._decorateCollection(box);
   }
 
-  _renderSelector(box, items, current, preview, apply) {
-    this._cartas(box, items, { kind: 'emblema', current, apply: (item) => apply(item.id), art: (item) => emblemCanvas({ ...preview(item), flag: '' }, 76) });
-  }
-
   /**
    * Cartas de la colección (dic-2026): una por objeto, grande, con su arte,
    * la cinta y el brillo de su rareza, el nombre y su estado (equipado,
    * precio, cómo se gana o «solo en cofres»). Van agrupadas por rareza, de
    * común a legendario, con lo que tienes de cada grupo.
    */
-  _cartas(box, items, { kind, art, current = null, apply = null }) {
+  _cartas(box, items, opts) {
+    apurar(this._cartasPasos(box, items, opts));
+  }
+
+  /** Las cartas de `_cartas`, parándose (`yield`) tras cada una: su arte es lo que cuesta. */
+  *_cartasPasos(box, items, { kind, art, current = null, apply = null }) {
     if (!box) return;
     const p = this.profile;
     const out = [];
@@ -3963,7 +4082,10 @@ export class Home {
         el('span', { class: 'col-grupo-gema' }),
         el('b', { text: rar.name }),
         el('small', { class: have === grupo.length ? 'completo' : '', text: `${have}/${grupo.length}` })));
-      for (const item of grupo) out.push(this._carta(item, { kind, art: art(item), on: current != null && item.id === current, apply }));
+      for (const item of grupo) {
+        out.push(this._carta(item, { kind, art: art(item), on: current != null && item.id === current, apply }));
+        yield;
+      }
     }
     box.replaceChildren(...out);
   }
@@ -4148,6 +4270,7 @@ export class Home {
     this.profileTab = name;
     if (name === 'estadisticas' || name === 'historial') this.pf.render(name, { count: true });
     if (name === 'aspecto') {
+      this._paintAspect(); // lo que faltara por pintar de la colección
       this.renderCollectionNav();
       this.pf.renderAspectPreview();
     }
@@ -4230,9 +4353,9 @@ export class Home {
 
   // ----------------------------------------------------------- apariencia
 
-  renderPatterns() {
+  *_patternsPasos() {
     const p = this.profile;
-    this._cartas($('sel-patrones'), PATTERNS, { kind: 'patron', current: p.patron, apply: (item) => (p.patron = item.id), art: (item) => patternCanvas(item.id, p.color, 240, 120) });
+    yield* this._cartasPasos($('sel-patrones'), PATTERNS, { kind: 'patron', current: p.patron, apply: (item) => (p.patron = item.id), art: (item) => patternCanvas(item.id, p.color, 240, 120) });
     this._decorateCollection($('sel-patrones'));
     this._applyColFilter();
   }

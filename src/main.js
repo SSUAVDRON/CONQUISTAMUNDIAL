@@ -44,7 +44,7 @@ import { Sound } from './sonido.js';
 import { Minimap } from './minimapa.js';
 import { PARTICLES, applyPreset, fixedDpr } from './ajustes.js';
 import { presetPicker, syncPresetPicker } from './ajustes-ui.js';
-import { abrirDialogo, cerrarDialogo, focoSoloConTeclado, hayDialogo, ondasAlPulsar } from './movimiento.js';
+import { abrirDialogo, calma, cerrarDialogo, focoSoloConTeclado, hayDialogo, ondasAlPulsar } from './movimiento.js';
 import { TAP_RADIUS_MAX, TAP_RADIUS_PX, nearestTileOf, resolveTap } from './toque.js';
 import { installGlobalHandlers, reportError, setErrorContext, setErrorNotifier } from './errores.js';
 import { abrirGuia } from './guia.js';
@@ -352,6 +352,7 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
   state.game = game;
   state.human = game.human;
   state.mapSize = mapSize;
+  wakeLoop(); // (en el menú el bucle descansa: la partida lo quiere a todo ritmo ya)
   // Diagnóstico local: ?diag=1 registra la partida (exportar con Ctrl+Mayús+D o __trinchera.diag.exportar())
   state.diag = DIAG ? new Diagnostico(game, { build: RULES_FINGERPRINT, mechVersion: MECH_VERSION, ruleset: roomRuleset(game.rules) }) : null;
   state.renderer = new Renderer(canvas, game, camera);
@@ -403,6 +404,7 @@ function backToMenu({ background = false } = {}) {
   // partida: el menú entra sobre su último fotograma y después se limpia
   releaseGame();
   state.backdrop = true;
+  wakeLoop();
   state.speed = 1;
   ui.hideHud();
   ui.closeNation();
@@ -3549,13 +3551,60 @@ const SIM_SLICE_BEHIND_MS = TOUCH ? 12 : 14;
 // En línea, lo mismo (y al recuperar turnos atrasados, hasta 40 ms por fotograma)
 const NET_SLICE = { ms: SIM_SLICE_MS, behindMs: SIM_SLICE_BEHIND_MS, catchupMs: 40 };
 
+// El bucle en el menú (dic-2026). Sin partida no hay nada que dibujar ni que
+// simular, pero pedir un fotograma en cada refresco obligaba al navegador a
+// pasar por el hilo principal 60 (o 90, o 120) veces por segundo: recalcular
+// los estilos de todo lo que se anima, repasar las capas y entregarlas. Con
+// el menú quieto era lo único que lo pedía. Ahora, tras un par de segundos
+// sin partida, el bucle descansa (un latido cada cuarto de segundo, para el
+// sonido y poco más): las animaciones del menú y su desplazamiento quedan
+// enteros para el compositor, y el teléfono se calienta menos. Al empezar una
+// partida (o al volver de ella) se despierta al instante (wakeLoop).
+const LOOP_REST_AFTER_MS = 2500;
+const LOOP_REST_BEAT_MS = 250;
+let loopTimer = 0;
+
+/** ¿Puede descansar el bucle? Solo en el menú, sin partida ni su último fotograma por borrar. */
+function loopCanRest(now) {
+  let idle = false;
+  try {
+    idle = state.booted && !state.game && !state.backdrop && !document.hidden && home.menuCovers();
+  } catch {
+    idle = false;
+  }
+  if (!idle) state.loopBusyAt = now;
+  return idle && now - (state.loopBusyAt || 0) > LOOP_REST_AFTER_MS;
+}
+
+/** Pide el fotograma siguiente: en cada refresco, o al paso lento si el bucle descansa. */
+function nextFrame(now) {
+  if (loopCanRest(now)) {
+    loopTimer = setTimeout(() => {
+      loopTimer = 0;
+      requestAnimationFrame(frame);
+    }, LOOP_REST_BEAT_MS);
+  } else requestAnimationFrame(frame);
+}
+
+/** Saca al bucle de su descanso (empieza una partida, se vuelve de ella). */
+function wakeLoop() {
+  state.loopBusyAt = performance.now();
+  if (!loopTimer) return;
+  clearTimeout(loopTimer);
+  loopTimer = 0;
+  // (los latidos lentos no son fotogramas de la partida: el contador de fps empieza de cero)
+  fpsStat.n = 0;
+  fpsStat.at = 0;
+  requestAnimationFrame(frame);
+}
+
 /**
  * Un fotograma. El siguiente se pide lo primero y cada parte va por separado:
  * si algo falla (simulación, dibujo, minimapa o paneles), se registra (ver
  * errores.js) y la partida sigue; antes, un solo fallo la dejaba congelada.
  */
 function frame(now) {
-  requestAnimationFrame(frame);
+  nextFrame(now);
   // Ajuste «Límite de fotogramas»: los que sobran se saltan enteros (ver
   // ritmo.js). En el móvil, «sin límite» pinta la mitad en pantallas de
   // 120 Hz o más (el doble de dibujo era más calor y batería para nada); las
@@ -3660,6 +3709,13 @@ function frame(now) {
     const g = canvas.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  // Y mientras el menú lo tapa y no hay partida, el lienzo del mapa ni se
+  // compone: era una capa a pantalla completa (vacía) debajo de todo el menú
+  const tapado = !state.game && !state.backdrop && home.menuCovers();
+  if (tapado !== !!state.lienzoOculto) {
+    state.lienzoOculto = tapado;
+    canvas.style.visibility = tapado ? 'hidden' : '';
   }
   try {
     if (!state.demo && state.game && !minimapBox.classList.contains('plegado')) minimap.draw(now);
@@ -3926,6 +3982,10 @@ async function boot() {
     }
     home.renderAll();
     if (!state.game) backToMenu({ background: true });
+    // Lo que el menú enseña desde el principio, ya puesto antes de abrir (no
+    // aparece de golpe después): el reto de hoy y qué repeticiones hay guardadas
+    refreshDaily();
+    replayIds().then((ids) => home.setReplays(ids));
     await paint();
     // La cuenta se sincroniza por detrás: con sesión, el perfil se pone al día al llegar
     syncAtBoot().catch((err) => reportError(err, 'sincronizar la cuenta'));
@@ -3939,25 +3999,31 @@ async function boot() {
       reportError(err2, 'arranque (menú)');
     }
   } finally {
-    // El menú entra (escalonado) justo cuando se abren las puertas
-    const inicio = document.getElementById('inicio');
+    // El menú entra (escalonado) justo cuando se abren las puertas, y las
+    // puertas no se abren hasta que el menú, ya pintado debajo, está quieto.
     // Sin «pulsa para entrar»: si el navegador aún no deja sonar, la música
     // empieza con el primer toque (sound.unlock, más abajo)
     await loader?.done({
+      // Con la carga aún delante: Progreso y Tienda quedan hechas y se espera
+      // a que el menú deje de trabajar. Lo demás se adelanta luego, a ratos
+      ready: async () => {
+        await home.warmBehindLoader();
+        await calma();
+      },
       onOpen: () => {
-        inicio.classList.add('entrada');
-        setTimeout(() => inicio.classList.remove('entrada'), 1700);
+        home.playEntrance();
         // Se abren las puertas: fanfarria y empieza la música del menú
         sound.hold(false);
         sound.play('apertura', 1, 0);
       },
     });
-    if (!loader) sound.hold(false);
-    if (!loader) inicio.classList.add('entrada');
+    if (!loader) {
+      document.body.classList.remove('arrancando');
+      sound.hold(false);
+      home.playEntrance();
+      home._warmViews(); // sin pantalla de carga: Progreso y Tienda, en ratos libres
+    }
     state.booted = true;
-    refreshDaily();
-    // Qué partidas del historial tienen la repetición guardada (para ofrecer verla)
-    replayIds().then((ids) => home.setReplays(ids));
     for (const fn of afterBoot.splice(0)) {
       try {
         fn();

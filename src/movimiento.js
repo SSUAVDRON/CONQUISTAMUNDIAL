@@ -70,6 +70,41 @@ export function ocultar(el, o = {}) {
   };
 }
 
+/**
+ * Espera a que la página esté tranquila: `frames` fotogramas seguidos a su
+ * ritmo (ninguno de más de `largo` ms), o `tope` ms como mucho. Sirve para
+ * no empezar una animación de entrada mientras lo de debajo aún se está
+ * pintando por primera vez (ese pintado se llevaría sus primeros fotogramas).
+ */
+export function calma({ frames = 4, largo = 60, tope = 900 } = {}) {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    let prev = t0;
+    let seguidos = 0;
+    let fin = false;
+    const acaba = (ok) => {
+      if (fin) return;
+      fin = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    // (con la pestaña en segundo plano no hay fotogramas: el tope la saca)
+    const timer = setTimeout(() => acaba(false), tope);
+    const tick = (t) => {
+      if (fin) return;
+      seguidos = t - prev <= largo ? seguidos + 1 : 0;
+      prev = t;
+      if (seguidos >= frames) return acaba(true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame((t) => {
+      prev = t;
+      requestAnimationFrame(tick);
+    });
+  });
+}
+
 /** Muestra u oculta según `visible`. */
 export function alternar(el, visible, o = {}) {
   if (visible) mostrar(el, o);

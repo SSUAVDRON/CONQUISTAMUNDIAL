@@ -11,6 +11,86 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Arranque sin parpadeo y menú que descansa (6-dic-2026).** Fluidez de la
+cabecera y de los cambios de sección en móvil y ordenador, y el parpadeo que
+hacía el menú justo después de abrirse la pantalla de carga. Solo interfaz: la
+simulación no se toca (`MECH_VERSION` sigue en `doc-2.16`).
+
+- **El parpadeo.** El menú entraba con una clase (`#inicio.entrada`) que se
+  quitaba 1,7 s después de abrirse las puertas. Al quitarla, el bloque de la
+  portada cambiaba de animación (de la de entrada a la suya propia) y **volvía
+  a entrar desde cero**: eso era el parpadeo. Ahora la entrada es una
+  animación suelta (`Home.playEntrance`, `src/home.js`) que al acabar no deja
+  nada aplicado; no hay clase que quitar.
+- **La carga lo deja todo hecho** (`bootLoader().done`, `src/loading.js`).
+  Antes el menú empezaba a pintarse 0,4 s antes de abrirse las puertas, o sea
+  durante la apertura. Ahora, con la pantalla de carga todavía delante: el
+  menú se pinta entero, **Progreso y Tienda quedan preparadas**
+  (`Home.warmBehindLoader`), se cargan el reto del día y las repeticiones, la
+  fanfarria de las puertas se deja horneada y se espera a que la página esté
+  quieta (`calma()`, `src/movimiento.js`: cuatro fotogramas seguidos sin
+  tirón, con tope). Entonces se abren.
+- **El arranque ya no pinta lo que no se ve.** Tres cuartas partes del bloque
+  más largo del arranque eran las cientos de miniaturas de la ventana
+  «Aspecto» (escudos, marcos, estandartes…), que casi nunca se abre. Ahora se
+  pinta al abrirla (igual de rápido: ya está adelantada) y, mientras, se
+  adelanta en ratos libres.
+- **Trabajo de fondo a trocitos** (`src/ratos.js`, nuevo). Una cola que
+  reparte lo que se adelanta (Progreso, Tienda, «Aspecto» miniatura a
+  miniatura) en tajos de pocos milisegundos, uno por rato libre, y se aparta
+  0,7 s cada vez que se toca, se desliza o se cambia de sección. De paso se
+  arregla un fallo: el adelanto de Progreso y Tienda **no llegaba a ejecutarse
+  al arrancar** (solo al volver de una partida), así que la primera visita a
+  cada una siempre daba un tirón.
+- **El bucle descansa en el menú** (`nextFrame`/`wakeLoop`, `src/main.js`).
+  Sin partida no hay nada que simular ni dibujar, pero el bucle pedía un
+  fotograma en cada refresco y obligaba al navegador a pasar por el hilo
+  principal 60 veces por segundo (recalcular lo animado, repasar capas,
+  entregarlas). Era lo único que lo pedía con el menú quieto. Ahora, a los
+  2,5 s sin partida, late cada 250 ms; al empezar una partida o volver de ella
+  se despierta al instante. Las animaciones del menú y su desplazamiento
+  quedan para el compositor.
+- **Menos capas gráficas, mismo dibujo** (`css/estilo.css`). 64 animaciones de
+  entrada tenían relleno `both`: al acabar seguían «aplicadas» y su elemento
+  se quedaba en una capa propia para siempre (pasan a `backwards`). El fondo
+  fijo de `#inicio` era una capa a pantalla completa (ahora es parte de su
+  fondo), el lienzo del mapa seguía componiéndose vacío bajo el menú (se
+  oculta), la pastilla de la cabecera animaba su anchura (maquetación en cada
+  fotograma; ahora se desliza con una transformación) y el disco de rayos de
+  las ofertas de la Tienda medía el doble de lo que se ve.
+
+Medido con Chromium sin pantalla y la CPU 4 veces más lenta, la versión
+anterior y esta una detrás de otra (móvil / ordenador):
+
+| | Antes | Ahora |
+|---|---|---|
+| Parpadeo tras abrirse las puertas | sí (a los 1,7 s) | no |
+| Bloque más largo del arranque | 1525 / 1262 ms | 649 / 497 ms |
+| Se abren las puertas | 4127 / 4383 ms | 4000 / 3584 ms |
+| Primera visita a Tienda: código del toque y fotogramas en 0,7 s | 83 ms, 24 | 24 ms, 35 |
+| Primera visita a Progreso: ídem | 58 ms, 20 | 29 ms, 35 |
+| 14 cambios de sección: fotogramas de más de 34 ms | 13 / 45 | 4 / 37 |
+| Menú quieto, pasos por el hilo principal en 2 s (portada, Tienda, Perfil) | 120, 120, 120 | 24, 36, 8 |
+| Capas de la portada en el móvil (memoria gráfica aprox.) | 43 (132 MB) | 31 (95 MB) |
+| Capas del perfil en el móvil | 38 (102 MB) | 23 (68 MB) |
+| Capas de la Tienda en el móvil | 75 (119 MB) | 68 (89 MB) |
+
+Tras el arranque queda trabajo de fondo unos segundos (la colección): en esa
+máquina, tajos de menos de 0,1 s (una miniatura cuesta lo que cuesta) que se
+apartan al tocar; antes ese mismo trabajo era un único bloque de 1,5 s
+durante la carga. Lo que no cambia: Competitivo sigue entrando por su portón
+(su primer pintado ocurre con las puertas cerradas).
+
+Comprobado que no cambia nada a la vista: capturas de todas las secciones y de
+la ventana «Aspecto» (abierta nada más arrancar y tras esperar) comparadas
+píxel a píxel con la versión anterior —«Aspecto», idéntica; en el resto solo
+lo que depende del momento de la captura (la partida pública del minuto, el
+cielo de Progreso) y un píxel de desplazamiento en bloques del perfil que ya
+no viven en una capa propia—, y una partida → menú → partida con el bucle en
+descanso. `tests/ratos.test.js` cubre la cola y vigila en el CSS las dos
+causas del parpadeo. En un móvil real conviene mirarlo con «Contador de fps»
+(Ajustes): estas cifras salen de un navegador sin tarjeta gráfica.
+
 **Puntos en disputa (5-dic-2026).** Tercera y última entrega de lo que el
 documento de gameplay dejaba para después (P2): los «objetivos estratégicos
 dinámicos». No hay sistema nuevo: son los puntos estratégicos que ya existían
@@ -3009,6 +3089,7 @@ CONQUISTAMUNDIAL/
 │   ├── ajustes.js      Ajustes: valores por defecto, preajustes de calidad gráfica y la descripción de cada opción
 │   ├── ajustes-ui.js   Página de Ajustes por secciones y el selector de calidad del menú en partida
 │   ├── movimiento.js   Transiciones de la interfaz: mostrar/ocultar, diálogos, cifras que suben, barras, teclado en pestañas, onda al pulsar
+│   ├── ratos.js        Trabajo de fondo a trocitos: lo que el menú adelanta (Progreso, Tienda, la colección) en ratos libres y sin estorbar
 │   ├── guia.js         Guía del juego (diálogo con pestañas)
 │   ├── resumen.js      Grabación de la partida (muestras, momentos, fotos del mapa), puesto final y gráficas
 │   ├── fin.js          Pantalla de fin: resumen, gráficas, momentos clave, repetición y compartir
@@ -3120,6 +3201,13 @@ prueba comprueba que el filtro de órdenes de la red conoce todas las del motor
 `tests/ritmo.test.js` simula pantallas de 60, 90, 120 y 144 Hz con y sin
 límite y comprueba cuántos fotogramas se pintan; `tests/etiquetas.test.js`,
 que cada trozo grande de un país lleva o su nombre o su bandera.
+
+`tests/ratos.test.js` cubre la cola de trabajo de fondo del menú (reparte una
+tarea en varios ratos libres, respeta el orden, espera mientras se usa la
+página, termina en el momento lo que se va a ver y no se queda con datos
+viejos) y vigila en `css/estilo.css` las dos causas del parpadeo del menú al
+arrancar (la clase de entrada que se quitaba y las animaciones con relleno
+`both`).
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del
