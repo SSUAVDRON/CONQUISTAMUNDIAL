@@ -18,7 +18,7 @@
 //    SITIO: la raíz y …/prueba/ comparten origen, y cada una borraba las de
 //    la otra.
 
-const BUILD = "9abfac8 2026-12-06 18:51 UTC";
+const BUILD = "5ba3c8f 2026-12-06 19:06 UTC";
 const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-89a87bc9f600.js"];
 const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
