@@ -2619,8 +2619,8 @@ export class UI {
     // con `lookHint`: unas pocas partidas, o hasta que se use)
     if (this.lookHint) {
       this._lookSince ||= now;
+      // (solo en los avisos: antes salía además en la pastilla de pistas, lo mismo dos veces y una encima de la otra)
       if (now - this._lookSince > 20000 && say('mirar', 'Mantén pulsada otra nación para ver su ficha y sus tropas sin atacarla', Infinity)) {
-        this._hint('Mantén pulsada otra nación para ver sus tropas', 'info');
         this.lookHint = false;
         this.handlers.onLookHint?.();
         return;

@@ -11,6 +11,68 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Repaso visual, fronteras suaves de cerca y rendimiento medido (6-dic-2026).**
+Después de Competitivo (C1–C5): un barrido de todas las pantallas buscando
+fallos, una mejora del mapa de cerca y una medición a fondo. Solo dibujo,
+estilos e interfaz: la simulación no se toca (`MECH_VERSION` sigue en
+`doc-2.16`).
+
+- **Fallos visuales arreglados.** Se recorrieron todos los apartados del menú
+  y una partida (con sus paneles) a 320, 393, 851×360 y 1440 px, buscando lo
+  que se sale, se corta, se tapa o es demasiado pequeño para el dedo:
+  - En ordenador, la **barra de arriba no cabía** entre ~1300 y ~1900 px de
+    ancho: el nombre de tu nación salía cortado («ALM…»), los botones del
+    final se encogían hasta 18 px y a 1440 px el de salir asomaba fuera de la
+    pantalla. Ahora el rótulo «Trinchera» solo sale con sitio de sobra (desde
+    1800 px; el escudo, desde 1440) y los botones no bajan de 30 px. Medido de
+    1024 a 1920 px: nada se sale, y un nombre de longitud normal entra entero
+    desde ~1536 px (más estrecho, se acorta con puntos suspensivos).
+  - En táctil, **zonas de toque** de al menos ~40 px en los controles pequeños
+    que quedaban (cerrar, «Ahora no», puntos del carrusel, enlaces, pestañas y
+    cabeceras de los paneles de la partida, botones de confirmar…): con un
+    `::after` invisible, sin mover ni agrandar nada a la vista.
+  - El pie de «Crear partida» y el panel de Desarrollo **transparentaban** lo
+    que tenían debajo: ahora son opacos.
+  - El consejo «mantén pulsada otra nación» salía **dos veces** a la vez (como
+    aviso y como consejo): queda solo el consejo.
+- **Fronteras y terreno suaves de cerca** (`src/bordes-finos.js`,
+  `src/render.js`). El territorio se guarda a un píxel por casilla; al
+  acercar la cámara, cada casilla era un cuadrado grande y las fronteras, una
+  escalera. Desde 4 píxeles de pantalla por casilla, el mapa se dibuja con
+  una copia del territorio al doble de resolución (al cuádruple desde 9 px)
+  en la que las esquinas de los escalones están recortadas, estirada con
+  suavizado; el terreno ampliado también se suaviza. Las diagonales pasan de
+  escalones de una casilla a escalones de media o de un cuarto. Lejos, todo
+  sigue igual (píxeles nítidos). Va con el ajuste «Animaciones del mapa».
+  - *Coste acotado*: las copias son por bloques de 64 casillas, se rehacen
+    solo cuando su bloque cambia, como mucho 4 por fotograma en táctil (10 en
+    ordenador) y 2,5 ms; las que no se ven se sueltan (contando memoria).
+  - *Si el equipo no puede, se quita solo* y antes de bajar la resolución:
+    con más de ~22 ms por fotograma con la capa puesta, primero se quita el
+    filtro (quedan píxeles nítidos más finos) y, si sigue, la capa entera.
+    Cada partida empieza con todo puesto.
+- **Rendimiento: lo que se midió y lo que no se pudo mejorar.** Con perfil de
+  móvil y la CPU frenada ×4 (navegador de pruebas, que pinta el lienzo SIN
+  tarjeta gráfica; un teléfono real sí la usa, así que estas cifras son un
+  suelo, no lo que verás):
+  - A 6 px por casilla: sin la capa suave, ~46 fps; con ella y sin filtro,
+    42–48 fps (lo mismo); con filtro, 30 fps quieto y 22 moviendo la cámara.
+    El filtro es lo caro sin tarjeta gráfica, y por eso es lo primero que se
+    quita solo (a los ~1,5 s en la prueba; la capa, a los ~3 s). En
+    ordenador, 60 fps en todos los casos.
+  - Reparto de un fotograma en partida avanzada (74 naciones, turno 4500):
+    dibujo 25 ms, de los que 13 son pegar el mapa y el territorio en el
+    lienzo, y simulación 11 ms. El «punto caliente» que señalaba el perfil
+    (`setTransform`) resultó ser ese pegado del mapa, cobrado en la llamada
+    siguiente: no hay llamada que ahorrar. La simulación no se ha tocado
+    (cambiarla exige las pruebas de determinismo y no había un atajo seguro).
+  - Lo único que se añade: en táctil el lienzo del mapa es **opaco**
+    (`alpha: false`), para que el navegador no lo mezcle con el fondo en cada
+    fotograma. Es una indicación estándar; aquí no se puede medir su efecto.
+  En resumen: los gráficos mejoran sin coste medible cuando no hay filtro y
+  con salvaguarda cuando lo hay, pero **no hay una subida de fps que
+  anunciar**. Falta la prueba que vale: un teléfono real.
+
 **Competitivo, registro de partidas y validación en servidor · C5 (6-dic-2026).**
 Quinta y última entrega del cotejo de Competitivo. No cambia cuántos PL da una
 partida ni la simulación (`MECH_VERSION` sigue en `doc-2.16`).
@@ -3347,6 +3409,7 @@ CONQUISTAMUNDIAL/
 │   ├── player.js       Estado de cada nación
 │   ├── attack.js       Estado de un ataque (frente de casillas)
 │   ├── render.js       Dibujo en canvas: terreno, territorios, barcos, nombres
+│   ├── bordes-finos.js Fronteras suaves de cerca: dobla un bloque del territorio recortando los escalones (solo dibujo)
 │   ├── camera.js       Zoom y desplazamiento
 │   ├── input.js        Ratón, táctil y teclado
 │   ├── ritmo.js        Ritmo de dibujo: mide la pantalla (60, 90, 120 Hz…) y decide qué fotogramas se pintan con el límite elegido
@@ -3535,6 +3598,15 @@ sirven ni se guarda la IP. `tests/partidas.test.js` cubre el lado del
 navegador: qué lleva un informe y cuándo no se puede registrar, la cola de
 informes sin conexión, con 429, 500, 403 y 404, los estados en el historial y
 el archivo, y las estadísticas de la cola (solo el tramo, y solo encendidas).
+
+`tests/bordes-finos.test.js` cubre las fronteras suaves: lo liso y lo recto
+no cambian, una diagonal pasa a escalones de media casilla (o de un cuarto),
+solo un color recorta al otro, un bloque casa con sus vecinos (da lo mismo
+que calcular el mapa entero, también en el borde que lee el suavizado), la
+segunda pasada dobla la primera, y que es solo dibujo y se quita solo antes
+de bajar la resolución. `tests/pulido-visual.test.js` guarda los arreglos
+del repaso visual (zonas de toque, barra de arriba del ordenador, fondos
+opacos y el consejo sin repetir).
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

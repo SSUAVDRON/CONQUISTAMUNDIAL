@@ -116,7 +116,7 @@ const state = {
  * menos píxeles si el equipo no llega a ~40 fps (y se vuelve a subir si va
  * sobrado). Los paneles (HTML) siguen nítidos; solo cambia el mapa.
  */
-const quality = { level: 0, slowMs: 0, fastMs: 0, ema: 16.7, drops: 0, liteMs: 0, lite: false };
+const quality = { level: 0, slowMs: 0, fastMs: 0, ema: 16.7, drops: 0, liteMs: 0, lite: false, plainMs: 0, plain: 0 };
 // Pantalla táctil como puntero principal (móvil o tableta): el lienzo empieza
 // a 1,5× como mucho (en pantallas de 2,5-3× apenas se nota en el mapa y cuesta
 // el triple de píxeles), baja antes si va justo y no hay tooltip que calcular
@@ -145,8 +145,24 @@ function currentDpr() {
 }
 function adaptQuality(dt) {
   if (dt > 200 || state.demo || !state.game) return; // pestaña oculta o menú
-  if (profile.ajustes.resolucion !== 'auto') return; // resolución elegida a mano
   quality.ema += (dt - quality.ema) * 0.05;
+  // Lo primero que se quita si va justo, con el mapa de cerca (en esta partida, sin tocar tus ajustes):
+  // el filtro que lo suaviza (donde el lienzo no lo dibuja la tarjeta gráfica es lo que más cuesta; las
+  // fronteras siguen finas, en píxeles nítidos) y, si aun así no da, las fronteras finas. Bajar la
+  // resolución, que se nota más, viene después
+  if (quality.plain < 2 && quality.ema > 22 && state.renderer?.fineActive) {
+    quality.plainMs += dt;
+    if (quality.plainMs > (TOUCH ? 1000 : 2000)) {
+      quality.plain++;
+      quality.plainMs = 0;
+      quality.slowMs = 0;
+      quality.ema = 20;
+      applySettings();
+    }
+    return;
+  }
+  quality.plainMs = 0;
+  if (profile.ajustes.resolucion !== 'auto') return; // resolución elegida a mano
   const steps = dprSteps();
   if (quality.ema > 25 && quality.level < steps.length - 1) {
     quality.slowMs += dt;
@@ -371,6 +387,8 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
   state.renderer.setDpr(currentDpr());
   quality.lite = false; // los efectos bajados por lentitud valen para una partida
   quality.liteMs = 0;
+  quality.plain = 0;
+  quality.plainMs = 0;
   applySettings();
   state.acc = 0;
   state.buildMode = null;
@@ -791,6 +809,9 @@ function applySettings() {
       emojis: a.emojis !== false,
       pointer: state.pointerOn,
       animations: a.efectosMapa !== false && !quality.lite && !matchMedia('(prefers-reduced-motion: reduce)').matches,
+      // Fronteras y terreno suaves de cerca: con los efectos del mapa (fuera en «Ahorro» o si el equipo no da)
+      smooth: a.efectosMapa !== false && !quality.lite && quality.plain < 2,
+      smoothFilter: quality.plain < 1,
       shake: a.temblor !== false,
       vignette: a.vineta !== false && !quality.lite,
       names: a.nombres,

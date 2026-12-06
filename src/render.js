@@ -8,6 +8,7 @@ import { mutedRgb, rgbToCss, shadeRgb, territoryRgb, vividRgb } from './colors.j
 import { fmtTroops, fmtTroopsCount, formatNumber, formatTroops } from './format.js';
 import { BATCH_NAMES } from './lote.js';
 import { ZOOM, ZOOM_PX } from './zoom.js';
+import { fineBlock, fineMargin, fineSize } from './bordes-finos.js';
 import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { WALL_RAYS, drawWall, profileOutline, wallProfile } from './muralla.js';
@@ -62,6 +63,15 @@ const FLASH_N = 16384;
 const FLASH_DRAW_MAX = 3000; // destellos dibujados como mucho por fotograma (los más recientes)
 const CHUNK = 64; // lado (en casillas) de los bloques del territorio que se suben a la gráfica
 const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+// Fronteras suaves de cerca (bordes-finos.js): desde cuántos píxeles de pantalla por casilla, cuántos bloques se
+// rehacen como mucho por fotograma, cuántos se guardan y cuánto viven sin usarse
+const FINE_PX = 4;
+// (muy de cerca, a cuatro píxeles por casilla en vez de dos: entra a FINE_PX2[1] y sale por debajo de FINE_PX2[0])
+const FINE_PX2 = [7, 9];
+const FINE_BUDGET = COARSE ? 4 : 10;
+const FINE_MS = 2.5;
+const FINE_KEEP = COARSE ? 110 : 260;
+const FINE_IDLE_MS = 6000;
 // Brillo de las casillas recién conquistadas, pintado en el propio territorio:
 // fuerte al conquistar, a medias a los GLOW_MID ms y normal a los GLOW_END ms
 const GLOW_N = 32768;
@@ -291,7 +301,10 @@ function turn(a, b, k) {
 export class Renderer {
   constructor(canvas, game, camera) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    // En táctil, opaco: cada fotograma lo cubre entero, así el navegador no
+    // tiene que mezclarlo con lo que hay detrás. (En escritorio se deja como
+    // estaba: un lienzo opaco puede cambiar el suavizado de las letras.)
+    this.ctx = canvas.getContext('2d', { alpha: !COARSE });
     this.game = game;
     this.camera = camera;
     this.dpr = window.devicePixelRatio || 1;
@@ -319,6 +332,10 @@ export class Renderer {
     // repintan enteros al acercarse a la vista
     this._stale = new Uint8Array(this._chunkDirty.length);
     this._staleList = [];
+    // Bloques a doble resolución con las esquinas redondeadas, para el zoom cercano (ver _drawFine)
+    this._fine = new Map();
+    this._fineAt = 0;
+    this._fineEdge = new Uint8Array(this._chunkDirty.length);
     // Zonas de los puestos defensivos (ver _syncForts)
     this._fortCells = null;
     this._fortList = [];
@@ -436,6 +453,7 @@ export class Renderer {
       m.width = 0;
       m.height = 0;
     }
+    this._fineFree();
     this.territoryCanvas = null;
     this.tctx = null;
     this.image = null;
@@ -494,6 +512,7 @@ export class Renderer {
 
   /** Sube otra vez el territorio entero desde sus píxeles (barato: no hay que pintarlo). */
   refreshTerritory() {
+    this._fineStale();
     this.tctx.putImageData(this.image, 0, 0);
     for (const c of this._chunkList) this._chunkDirty[c] = 0;
     this._chunkList.length = 0;
@@ -515,6 +534,7 @@ export class Renderer {
     this.baseCanvas = terrain.base;
     this.baseScale = terrain.scale;
     this._mips = null;
+    this._fineFree();
     this.tctx.putImageData(this.image, 0, 0);
     for (const c of this._chunkList) this._chunkDirty[c] = 0;
     this._chunkList.length = 0;
@@ -895,6 +915,14 @@ export class Renderer {
       this._chunkDirty[c] = 1;
       this._chunkList.push(c);
     }
+    // Casilla en el borde de su bloque: la copia suave del bloque de al lado también cambia
+    // (sus esquinas miran a esta casilla). Bits: 1 izquierda, 2 derecha, 4 arriba, 8 abajo
+    const lx = x % CHUNK;
+    const ly = y % CHUNK;
+    if (lx === 0) this._fineEdge[c] |= 1;
+    else if (lx === CHUNK - 1) this._fineEdge[c] |= 2;
+    if (ly === 0) this._fineEdge[c] |= 4;
+    else if (ly === CHUNK - 1) this._fineEdge[c] |= 8;
   }
 
   /**
@@ -930,7 +958,101 @@ export class Renderer {
     for (let i = 0; i < N; i++) this._paintTile(i);
     this._stale.fill(0);
     this._staleList.length = 0;
+    this._fineStale();
     this.tctx.putImageData(this.image, 0, 0);
+  }
+
+  /** Los bloques suaves guardados ya no valen (se repintó todo el territorio): se rehacen al dibujarse. */
+  _fineStale() {
+    if (this._fine) for (const f of this._fine.values()) f.ok = false;
+  }
+
+  /** Suelta los bloques suaves (al alejar el zoom un rato, al perder los lienzos o al acabar). */
+  _fineFree() {
+    if (!this._fine) return;
+    for (const f of this._fine.values()) {
+      f.canvas.width = 0;
+      f.canvas.height = 0;
+    }
+    this._fine.clear();
+  }
+
+  /**
+   * El territorio visto de cerca (FINE_PX píxeles de pantalla por casilla o
+   * más): en vez del lienzo de un píxel por casilla (cuadrados, fronteras a
+   * escalones), cada bloque a la vista se dibuja desde una copia a doble
+   * resolución (o cuádruple, muy de cerca) con las esquinas de los escalones
+   * recortadas, estirada con suavizado (`options.smoothFilter`; sin él, en
+   * píxeles nítidos más finos). Las copias se rehacen solo cuando su bloque
+   * cambia, unas pocas por fotograma (mientras, se ve la anterior o, si no
+   * hay, el lienzo normal).
+   */
+  _drawFine(ctx, x0, y0, x1, y1, now, z) {
+    const { width: W, height: H } = this.game.map;
+    // Una pasada o dos, según lo cerca que se esté (con margen para no ir y volver en el límite)
+    if (z >= FINE_PX2[1]) this._finePasses = 2;
+    else if (z < FINE_PX2[0] || !this._finePasses) this._finePasses = 1;
+    const passes = this._finePasses;
+    const cx0 = (x0 / CHUNK) | 0;
+    const cy0 = (y0 / CHUNK) | 0;
+    const cx1 = ((x1 - 1) / CHUNK) | 0;
+    const cy1 = ((y1 - 1) / CHUNK) | 0;
+    let budget = passes > 1 ? Math.ceil(FINE_BUDGET / 2) : FINE_BUDGET;
+    // (y un tope de tiempo: en un equipo lento, rehacer varios bloques seguidos alargaba el fotograma)
+    const deadline = performance.now() + FINE_MS;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const c = cy * this._cw + cx;
+        const bx = cx * CHUNK;
+        const by = cy * CHUNK;
+        const cw = Math.min(CHUNK, W - bx);
+        const ch = Math.min(CHUNK, H - by);
+        let f = this._fine.get(c);
+        if ((!f || !f.ok || f.passes !== passes) && budget > 0) {
+          budget = performance.now() < deadline ? budget - 1 : 0;
+          if (!f || f.passes !== passes) {
+            if (f) f.canvas.width = f.canvas.height = 0;
+            const [ow, oh] = fineSize(cw, ch, passes);
+            const canvas = makeCanvas(ow, oh);
+            const fctx = canvas.getContext('2d');
+            const image = fctx.createImageData(ow, oh);
+            f = { canvas, ctx: fctx, image, out: new Uint32Array(image.data.buffer), passes, ok: false, used: 0 };
+            this._fine.set(c, f);
+          }
+          if (passes > 1) this._fineTmp ??= new Uint32Array(fineSize(CHUNK, CHUNK, 1).reduce((a, b) => a * b));
+          fineBlock(this.pixels, W, H, bx, by, cw, ch, f.out, passes, this._fineTmp);
+          f.ctx.putImageData(f.image, 0, 0);
+          f.ok = true;
+        }
+        if (f) {
+          // (una copia atrasada o de la otra resolución vale mientras le llega el turno: se dibuja con su escala)
+          f.used = now;
+          const k = f.passes > 1 ? 4 : 2;
+          const m = fineMargin(f.passes);
+          ctx.imageSmoothingEnabled = this.options.smoothFilter !== false;
+          ctx.drawImage(f.canvas, m, m, cw * k, ch * k, bx, by, cw, ch);
+        } else {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(this.territoryCanvas, bx, by, cw, ch, bx, by, cw, ch);
+        }
+      }
+    }
+    ctx.imageSmoothingEnabled = false;
+    this._fineAt = now;
+    // Los que hace rato que no se ven, fuera (al recorrer el mapa de cerca se
+    // acumulaban). Se cuenta por memoria: una copia de dos pasadas ocupa cuatro veces más
+    if (this._fine.size * 4 > FINE_KEEP) {
+      let units = 0;
+      for (const f of this._fine.values()) units += f.passes > 1 ? 4 : 1;
+      if (units > FINE_KEEP) {
+        for (const [c, f] of this._fine) {
+          if (now - f.used < 2000) continue;
+          f.canvas.width = 0;
+          f.canvas.height = 0;
+          this._fine.delete(c);
+        }
+      }
+    }
   }
 
   _inView(x, y, margin = 0) {
@@ -1227,6 +1349,20 @@ export class Renderer {
       }
       this._chunkDirty[c] = 0;
       this.tctx.putImageData(this.image, 0, 0, bx, by, Math.min(CHUNK, W - bx), Math.min(CHUNK, H - by));
+      // Su copia suave ya no vale; ni la del bloque de al lado, si cambió una casilla de ese borde
+      const edge = this._fineEdge[c];
+      this._fineEdge[c] = 0;
+      if (this._fine.size) {
+        const cw = this._cw;
+        const f = this._fine.get(c);
+        if (f) f.ok = false;
+        if (edge) {
+          for (const [bit, n] of [[1, c - 1], [2, c + 1], [4, c - cw], [8, c + cw]]) {
+            const g = edge & bit ? this._fine.get(n) : null;
+            if (g) g.ok = false;
+          }
+        }
+      }
     }
     list.length = keep;
   }
@@ -1668,11 +1804,19 @@ export class Renderer {
       const [img, S] = this._baseFor(z);
       const w = x1 - x0;
       const h = y1 - y0;
+      // De cerca, con el terreno ampliado más allá de su resolución, suavizado (si no, se ve a cuadros)
+      const fine = this.options.smooth !== false && z >= FINE_PX;
+      this.fineActive = fine;
+      ctx.imageSmoothingEnabled = fine && z > S && this.options.smoothFilter !== false;
       ctx.drawImage(img, x0 * S, y0 * S, w * S, h * S, x0, y0, w, h);
-      // Territorio: cada casilla, un cuadrado nítido. Alejado, con menos de un
-      // píxel de pantalla por casilla, suavizado (si no, las fronteras salen a trozos)
-      ctx.imageSmoothingEnabled = z < ZOOM_PX.suavizado;
-      ctx.drawImage(this.territoryCanvas, x0, y0, w, h, x0, y0, w, h);
+      if (fine) this._drawFine(ctx, x0, y0, x1, y1, now, z);
+      else {
+        // Territorio: cada casilla, un cuadrado nítido. Alejado, con menos de un
+        // píxel de pantalla por casilla, suavizado (si no, las fronteras salen a trozos)
+        ctx.imageSmoothingEnabled = z < ZOOM_PX.suavizado;
+        ctx.drawImage(this.territoryCanvas, x0, y0, w, h, x0, y0, w, h);
+        if (this._fine.size && now - this._fineAt > FINE_IDLE_MS) this._fineFree();
+      }
       ctx.imageSmoothingEnabled = false;
       // Despliegue: las islas demasiado pequeñas para empezar, en sombra
       if (game.phase === 'spawn' && game.human) {

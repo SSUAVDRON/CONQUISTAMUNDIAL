@@ -8067,11 +8067,19 @@ html body #hud.hud3.escritorio #pie-centro #barra-obras { padding: 9px 14px 10px
 html body #hud.hud3.escritorio #barra-obras .g-tab { font-size: 11px; }
 html body #hud.hud3.escritorio #barra-obras .g-tab .g-cuenta { display: none; }
 html body #hud.hud3.escritorio #barra-obras .obra { border-color: rgba(214, 170, 80, 0.28); }
-@media (max-width: 1439px) {
-
+/* La barra de arriba, en ordenador, no cabe entera con el rótulo hasta unos
+   1800 px de ancho: el nombre de tu nación salía cortado («ALM…») y los
+   botones del final se encogían (a 1440 px, el de salir asomaba fuera de la
+   pantalla). El rótulo, solo cuando hay sitio; en ventanas estrechas tampoco
+   el escudo, y los botones no bajan de un tamaño que se pueda pulsar. */
+@media (max-width: 1799px) {
   html body #hud.hud3.escritorio .bs-letras { display: none; }
   html body #hud.hud3.escritorio .bs-marca { padding-right: 10px; }
 }
+@media (max-width: 1439px) {
+  html body #hud.hud3.escritorio .bs-marca { display: none; }
+}
+html body #hud.hud3.escritorio #barra-superior > button, html body #hud.hud3.escritorio #barra-superior > .btn-avisos { min-width: 30px; }
 @media (max-width: 1365px) {
   html body #hud.hud3.escritorio .bs-terr .bs-ritmo { display: none; }
 }
@@ -10513,6 +10521,42 @@ button.cp-am-nombre { cursor: pointer; }
 @media (pointer: coarse) and (min-height: 500px) {
   #fin .fin-botones > button { min-width: 44px; min-height: 44px; }
 }
+/* Lo mismo en el resto del juego (portada, perfil, progreso, crear partida, clan y la partida): los controles que
+   medían menos de 44 px en pantallas táctiles. Los que van en una fila o una cabecera amplían solo la zona que se
+   toca (no cambian de tamaño ni de sitio); los de formulario crecen. */
+:where(.btn-mini, .btn-cuenta, .pz-enlace, .tp-color, .novedades-puntos button) { position: relative; }
+@media (pointer: coarse) {
+  #inicio .segmentos button, #inicio .na-jugar, #inicio .pz-proximo, #form-unirse input, #form-unirse button, #aviso-auto, #in-bots { min-height: 44px; }
+  .btn-clan::after, .btn-cuenta::after, .na-no::after, #inicio .btn-mini::after, #inicio .pf-carta .tp-color::after, .pz-enlace::after, .ob-cerrar::after, #inicio .novedades-puntos button::after { content: ""; position: absolute; }
+  .btn-clan::after { inset: -4px; }
+  .btn-cuenta::after { inset: -4px -2px; }
+  .na-no::after { inset: -9px; }
+  #inicio .btn-mini::after { inset: -6px 0; }
+  #inicio .cm-acciones .btn-mini::after { inset: -9px -2px; }
+  #inicio .pf-carta .tp-color::after { inset: -7px; }
+  .pz-enlace::after { inset: -6px 0; }
+  .ob-cerrar::after { inset: -13px; }
+  #inicio .novedades-puntos button::after { inset: -18px -4px; }
+}
+/* …y dentro de la partida: la clasificación y sus pestañas, «Ver todas», las pestañas y el cierre de Desarrollo,
+   «Ocultar en pantalla» de los avisos, la ayuda de la reserva y los dos botones de confirmar */
+@media (pointer: coarse) {
+  #hud .cab-plegable, #lb-modo button, #hud .lb-ver, #pd-cerrar, #hud .ah-silenciar, .pd-pestanas button { position: relative; }
+  #hud .cab-plegable::after, #lb-modo button::after, #hud .lb-ver::after, #pd-cerrar::after, #hud .ah-silenciar::after, .pd-pestanas button::after { content: ""; position: absolute; }
+  #hud .cab-plegable::after { inset: -6px 0; }
+  #lb-modo button::after { inset: -10px 0; }
+  #hud .lb-ver::after { inset: -11px -4px; }
+  #pd-cerrar::after { inset: -9px -7px; }
+  #hud .ah-silenciar::after { inset: -8px 0; }
+  .pd-pestanas button::after { inset: -8px 0; }
+  #conf-no, #conf-si { min-height: 44px; }
+  .reserva .rs-ayuda summary { padding: 11px 0; }
+}
+/* La barra fija de «Crear partida» (resumen y «Empezar partida») dejaba ver el texto de lo que pasa por debajo */
+.crear-pagina .crear-pie { background: #0a101e; }
+/* El panel de Desarrollo, opaco: a través de él se leían, flojos, el objetivo y los botones del mapa */
+#panel-desarrollo { background: linear-gradient(180deg, #121a2a, #090d16); }
+
 /* El final de una clasificatoria lleva un botón más («Ver historial»): en el móvil, en una fila con los demás no
    cabía (a 320 px el texto se salía de los botones). Arriba los secundarios; abajo, a todo el ancho, «Buscar otra partida». */
 @media (max-width: 480px) {
