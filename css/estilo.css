@@ -8698,7 +8698,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
    (src/portada.js) y abajo sus datos sobre una sombra suave: «Únete a la
    siguiente partida», el nombre con sus etiquetas, los jugadores con su
    barra y, a la derecha, el anillo grande de la cuenta atrás. Toda la
-   tarjeta se pulsa para entrar. En la tableta y el móvil baja como una
+   tarjeta se pulsa para entrar y, ya dentro, para salir. En la tableta y el móvil baja como una
    franja inclinada bajo los botones. Color por modo: Guerra mundial (oro),
    Frente continental (azul) y Relámpago (fuego).
    ===================================================================== */
@@ -8736,7 +8736,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .heroe-mapa canvas.portada-arte { object-position: 50% 50%; transition: transform 0.7s var(--ease-out), filter 0.4s; }
 /* Toda la tarjeta se pulsa para entrar: al pasar por encima, el mapa se
    acerca y se aviva, la flecha avanza y el anillo se enciende */
-.publicas.se-puede { cursor: pointer; }
+.publicas.se-puede, .publicas.dentro { cursor: pointer; }
 @media (hover: hover) {
   .heroe-mapa:has(.publicas.se-puede:hover) canvas.portada-arte { transform: scale(1.03); filter: brightness(1.1) saturate(1.1); }
   .publicas.se-puede:hover::before { opacity: 0.88; }
@@ -8745,8 +8745,8 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
   .publicas.se-puede:hover .pub-reloj { box-shadow: 0 0 0 3px rgba(var(--acc-rgb), 0.4), 0 10px 28px rgba(0, 0, 0, 0.55); }
 }
 .heroe-mapa:has(.publicas.se-puede:active) canvas.portada-arte { filter: brightness(1.18); }
-.publicas.se-puede:active .pub-cuerpo { transform: scale(0.99); }
-/* «Unirse» solo para el teclado: al llegar a él se marca toda la tarjeta */
+.publicas.se-puede:active .pub-cuerpo, .publicas.dentro:active .pub-cuerpo { transform: scale(0.99); }
+/* «Unirse» (o «Salir») solo para el teclado: al llegar a él se marca toda la tarjeta */
 .pub-unirse { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .publicas:has(.pub-unirse:focus-visible) { box-shadow: inset 0 0 0 3px var(--oro-claro); }
 
@@ -8830,12 +8830,14 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .pub-avatares i:first-child { margin-left: 0; }
 .pub-avatares i.yo { box-shadow: 0 0 0 2px var(--oro-400); }
 .pub-avatares i.mas { background: rgba(255, 255, 255, 0.16); font-size: 9.5px; }
-/* Dentro: cómo va y «Salir» */
+/* Dentro: cómo va y la pista de que pulsando la tarjeta sales */
 .pub-estado { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; color: var(--oro-200); font-size: 12.5px; font-weight: 700; line-height: 1.3; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95); }
 .pub-estado[hidden] { display: none; }
 .pub-estado-txt:empty { display: none; }
-.pub-salir { padding: 4px 13px; border-radius: var(--r-pildora); border: 1px solid rgba(255, 107, 107, 0.6); background: rgba(40, 10, 14, 0.6); color: #ffc9c9; font-size: 12px; font-weight: 800; letter-spacing: 0.04em; cursor: pointer; transition: background var(--dur-2); }
-.pub-salir:hover { background: rgba(255, 107, 107, 0.24); }
+.pub-pista { color: rgba(255, 255, 255, 0.78); font-size: 11.5px; font-weight: 700; letter-spacing: 0.03em; transition: color var(--dur-2); }
+@media (hover: hover) {
+  .publicas.dentro:hover .pub-pista { color: #ffd0c8; }
+}
 
 /* La cuenta atrás: un anillo grande que se vacía en el minuto para entrar */
 .pub-reloj {
@@ -8867,15 +8869,57 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .pub-cuerpo.cambia .pub-info > :nth-child(2) { animation-delay: 0.05s; }
 .pub-cuerpo.cambia .pub-info > :nth-child(3) { animation-delay: 0.1s; }
 .pub-cuerpo.cambia .pub-info > :nth-child(n + 4), .pub-cuerpo.cambia .pub-reloj { animation-delay: 0.14s; }
-/* Dentro: el aviso y el anillo se doran */
-.publicas.dentro .pub-aviso { color: var(--oro-200); }
+/* Dentro: la tarjeta se enciende. Un marco de luz dorada con su resplandor
+   (late), un reflejo que la cruza cada pocos segundos, el aviso con su marca
+   y el anillo con su halo. Son capas que solo cambian de opacidad o de sitio
+   (las mueve la gráfica, sin repintar nada); fuera de la partida no existen. */
+.pub-aviso svg.pub-ok { display: none; }
+.publicas.dentro .pub-aviso { gap: 6px; color: var(--oro-200); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 196, 77, 0.85); }
+.publicas.dentro:not(.entrando) .pub-aviso svg.pub-ok {
+  display: block;
+  width: 17px;
+  height: 17px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, var(--oro-200), var(--oro-400));
+  color: #2b1a05;
+  stroke-width: 3.2;
+  filter: drop-shadow(0 0 6px rgba(255, 196, 77, 0.9));
+}
 .publicas.dentro::before {
   background:
-    radial-gradient(80% 35% at 30% 100%, rgba(242, 179, 61, 0.22), transparent 70%),
     linear-gradient(0deg, rgba(6, 9, 18, 0.92) 0%, rgba(6, 9, 18, 0.7) 20%, rgba(6, 9, 18, 0.26) 35%, rgba(6, 9, 18, 0) 46%),
     radial-gradient(130% 75% at 55% 40%, transparent 55%, rgba(6, 9, 18, 0.4) 100%);
 }
-.publicas.dentro .pub-reloj { box-shadow: 0 0 0 2px rgba(242, 179, 61, 0.55), 0 8px 24px rgba(242, 179, 61, 0.25); animation: pubDentro 2.2s ease-in-out infinite; }
+.pub-reflejo { display: none; position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: 0 17px 17px 0; pointer-events: none; }
+.publicas.dentro .pub-reflejo { display: block; animation: pubEnciende 0.45s ease-out backwards; }
+/* El marco y el resplandor que sube desde abajo */
+.pub-reflejo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 56% at 50% 108%, rgba(255, 200, 84, 0.5) 0%, rgba(242, 179, 61, 0.2) 44%, rgba(242, 179, 61, 0) 72%),
+    linear-gradient(180deg, rgba(255, 214, 120, 0.22), rgba(255, 214, 120, 0) 20%);
+  box-shadow: inset 0 0 0 2px rgba(255, 220, 138, 0.98), inset 0 0 24px rgba(255, 200, 84, 0.72), inset 0 0 76px rgba(242, 179, 61, 0.44);
+  animation: pubLate 1.5s ease-in-out infinite alternate;
+}
+/* El reflejo: una franja de luz inclinada que cruza la tarjeta */
+.pub-reflejo::before {
+  content: "";
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: -50%;
+  width: 40%;
+  background: linear-gradient(90deg, rgba(255, 244, 214, 0), rgba(255, 240, 200, 0.18) 30%, rgba(255, 248, 228, 0.56) 50%, rgba(255, 240, 200, 0.18) 70%, rgba(255, 244, 214, 0));
+  transform: skewX(-20deg);
+  animation: pubBarrido 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.publicas.dentro .pub-reloj { box-shadow: 0 0 0 2.5px rgba(255, 210, 110, 0.95), 0 10px 28px rgba(0, 0, 0, 0.5); animation: none; }
+.publicas.dentro .pub-reloj::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 5px rgba(255, 214, 120, 0.38), 0 0 32px 7px rgba(255, 190, 70, 0.8); pointer-events: none; animation: pubLate 1.5s ease-in-out infinite alternate; }
+.publicas.empieza .pub-reloj::after { display: none; }
 .publicas.entrando .pub-aviso::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%; border: 2px solid rgba(255, 227, 161, 0.35); border-top-color: var(--oro-200); animation: girar 0.8s linear infinite; }
 .publicas.empieza .pub-reloj { animation: pubEmpieza 0.5s ease-in-out infinite alternate; }
 .publicas.empieza .pub-anillo { stroke: #3fd47f; }
@@ -8886,7 +8930,9 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 @keyframes pubOnda { from { transform: scale(0.5); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
 @keyframes pubPronto { 50% { box-shadow: 0 0 0 5px rgba(255, 107, 87, 0.28), 0 10px 28px rgba(0, 0, 0, 0.5); } }
 @keyframes pubAvatar { from { transform: scale(0.3); opacity: 0; } }
-@keyframes pubDentro { 50% { box-shadow: 0 0 0 2px rgba(242, 179, 61, 0.9), 0 8px 30px rgba(242, 179, 61, 0.4); } }
+@keyframes pubEnciende { from { opacity: 0; } }
+@keyframes pubLate { from { opacity: 0.5; } }
+@keyframes pubBarrido { from { transform: translateX(0) skewX(-20deg); } 50%, to { transform: translateX(470%) skewX(-20deg); } }
 @keyframes pubEmpieza { to { box-shadow: 0 0 0 3px rgba(63, 212, 127, 0.9), 0 0 28px rgba(63, 212, 127, 0.5); } }
 
 /* Ordenador estrecho: algo más apretado */
@@ -8927,6 +8973,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
     background: linear-gradient(90deg, var(--oro-osc), var(--oro-claro) 50%, var(--oro));
   }
   .publicas { padding: 0 18px 20px; }
+  .pub-reflejo { border-radius: 0 0 17px 17px; }
   /* Los datos ocupan más alto: la sombra sube con ellos */
   .publicas::before {
     background:
@@ -8940,6 +8987,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 @media (max-width: 720px) {
   .heroe-texto { max-width: none; }
   .publicas { padding: 0 14px 16px; }
+  .pub-reflejo { border-radius: 0 0 13px 13px; }
   .pub-cuerpo { gap: 0 12px; }
   .pub-mapa { font-size: 32px; }
 }
@@ -8965,6 +9013,8 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 @media (prefers-reduced-motion: reduce) {
   .heroe-mapa canvas.portada-arte { transition: none; transform: none !important; }
   .pub-vivo i, .pub-reloj.pronto, .publicas.dentro .pub-reloj, .publicas.empieza .pub-reloj, .pub-avatares i, .pub-cuerpo.cambia .pub-info > *, .pub-cuerpo.cambia .pub-reloj { animation: none; }
+  .publicas.dentro .pub-reflejo, .pub-reflejo::after, .publicas.dentro .pub-reloj::after { animation: none; }
+  .pub-reflejo::before { display: none; }
 }
 
 /* ===== Menús integrados (4-dic-2026) =====

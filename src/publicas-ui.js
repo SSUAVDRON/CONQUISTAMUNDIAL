@@ -3,10 +3,12 @@
 // datos: «Únete a la siguiente partida», el nombre del mapa con su modalidad
 // y sus reglas, cuántos hay dentro (con su barra) y, a la derecha, un anillo
 // grande con los segundos que faltan. Se ve una cada vez, con un minuto para
-// entrar. Pulsar en cualquier parte de la tarjeta te mete en su sala (para
-// el teclado hay un botón «Unirse» que solo se ve al llegar a él) y pasa a
-// «Estás dentro» con los jugadores que hay; puedes moverte por el menú
-// mientras (el aviso flotante lo recuerda) y la partida empieza sola a su hora.
+// entrar. Pulsar en cualquier parte de la tarjeta te mete en su sala y pasa a
+// «Estás dentro» (la tarjeta se enciende en dorado) con los jugadores que
+// hay; pulsarla otra vez te saca, sin botón de por medio (para el teclado hay
+// un botón «Unirse»/«Salir» que solo se ve al llegar a él). Puedes moverte
+// por el menú mientras (el aviso flotante lo recuerda) y la partida empieza
+// sola a su hora.
 import { PUBLIC_CUTOFF_MS, PUBLIC_PERIOD_MS, countdownText, publicLobby, publicNow } from './publicas.js';
 
 function el(tag, attrs = {}, ...children) {
@@ -28,8 +30,9 @@ function svgEl(tag, attrs) {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
-function icon(d, { fill = false } = {}) {
+function icon(d, { fill = false, cls = '' } = {}) {
   const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  if (cls) s.setAttribute('class', cls);
   s.append(svgEl('path', fill ? { d, fill: 'currentColor' } : { d, fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   return s;
 }
@@ -47,6 +50,22 @@ const LANE_ICONS = {
 const LANE_SHORT = { mundial: 'Mundial', continental: 'Continental', relampago: 'Relámpago' };
 const PEOPLE = 'M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11zM2.8 19.5c.3-3.4 2.9-5.6 6.2-5.6s5.9 2.2 6.2 5.6M16 4.8a3 3 0 0 1 0 5.8M18.2 13.9c1.8.7 2.9 2.6 3 5.6';
 const CHEVRON = 'M9 5l7 7-7 7';
+const CHECK = 'M5 12.6l4.6 4.6L19 7.4';
+/**
+ * Entre dos pulsaciones de la tarjeta que cuentan: un doble toque (o el
+ * segundo clic de un doble clic) no deshace lo que acaba de hacer el primero.
+ */
+export const TAP_GUARD_MS = 450;
+
+/**
+ * Qué hace pulsar la tarjeta: 'salir' si estás dentro, 'entrar' si se puede
+ * entrar en la que se ve, y nada (null) si no toca o si es un doble toque.
+ */
+export function tapAction({ joined = false, canJoin = false, sinceLast = Infinity } = {}) {
+  if (sinceLast < TAP_GUARD_MS) return null;
+  if (joined) return 'salir';
+  return canJoin ? 'entrar' : null;
+}
 /** Circunferencia del anillo de la cuenta atrás (r = 44 en un lienzo de 100). */
 const RING = 2 * Math.PI * 44;
 
@@ -79,12 +98,22 @@ export class PublicasUI {
     this.refs = null;
     this._upcoming = null;
     this._timer = 0;
-    // Toda la tarjeta (el mapa y los datos) se pulsa para entrar; el botón
-    // «Unirse» queda para el teclado y los lectores de pantalla
+    this._tapAt = -Infinity;
+    // Toda la tarjeta (el mapa y los datos) se pulsa: entra y, si ya estás
+    // dentro, sale. El botón queda para el teclado y los lectores de pantalla
     box.addEventListener('click', (e) => {
       if (e.target.closest('button, a, input, select')) return;
-      if (this._canJoin()) this.onJoin?.(this.lobby.id);
+      this._tap();
     });
+  }
+
+  /** Pulsar la tarjeta: te apunta o te quita (ver `tapAction`). */
+  _tap(now = performance.now()) {
+    const what = tapAction({ joined: !!this.joined, canJoin: this._canJoin(), sinceLast: now - this._tapAt });
+    if (!what) return;
+    this._tapAt = now;
+    if (what === 'salir') this.onLeave?.();
+    else this.onJoin?.(this.lobby.id);
   }
 
   /** ¿Se puede entrar ya en la que se ve? (no estás en ninguna, hay red y aún hay tiempo) */
@@ -192,32 +221,35 @@ export class PublicasUI {
     refs.reloj = el('b', { class: 'pub-reloj-num' });
     refs.relojTxt = el('small', { class: 'pub-reloj-txt' });
     refs.relojBox = el('div', { class: 'pub-reloj', role: 'timer', title: 'Tiempo para entrar: a su hora empieza con los que haya' }, ring, el('span', { class: 'pub-reloj-dentro' }, refs.reloj, refs.relojTxt));
-    // «Unirse» para el teclado (la tarjeta entera ya se pulsa); «Salir», a la vista cuando estás dentro
+    // «Unirse» o «Salir» para el teclado y los lectores de pantalla (la tarjeta
+    // entera ya se pulsa); a la vista, solo la pista de que pulsando sales
     refs.btn = el(
       'button',
       {
         type: 'button',
-        class: joined ? 'pub-salir' : 'pub-unirse',
+        class: 'pub-unirse',
         'aria-label': joined ? `Salir de la partida de ${lobby.mapaNombre}` : `Unirse a ${lobby.nombre} en ${lobby.mapaNombre}`,
         onclick: () => (this.joined?.lobby.id === lobby.id ? this.onLeave?.() : this.onJoin?.(lobby.id)),
       },
       joined ? 'Salir' : 'Unirse',
     );
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    refs.pista = el('span', { class: 'pub-pista', 'aria-hidden': 'true', text: touch ? 'Toca para salir' : 'Pulsa para salir' });
     refs.aviso = el('span', { class: 'pub-aviso-txt' });
     refs.gente = el('b', { class: 'pub-gente-txt' });
     refs.avatares = el('span', { class: 'pub-avatares', 'aria-hidden': 'true' });
     refs.plazas = el('i');
     refs.estado = el('span', { class: 'pub-estado-txt', 'aria-live': 'polite' });
-    refs.estadoBox = el('p', { class: 'pub-estado' }, refs.estado, joined ? refs.btn : null);
+    refs.estadoBox = el('p', { class: 'pub-estado' }, refs.estado, joined ? refs.pista : null);
     const info = el(
       'div',
       { class: 'pub-info' },
-      el('p', { class: 'pub-aviso' }, refs.aviso, icon(CHEVRON)),
+      el('p', { class: 'pub-aviso' }, icon(CHECK, { cls: 'pub-ok' }), refs.aviso, icon(CHEVRON)),
       el('div', { class: 'pub-titulo' }, el('h2', { class: 'pub-mapa', id: 'pub-mapa', text: lobby.mapaNombre }), el('div', { class: 'pub-chips' }, ...chips)),
       el('div', { class: 'pub-gente', title: `Jugadores dentro (hasta ${lobby.plazas}); si a su hora no hay nadie más, contra la IA` }, icon(PEOPLE), refs.gente, refs.avatares, el('span', { class: 'pub-plazas', 'aria-hidden': 'true' }, refs.plazas)),
       refs.estadoBox,
     );
-    this.body.replaceChildren(...[info, refs.relojBox, joined ? null : refs.btn].filter(Boolean));
+    this.body.replaceChildren(info, refs.relojBox, refs.btn);
     this.refs = refs;
     // La nueva entra con su animación (y el mapa de detrás va a su región);
     // al entrar o salir de la misma, sin repetirla
@@ -284,7 +316,7 @@ export class PublicasUI {
     this.box.classList.toggle('se-puede', this._canJoin(now));
     this.box.classList.toggle('cerrada', !joined && closed);
     // Sin tiempo para entrar (los últimos segundos) o sin red: el botón espera a la siguiente
-    if (!joined) r.btn.disabled = closed || this.net === null;
+    r.btn.disabled = !joined && (closed || this.net === null);
     const red = this.box.querySelector('#pub-red');
     setText(red, this.online != null ? `${this.online} en línea` : 'En directo');
   }

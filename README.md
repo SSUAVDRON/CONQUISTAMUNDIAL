@@ -11,6 +11,27 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Partida pública: se entra y se sale tocando la tarjeta (6-dic-2026).** En
+la portada, la tarjeta de la partida pública (la del mapa) ya se pulsaba
+entera para entrar, pero para salir había que acertar con un botón «Salir»
+pequeño. Solo interfaz (`MECH_VERSION` sigue en `doc-2.16`).
+
+- **Un toque te apunta y otro te quita** (`PublicasUI._tap` y `tapAction`,
+  `src/publicas-ui.js`). Vale cualquier parte: el mapa, el título, el reloj o
+  los datos. Ya no hay botón «Salir» a la vista: en su sitio, la pista «Toca
+  para salir» («Pulsa…» con ratón). Un doble toque no deshace lo que acaba de
+  hacer el primero (450 ms de guarda). Para el teclado y los lectores de
+  pantalla queda el botón oculto, que ahora dice «Unirse» o «Salir».
+- **Dentro, la tarjeta se enciende** (`css/estilo.css`, `.pub-reflejo`). Antes
+  apenas cambiaba (un halo fino en el reloj). Ahora: marco de luz dorada con
+  resplandor desde abajo que late, un reflejo que cruza la tarjeta cada 3 s,
+  marca ✓ junto a «Estás dentro» y halo intenso en el reloj.
+- **Y cuesta menos que antes.** El halo viejo animaba la sombra del reloj y
+  obligaba a repintar en cada fotograma. Lo nuevo son capas que solo cambian
+  de opacidad o de sitio, y fuera de la partida no existen. Medido con la CPU
+  4 veces más lenta, en 2 s dentro de una partida (móvil): pasos por el hilo
+  principal 120 → 37, pintado 177 → 58 ms, entrega 926 → 362 ms.
+
 **Arranque sin parpadeo y menú que descansa (6-dic-2026).** Fluidez de la
 cabecera y de los cambios de sección en móvil y ordenador, y el parpadeo que
 hacía el menú justo después de abrirse la pantalla de carga. Solo interfaz: la
@@ -3215,6 +3236,12 @@ página, termina en el momento lo que se va a ver y no se queda con datos
 viejos) y vigila en `css/estilo.css` las dos causas del parpadeo del menú al
 arrancar (la clase de entrada que se quitaba y las animaciones con relleno
 `both`).
+
+`tests/publicas-ui.test.js` cubre la tarjeta de la partida pública: pulsarla
+entra o sale según estés, un doble toque no deshace, sin red o con la partida
+empezando no hace nada, lo que se pulsa en un botón lo atiende el botón; y
+vigila en el CSS que el brillo de «Estás dentro» solo anime opacidad o
+transformación y no exista fuera de la partida.
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del
