@@ -8,6 +8,7 @@ import { sinMovimiento } from './movimiento.js';
 import { nameColorOf } from './profile.js';
 import { estClass } from './estandartes.js';
 import { TURNO, revestir } from './estandarte-rango.js';
+import { ONLINE_BETA } from './competitivo-datos.js';
 
 /** Plazas de una escuadra: tú y hasta 4 amigos. */
 export const SQUAD = 5;
@@ -141,7 +142,7 @@ export function renderPlGuide(r, queue) {
   const online = queue === 'sala';
   const prev = previewResults(r, online ? 'sala' : 'ia');
   const placing = inPlacement(r);
-  document.getElementById('cp-guia-cola').textContent = online ? 'Cola en línea' : 'Cola contra la IA';
+  document.getElementById('cp-guia-cola').textContent = online ? 'Cola en línea · beta' : 'Cola contra la IA';
   // Tu próxima partida: barras de PL que salen del centro (verde si suma, rojo si resta)
   const max = 50;
   const rows = prev.rows.map((row, i) =>
@@ -204,6 +205,7 @@ export function renderPlGuide(r, queue) {
     rule('balanza', 'Límites', 'Ganar da +8 PL extra. Ninguna partida da más de +50 ni quita más de 35, y hacerlo mejor de lo esperado nunca resta.'),
     rule('bandera', 'Rendirse', 'Puedes rendirte cuando quieras: te retiras en el puesto en el que vas en ese momento (como si te eliminaran) y no hay castigo aparte. Si cierras la partida, cuenta el último puesto guardado.'),
     rule('corona', 'Ligas de élite', `Maestro y Challenger no tienen divisiones: los PL siguen sumando. Challenger empieza a ${legend.base - LEAGUES[LEAGUES.length - 2].base} PL de Maestro.`),
+    ...(online ? [rule('ojo', 'En pruebas (beta)', ONLINE_BETA.texto)] : []),
     rule('calendario', 'Temporadas', `Duran dos meses. Al acabar ganas monedas según tu mejor liga (de ${seasonReward(0).coins} en Hierro a ${seasonReward(legend.base).coins} en Challenger) y empiezas con 2 partidas de colocación cerca de tu nivel.`),
   );
 }

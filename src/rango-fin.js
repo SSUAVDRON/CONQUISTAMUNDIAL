@@ -6,6 +6,7 @@
 import { PLACEMENT_GAMES, drawBadge, inPlacement, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
 import { rayosDeLiga } from './insignia-fx.js';
+import { queueLabel } from './competitivo-datos.js';
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const ease = (k) => 1 - (1 - k) ** 3;
@@ -56,7 +57,7 @@ export function renderRankChange(box, o, { play = () => {} } = {}) {
   canvas.setAttribute('aria-hidden', 'true');
   const stage = el('div', 'fr-insignia');
   stage.append(canvas);
-  const cola = el('small', 'fr-cola', `Clasificatoria ${online ? 'en línea' : 'contra la IA'}`);
+  const cola = el('small', 'fr-cola', `Clasificatoria ${queueLabel(online ? 'sala' : 'ia', { beta: true })}`);
   const title = el('strong', 'fr-liga');
   const num = el('b', 'fr-num');
   const of = el('span', 'fr-de');

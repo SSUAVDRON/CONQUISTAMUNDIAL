@@ -45,6 +45,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
+import { LONELY_NOTICE, ONLINE_BETA, boardRows, queueBoard, queueGame, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
 import { ProfileView } from './perfil-ui.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
@@ -1248,7 +1249,23 @@ export class Home {
     segmented($('cp-colas'), [['ia', 'Contra la IA'], ['sala', 'En línea']], this.queue, (v) => this._setQueue(v));
     // (cada cola, con su icono: la máquina y el mundo)
     [...$('cp-colas').children].forEach((btn, i) => btn.prepend(trazo(i ? CP_ICO.mundo : CP_ICO.maquina)));
+    // (la cola en línea está en pruebas: se dice en el propio selector)
+    $('cp-colas').children[1].append(el('span', { class: 'cp-beta', text: ONLINE_BETA.etiqueta }));
+    $('cp-colas').children[1].title = ONLINE_BETA.texto;
     $('cp-buscar').addEventListener('click', () => this._findMatch());
+    // El aviso de cola vacía: seguir esperando o pasar (tú) a la cola contra la IA
+    $('cp-sola-tit').textContent = LONELY_NOTICE.titulo;
+    $('cp-sola-texto').textContent = LONELY_NOTICE.texto;
+    $('cp-sola-seguir').textContent = LONELY_NOTICE.seguir;
+    $('cp-sola-ia').textContent = LONELY_NOTICE.ia;
+    $('cp-sola-seguir').addEventListener('click', () => {
+      this._solaVista = true;
+      this.renderQueue();
+    });
+    $('cp-sola-ia').addEventListener('click', () => {
+      if (this.search) this.h.onFindMatch?.(); // (deja la cola en línea)
+      this._setQueue('ia');
+    });
     $('cp-con-amigos').addEventListener('click', () => this._openInvite());
     // Lo que se consulta de vez en cuando se abre en una ventana: el historial, las ligas con sus premios y la guía de los PL
     $('cp-ver-historial').addEventListener('click', () => this._openCp('historial'));
@@ -2791,7 +2808,8 @@ export class Home {
     // El estandarte, revestido con el metal y los adornos de la liga (cuelga bajo la insignia)
     revestir($('cp-comandante'), $('cp-revestido'), placing ? -1 : LEAGUES.indexOf(k.league));
     band.classList.toggle('en-colocacion', placing);
-    $('cp-cola-rango').textContent = this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA';
+    // (la cola en línea está en pruebas: se dice junto a su rango)
+    $('cp-cola-rango').replaceChildren(this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA', this.queue === 'sala' ? el('span', { class: 'cp-beta', title: ONLINE_BETA.texto, text: ONLINE_BETA.etiqueta }) : '');
     $('cp-liga').textContent = placing ? 'Sin clasificar' : k.label;
     // Tus PL (al entrar, suben desde cero) y su barra
     const plBox = $('cp-pl');
@@ -2954,17 +2972,13 @@ export class Home {
       el('div', { class: 'cp-meta-barra', 'aria-hidden': 'true' }, el('span', { style: `transform: scaleX(${Math.min(1, frac).toFixed(3)})` })),
     );
     // El premio: lo que te llevas ahora mismo al acabar la temporada (y lo que da la liga siguiente)
-    const best = r.partidas && !placing ? rankOf(Math.max(r.mejor, r.puntos)) : null;
-    const next = LEAGUES[best ? best.index + 1 : 0];
-    const text = best
-      ? `Por llegar a ${best.league.name}${next ? ` · en ${next.name}, 🪙 ${formatNumber(seasonReward(next.base).coins)}` : ''}`
-      : placing
-        ? 'Acaba la colocación y sabrás tu premio'
-        : 'Monedas según la mejor liga que alcances';
+    // (en colocación no se promete ninguna cifra: aún no hay liga)
+    const rw = rewardStatus(r);
+    $('cp-premio').classList.toggle('pendiente', rw.estado !== 'liga');
     $('cp-premio').replaceChildren(
       el('span', { class: 'cp-premio-ico', 'aria-hidden': 'true' }, trazo(CP_ICO.regalo)),
-      el('span', { class: 'cp-premio-textos' }, el('strong', { text: 'Recompensa de temporada' }), el('small', { text })),
-      el('b', { class: 'cp-premio-monedas', text: `🪙 ${formatNumber(seasonReward(best ? Math.max(r.mejor, r.puntos) : 0).coins)}`, title: best ? 'Lo que recibirás al acabar la temporada' : 'Lo que da la primera liga' }),
+      el('span', { class: 'cp-premio-textos' }, el('strong', { text: rw.estado === 'liga' ? 'Recompensa de temporada' : rw.titulo }), el('small', { text: rw.texto })),
+      rw.estado === 'liga' ? el('b', { class: 'cp-premio-monedas', text: `🪙 ${formatNumber(rw.coins)}`, title: 'Lo que recibirás al acabar la temporada' }) : '',
     );
   }
 
@@ -3096,7 +3110,7 @@ export class Home {
     const online = this.queue === 'sala';
     if (!this._howTip) {
       this._howTip = true;
-      attachTip($('cp-info'), () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#ffe08a">Cómo se puntúa</strong><div class="rt-fila"><span>${this.queue === 'sala' ? 'En línea' : 'Contra la IA'}</span><span class="rt-tipo">${esc(seasonName(this._queueRank().temporada))}</span></div></div><p class="rt-desc">${esc($('cp-como').textContent)}</p><p class="rt-linea">${esc(this._queueNote || '')}</p>`);
+      attachTip($('cp-info'), () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#ffe08a">Cómo se puntúa</strong><div class="rt-fila"><span>${this.queue === 'sala' ? 'En línea' : 'Contra la IA'}</span><span class="rt-tipo">${esc(seasonName(this._queueRank().temporada))}</span></div></div><p class="rt-desc">${esc($('cp-como').textContent)}</p><p class="rt-linea">${esc(this._queueNote || '')}</p>${this.queue === 'sala' ? `<p class="rt-linea oro">${esc(ONLINE_BETA.texto)}</p>` : ''}`);
     }
     $('cp-como').textContent = online
       ? `En línea: tus puntos salen de quién queda por delante de quién entre las personas de la sala (Elo, con el nivel de cada una) y, un poco, de tu puesto entre todas las naciones. Abandonar cuenta como quedar el último. Si se pierde al anfitrión, la partida se anula: no cuenta para nadie. Las ${PLACEMENT_GAMES} primeras partidas de la temporada son de colocación.`
@@ -3155,17 +3169,19 @@ export class Home {
       btn.classList.toggle('btn-brillo', primary && !disabled);
     };
     const extra = (text) => ($('cp-cola-extra').textContent = text);
+    // (quién es persona y quién IA, dicho igual a la vista y en la ficha del «?»)
+    const game = queueGame(this.queue, { mapa: mapLabel((this.queue === 'ia' ? RANKED_AI : RANKED_ROOM).mapSize), dificultad: dif });
+    this._queueNote = game.larga;
+    $('cp-cola-nota').textContent = game.corta;
+    const sola = $('cp-sola');
+    sola.hidden = true;
     if (this.queue === 'ia') {
-      this._queueNote = `${mapLabel(RANKED_AI.mapSize)}, ${RANKED_AI.bots} naciones, perfil Clásico, contra la IA ${dif}. Cuenta tu puesto final; si te rindes, el puesto en que te retiras.`;
-      $('cp-cola-nota').textContent = `🗺 ${mapLabel(RANKED_AI.mapSize)} · ${RANKED_AI.bots} naciones · IA ${dif}`;
       extra(inPlacement(r) ? `Partidas de colocación: ${r.colocacion} de ${PLACEMENT_GAMES}` : 'La IA se ajusta a tu liga.');
       $('cp-buscando').hidden = true;
       setBtn('Buscar partida');
       return;
     }
     const net = this.netKind;
-    this._queueNote = `${mapLabel(RANKED_ROOM.mapSize)}, ${RANKED_ROOM.bots} naciones, perfil Clásico. Tus puntos dependen de quién queda por delante de quién entre los jugadores. Al encontrar sala, se espera 30 s a que entre más gente.`;
-    $('cp-cola-nota').textContent = `🗺 ${mapLabel(RANKED_ROOM.mapSize)} · ${RANKED_ROOM.bots} naciones · hasta 8 jugadores`;
     if (sala) {
       // En escuadra: el líder busca; los demás esperan (y pueden moverse por el menú)
       const st = sala.status();
@@ -3193,7 +3209,10 @@ export class Home {
     $('cp-buscando').hidden = !searching;
     if (searching) {
       setBtn('Cancelar búsqueda', { primary: false });
-      extra('Puedes moverte por el menú mientras buscas: personaliza tu perfil, mira el arsenal…');
+      // Un rato sin nadie más en la cola: se avisa y se OFRECE la cola contra la IA (no se cambia sola)
+      const lonely = searchStatus(this.search).sola && !this._solaVista;
+      sola.hidden = !lonely;
+      extra(lonely ? '' : 'Puedes moverte por el menú mientras buscas: personaliza tu perfil, mira el arsenal…');
     } else if (!net || net === 'none') {
       setBtn('Buscar partida', { disabled: true });
       extra('Sin conexión con el servidor de salas.');
@@ -3231,8 +3250,8 @@ export class Home {
       const lo = rankOf(pointsFromMmr(r.mmr - info.window)).label;
       const hi = rankOf(pointsFromMmr(r.mmr + info.window)).label;
       $('cp-busca-tiempo').textContent = clock(info.waited);
-      $('cp-busca-info').textContent = `${lo === hi ? `Rivales de ${lo}` : `Rivales entre ${lo} y ${hi}`} · ${info.inQueue} en cola`;
-    }
+      $('cp-busca-info').textContent = `${lo === hi ? `Rivales de ${lo}` : `Rivales entre ${lo} y ${hi}`} · ${searchStatus(info).gente}`;
+    } else this._solaVista = false;
     this._renderPill();
     if (estado === 'encontrada') this._flash('¡Partida encontrada! Entrando en la sala…', true);
     if (this.view === 'competitivo') this.renderQueue();
@@ -3503,16 +3522,25 @@ export class Home {
     );
   }
 
-  /** Los mejores de la temporada (de la tabla global): los cinco primeros y, si vas más abajo, tu fila. */
+  /**
+   * Los mejores de la temporada EN LA COLA ELEGIDA: los cinco primeros y, si
+   * vas más abajo, tu fila. La tabla global es la de la cola contra la IA
+   * (DEV07); la de en línea no se publica hasta que su resultado se valide, y
+   * mientras tanto se dice así (no se enseña la otra en su lugar).
+   */
   _renderTop(r) {
     const box = $('cp-top');
     const L = this.ladder;
-    const all = L.available ? L.rows.filter((x) => x.temporada === r.temporada) : [];
-    const rows = all.slice(0, 5).map((row, i) => [row, i]);
-    const mine = all.findIndex((x) => x.id === L.myId);
-    if (mine >= 5) rows.push([all[mine], mine]);
-    // La tabla global es la de la cola contra la IA (DEV07); la de en línea, cuando su resultado esté validado
-    const note = this.queue === 'sala' ? el('p', { class: 'nota cp-top-nota', text: 'Tabla de la cola contra la IA: la de en línea se publicará cuando su resultado se pueda validar.' }) : null;
+    const board = queueBoard(this.queue);
+    // (el título dice de qué cola es la tabla; en dos líneas, para que quepa entero en el móvil)
+    $('cp-top-tit').replaceChildren(board.titulo, el('small', { text: board.subtitulo }));
+    const ver = $('cp-top-ver');
+    if (ver) ver.hidden = !board.publicada;
+    if (!board.publicada) {
+      box.replaceChildren(emptyState(board.vacio.icono, board.vacio.titulo, board.vacio.texto));
+      return;
+    }
+    const rows = boardRows(L, this.queue, r.temporada);
     if (!rows.length) {
       box.replaceChildren(emptyState('🏅', L.available ? 'Nadie tiene rango todavía esta temporada' : 'La tabla de la temporada aún no está disponible', L.available ? 'Juega una clasificatoria para estrenarla.' : L.error || 'Tu rango se guarda y sube a la tabla en cuanto haya conexión.'));
       return;
@@ -3520,20 +3548,22 @@ export class Home {
     box.replaceChildren(
       el('ol', { class: 'cp-mejores' },
         ...rows.map(([row, i]) => {
-          const rk = rankOf(row.puntos);
+          // (liga, división y PL de esa división: lo mismo que dice la tabla completa)
+          const cell = rankCell(row.puntos);
           return el('li', { class: `${row.id === L.myId ? 'yo' : ''}${i < 3 ? ` top${i + 1}` : ''}` },
             el('span', { class: 'cp-puesto', text: String(i + 1) }),
             el('button', { type: 'button', class: 'celda-nacion celda-boton', title: 'Ver su ficha', onclick: () => this.openPlayerCard(row, 'rango') }, emblemCanvas(row.emblema, 26), el('strong', { text: row.nombre })),
-            el('span', { class: 'celda-rango', title: rk.label }, badgeCanvas(row.puntos, 20), el('span', { class: 'num', text: `${formatNumber(row.puntos)} PL` })));
+            el('span', { class: 'celda-rango', title: cell.texto }, badgeCanvas(row.puntos, 20), el('span', { class: 'cp-top-rango' }, el('span', { class: 'cp-top-liga', text: cell.liga }), el('span', { class: 'num', text: `${cell.pl} PL` }))));
         })),
-      note || '',
     );
   }
 
   /** Recompensas por la mejor liga de la temporada y temporadas anteriores. */
   _renderRewards(r) {
-    const best = r.partidas ? rankOf(Math.max(r.mejor, r.puntos)).index : -1;
-    $('cp-rec-nota').textContent = best >= 0 ? `Al acabar la temporada recibirás 🪙 ${formatNumber(seasonReward(Math.max(r.mejor, r.puntos)).coins)} por haber llegado a ${LEAGUES[best].name}. Cuanto más alto llegues, más.` : 'Al acabar la temporada recibes monedas según la mejor liga que alcances.';
+    // (en colocación aún no hay liga: no se marca ninguna ni se promete su premio)
+    const rw = rewardStatus(r);
+    const best = rw.best;
+    $('cp-rec-nota').textContent = rw.nota;
     $('cp-recompensas').replaceChildren(
       ...LEAGUES.map((L, i) => el('li', { class: `cp-premio${i === best ? ' actual' : i < best ? ' conseguida' : ''}`, style: `--liga: ${L.color.join(', ')}` },
         el('strong', { text: L.name }),
@@ -3574,7 +3604,7 @@ export class Home {
     const me = el('div', { class: 'rango-yo' },
       badgeCanvas(r, 56),
       el('div', { class: 'ry-textos' },
-        el('small', { text: seasonName(r.temporada) }),
+        el('small', { text: `${seasonName(r.temporada)} · cola contra la IA` }),
         el('strong', { text: placing ? `Colocación ${r.colocacion}/${PLACEMENT_GAMES}` : k.label, style: placing ? '' : `color: rgb(${k.league.color.join(',')})` }),
         el('span', { text: placing ? 'Juega las partidas de colocación para tener liga.' : `${k.pl} PL · ${r.victorias} victorias en ${r.partidas} partidas · mejor: ${rankOf(Math.max(r.mejor, r.puntos)).label}` })),
       el('button', { type: 'button', class: 'principal', onclick: () => this.go('competitivo'), text: 'Buscar partida' }));

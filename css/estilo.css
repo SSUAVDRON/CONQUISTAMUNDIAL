@@ -5209,7 +5209,6 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 .cp-historico-cab span { display: flex; flex-direction: column; }
 .cp-historico-cab small { color: var(--texto-3); font-variant-numeric: tabular-nums; }
 .cp-historico .nota { margin: 8px 0 0; }
-.cp-top-nota { margin: 0 0 10px; }
 
 /* =====================================================================
    Estilo de RPG de fantasía: marcos ornamentados, rarezas, ficha del
@@ -10319,7 +10318,24 @@ button.cp-am-nombre { cursor: pointer; }
 .cp-f-top .top3 .cp-puesto { background: linear-gradient(180deg, #f0b98a, #9a5a2c); }
 .cp-f-top .celda-rango { display: inline-flex; align-items: center; gap: 6px; }
 .cp-f-top .celda-rango .num { color: var(--texto-1); font-weight: 800; white-space: nowrap; }
-.cp-f-top .cp-top-nota { margin: 4px 0 0; font-size: 12px; }
+/* (C1) El título dice de qué cola es la tabla (debajo, en pequeño: así cabe entero en el móvil) */
+.cp-f-top .cp-ficha-cab h2 small { display: block; overflow: hidden; margin-top: 1px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; line-height: 1.2; text-overflow: ellipsis; color: var(--texto-3); }
+/* (C1) El rango de cada fila: la liga con su división y, debajo, los PL de esa división (como en la tabla completa) */
+.cp-top-rango { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.cp-top-liga { color: var(--texto-2); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.cp-f-top .cp-top-rango .num { display: block; font-size: 13px; }
+/* (C1) La cola en línea, en pruebas: una chapa pequeña junto a su nombre y a su rango */
+.cp-beta { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(233, 185, 85, 0.55); background: rgba(233, 185, 85, 0.14); color: var(--oro-claro); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; line-height: 1.5; text-transform: uppercase; vertical-align: middle; }
+.cp-colas .cp-beta { margin-left: 0; }
+/* (C1) En colocación el premio no enseña cifra: el texto ocupa su sitio */
+.cp-premio-caja.pendiente { grid-template-columns: 42px minmax(0, 1fr); }
+/* (C1) Aviso de cola vacía: seguir esperando o pasar a la cola contra la IA */
+.cp-sola { width: min(440px, 100%); padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(233, 185, 85, 0.35); background: rgba(10, 8, 20, 0.88); text-align: center; }
+.cp-sola[hidden] { display: none; }
+.cp-sola p { margin: 0 0 8px; color: var(--texto-2); font-size: 13px; line-height: 1.4; }
+.cp-sola strong { display: block; color: var(--texto-1); font-size: 14px; }
+.cp-sola-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.cp-sola-botones button { flex: 1 1 150px; width: auto; min-height: 44px; padding: 8px 12px; font-size: 13.5px; }
 
 /* Últimas partidas */
 .cp-ult { list-style: none; }

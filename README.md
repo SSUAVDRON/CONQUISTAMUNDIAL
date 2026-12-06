@@ -11,6 +11,48 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Competitivo, estados claros · C1 (6-dic-2026).** Primera entrega de las
+cinco que salen de cotejar la especificación de Competitivo con el juego. No
+toca ninguna regla ni la simulación (`MECH_VERSION` sigue en `doc-2.16`): solo
+lo que la página dice. Los textos y sus pequeños cálculos están en
+`src/competitivo-datos.js` (sin DOM, con pruebas).
+
+- **Cada cola enseña solo su tabla** (`queueBoard`, `boardRows`,
+  `Home._renderTop`). Con la cola en línea elegida se veía la tabla de la cola
+  contra la IA con una nota debajo. Ahora la ficha dice de qué cola es
+  («Clasificación · Cola contra la IA / Cola en línea») y la de en línea
+  enseña «Tabla en línea: pendiente de validación» (no hay filas ni «Ver
+  completa» hasta que sus resultados se validen en el servidor, entrega C5).
+- **Los PL de una fila, rotulados igual** (`rankCell`). La ficha decía
+  «187 PL» (puntos totales) y la tabla completa «87» (PL de la división) con
+  el mismo rótulo. Ahora las dos dan la liga con su división y los PL de esa
+  división: «Hierro III · 87 PL». La tabla completa dice además que es la de
+  la cola contra la IA.
+- **En colocación no se promete premio** (`rewardStatus`). La caja del premio
+  enseñaba «🪙 150» y la ventana «Ligas» marcaba Hierro como tuya antes de
+  tener liga. Ahora: «Completa tu colocación · Te faltan N partidas…», sin
+  cifra ni liga marcada.
+- **Quién es persona y quién IA** (`queueGame`). «Mundo · 40 naciones · hasta
+  8 jugadores» pasa a «Mundo · hasta 8 jugadores · 40 naciones de la IA»; la
+  cola contra la IA, «90 naciones de la IA · dificultad Normal». Lo mismo en
+  la ficha del «?».
+- **La cola en línea, marcada como beta** (`ONLINE_BETA`): chapa «Beta» en el
+  selector de cola y junto a «Tu rango en línea», línea en la ficha del «?»,
+  regla «En pruebas (beta)» en «Cómo funcionan los PL» y «Clasificatoria en
+  línea · beta» en el resultado. Dice lo que hay: el rango se guarda y cuenta
+  para el premio, pero el resultado aún no lo valida el servidor.
+- **Cola vacía** (`searchStatus`, `LONELY_AFTER_MS` = 45 s). Buscando, el
+  recuadro dice «solo tú en cola» en vez de «1 en cola»; tras 45 s sin nadie
+  más aparece «No hay nadie más buscando ahora» con dos botones: «Seguir
+  buscando» (quita el aviso) e «Ir a la cola contra la IA» (deja la búsqueda
+  y cambia de cola: la partida la empiezas tú con «Buscar partida»). Nunca se
+  cambia de cola sin pulsarlo.
+
+Quedan para las entregas siguientes: integridad en el cliente (C2), resultado
+y partida (C3), tabla, historial y controles táctiles (C4) y registro de
+partidas con validación en el servidor (C5). Las ligas siguen siendo las ocho
+de siempre (sin Esmeralda ni Gran Maestro).
+
 **Partida pública: se entra y se sale tocando la tarjeta (6-dic-2026).** En
 la portada, la tarjeta de la partida pública (la del mapa) ya se pulsaba
 entera para entrar, pero para salir había que acertar con un botón «Salir»
@@ -3242,6 +3284,13 @@ entra o sale según estés, un doble toque no deshace, sin red o con la partida
 empezando no hace nada, lo que se pulsa en un botón lo atiende el botón; y
 vigila en el CSS que el brillo de «Estás dentro» solo anime opacidad o
 transformación y no exista fuera de la partida.
+
+`tests/competitivo-datos.test.js` cubre lo que Competitivo dice de cada cola
+(C1): la cola en línea no enseña la tabla de la IA, la ficha da los cinco
+primeros y tu fila, los PL de una fila son los de su división, en colocación
+no aparece ninguna cifra de premio, las descripciones dicen «naciones de la
+IA», la marca de beta está en sus cuatro sitios, el aviso de cola vacía sale
+a los 45 s solo si no hay nadie más, y la cola solo cambia al pulsar su botón.
 
 `tests/sw.test.js` arranca el trabajador de servicio con cachés, red y reloj
 de mentira (dos sitios en el mismo origen, red lenta, sin red, error del

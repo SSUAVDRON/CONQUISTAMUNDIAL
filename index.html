@@ -39,7 +39,8 @@
       "./src/cloud.js": "./src/cloud.js?v=dd85e4b504",
       "./src/cofre-fx.js": "./src/cofre-fx.js?v=a0d04027b2",
       "./src/colors.js": "./src/colors.js?v=95bb97fa77",
-      "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=85785072da",
+      "./src/competitivo-datos.js": "./src/competitivo-datos.js?v=4b23692623",
+      "./src/competitivo-ui.js": "./src/competitivo-ui.js?v=8053749712",
       "./src/config.js": "./src/config.js?v=65e79ccd10",
       "./src/configurador.js": "./src/configurador.js?v=0df081958f",
       "./src/consejos.js": "./src/consejos.js?v=e0b17978f9",
@@ -64,7 +65,7 @@
       "./src/gestor.js": "./src/gestor.js?v=30eb3bf9fc",
       "./src/guia.js": "./src/guia.js?v=e8a2cfff28",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=1e0477241e",
+      "./src/home.js": "./src/home.js?v=bb0426f74d",
       "./src/ia-perfiles.js": "./src/ia-perfiles.js?v=8ae87400f2",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
@@ -103,7 +104,7 @@
       "./src/publicas-ui.js": "./src/publicas-ui.js?v=4d0092b31a",
       "./src/publicas.js": "./src/publicas.js?v=a4aea27962",
       "./src/pwa.js": "./src/pwa.js?v=3706c50b54",
-      "./src/rango-fin.js": "./src/rango-fin.js?v=43272e8165",
+      "./src/rango-fin.js": "./src/rango-fin.js?v=89a894dceb",
       "./src/rangos.js": "./src/rangos.js?v=5c75d455f7",
       "./src/ratos.js": "./src/ratos.js?v=05aded236b",
       "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
@@ -139,7 +140,7 @@
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=98630d12d9">
+  <link rel="stylesheet" href="css/estilo.css?v=ed7eafdcc7">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -449,6 +450,14 @@
               <button type="button" class="cp-con-amigos" id="cp-con-amigos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4M2.5 19.5c.4-3.4 2.8-5.3 6-5.3s5.6 1.9 6 5.3M16.5 11.2a2.7 2.7 0 1 0-.9-5.2M17.5 14.4c2.3.5 3.7 2.2 4 5.1"/></svg><span>Jugar con amigos</span></button>
             </div>
             <small id="cp-cola-extra" class="cp-cola-extra"></small>
+            <!-- Un rato buscando sin nadie más en la cola: se avisa y se ofrece la cola contra la IA (no se cambia sola) -->
+            <div class="cp-sola" id="cp-sola" role="status" hidden>
+              <p><strong id="cp-sola-tit"></strong> <span id="cp-sola-texto"></span></p>
+              <div class="cp-sola-botones">
+                <button type="button" class="btn-sec" id="cp-sola-seguir"></button>
+                <button type="button" class="btn-sec" id="cp-sola-ia"></button>
+              </div>
+            </div>
             <div class="cp-pie-enlaces">
               <button type="button" class="enlace-ini cp-salir-grupo" id="cp-salir-grupo" hidden>Salir de la escuadra</button>
             </div>
@@ -470,7 +479,7 @@
           </aside>
           <!-- Tres fichas: la tabla, tus últimas partidas y las ligas con su premio -->
           <section class="cp-ficha cp-f-top" aria-labelledby="cp-top-tit">
-            <header class="cp-ficha-cab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 20v-6h5v6M9 20V9h6v11M15 20v-8h5v8M12 3.5l.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3z"/></svg><h2 id="cp-top-tit">Clasificación general</h2><button type="button" class="cp-ficha-ver" data-pagina="clasificacion">Ver completa <span aria-hidden="true">→</span></button></header>
+            <header class="cp-ficha-cab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 20v-6h5v6M9 20V9h6v11M15 20v-8h5v8M12 3.5l.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3z"/></svg><h2 id="cp-top-tit">Clasificación<small>Cola contra la IA</small></h2><button type="button" class="cp-ficha-ver" id="cp-top-ver" data-pagina="clasificacion">Ver completa <span aria-hidden="true">→</span></button></header>
             <div id="cp-top" class="cp-ficha-cuerpo"></div>
           </section>
           <section class="cp-ficha cp-f-ult" aria-labelledby="cp-ult-tit">
