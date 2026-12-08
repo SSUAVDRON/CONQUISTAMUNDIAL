@@ -99,7 +99,9 @@ export function resetFxSprites() {
 }
 
 /** «+oro» a la vez en pantalla, como mucho (goldLabel). */
-const GOLD_MAX = 5;
+const GOLD_MAX = 8;
+/** Segundos en los que un «+oro» recién salido aún suma lo que llega al mismo sitio (después, rótulo nuevo). */
+const GOLD_BURST = 0.6;
 
 /** Sprites que se dibujan sumando luz. */
 const ADDITIVE = new Set(['fire', 'core', 'red', 'blue', 'gold', 'violet']);
@@ -597,34 +599,28 @@ export class Fx {
    * sube un poco y se apaga. Va aparte de las partículas para que nunca se pierda.
    */
   /**
-   * «+oro» que se agrupa (doc-2.4): si ya hay uno vivo cerca (a `merge`
-   * casillas), suma la cifra y vuelve a saltar en vez de poner otro encima;
-   * como mucho GOLD_MAX a la vez (lo que sobra se suma al más cercano o, si
-   * está muy lejos, no se pinta: el oro ya está en la barra de arriba).
-   * Antes cada tren y cada pesquero dejaba su número y con muchas fábricas
-   * se amontonaban hasta no verse nada.
+   * «+oro» sobre el mapa: lo que acaba de pagar un tren, un mercante o un
+   * pesquero. doc-2.18: cada pago, su rótulo con su cifra; solo se suman los
+   * que llegan a la vez al mismo sitio (a `merge` casillas y con el rótulo
+   * recién salido, GOLD_BURST), y entonces lo dice («+7k ×2»). Antes un
+   * rótulo absorbía todo lo que llegara cerca mientras siguiera vivo, y cada
+   * pago lo alargaba: con varias fábricas no se apagaba nunca y su cifra
+   * crecía sin parar (no era lo que pagaba ningún tren). Como mucho GOLD_MAX
+   * a la vez: lo que no cabe no se pinta (el oro ya está en la barra de arriba).
    */
   goldLabel(x, y, gold, { px = 12, merge = 6, life = 1.5, color = '#ffd76a' } = {}) {
     const list = (this._golds ??= []);
-    let best = null;
-    let bestD = Infinity;
-    for (const g of list) {
-      const d = Math.hypot(g.x - x, g.y - y);
-      if (d < bestD) {
-        bestD = d;
-        best = g;
-      }
-    }
     const fmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '')}k` : String(Math.round(n)));
-    if (best && (bestD <= merge || (list.length >= GOLD_MAX && bestD <= merge * 4))) {
-      best.gold += gold;
-      best.text = `+${fmt(best.gold)}`;
-      best.age = Math.min(best.age, 0.12); // vuelve a saltar y dura otra vez
-      best.hits++;
+    for (const g of list) {
+      if (g.age > GOLD_BURST || Math.hypot(g.x - x, g.y - y) > merge) continue;
+      g.gold += gold;
+      g.hits++;
+      if (Math.abs(gold - g.unit) > 0.5) g.unit = 0; // pagos distintos: la suma, sin «×»
+      g.text = g.unit ? `+${fmt(g.unit)} ×${g.hits}` : `+${fmt(g.gold)}`;
       return;
     }
     if (list.length >= GOLD_MAX) return;
-    const g = { x, y, gold, text: `+${fmt(gold)}`, age: 0, hits: 1 };
+    const g = { x, y, gold, unit: gold, text: `+${fmt(gold)}`, age: 0, hits: 1 };
     list.push(g);
     this.scripts.push({
       update(dt) {
@@ -637,9 +633,10 @@ export class Fx {
         const t = g.age / life;
         const z = cam.zoom;
         const sx = (g.x - cam.x) * z;
-        const sy = (g.y - cam.y) * z - 12 - t * 16;
+        // Sube lo bastante para que el siguiente pago del mismo sitio salga debajo, sin pisarlo
+        const sy = (g.y - cam.y) * z - 12 - t * 34;
         const pop = t < 0.08 ? 0.7 + 3.75 * t : 1;
-        const size = Math.round(Math.min(px + 4, px + Math.log2(g.hits)) * pop);
+        const size = Math.round(Math.min(px + 2, px + Math.log2(g.hits)) * pop);
         ctx.save();
         ctx.globalAlpha = Math.min(1, (1 - t) * 2.4);
         ctx.font = `900 ${size}px system-ui, sans-serif`;

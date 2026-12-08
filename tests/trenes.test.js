@@ -70,7 +70,8 @@ test('los trenes dan oro al llegar según la relación (8k propia o neutral, 25k
   }
   assert.ok(a.stats.trainGold > 0, 'A cobra sus trenes');
   assert.ok(neutral > 0, 'un tren de A llega a una ciudad neutral de B: 10 000');
-  assert.ok(game.trains.length <= game.rails.length, 'como mucho un tren por vía');
+  // (doc-2.18) Van más despacio y la siguiente salida no espera: en una vía caben dos o tres
+  assert.ok(game.trains.length <= game.rails.length * 3, 'pocos trenes por vía');
 });
 
 test('si la estación desaparece, su raíl también', () => {
@@ -170,4 +171,93 @@ test('más fábricas, más trenes (y más oro)', () => {
   // doc-2.4: +10 % de trenes por fábrica (antes +20 %): con cuatro, ×1,3
   assert.ok(four < one * 0.85, `con cuatro fábricas salen más trenes: ${Math.round(four)} frente a ${Math.round(one)} ticks`);
   assert.ok(gaps(50) >= CONFIG.trainEveryFloor, 'con un mínimo entre trenes');
+});
+
+test('los trenes van 2,5 veces más despacio, pero salen al ritmo de antes y rinden lo mismo (doc-2.18)', () => {
+  assert.equal(CONFIG.trainSpeed, 0.32 * RES, 'velocidad de los trenes');
+  assert.equal(CONFIG.trainPace, 0.8 * RES, 'el ritmo de salidas se cuenta a la velocidad de antes');
+  const { game, a, map } = setup();
+  for (let i = 0; i < CONFIG.railRefresh + 1; i++) game.tick();
+  // La vía de la fábrica de A a su propia ciudad (cobra en los dos extremos)
+  const r = game.rails.find((x) => x.factory.owner === a.id && x.station.owner === a.id);
+  assert.ok(r, 'vía a la ciudad propia');
+  const PAUSA = 100;
+  game._trainGap = () => PAUSA; // sin azar: la pausa entre trenes, fija
+  const ida = Math.ceil(r.len / CONFIG.trainSpeed);
+  const idaAntes = Math.ceil(r.len / CONFIG.trainPace);
+  assert.ok(ida >= idaAntes * 2.3, `el viaje dura bastante más (${ida} turnos frente a ${idaAntes})`);
+  // Cada cuánto sale un tren: lo que tardaba antes en ir y volver, más la pausa
+  const periodo = 2 * idaAntes - 1 + PAUSA;
+  const en = (b) => [map.x(b.tile) + 0.5, map.y(b.tile) + 0.5];
+  const [sx, sy] = en(r.station);
+  const [fx, fy] = en(r.factory);
+  const salidas = [];
+  const pagos = { estacion: [], fabrica: [] };
+  const vistos = new Set();
+  const vistosFx = new WeakSet();
+  let aLaVez = 0;
+  const TURNOS = periodo * 8 + 2 * ida + 20;
+  for (let i = 0; i < TURNOS; i++) {
+    game.tick();
+    let mios = 0;
+    for (const t of game.trains) {
+      if (t.rail !== r) continue;
+      mios++;
+      if (!vistos.has(t.id)) {
+        vistos.add(t.id);
+        salidas.push(game.ticks);
+      }
+    }
+    aLaVez = Math.max(aLaVez, mios);
+    for (const e of game.effects) {
+      if (vistosFx.has(e) || e.kind !== 'train' || e.owner !== a.id) continue;
+      vistosFx.add(e);
+      if (e.x === sx && e.y === sy) pagos.estacion.push(e.tick);
+      else if (e.x === fx && e.y === fy && e.other === r.station.owner) pagos.fabrica.push(e.tick);
+    }
+  }
+  // (la primera salida puede venir con la pausa de antes de fijarla: se mira desde la segunda)
+  const huecos = salidas.slice(2).map((t, i) => t - salidas[i + 1]);
+  assert.ok(huecos.length >= 5, `varias salidas (${salidas.length})`);
+  assert.ok(huecos.every((h) => h === periodo), `sale un tren cada ${periodo} turnos, vuelva o no el anterior: ${huecos.join(', ')}`);
+  // Cada tren paga al llegar a la estación y otra vez al volver a su fábrica
+  assert.ok(pagos.estacion.length >= salidas.length - 1, 'un pago por tren en la estación');
+  const primera = pagos.estacion[0];
+  const salida = salidas.find((t) => t <= primera && primera - t < ida + 2);
+  assert.ok(salida !== undefined && Math.abs(primera - salida - (ida - 1)) <= 1, `llega a la estación a los ${ida} turnos de salir`);
+  if (2 * ida > periodo) assert.ok(aLaVez >= 2, 'en una vía larga coinciden el que va y el que vuelve');
+  assert.ok(aLaVez <= 3, `pocos trenes a la vez en una vía (${aLaVez})`);
+});
+
+test('en una vía larga, el ritmo de pagos por minuto es el de antes aunque el tren tarde más (doc-2.18)', () => {
+  const { game, a } = setup();
+  for (let i = 0; i < CONFIG.railRefresh + 1; i++) game.tick();
+  const r = game.rails.find((x) => x.factory.owner === a.id && x.station.owner === a.id);
+  const PAUSA = 60;
+  game._trainGap = () => PAUSA;
+  // La misma vía, estirada (como las de una fábrica de nivel alto): el viaje dura más que el periodo
+  r.len = 400;
+  const periodo = 2 * Math.ceil(r.len / CONFIG.trainPace) - 1 + PAUSA;
+  const before = a.stats.trainGold || 0;
+  // Se deja que la vía se llene y se cuentan 10 periodos
+  const arranque = 2 * Math.ceil(r.len / CONFIG.trainSpeed) + periodo;
+  for (let i = 0; i < arranque; i++) game.tick();
+  let pagos = 0;
+  const vistos = new WeakSet();
+  for (const e of game.effects) vistos.add(e);
+  let aLaVez = 0;
+  for (let i = 0; i < periodo * 10; i++) {
+    game.tick();
+    aLaVez = Math.max(aLaVez, game.trains.filter((t) => t.rail === r).length);
+    for (const e of game.effects) {
+      if (vistos.has(e)) continue;
+      vistos.add(e);
+      if (e.kind === 'train' && e.owner === a.id && e.other === a.id) pagos++;
+    }
+  }
+  // Las demás vías de A a estaciones propias también pagan: se descuentan contando solo esta
+  const propias = game.rails.filter((x) => x.factory.owner === a.id && x.station.owner === a.id).length;
+  if (propias === 1) assert.ok(Math.abs(pagos - 20) <= 1, `dos pagos por periodo, como antes: ${pagos} en 10 periodos`);
+  assert.ok(aLaVez >= 2 && aLaVez <= 3, `varios trenes en la vía a la vez (${aLaVez})`);
+  assert.ok((a.stats.trainGold || 0) > before);
 });

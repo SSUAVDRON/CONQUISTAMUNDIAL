@@ -685,7 +685,8 @@ export class Sound {
       if (game.ticks - e.tick > 5) continue;
       if (e.kind === 'boom') at(e.r > CONFIG.missileRadius * 1.5 ? 'boomGrande' : 'boom', e.x, e.y, 1, 120);
       else if (e.kind === 'intercept' || e.kind === 'miss') at('intercept', e.x, e.y, 1, 120);
-      else if (e.kind === 'train' && human && (e.owner === human.id || e.other === human.id)) at('coin', e.x, e.y, 0.5, 700);
+      // (doc-2.18) Solo si el oro es tuyo: el tren de otro que para en tu estación no te paga
+      else if (e.kind === 'train' && human && e.owner === human.id) at('coin', e.x, e.y, 0.5, 700);
     }
     for (const m of game.missiles) {
       if (this._seenMissile.has(m)) continue;

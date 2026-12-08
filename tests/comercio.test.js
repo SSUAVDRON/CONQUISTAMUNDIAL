@@ -64,10 +64,18 @@ test('los mercantes viajan a otro puerto y pagan a los dos dueños', () => {
   let paid = false;
   for (let i = 0; i < 4000 && !paid; i++) {
     const before = [a.gold, b.gold];
+    const cobrado = [a.income.trade, b.income.trade];
     const trades = game.merchants.filter((m) => m.kind === 'trade' && m.owner === a.id && m.path);
     game.tick();
     const trade = trades.find((m) => m.done);
     if (trade) {
+      // (doc-2.18) El oro se anuncia en el puerto de llegada: un efecto `trade` por cada uno que cobra, con su cifra
+      const fx = game.effects.filter((e) => e.kind === 'trade' && e.tick === game.ticks);
+      const de = (p) => fx.filter((e) => e.owner === p.id).reduce((s, e) => s + e.gold, 0);
+      assert.ok(Math.abs(de(a) - (a.income.trade - cobrado[0])) < 1e-6 && de(a) > 0, 'el efecto de A dice lo que cobra A');
+      assert.ok(Math.abs(de(b) - (b.income.trade - cobrado[1])) < 1e-6 && de(b) > 0, 'el efecto de B dice lo que cobra B');
+      const puerto = game.buildings.find((x) => x.id === trade.dest);
+      assert.ok(fx.every((e) => e.x === game.map.x(puerto.tile) + 0.5 && e.y === game.map.y(puerto.tile) + 0.5), 'en el puerto de llegada');
       // Los dos cobran floor((75 000 / (1 + e^(−0,03 (d − 300))) + 50 d) × mult), d = casillas de agua recorridas
       // d en casillas del documento (mundo de 2000×1000, RES 2)
       const v = tradeGold(trade.value / (RES / 2));

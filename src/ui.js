@@ -86,6 +86,8 @@ function eventCategory(text) {
 
 /** Quita el emoji del principio (el aviso ya lleva su icono). */
 const stripLeadingEmoji = (text) => text.replace(/^(?:\p{Extended_Pictographic}|[⚔⚓])\uFE0F?\s*/u, '');
+/** Segundos de partida sobre los que se promedia el oro de trenes, mercantes y pesqueros en la barra de arriba. */
+const EVENT_RATE_SECONDS = 30;
 const MAX_FRONTS = 4;
 /** Con «ver todos», hasta estos (más ya no se leen). */
 const MAX_FRONTS_ALL = 12;
@@ -2018,11 +2020,17 @@ export class UI {
       this._showShare(human.soldierShare);
     }
     this._gold.set(human.gold);
-    txt('pj-oro-ritmo', playing ? `+${formatNumber(human.goldPerTick() * perSecond)}/s` : '');
-    // Desglose del oro pasivo por segundo (DEV09); comercio, pesca y botín van aparte, por evento
+    // (doc-2.18) El ritmo cuenta todo lo que entra de forma continua: el oro
+    // pasivo de ahora más lo que han traído trenes, mercantes y pesqueros en
+    // el último medio minuto. Antes solo el pasivo: con fábricas y puertos la
+    // cifra se quedaba en una fracción de lo que de verdad entraba
+    const ev = this._eventRate();
+    txt('pj-oro-ritmo', playing ? `+${formatNumber(human.goldPerTick() * perSecond + ev.total)}/s` : '');
+    // Desglose por segundo (DEV09); el botín y los regalos van aparte, cuando llegan
     const gb = human.goldBreakdown();
     const ps = (v) => formatNumber(v * perSecond);
-    const goldTitle = `Oro pasivo por segundo: base +${ps(gb.base)} · territorio +${ps(gb.tax)}${gb.workers ? ` · trabajadores +${ps(gb.workers)}` : ''} · bonos +${ps(gb.bonus)}. Comercio, pesqueros y botín llegan aparte (panel de desarrollo → Economía)`;
+    const evTxt = ev.total > 0 ? ` · trenes +${formatNumber(ev.train)} · mercantes +${formatNumber(ev.merchant)} · pesqueros +${formatNumber(ev.fishing)} (media de los últimos ${EVENT_RATE_SECONDS} s)` : '';
+    const goldTitle = `Oro por segundo: base +${ps(gb.base)} · territorio +${ps(gb.tax)}${gb.workers ? ` · trabajadores +${ps(gb.workers)}` : ''} · bonos +${ps(gb.bonus)}${evTxt}. El botín y los regalos llegan aparte (panel de desarrollo → Economía)`;
     const goldBox = $('pj-oro').parentElement;
     if (goldBox.title !== goldTitle) goldBox.title = goldTitle;
     // Porcentaje grande y las casillas debajo (como el resto de cifras de la barra)
@@ -2498,8 +2506,28 @@ export class UI {
     const last = snaps[snaps.length - 1];
     if (last && (last.game !== game || game.ticks < last.t)) snaps.length = 0;
     else if (last && game.ticks - last.t < 10) return;
-    snaps.push({ game, t: game.ticks, income: { ...human.income }, spent: { ...human.spent } });
+    // (doc-2.18) Los trenes, aparte de los mercantes (los dos van en income.trade)
+    snaps.push({ game, t: game.ticks, income: { ...human.income, train: human.stats.trainGold || 0 }, spent: { ...human.spent } });
     while (snaps.length > 61) snaps.shift();
+  }
+
+  /**
+   * Oro por segundo de lo que llega por viajes (trenes, mercantes y
+   * pesqueros): la media de los últimos EVENT_RATE_SECONDS segundos de partida.
+   */
+  _eventRate() {
+    const snaps = this._ecoSnaps || [];
+    const out = { train: 0, merchant: 0, fishing: 0, total: 0 };
+    if (snaps.length < 2) return out;
+    const b = snaps[snaps.length - 1];
+    const a = snaps[Math.max(0, snaps.length - 1 - EVENT_RATE_SECONDS)];
+    // Con menos historia (recién empezada la partida), sobre lo que haya: al menos 10 s
+    const sec = Math.max(10, (b.t - a.t) / 10);
+    out.train = Math.max(0, b.income.train - a.income.train) / sec;
+    out.merchant = Math.max(0, b.income.trade - a.income.trade - (b.income.train - a.income.train)) / sec;
+    out.fishing = Math.max(0, b.income.fishing - a.income.fishing) / sec;
+    out.total = out.train + out.merchant + out.fishing;
+    return out;
   }
 
   /** Ritmo por minuto de cada fuente (último minuto). */
@@ -2512,6 +2540,9 @@ export class UI {
     const out = { income: {}, spent: {} };
     for (const key in b.income) out.income[key] = (b.income[key] - a.income[key]) * k;
     for (const key in b.spent) out.spent[key] = (b.spent[key] - a.spent[key]) * k;
+    // `train` ya va dentro de `trade`: los mercantes son el resto (y no se suma dos veces)
+    out.income.merchant = Math.max(0, out.income.trade - out.income.train);
+    delete out.income.trade;
     return out;
   }
 
@@ -2551,7 +2582,8 @@ export class UI {
         [game.profile.points || techs ? 'Bonos (capital, puntos, tecnologías…)' : 'Mejoras de la capital', inc.bonus],
         ['Pesqueros', inc.fishing],
         h.economy === 'workers' ? ['Trabajadores', inc.workers] : null,
-        ['Trenes y mercantes', inc.trade],
+        ['Trenes', inc.train],
+        ['Mercantes', inc.merchant],
         game.profile.points ? ['Puntos estratégicos tomados', inc.conquest] : null,
         ['Botín (eliminaciones)', inc.loot],
         ['Regalos de aliados', inc.gifts],

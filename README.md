@@ -11,6 +11,47 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Trenes más lentos, y el oro de trenes y barcos cuadra con la barra (8-dic-2026).**
+Los trenes iban demasiado rápido y lo que anunciaban en el mapa no se
+correspondía con lo que enseñaba la economía; con los barcos pasaba lo mismo.
+Cambia la simulación: `MECH_VERSION` pasa a `doc-2.18`.
+
+- **Trenes 2,5 veces más lentos** (`CONFIG.trainSpeed`: de 0,8 a 0,32 · RES
+  casillas por turno). Medido en el mundo, una vía corriente tiene unas 60
+  casillas (como mucho ~120): el tren la recorría en 2 s y casi no se veía;
+  ahora tarda unos 5 s en llegar. **Rinden lo mismo que antes**: la siguiente
+  salida de una vía ya no espera a que vuelva el tren, sino que se cuenta como
+  siempre (`CONFIG.trainPace`: un viaje de ida y vuelta al paso antiguo más la
+  pausa), así que una vía larga puede llevar dos o tres trenes a la vez. Cada
+  uno va por su derecha, para que el que va y el que vuelve se crucen en vez
+  de atravesarse. Antes y después en tres partidas del mundo de 11 minutos
+  (90 naciones de la IA): 6,04 → 6,07 pagos por vía y minuto, y los trenes
+  siguen siendo el 3,7–3,8 % de todo el oro ingresado.
+- **El «+X/s» de la barra de oro cuenta ya todo lo que entra de continuo**
+  (`src/ui.js`): el oro pasivo de ahora más lo que han traído trenes,
+  mercantes y pesqueros en el último medio minuto. Antes solo el pasivo: en
+  una prueba con 6 fábricas y 4 puertos entraban 10,9k por segundo entre
+  trenes y pesqueros y la barra decía «+2,8k/s». El desglose sale al pasar el
+  ratón, y el panel de Desarrollo → Economía separa **Trenes** y **Mercantes**
+  (antes iban juntos). El botín y los regalos siguen aparte: llegan de golpe.
+- **Los «+oro» del mapa dicen lo que paga cada viaje** (`goldLabel`,
+  `src/fx.js`). Antes un rótulo absorbía todo lo que llegara a menos de 24
+  casillas mientras siguiera vivo, y cada pago lo alargaba: con varias
+  fábricas no se apagaba nunca y su cifra crecía sin parar («+27,6k» cuando
+  cada tren pagaba 7k). Ahora cada pago tiene su rótulo, pegado a su
+  edificio; solo se juntan los que llegan a la vez al mismo sitio, y lo dicen
+  («+7k ×2»). Como mucho ocho a la vez.
+- **Los mercantes también anuncian su oro**: al llegar, un «+oro» en el
+  puerto de destino para cada uno que cobra (efecto `trade`), como ya hacían
+  trenes y pesqueros. El aviso de comercio de cada minuto sigue igual.
+- La moneda de un tren **solo suena si el oro es tuyo** (antes sonaba también
+  cuando el tren de otro paraba en tu estación, sin pagarte nada).
+- Pruebas: `tests/trenes.test.js` (la velocidad, que sale un tren cada mismo
+  número de turnos que antes vuelva o no el anterior, y los pagos por minuto
+  en una vía larga), `tests/comercio.test.js` (el efecto del mercante dice lo
+  que cobra cada uno) y `tests/oro-mapa.test.js` (los rótulos no acumulan, el
+  ritmo de la barra con trenes, mercantes y pesqueros, y la moneda).
+
 **Parte de guerra: parón de 30 s cada 5 minutos y 30 s de alto el fuego (8-dic-2026).**
 Cada 5 minutos de partida el mundo se para medio minuto y te enseña cómo vas;
 al volver, otro medio minuto en el que nadie puede atacar. Cambia la

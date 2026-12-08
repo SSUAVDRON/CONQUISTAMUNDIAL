@@ -189,7 +189,13 @@ export const CONFIG = {
   // rinde 1 / (1 + trainDiminish × (n − 1)): con 10, el 79 %; con 30, el 53 %
   trainDiminish: 0.03,
   trainEveryFloor: 40,
-  trainSpeed: 0.8 * RES, // casillas por tick (el oro por estación: mecanicas.js)
+  // doc-2.18: los trenes van 2,5 veces más despacio (antes 0,8 · RES: una vía
+  // corriente, de unas 60 casillas, se recorría en 2 s y el tren apenas se
+  // veía). Para que rindan lo mismo, las salidas siguen al ritmo de antes
+  // (`trainPace`): el siguiente tren no espera a que vuelva el anterior, así
+  // que en una vía larga puede haber dos o tres a la vez
+  trainSpeed: 0.32 * RES, // casillas por tick (el oro por estación: mecanicas.js)
+  trainPace: 0.8 * RES, // velocidad con la que se cuenta cada cuánto sale un tren (ida y vuelta a este paso, más la pausa)
 
   // Misiles y antimisiles
   missileRadius: 8 * RES, // casillas arrasadas alrededor del impacto (bomba atómica)

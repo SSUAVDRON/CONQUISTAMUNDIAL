@@ -104,7 +104,7 @@ export class Game {
     /** Edificios en obras (nuevos o mejorándose). */
     this.sites = [];
     /** Raíles fábrica→estación (ciudad o puerto) y los trenes que circulan por ellos. */
-    this.rails = []; // { key, factory, station, len, nextTrain, train }
+    this.rails = []; // { key, factory, station, len, nextTrain }
     this._railMap = new Map();
     this.trains = []; // { id, rail, pos, dir }
     this._nextTrainId = 1;
@@ -2775,7 +2775,7 @@ export class Game {
    * railLinks). Las vías van en ángulo recto (un tramo en horizontal y otro
    * en vertical, por donde cruzan menos agua) y el alcance se mide en ese
    * recorrido; las que se enganchan a una vía existente siguen su trazado.
-   * Las vías que siguen existiendo conservan su tren; una nueva saca el
+   * Las vías que siguen existiendo conservan sus trenes; una nueva saca el
    * primero enseguida.
    */
   _updateRailNetwork() {
@@ -2801,7 +2801,6 @@ export class Game {
             len: Math.max(1, link.len),
             join: link.join,
             nextTrain: this.ticks + this.rng.int(10, 40),
-            train: null,
           };
         }
         keep.set(key, r);
@@ -2859,13 +2858,19 @@ export class Game {
     return [r.cx + (sx - r.cx) * k + 0.5, r.cy + (sy - r.cy) * k + 0.5, Math.atan2(sy - r.cy, sx - r.cx)];
   }
 
-  /** Salen trenes, avanzan y pagan al llegar a cada extremo (ida a la estación y vuelta). */
+  /**
+   * Salen trenes, avanzan y pagan al llegar a cada extremo (ida a la estación
+   * y vuelta). doc-2.18: la siguiente salida de una vía no espera a que vuelva
+   * el tren (van más despacio, `trainSpeed`); se cuenta como antes, un viaje
+   * de ida y vuelta al paso `trainPace` más la pausa, así que cada vía da los
+   * mismos pagos por minuto.
+   */
   _updateTrains() {
     if (this.ticks % CONFIG.railRefresh === 0) this._updateRailNetwork();
     for (const r of this.rails) {
-      if (r.train || this.ticks < r.nextTrain) continue;
-      r.train = { id: this._nextTrainId++, rail: r, pos: 0, dir: 1 };
-      this.trains.push(r.train);
+      if (this.ticks < r.nextTrain) continue;
+      this.trains.push({ id: this._nextTrainId++, rail: r, pos: 0, dir: 1 });
+      r.nextTrain = this.ticks + 2 * Math.ceil(r.len / CONFIG.trainPace) - 1 + this._trainGap(r);
     }
     if (!this.trains.length) return;
     let done = false;
@@ -2880,15 +2885,13 @@ export class Game {
         t.pos = 0;
         t.done = true;
         done = true;
-        r.train = null;
-        r.nextTrain = this.ticks + this._trainGap(r);
         this._trainArrive(r, r.factory);
       }
     }
     if (done) this.trains = this.trains.filter((t) => !t.done);
   }
 
-  /** Oro de un tren que llega a `at`: para el dueño de la fábrica y una parte para el de la estación. */
+  /** Oro de un tren que llega a `at` (la estación o, a la vuelta, su fábrica): para el dueño de la fábrica. */
   _trainArrive(r, at) {
     const f = r.factory;
     const s = r.station;
@@ -4013,11 +4016,16 @@ export class Game {
     const earned = tradeGold(d, owner.goldMult) * (1 + owner.mods.trade) * (own ? MECH.trade.ownPortShare : 1);
     owner.gold += earned;
     owner.income.trade += earned;
+    // (doc-2.18) El oro se anuncia en el puerto de llegada, como el de trenes y pesqueros
+    const x = this.map.x(dest.tile) + 0.5;
+    const y = this.map.y(dest.tile) + 0.5;
+    this.effects.push({ kind: 'trade', x, y, gold: earned, owner: owner.id, tick: this.ticks });
     const partner = this.players[dest.owner];
     if (partner && partner.alive && partner !== owner) {
       const share = tradeGold(d, partner.goldMult) * (1 + partner.mods.trade);
       partner.gold += share;
       partner.income.trade += share;
+      this.effects.push({ kind: 'trade', x, y, gold: share, owner: partner.id, tick: this.ticks });
       if (partner === this.human) this._noteTrade(share);
     }
     if (owner === this.human) this._noteTrade(earned);

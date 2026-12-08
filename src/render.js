@@ -3157,6 +3157,9 @@ export class Renderer {
     }
     if (!game.trains.length) return;
     const L = clamp(camera.zoom * RES * 1.5, 6, 13);
+    // (doc-2.18) Cada tren va por su derecha: en una vía puede haber uno de
+    // ida y otro de vuelta, y así se cruzan en vez de atravesarse
+    const side = clamp(camera.zoom * RES * 0.2, 0.9, 2.2) * 0.85;
     for (const t of game.trains) {
       const r = t.rail;
       const pos = clamp(t.pos + CONFIG.trainSpeed * t.dir * this._frac, 0, r.len);
@@ -3165,7 +3168,7 @@ export class Renderer {
       if (px < -L * 2 || py < -L * 2 || px > W + L * 2 || py > H + L * 2) continue;
       const ang = a + (t.dir < 0 ? Math.PI : 0);
       const owner = game.players[r.factory.owner];
-      drawTrain(ctx, px, py, ang, L, owner ? pcss(owner) : '#888888', this.dpr);
+      drawTrain(ctx, px - Math.sin(ang) * side, py + Math.cos(ang) * side, ang, L, owner ? pcss(owner) : '#888888', this.dpr);
     }
   }
 
@@ -3766,10 +3769,10 @@ export class Renderer {
       const visible = this._inView(e.x, e.y, 16);
       const shake = fx.shake;
       const flash = fx.flash;
-      if (e.kind === 'fish') {
-        // Pesca: el oro, solo de los tuyos y si se ve
+      if (e.kind === 'fish' || e.kind === 'trade') {
+        // Pesca y mercantes (doc-2.18): el oro, solo el tuyo y si se ve
         const h = game.human;
-        if (h && visible && e.owner === h.id) fx.goldLabel(e.x, e.y - 1.2 * RES, e.gold, { px: 11, merge: 6 * RES });
+        if (h && visible && e.owner === h.id) fx.goldLabel(e.x, e.y - 1.2 * RES, e.gold, { px: e.kind === 'trade' ? 12 : 11, merge: 2 * RES });
         continue;
       }
       if (e.kind === 'lugar') {
@@ -3830,7 +3833,7 @@ export class Renderer {
         const mine = e.owner === h.id;
         // El oro del tren es para el dueño de la fábrica (documento, 04.4)
         if (!mine) continue;
-        fx.goldLabel(e.x, e.y - 1.5 * RES, e.gold, { px: 12, merge: 6 * RES });
+        fx.goldLabel(e.x, e.y - 1.5 * RES, e.gold, { px: 12, merge: 2 * RES });
         continue;
       }
       if (e.kind === 'order') {
