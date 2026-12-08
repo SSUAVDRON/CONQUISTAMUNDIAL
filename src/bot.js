@@ -84,6 +84,8 @@ export class BotBrain {
     this._activateSpots();
     this._maybeBuild(counts, coastal);
     this._useBank(max);
+    // (doc-2.17) Alto el fuego: ni misiles ni ofensivas; lo de arriba (pactar, construir, la reserva) sigue
+    if (g.inCeasefire()) return;
     if (p.active.silo && r.chance((0.2 + this.bombAggression * 0.25) * this.m.missile)) this._fireMissile(counts);
 
     // 0. Defensa activa: si le atacan con fuerza, contraataca con lo justo para
@@ -790,7 +792,7 @@ export class ColonyBrain {
     // tropas (antes esperaba a tener el 30 % de su máximo y a que acabara la anterior)
     const atk = p.attacks.get(0);
     const starving = atk && atk.troops < Math.max(600, p.maxTroops() * 0.03);
-    if ((!atk || starving) && p.troops > 500 && g.hasWildNeighbor(p)) {
+    if (!g.inCeasefire() && (!atk || starving) && p.troops > 500 && g.hasWildNeighbor(p)) {
       g.launchAttack(p, 0, Math.floor(p.troops * this.sendShare));
     }
   }

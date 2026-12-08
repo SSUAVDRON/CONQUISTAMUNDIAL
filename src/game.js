@@ -112,6 +112,7 @@ export class Game {
     /** Capitales en pie (también están en `buildings`) y las que hay que trasladar al final del turno. */
     this.capitals = [];
     this._capitalMoves = [];
+    this._ceasefire = false; // (doc-2.17) ¿el turno en curso (o el siguiente, entre turnos) es de alto el fuego?
     /** Lugares de interés (doc-1.6): { id, kind, tile, x, y } y los que tienen que reaparecer (turnos). */
     this.lugares = [];
     this.lugarAt = new Map();
@@ -2234,6 +2235,7 @@ export class Game {
     const target = targetId ? this.players[targetId] : null;
     if (target && (!target.alive || this.isAllied(p.id, targetId))) return false;
     if (this._truceBlocks(p, target)) return false;
+    if (this._ceasefireBlocks(p)) return false;
     if (deduct) troops = Math.min(troops, Math.floor(p.troops));
     if (!(troops >= 1)) return false; // (también si no es un número)
 
@@ -2968,6 +2970,8 @@ export class Game {
       this._endAttack(atk);
       return;
     }
+    // (doc-2.17) Alto el fuego: el frente no avanza ni acumula presupuesto (las retiradas sí se cumplen, arriba)
+    if (this._ceasefire) return;
     atk.step++;
     const front = atk.inFrontier.size;
     const traced = this.trace && atk.traceId ? { troops: atk.troops, tiles: A.tiles } : null;
@@ -3334,6 +3338,59 @@ export class Game {
 
   inTruce() {
     return this.rules.truceMin > 0 && this.ticks < this.truceUntil();
+  }
+
+  // ---- Parte de guerra (doc-2.17, regla `breaks`). Cada CONFIG.breakEvery
+  // turnos de partida hay una marca. El parón no es de la simulación (al
+  // llegar a la marca nadie la hace avanzar durante CONFIG.breakHoldMs: lo
+  // hacen el bucle en solitario y el anfitrión en línea); lo que sí es suyo es
+  // el alto el fuego de los CONFIG.breakTruce turnos que siguen: ni ataques,
+  // ni desembarcos, ni misiles nuevos, y los frentes, barcos y buques no se
+  // mueven. Se construye, se mejora y se pacta como siempre.
+
+  /** ¿El turno `t` es de alto el fuego? */
+  _ceasefireAt(t) {
+    if (!this.rules.breaks) return false;
+    const since = t - CONFIG.spawnTicks;
+    if (since <= CONFIG.breakEvery) return false;
+    const into = since % CONFIG.breakEvery;
+    return into >= 1 && into <= CONFIG.breakTruce;
+  }
+
+  /** ¿Hay alto el fuego? (dentro de un turno, en ese turno; entre turnos, en el siguiente: el de las órdenes que se den ahora) */
+  inCeasefire() {
+    return this._ceasefire;
+  }
+
+  /** Turnos de alto el fuego que quedan, contando el siguiente (0 si no lo hay). */
+  ceasefireLeft() {
+    if (!this._ceasefire) return 0;
+    return CONFIG.breakTruce - ((this.ticks - CONFIG.spawnTicks) % CONFIG.breakEvery);
+  }
+
+  /** Marcas del parte de guerra ya alcanzadas (0 antes de la primera). */
+  breakCount() {
+    if (!this.rules.breaks) return 0;
+    return Math.max(0, Math.floor((this.ticks - CONFIG.spawnTicks) / CONFIG.breakEvery));
+  }
+
+  /** El turno de la próxima marca (Infinity sin la regla). */
+  nextBreakTick() {
+    return this.rules.breaks ? CONFIG.spawnTicks + (this.breakCount() + 1) * CONFIG.breakEvery : Infinity;
+  }
+
+  /** ¿La simulación está parada justo en una marca (su turno, ya jugado entero)? */
+  atBreak() {
+    if (!this.rules.breaks || this.phase !== 'playing' || this._midTick) return false;
+    const since = this.ticks - CONFIG.spawnTicks;
+    return since > 0 && since % CONFIG.breakEvery === 0;
+  }
+
+  /** ¿El alto el fuego impide a `p` atacar ahora? (se lo dice al jugador) */
+  _ceasefireBlocks(p) {
+    if (!this._ceasefire) return false;
+    this._notify(p, `🕊 Alto el fuego: nadie puede atacar (quedan ${Math.ceil(this.ceasefireLeft() / 10)} s). Aprovecha para construir y pactar`, 'warn');
+    return true;
   }
 
   /** ¿La tregua impide que `p` ataque a `target`? (las colonias y la tierra libre, siempre se pueden) */
@@ -4087,6 +4144,7 @@ export class Game {
   _canLaunchMissile(p, tile, kind = 'missile') {
     const map = this.map;
     if (this.inTruce()) return { ok: false, reason: `Tregua: aún no se pueden lanzar misiles (quedan ${Math.ceil((this.truceUntil() - this.ticks) / 10)} s)` };
+    if (this._ceasefire) return { ok: false, reason: `Alto el fuego: no se pueden lanzar misiles (quedan ${Math.ceil(this.ceasefireLeft() / 10)} s)` };
     if (!p.active.silo) return { ok: false, reason: p.buildings.silo ? 'Tu silo aún está en obras' : 'Necesitas un silo para lanzar misiles' };
     if (tile < 0 || tile >= map.size || !map.isLand(tile)) return { ok: false, reason: 'Apunta a territorio enemigo' };
     const o = this.owner[tile];
@@ -4849,6 +4907,7 @@ export class Game {
       return false;
     }
     if (tile >= 0 && tile < this.map.size && this._truceBlocks(p, this.players[this.owner[tile]])) return false;
+    if (this._ceasefireBlocks(p)) return false;
     if (p.boatCount >= p.maxBoats()) {
       this._notify(p, `Ya tienes ${p.maxBoats()} barcos en el mar`, 'warn');
       return false;
@@ -5147,6 +5206,7 @@ export class Game {
   _tickStart() {
     if (this.phase === 'ended') return false;
     this.ticks++;
+    this._ceasefire = this.phase === 'playing' && this._ceasefireAt(this.ticks);
     this._applyIntents();
 
     if (this.phase === 'spawn') {
@@ -5211,9 +5271,11 @@ export class Game {
     this.attacks = this.attacks.filter((a) => !a.done);
 
     this._updateSites();
-    this._updateBoats();
+    // (doc-2.17) Con alto el fuego, los desembarcos y los buques esperan donde
+    // están; los misiles que ya volaban, caen
+    if (!this._ceasefire) this._updateBoats();
     this._updateMerchants();
-    this._updateWarships();
+    if (!this._ceasefire) this._updateWarships();
     this._updateMissiles();
     this._updateTrains();
     if (this.effects.length && this.effects[0].tick < this.ticks - 30) {
@@ -5252,6 +5314,13 @@ export class Game {
     this._checkVictory();
     this._flushBuildingNews();
     if (this.trace) this.trace.onTick(this);
+    // (doc-2.17) Entre turnos, lo que valga para el siguiente: las órdenes que se den ahora se aplican en él
+    const cease = this.phase === 'playing' && this._ceasefireAt(this.ticks + 1);
+    if (cease !== this._ceasefire) {
+      this._ceasefire = cease;
+      // (el principio lo anuncia la interfaz al acabar el parón: aquí todavía no ha empezado para quien mira)
+      if (!cease) this._emit('⚔ Fin del alto el fuego: vuelve la guerra', 'warn', { sfx: 'guerra' });
+    }
   }
 
   _beginPlaying() {
@@ -5533,6 +5602,12 @@ export class Game {
         p.incomeHist.push(this._totalIncome(p));
         if (p.incomeHist.length > 7) p.incomeHist.shift();
       }
+    }
+    // (doc-2.17) Con alto el fuego nadie puede impedirlo: las cuentas atrás de
+    // victoria (dominio, capitales, economía) esperan a que vuelva la guerra
+    if (this._ceasefire) {
+      if (this.dominion) this.dominion.since++;
+      for (const [id, since] of this.goalHolders) this.goalHolders.set(id, since + 1);
     }
     if (this._checkAltVictory()) return;
     // Supervivencia: al acabar el tiempo gana la mejor puntuación entre los vivos

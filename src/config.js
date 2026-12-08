@@ -219,6 +219,14 @@ export const CONFIG = {
   emojiTicks: 40, // cuánto dura una burbuja de emoji
   emojiCooldownTicks: 20,
 
+  // Parte de guerra (doc-2.17, regla `breaks`): cada `breakEvery` turnos de
+  // partida hay un parón de `breakHoldMs` de reloj (la simulación no avanza:
+  // lo marca el bucle en solitario y el anfitrión en línea) y, al reanudar,
+  // un alto el fuego de `breakTruce` turnos
+  breakEvery: 3000, // 5 min
+  breakTruce: 300, // 30 s
+  breakHoldMs: 30000, // 30 s
+
   // Bots
   botThinkMin: 5,
   botThinkMax: 16,
@@ -249,6 +257,7 @@ export const DEFAULT_RULES = {
   taxes: true, // doc-1.6: el territorio produce oro
   aiProfiles: true, // doc-2.15: cada nación de la IA tiene su carácter (src/ia-perfiles.js); apagado en competitivo
   disputes: true, // doc-2.16: puntos estratégicos que entran en disputa por rondas (src/estrategia.js, DISPUTA); apagado en competitivo
+  breaks: true, // doc-2.17: parte de guerra cada 5 min (parón de 30 s y alto el fuego de otros 30; CONFIG.breakEvery); apagado en competitivo
 };
 /** Perfiles de reglas (ver PROFILES en src/mecanicas.js). Sin perfil = 'trinchera' (valor histórico). */
 export const PROFILE_IDS = ['clasico', 'trinchera'];
@@ -310,6 +319,7 @@ export function cleanRules(raw) {
     taxes: r.taxes !== false,
     aiProfiles: r.aiProfiles !== false,
     disputes: r.disputes !== false,
+    breaks: r.breaks !== false,
   };
 }
 

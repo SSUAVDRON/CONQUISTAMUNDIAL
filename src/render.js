@@ -1835,33 +1835,47 @@ export class Renderer {
     this._wakeK = Math.min(1, 24 / Math.max(1, this._wakeN || 0));
     this._wakeN = 0;
     ctx.imageSmoothingEnabled = true;
+    // En el parte de guerra (mundo entero, src/parte-ui.js) el mapa va limpio:
+    // solo el territorio, sin edificios, rutas, barcos, avisos ni nombres, que a
+    // esa escala son ruido (las marcas del parte dicen quién es quién; los
+    // nombres se siguen colocando: de ahí sale dónde va cada marca). La partida
+    // está parada: no se pierde nada.
+    const clean = !!this.reportView;
     this.fx.drawDecals(ctx, camera);
-    this._drawRails();
-    this._drawFortRings();
-    this._drawBuildings(now);
-    this._drawCapitals(now);
+    if (!clean) {
+      this._drawRails();
+      this._drawFortRings();
+      this._drawBuildings(now);
+      this._drawCapitals(now);
+    }
     this._actHits = null;
-    this._drawPoints(now);
-    this._drawLugares(now);
+    if (!clean) {
+      this._drawPoints(now);
+      this._drawLugares(now);
+    }
     this._gen++;
     this._trackEffects();
-    this._drawMerchants();
-    this._drawBoats();
-    this._drawWarships(now);
-    this.fx.draw(ctx, camera);
-    this._drawMissiles(now);
-    this._drawInterceptors(now);
+    if (!clean) {
+      this._drawMerchants();
+      this._drawBoats();
+      this._drawWarships(now);
+      this.fx.draw(ctx, camera);
+      this._drawMissiles(now);
+      this._drawInterceptors(now);
+    }
     this._drawVignette();
     if (this.fx.flash > 0.01 && this.anim && this.options.shake !== false) {
       // Destello blanco de toda la pantalla tras una explosión cercana
       ctx.fillStyle = `rgba(255, 244, 220, ${this.fx.flash * 0.45})`;
       ctx.fillRect(-20, -20, camera.viewW + 40, camera.viewH + 40);
     }
-    this._drawLabels();
+    if (!clean) this._drawLabels();
     this._drawYouMarker(now);
-    this._drawAttackArrows(now);
-    this._drawAttackBadges();
-    this._drawEmojis();
+    if (!clean) {
+      this._drawAttackArrows(now);
+      this._drawAttackBadges();
+      this._drawEmojis();
+    }
     if (game.phase === 'spawn' && overlay.spawn) this._drawSpawnZone(overlay.spawn);
     if (game.phase === 'spawn') this._drawSpawnMarker(now);
     if (game.phase === 'spawn') this._drawRivalSpawns(now, overlay.safe);
@@ -5045,7 +5059,8 @@ export class Renderer {
   _drawYouMarker(now) {
     const { ctx, game, camera } = this;
     const human = game.human;
-    if (!human || !human.alive || !human.spawned || this.options.pointer === false) return;
+    // (con el parte de guerra en pantalla, tu marca la pone él: ver parte-ui.js)
+    if (!human || !human.alive || !human.spawned || this.options.pointer === false || this.reportView) return;
     const L = this.labelById.get(human.id);
     if (!L) return;
     const [sx, wy] = camera.worldToScreen(L.x, L.y);

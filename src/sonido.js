@@ -41,7 +41,7 @@ const MAX_SAME = { hover: 1, click: 2, tick: 2, cuenta: 2, boom: 4, boomGrande: 
 /** Importancia: 3, fanfarrias y avisos; 2, la interfaz; 1 (el resto), la batalla de fondo. */
 const PRIO = {
   victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
-  portonCierra: 3, portonCerrojo: 3, portonAbre: 3,
+  portonCierra: 3, portonCerrojo: 3, portonAbre: 3, parte: 3, tregua: 3, guerra: 3,
   alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, cofreRaro: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
   click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
   tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2, cofreCae: 2, cofreCarga: 2,
@@ -1070,6 +1070,33 @@ export const SFX = {
     [0, 0.07, 0.14].forEach((d, i) => s._noiseBurst(t + d, 'bandpass', 3000 - i * 400, 2500, 0.03, 0.2 * v, { q: 4 }));
     s._tone(t + 0.2, 'sine', 180, 70, 0.35, 0.3 * v);
     s._noiseBurst(t + 0.2, 'lowpass', 1200, 200, 0.3, 0.2 * v);
+  },
+
+  // ---- parte de guerra (parón de 30 s cada 5 min de partida: src/parte-ui.js)
+  // Entra el parte: el mapa que se aleja (un soplo), redoble corto de caja,
+  // golpe y una llamada de cuernos que queda en el aire
+  parte: (s, t, v) => {
+    s._noiseBurst(t, 'bandpass', 520, 2300, 0.4, 0.07 * v, { q: 0.9, attack: 0.12 });
+    for (let i = 0; i < 6; i++) s.ins.drum(s.sfxBus, t + i * 0.055, 'caja', (0.1 + i * 0.045) * v);
+    s.ins.drum(s.sfxBus, t + 0.36, 'grande', 0.6 * v);
+    s.ins.horn(s.sfxBus, t + 0.38, midi('D4'), 0.26, 0.11 * v, { rev: 0.5 });
+    s.ins.horn(s.sfxBus, t + 0.62, midi('G4'), 0.95, 0.11 * v, { rev: 0.55 });
+    s.ins.choir(s.sfxBus, t + 0.62, [midi('G3'), midi('D4')], 1.6, 0.08 * v, { attack: 0.3, rev: 0.6 });
+  },
+  // Alto el fuego: dos campanas suaves, un coro que se abre y un cuerno lejano (calma)
+  tregua: (s, t, v) => {
+    s.ins.bell(s.sfxBus, t, midi('A4'), 0.16 * v, { rev: 0.7, dur: 2.2 });
+    s.ins.bell(s.sfxBus, t + 0.32, midi('E5'), 0.13 * v, { rev: 0.7, dur: 2.6 });
+    s.ins.choir(s.sfxBus, t + 0.1, [midi('A3'), midi('E4')], 2.2, 0.09 * v, { attack: 0.6, rev: 0.7 });
+    s.ins.softHorn(s.sfxBus, t + 0.55, midi('A4'), 1.2, 0.07 * v, { rev: 0.7 });
+  },
+  // Vuelve la guerra: dos golpes de tambor, acero y la llamada de cuernos
+  guerra: (s, t, v) => {
+    s.ins.drum(s.sfxBus, t, 'grande', 0.8 * v);
+    s.ins.drum(s.sfxBus, t + 0.16, 'grande', 0.9 * v);
+    s.ins.clash(s.sfxBus, t + 0.18, 0.38 * v, { rev: 0.4 });
+    s.ins.horn(s.sfxBus, t + 0.2, midi('D4'), 0.9, 0.14 * v, { rev: 0.5 });
+    s.ins.horn(s.sfxBus, t + 0.2, midi('A4'), 0.9, 0.11 * v, { rev: 0.5 });
   },
 
   // ---- batalla

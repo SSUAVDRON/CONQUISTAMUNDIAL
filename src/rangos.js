@@ -55,7 +55,7 @@ export const RANKED_ROOM = { mapSize: 'mundo', bots: 40, profile: 'clasico', dif
  * caracteres (doc-2.15), para que los resultados de una temporada se puedan
  * comparar entre sí. Cambiarlo es una decisión de diseño, no un ajuste.
  */
-export const RANKED_FIXED_RULES = Object.freeze({ aiProfiles: false, disputes: false });
+export const RANKED_FIXED_RULES = Object.freeze({ aiProfiles: false, disputes: false, breaks: false });
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

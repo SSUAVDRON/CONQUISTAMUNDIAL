@@ -767,6 +767,7 @@ function rulesEditor(prefix, rules, onChange, ctx) {
         toggle('Fábricas y trenes', 'factories'),
         toggle('Caracteres de la IA', 'aiProfiles'),
         toggle('Puntos en disputa', 'disputes'),
+        toggle('Parte de guerra cada 5 min (parón y alto el fuego)', 'breaks'),
       ),
     ),
   );

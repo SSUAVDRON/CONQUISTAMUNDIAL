@@ -11,6 +11,71 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Parte de guerra: parón de 30 s cada 5 minutos y 30 s de alto el fuego (8-dic-2026).**
+Cada 5 minutos de partida el mundo se para medio minuto y te enseña cómo vas;
+al volver, otro medio minuto en el que nadie puede atacar. Cambia la
+simulación: `MECH_VERSION` pasa a `doc-2.17` (quien tenga una versión anterior
+no puede compartir sala con esta).
+
+- **La regla** (`breaks`, «Parte de guerra cada 5 min» en Crear partida →
+  reglas). Encendida en la partida rápida, las personalizadas, las salas y el
+  reto diario; **apagada en Competitivo** (regla fija) y en la primera partida
+  guiada. Los tiempos están en `src/config.js`: `breakEvery` (3000 turnos,
+  5 min), `breakHoldMs` (30 s de reloj) y `breakTruce` (300 turnos, 30 s).
+- **El parón** (`BreakHold`, `src/parte.js`). Al llegar a la marca la
+  simulación no avanza durante 30 s de reloj: no gasta turnos, así que el
+  tiempo de partida, el límite de tiempo y las cuentas atrás no corren. En
+  solitario se puede acabar antes con «Continuar» (o Intro); un jugador ya
+  eliminado que solo mira no tiene parón. **En línea** el parón es común: lo
+  marca el anfitrión, nadie puede saltárselo y los invitados no enseñan
+  «Esperando al anfitrión…» mientras dura. Una partida de 30 min dura unos
+  2,5 min más de reloj.
+- **La pantalla del parte** (`src/parte-ui.js`, `#parte`). La cámara se aleja
+  hasta que cabe el mundo entero y el mapa se queda limpio: solo territorios
+  (sin edificios, barcos ni nombres), con marcas para ti, tus vecinos
+  peligrosos (numerados y con el color de la lista), el podio y tus aliados, y
+  una leyenda. Alrededor:
+  - **Titular**: «Vas bien», «Atento» o «Peligro», con el motivo en una frase
+    (te atacan, eres el líder, tropas al máximo, una presa a tu alcance…).
+  - **Clasificación general**: las primeras naciones y siempre tu fila, con
+    territorio, tropas y lo que ha subido o bajado cada una desde el parte
+    anterior; debajo, **a qué se juega** (dominar un %, capitales, oro por
+    minuto o puntos) con una barra del líder y tu marca.
+  - **Vecinos peligrosos**: hasta cuatro, ordenados por peligro (te está
+    atacando, es más fuerte, es un traidor…), cada uno con su puesto en el
+    mundo, hacia dónde queda, cuánta frontera compartís y una barra «tú contra
+    ellos». Un vecino claramente más débil y sin pacto sale como **Presa**.
+  - **Tu situación**: puesto, territorio, tropas (y si están al máximo), oro e
+    ingresos, frentes abiertos, aliados, edificios y conquistas, con la
+    gráfica de tu territorio durante la partida.
+  - Al pasar el ratón (o tocar) una fila, esa nación se señala en el mapa.
+  Diseñada para ordenador (tres columnas alrededor del mundo), tableta,
+  móvil en vertical (versión compacta, sin desplazar) y móvil apaisado. Con
+  «Reducir animaciones» todo aparece a la vez.
+- **El alto el fuego** (`inCeasefire()`, `src/game.js`). Los 30 s siguientes
+  no sale ningún ataque: ni contra naciones, ni a tierra libre, ni
+  desembarcos, ni misiles (los que ya volaban caen; las retiradas se
+  resuelven; los buques esperan). Sí se puede **construir, mejorar, mover el
+  ayuntamiento y hacer diplomacia** (alianzas y envíos), y la
+  economía sigue. Las cuentas atrás de victoria esperan a que acabe. Lo avisa
+  una franja arriba con los segundos que quedan y un borde azul que respira
+  en la pantalla; un intento de atacar contesta «🕊 Alto el fuego: nadie
+  puede atacar (quedan N s). Aprovecha para construir y pactar». Los bots
+  respetan la misma regla (no reciben diplomacia de más).
+- **Sonido** (`src/sonido.js`, sintetizado, sin ficheros): al abrirse el
+  parte, un soplo (el mapa que se aleja), redoble corto de caja, golpe y una
+  llamada de cuernos; al empezar el alto el fuego, dos campanas suaves, un
+  coro y un cuerno lejano; al volver la guerra, dos golpes de tambor, acero y
+  los cuernos.
+- Pruebas: `tests/parte.test.js` (13: las marcas, el alto el fuego y lo que
+  deja y no deja hacer, que la regla apagada no cambia nada, los datos del
+  parte —clasificación, vecinos, presas, situación y objetivo— sin tocar la
+  partida, y que la pantalla tiene todos sus elementos y deja el mapa limpio)
+  y `tests/parte-red.test.js` (2: anfitrión e invitado paran en el mismo
+  turno y siguen con el mismo estado). Además, en el navegador: el parte a
+  360, 393, 820, 851×360, 1280, 1440 y 1920 px, el segundo parte (con sus
+  subidas y bajadas) y una sala en línea con dos pestañas.
+
 **Repaso visual, fronteras suaves de cerca y rendimiento medido (6-dic-2026).**
 Después de Competitivo (C1–C5): un barrido de todas las pantallas buscando
 fallos, una mejora del mapa de cerca y una medición a fondo. Solo dibujo,
@@ -3421,6 +3486,8 @@ CONQUISTAMUNDIAL/
 │   ├── movimiento.js   Transiciones de la interfaz: mostrar/ocultar, diálogos, cifras que suben, barras, teclado en pestañas, onda al pulsar
 │   ├── ratos.js        Trabajo de fondo a trocitos: lo que el menú adelanta (Progreso, Tienda, la colección) en ratos libres y sin estorbar
 │   ├── guia.js         Guía del juego (diálogo con pestañas)
+│   ├── parte.js        Parte de guerra: reloj del parón (BreakHold) y los datos del parte (clasificación, vecinos, situación, objetivo)
+│   ├── parte-ui.js     Pantalla del parte de guerra y aviso del alto el fuego
 │   ├── resumen.js      Grabación de la partida (muestras, momentos, fotos del mapa), puesto final y gráficas
 │   ├── fin.js          Pantalla de fin: resumen, gráficas, momentos clave, repetición y compartir
 │   ├── repeticion-ui.js Reproductor de la repetición (pantalla final y ficha del historial) y «compartir como vídeo»

@@ -20,6 +20,8 @@ export class Input {
     this.dragging = false;
     this.pinchDist = 0;
     this.keys = new Set();
+    /** Entrada bloqueada (parte de guerra en pantalla): ni teclas ni desplazamiento. */
+    this.locked = false;
 
     canvas.addEventListener('pointerdown', (e) => this._down(e));
     canvas.addEventListener('pointermove', (e) => this._move(e));
@@ -215,6 +217,8 @@ export class Input {
       this.keys.delete(e.code);
       return;
     }
+    // Con el parte de guerra en pantalla, el teclado no mueve el mapa ni da órdenes
+    if (this.locked) return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
     // Los atajos del navegador (Ctrl+C, Ctrl+D, Alt+←, ⌘+1…) no son órdenes del juego
@@ -241,6 +245,7 @@ export class Input {
 
   /** Desplazamiento continuo con WASD / flechas; se llama cada frame. */
   update(dt) {
+    if (this.locked) return;
     const speed = 0.8 * dt * (this.panSpeed || 1); // ajuste «Velocidad de la cámara»
     let dx = 0;
     let dy = 0;

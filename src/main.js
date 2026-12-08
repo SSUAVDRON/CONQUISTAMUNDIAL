@@ -50,6 +50,8 @@ import { installGlobalHandlers, reportError, setErrorContext, setErrorNotifier }
 import { abrirGuia } from './guia.js';
 import { Grabador, compactCurve, placement, withdrawPlace } from './resumen.js';
 import { Ladder, rankRow } from './ladder.js';
+import { BreakHold } from './parte.js';
+import { WarReport } from './parte-ui.js';
 import { MatchRegistry, noteValidation, openValidations, reportData, reportRules } from './partidas.js';
 import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js';
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
@@ -68,6 +70,9 @@ import { PantallaActiva } from './pantalla-activa.js';
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
+// Parte de guerra (regla `breaks`): el reloj del parón en solitario y su pantalla (se crea con la entrada del mapa)
+const breakHold = new BreakHold();
+let parte = null;
 const ui = new UI();
 const profile = loadProfile();
 // Tu estandarte, pintado ya (los demás, en ratos libres al verlos)
@@ -410,6 +415,7 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
  */
 function backToMenu({ background = false } = {}) {
   state.holdSim = false;
+  parte?.reset();
   // Salir a mitad de partida cuenta como abandono (si ya terminó, no hace nada)
   telemetry.finish(state.game && !state.demo && state.game.phase === 'playing' ? 'abandono' : null);
   if (!background) {
@@ -502,6 +508,7 @@ function enterGame(game) {
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
   state.holdSim = false;
   state.acc = 0;
+  parte?.reset();
   // La partida tiene su entrada en el historial: el botón atrás abre su menú en vez de sacarte
   home.pushLayer('partida');
   // Resumen de partida: graba cómo va (sin tocar la simulación)
@@ -707,7 +714,7 @@ function soloPresentation(game, opts) {
  * (objetivos.js, GUIDED_ORDER) y un mensaje corto en cada paso.
  */
 function startGuided() {
-  startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30, disputes: false } });
+  startGame({ guided: true, title: 'Tu primera partida', mapSize: 'mediterraneo', bots: 14, difficulty: 'facil', seed: '', rules: { ...DEFAULT_RULES, profile: 'clasico', colonies: 30, disputes: false, breaks: false } });
 }
 
 /** Al empezar la guiada: qué hacer ahora mismo (el resto, en la tarjeta de objetivos). */
@@ -3495,7 +3502,8 @@ const input = new Input(canvas, camera, {
     const g = state.game;
     const h = state.human;
     const o = g.owner[tile];
-    if (g.phase === 'playing' && o !== h.id && !(o && h.allies.has(o))) {
+    // (doc-2.17) En el alto el fuego no hay previsión: la orden no sale y el juego ya lo avisa
+    if (g.phase === 'playing' && !g.inCeasefire() && o !== h.id && !(o && h.allies.has(o))) {
       // El mismo envío que muestra el panel (mismo turno, misma cifra)
       const troops = ui.nextSend(h);
       if (troops >= 1) {
@@ -3518,6 +3526,8 @@ const input = new Input(canvas, camera, {
     if (tile < 0 || !game.map.isLand(tile)) return false;
     const o = game.owner[tile];
     if (o === human.id || (o && human.allies.has(o))) return false;
+    // (doc-2.17) En el alto el fuego no se repite: el primer clic ya recibió el aviso
+    if (game.inCeasefire()) return false;
     humanIntent({ type: 'action', tile, ratio: state.ratio });
     return true;
   },
@@ -3559,6 +3569,8 @@ const input = new Input(canvas, camera, {
   onRatioStep: (d) => setRatio(state.ratio + d),
   onCenter: centerOnHuman,
 });
+
+parte = new WarReport({ camera, sound, input, renderer: () => state.renderer });
 
 // Intro confirma el lote propuesto (lo mismo que su botón «Confirmar»)
 window.addEventListener('keydown', (e) => {
@@ -3783,6 +3795,33 @@ function wakeLoop() {
 }
 
 /**
+ * (en solitario) ¿Toca esperar por el parte de guerra? Con tu nación en pie y
+ * sin la pantalla final delante: de espectador, la partida no se para.
+ */
+function soloBreak(game, now) {
+  if (state.demo || state.holdSim || !state.human?.alive || !finBox.hidden) return false;
+  return breakHold.holding(game, now);
+}
+
+/**
+ * Parte de guerra (regla `breaks`): con la partida parada en una marca se
+ * enseña el parte; cuando sigue, se cierra y arriba queda el aviso del alto
+ * el fuego. En solitario el parón lo lleva `breakHold`; en línea lo marca el
+ * anfitrión, que deja de dar turnos (multiplayer.js).
+ */
+function frameBreak(now, game) {
+  if (!parte) return;
+  const human = state.human;
+  const on = !!game && !state.demo && !!human && game.phase === 'playing' && finBox.hidden;
+  const left = !on ? 0 : state.net ? state.net.breakLeft() : breakHold.left(game, now);
+  if (left > 0 && !parte.isOpen) {
+    parte.open(game, human, { leftMs: left, onSkip: state.net ? null : () => breakHold.skip(game), rec: state.rec });
+  } else if (left <= 0 && parte.isOpen) parte.close();
+  if (parte.isOpen) parte.tick(now, left);
+  parte.truce(on && !parte.isOpen && game.inCeasefire() ? game.ceasefireLeft() : 0);
+}
+
+/**
  * Un fotograma. El siguiente se pide lo primero y cada parte va por separado:
  * si algo falla (simulación, dibujo, minimapa o paneles), se registra (ver
  * errores.js) y la partida sigue; antes, un solo fallo la dejaba congelada.
@@ -3812,6 +3851,9 @@ function frame(now) {
       const simK0 = game.ticks;
       if (state.net) {
         state.net.update();
+      } else if (soloBreak(game, now)) {
+        // Parte de guerra: la partida espera 30 s de reloj en la marca (ver frameBreak)
+        state.acc = 0;
       } else if (state.speed > 0 && !state.holdSim) {
         state.acc += dt * state.speed;
         // El turno se reparte entre fotogramas (tickPart, mismo resultado):
@@ -3822,7 +3864,8 @@ function frame(now) {
         const deadline = performance.now() + (state.acc >= 2 * TICK_MS ? SIM_SLICE_BEHIND_MS : SIM_SLICE_MS);
         let steps = 0;
         if (game.midTick && game.tickPart(deadline)) steps++;
-        while (!game.midTick && state.acc >= TICK_MS && steps < MAX_TICKS_PER_FRAME && performance.now() < deadline) {
+        // (al llegar a una marca del parte de guerra se deja de dar turnos)
+        while (!game.midTick && state.acc >= TICK_MS && steps < MAX_TICKS_PER_FRAME && performance.now() < deadline && !soloBreak(game, now)) {
           state.acc -= TICK_MS;
           if (game.tickPart(deadline)) steps++;
         }
@@ -3839,6 +3882,11 @@ function frame(now) {
     }
   } catch (err) {
     reportError(err, 'simulación');
+  }
+  try {
+    frameBreak(now, game);
+  } catch (err) {
+    reportError(err, 'parte de guerra');
   }
   try {
     frameWorld(now, dt, game);

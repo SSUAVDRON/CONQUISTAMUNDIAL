@@ -7,7 +7,7 @@ import { PROFILES } from './mecanicas.js';
 
 const DIFFICULTY_NAMES = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imposible: 'Imposible' };
 const VICTORY_NAMES = { dominio: 'Dominación', capitales: 'Capitales', economia: 'Economía', supervivencia: 'Supervivencia' };
-const TOGGLES = { missiles: 'misiles', warships: 'buques de guerra', alliances: 'alianzas', boats: 'desembarcos', factories: 'fábricas y trenes', aiProfiles: 'caracteres de la IA', disputes: 'puntos en disputa' };
+const TOGGLES = { missiles: 'misiles', warships: 'buques de guerra', alliances: 'alianzas', boats: 'desembarcos', factories: 'fábricas y trenes', aiProfiles: 'caracteres de la IA', disputes: 'puntos en disputa', breaks: 'partes de guerra' };
 const pct = (v) => `${Math.round(v * 100)} %`;
 const mult = (v) => `×${String(v).replace('.', ',')}`;
 const mins = (v, none) => (v ? `${v} min` : none);

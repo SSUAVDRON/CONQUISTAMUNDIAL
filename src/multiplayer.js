@@ -10,6 +10,7 @@ import { BUILDINGS, BUILDING_KINDS, CONFIG, MAP_IDS, TICK_MS, cleanFlag, cleanRu
 import { BATCH_MAX, batchable } from './lote.js';
 import { MECH, PROFILES, rulesetId } from './mecanicas.js';
 import { selfPeer } from './net.js';
+import { BreakHold } from './parte.js';
 import { cleanSkins } from './skins.js';
 
 /**
@@ -156,6 +157,9 @@ const HISTORY_MAX = 40000;
 const MAX_RUN = 5000;
 const MAX_AHEAD = 40000;
 const NO_INTENTS = Object.freeze([]);
+// Parte de guerra: pasado el parón, lo que se espera al anfitrión antes de
+// darlo por callado (pedir reenvíos, avisar de que se le espera)
+const BREAK_MARGIN_MS = 3000;
 
 /**
  * Reloj de 100 ms para el anfitrión. En una pestaña en segundo plano el
@@ -1230,6 +1234,8 @@ export class NetSync {
      */
     this.reentry = !!reentry;
     this._caught = !reentry;
+    // Parte de guerra (doc-2.17): el parón de 30 s de cada marca (ver update)
+    this.breakHold = new BreakHold();
     this._tells = 0;
     /** Espero a que el siguiente tome el relevo desde este instante (0: no espero a nadie). */
     this.expecting = 0;
@@ -2085,6 +2091,35 @@ export class NetSync {
     return this._guestStep(intents, deadline);
   }
 
+  /**
+   * (invitado) ¿Estoy en la marca del parte de guerra, sin más turnos que
+   * jugar, y dentro del parón (más un margen)? Apunta cuándo llegué: si me
+   * toca tomar el relevo a mitad, sigo el mismo parón en vez de empezar otro.
+   */
+  _guestBreak(now) {
+    const g = this.game;
+    if (!g.atBreak() || this.turns.has(g.ticks + 1) || this.hostTop > g.ticks) return false;
+    const h = this.breakHold;
+    h.holding(g, now);
+    return h.tick === g.ticks && now - h.at < h.holdMs + BREAK_MARGIN_MS;
+  }
+
+  /**
+   * Milisegundos que quedan del parón del parte de guerra visto desde aquí
+   * (0 si no se está en uno): lo usa la pantalla del parte. Poniéndose al día
+   * (reentrada, relevo o turnos atrasados) se pasa por las marcas sin parar.
+   */
+  breakLeft() {
+    const g = this.game;
+    if (g.phase !== 'playing' || this.hostGone || this.dropped || this.recovering || this.takeover) return 0;
+    const now = this.now();
+    const h = this.breakHold;
+    if (this.isHost) return h.left(g, now);
+    if (!this._guestBreak(now)) return 0;
+    // (pasados los 30 s míos, hasta que llegue el turno del anfitrión: «0»)
+    return Math.max(1, h.holdMs - (now - h.at));
+  }
+
   /** Llamar en cada frame: avanza la simulación al ritmo que toque. */
   update() {
     if (this.game.phase === 'ended' || this.hostGone) return;
@@ -2116,6 +2151,15 @@ export class NetSync {
         return;
       }
       if (this.status === OFFLINE_NOTE || this.status === ALONE_NOTE) this.status = '';
+      // Parte de guerra (doc-2.17): en la marca, el anfitrión deja de dar
+      // turnos 30 s de reloj. Lo jugado hasta ella sale ya, para que todos
+      // lleguen a la marca; los invitados, sin turno siguiente, esperan
+      if (this.breakHold.holding(this.game, now)) {
+        this.last = now;
+        this.acc = 0;
+        this._flush();
+        return;
+      }
       this.acc += Math.min(1000, now - this.last);
       this.last = now;
       const deadline = this._deadline(this.acc >= 2 * TICK_MS ? this.slice?.behindMs : this.slice?.ms);
@@ -2124,11 +2168,13 @@ export class NetSync {
       if (!this._finishPartial(deadline)) return;
       let steps = 0;
       // (sin turno a medias, al menos se empieza uno aunque el plazo sea mínimo)
-      while (this.acc >= TICK_MS && steps < 10 && (performance.now() < deadline || (!steps && !hadPartial))) {
+      while (this.acc >= TICK_MS && steps < 10 && !this.breakHold.holding(this.game, now) && (performance.now() < deadline || (!steps && !hadPartial))) {
         this.acc -= TICK_MS;
         steps++;
         if (!this._hostStep(deadline)) break;
       }
+      // Al llegar a la marca del parte, el turno sale sin esperar a llenar el mensaje
+      if (this.game.atBreak()) this._flush();
       return;
     }
     // Relevo: mientras llegan las respuestas se juega lo que ya se tenga, y se
@@ -2207,6 +2253,9 @@ export class NetSync {
     this.playLast = now;
     // Un turno a medias también es avanzar (no hay que pedir nada ni avisar de espera)
     const progressed = steps > 0 || hadPartial;
+    // Parte de guerra: en la marca y sin más turnos, es el parón (el anfitrión
+    // no da turnos 30 s): ni se piden reenvíos ni se dice que se le espera
+    if (!progressed && this._guestBreak(now)) this.lastAdvance = now;
     if (progressed) {
       this.lastAdvance = now;
       // (mientras se recuperan muchos turnos se sigue viendo «Sincronizando partida…»)
