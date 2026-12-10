@@ -11,6 +11,53 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Cofres, tienda y aspectos con mejor diseño (10-dic-2026).** Solo cambia
+cómo se ve: ni la simulación (`MECH_VERSION` sigue en `doc-2.18`) ni los
+precios, las probabilidades o lo que se gana.
+
+- **Buques, lanchas y misiles redibujados** (`src/barcos.js`, `src/fx.js`),
+  en la partida y en los menús. El buque tiene casco con volumen (luz por
+  babor, sombra por estribor), la cubierta del color de su dueño, puente con
+  ventanal y chimenea, dos torres dobles (la de popa mira atrás en reposo) y,
+  navegando, el bigote de espuma de la proa; la lancha, amura achaflanada,
+  rampa con nervios y los cascos de la tropa; el misil, tobera, aletas en
+  flecha, juntas y brillo de cilindro. El detalle se añade solo cuando el
+  dibujo es lo bastante grande para verse (de lejos cuesta lo mismo que antes).
+- **Cada aspecto de barcos deja su marca en el casco, no solo otro color**
+  (`skinDetail`): tablones y tachuelas de latón (Roble), remaches y galones
+  (Acero pavonado), proa blanca reforzada (Rompehielos), dientes y banderín
+  negro (Corsario), mascarón y faroles (Armada real) y quilla y cuadernas de
+  luz, con la estela teñida (Flota espectral).
+- **Escaparate de los aspectos del mapa** (`src/arte-skins.js`, nuevo). En la
+  tienda, en las cartas de los cofres y en la colección, un aspecto de
+  edificios, barcos o bombas ya no es un icono suelto: es una escena con lo
+  que cambia (tres edificios sobre tu territorio, el buque y la lancha
+  navegando, o el misil en vuelo con su humo), pintada con los mismos dibujos
+  de la partida y en tu color. En la tienda el dibujo de una oferta pasa de
+  104 a 148 px sin que la ficha crezca.
+- **La vista previa de la compra es tu territorio en vivo**
+  (`TerritoryPreview` con `focus`, `src/perfil-ui.js`): al tocar un aspecto de
+  edificios, barcos, bombas o un patrón se ve puesto en el mini-mapa del
+  perfil, con lo que estás mirando más grande (y, con las bombas, un misil
+  cada 3,4 s).
+- **Cada cofre se reconoce por su forma** (`chestCrest`,
+  `src/arte-progreso.js`): tachuelas de bronce (suministros), alas de plata y
+  zafiro (campaña), corona con perlas (comandante) y llama viva (temporada);
+  todos con asas, patas y una gema en cada fleje. Antes solo cambiaba el color.
+- **La ficha de cada cofre dice lo que trae**: las monedas («150–250») y una
+  pastilla por rareza con su probabilidad y su color (en el móvil, en dos
+  líneas).
+- **Apertura de cofres**: el cofre es más grande y los premios son cartas con
+  el color de su rareza, rayos que giran, el tipo de objeto y un pie que dice
+  «¡Nuevo!» o «Repetido · +N monedas».
+- **Colección**: las cartas de aspectos del mapa llevan la escena a 150 × 100
+  y las que aún no tienes se apagan menos (antes casi no se distinguían).
+- Pruebas: `tests/arte-skins.test.js` (12: cada aspecto se dibuja a todos los
+  tamaños sin números rotos ni `save()` sin cerrar, cada aspecto de barcos
+  añade su detalle, cada cofre se dibuja distinto y la tienda enseña lo que
+  trae). Comprobado en el navegador a 1440 × 860 y 393 × 780, y en una partida
+  real con un aspecto distinto en cada nación.
+
 **Trenes más lentos, y el oro de trenes y barcos cuadra con la barra (8-dic-2026).**
 Los trenes iban demasiado rápido y lo que anunciaban en el mapa no se
 correspondía con lo que enseñaba la economía; con los barcos pasaba lo mismo.
@@ -3565,6 +3612,7 @@ CONQUISTAMUNDIAL/
 │   ├── tienda.js       Lo que se vende, su precio (por categoría y rareza) y la tienda de cada día (ofertas y en venta)
 │   ├── progreso-ui.js  Pantalla de Progreso y página de la Tienda
 │   ├── arte-progreso.js Dibujos de recompensas, cofres, insignias de rango y fondo de trincheras (canvas)
+│   ├── arte-skins.js   Escaparate de los aspectos del mapa: la escena de edificios, barcos o bombas para tienda, cofres y colección
 │   ├── cofre-fx.js     Efectos de la apertura de cofres: el cofre, chispas, monedas, confeti y ondas en un lienzo a pantalla completa
 │   ├── arte-hud.js     Castillo del ayuntamiento para el HUD de la partida (canvas)
 │   ├── skins.js        Aspectos de edificios, barcos y bombas (cómo se pintan) y rarezas de todo lo coleccionable

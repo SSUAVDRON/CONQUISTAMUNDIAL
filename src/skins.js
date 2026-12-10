@@ -38,7 +38,7 @@ export const BUILDING_SKINS = [
   { id: 'arcano', name: 'Arcano', rarity: 'legendario', unlock: { price: 2000 }, desc: 'Sello azul profundo con un anillo de runas que brilla.', look: { mat: 'arcano', shape: 'round', plate: ['#1b3f78', '#040a17'], rim2: '#5ff2ff', glyph: '#d6fdff', ornament: 'runes', glow: '#5ff2ff' } },
 ];
 
-/** Barcos de transporte y buques de guerra: casco, filete y puente. */
+/** Barcos de transporte y buques de guerra: casco, filete, puente, detalle y, si la tiñe, la estela («r, g, b»). */
 export const SHIP_SKINS = [
   { id: 'estandar', name: 'Estándar', rarity: 'comun', unlock: null, desc: 'Gris naval con la cubierta de tu color.', look: null },
   { id: 'madera', name: 'Roble', rarity: 'poco', unlock: { level: 4 }, desc: 'Casco de madera de roble con filete dorado.', look: { hull: '#7d522c', warHull: '#8a5c33', trim: '#d6a65e', bridge: '#efe0c0', detail: 'tablones' } },
@@ -46,7 +46,7 @@ export const SHIP_SKINS = [
   { id: 'artico', name: 'Rompehielos', rarity: 'raro', unlock: { level: 14 }, desc: 'Blanco polar con franja azul.', look: { hull: '#dfe8ef', warHull: '#e8f0f6', trim: '#2f7dff', bridge: '#ffffff', detail: 'hielo' } },
   { id: 'corsario', name: 'Corsario', rarity: 'raro', unlock: { price: 700 }, desc: 'Casco negro con franja roja.', look: { hull: '#1b1b20', warHull: '#26262c', trim: '#d0362f', bridge: '#ece4d2', detail: 'pirata' } },
   { id: 'real', name: 'Armada real', rarity: 'epico', unlock: { ach: 'almirante' }, desc: 'Azul de gala con filetes de oro.', look: { hull: '#1f2f5c', warHull: '#2a3d72', trim: '#ebc65c', bridge: '#f6eed6', detail: 'oro' } },
-  { id: 'espectral', name: 'Flota espectral', rarity: 'legendario', unlock: { price: 2200 }, desc: 'Cascos translúcidos que brillan sobre el agua.', look: { hull: 'rgba(70, 225, 205, 0.55)', warHull: 'rgba(90, 235, 215, 0.6)', trim: '#a8fff2', bridge: '#e0fffa', glow: '#5fffe0', detail: 'espectro' } },
+  { id: 'espectral', name: 'Flota espectral', rarity: 'legendario', unlock: { price: 2200 }, desc: 'Cascos translúcidos que brillan sobre el agua.', look: { hull: 'rgba(70, 225, 205, 0.55)', warHull: 'rgba(90, 235, 215, 0.6)', trim: '#a8fff2', bridge: '#e0fffa', glow: '#5fffe0', wake: '150, 255, 236', detail: 'espectro' } },
 ];
 
 /** Misiles y bombas: cuerpo, ojiva, aletas, franja y color de la llama. */

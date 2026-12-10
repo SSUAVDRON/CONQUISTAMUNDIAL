@@ -3726,7 +3726,8 @@ export class Renderer {
       const mineShip = p === game.human;
       // Ya pintado: la sombra (desplazada en pantalla, no con el rumbo) y el
       // buque con su estela, girados a su rumbo. En vector solo mientras
-      // dispara (las torretas apuntan al blanco)
+      // dispara (las torretas apuntan al blanco). La caja deja sitio a lo que
+      // sobresale del casco: el mascarón por la proa y el banderín por la popa
       const R = sizeStep(r);
       const mv = moving > 0.05 ? 1 : 0;
       const skin = (p.skins && p.skins.barco) || '';
@@ -3734,7 +3735,7 @@ export class Renderer {
       const glow = !!(look && look.glow);
       const sh = aim == null ? this._shipSprite(`wsh|${R}`, { back: R, front: R, side: R * 0.32 }, (g, x, y) => drawWarship(g, x, y, 0, R, col, mineShip, null, 0, { only: 'shadow' })) : null;
       const body = sh
-        ? this._shipSprite(`ws|${col}|${mineShip ? 1 : 0}|${R}|${mv}|${skin}`, { back: mv ? R * 2.5 : glow ? R * 1.9 : R, front: glow ? R * 1.9 : R, side: glow || mv ? R * 1.2 : R * 0.35 }, (g, x, y) =>
+        ? this._shipSprite(`ws|${col}|${mineShip ? 1 : 0}|${R}|${mv}|${skin}`, { back: mv ? R * 2.5 : glow ? R * 1.9 : R * 1.1, front: glow ? R * 1.9 : R * 1.06, side: glow || mv ? R * 1.2 : R * 0.4 }, (g, x, y) =>
             drawWarship(g, x, y, 0, R, col, mineShip, null, mv, { look, shadow: false }))
         : null;
       if (body) {

@@ -684,8 +684,10 @@ export class Fx {
 }
 
 /**
- * Misil visto desde arriba, apuntando en `ang` (pantalla), con llama.
- * `look` (skins.js): cuerpo, ojiva, aletas, franja, llama y brillo.
+ * Misil visto desde arriba, apuntando en `ang` (pantalla), con llama: tobera,
+ * aletas de cola y de guiado, el cuerpo con su luz y su sombra (un cilindro)
+ * y la ojiva con su brillo. `look` (skins.js): cuerpo, ojiva, aletas,
+ * franja, dibujo, llama y brillo. Sin degradados: se pinta en cada fotograma.
  */
 export function drawMissileSprite(ctx, x, y, ang, len, color, time, look = null) {
   ctx.save();
@@ -700,24 +702,63 @@ export function drawMissileSprite(ctx, x, y, ang, len, color, time, look = null)
   ctx.drawImage(S.core, -len * 0.75, -w * 0.9, len * 0.4, w * 1.8);
   if (look && look.glow) ctx.drawImage(S[look.flame] || S.fire, -len * 0.7, -len * 0.7, len * 1.4, len * 1.4);
   ctx.globalCompositeOperation = 'source-over';
-  // Aletas
-  ctx.fillStyle = (look && look.fins) || color;
+  const big = len >= 26;
+  // Tobera
+  ctx.fillStyle = '#2a2f37';
   ctx.beginPath();
-  ctx.moveTo(-len * 0.5, 0);
-  ctx.lineTo(-len * 0.62, -w * 1.5);
-  ctx.lineTo(-len * 0.38, -w * 0.5);
-  ctx.lineTo(-len * 0.38, w * 0.5);
-  ctx.lineTo(-len * 0.62, w * 1.5);
+  ctx.moveTo(-len * 0.47, -w * 0.34);
+  ctx.lineTo(-len * 0.57, -w * 0.46);
+  ctx.lineTo(-len * 0.57, w * 0.46);
+  ctx.lineTo(-len * 0.47, w * 0.34);
   ctx.closePath();
   ctx.fill();
-  // Cuerpo
+  // Aletas de cola (en flecha) y, de cerca, las de guiado a media caña
+  const fins = (look && look.fins) || color;
+  ctx.fillStyle = fins;
   ctx.beginPath();
-  ctx.moveTo(len * 0.5, 0);
-  ctx.quadraticCurveTo(len * 0.36, -w * 0.62, len * 0.2, -w * 0.55);
+  ctx.moveTo(-len * 0.28, -w * 0.5);
+  ctx.lineTo(-len * 0.56, -w * 1.55);
+  ctx.lineTo(-len * 0.63, -w * 1.5);
   ctx.lineTo(-len * 0.5, -w * 0.5);
   ctx.lineTo(-len * 0.5, w * 0.5);
-  ctx.lineTo(len * 0.2, w * 0.55);
-  ctx.quadraticCurveTo(len * 0.36, w * 0.62, len * 0.5, 0);
+  ctx.lineTo(-len * 0.63, w * 1.5);
+  ctx.lineTo(-len * 0.56, w * 1.55);
+  ctx.lineTo(-len * 0.28, w * 0.5);
+  ctx.closePath();
+  ctx.fill();
+  if (big) {
+    ctx.beginPath();
+    ctx.moveTo(len * 0.13, -w * 0.5);
+    ctx.lineTo(len * 0.01, -w * 0.98);
+    ctx.lineTo(-len * 0.04, -w * 0.94);
+    ctx.lineTo(-len * 0.01, -w * 0.5);
+    ctx.lineTo(-len * 0.01, w * 0.5);
+    ctx.lineTo(-len * 0.04, w * 0.94);
+    ctx.lineTo(len * 0.01, w * 0.98);
+    ctx.lineTo(len * 0.13, w * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    // La sombra de las aletas de abajo (la luz cae de arriba)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.28, w * 0.5);
+    ctx.lineTo(-len * 0.56, w * 1.55);
+    ctx.lineTo(-len * 0.63, w * 1.5);
+    ctx.lineTo(-len * 0.5, w * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Cuerpo
+  const body = () => {
+    ctx.beginPath();
+    ctx.moveTo(len * 0.5, 0);
+    ctx.quadraticCurveTo(len * 0.36, -w * 0.62, len * 0.2, -w * 0.55);
+    ctx.lineTo(-len * 0.5, -w * 0.5);
+    ctx.lineTo(-len * 0.5, w * 0.5);
+    ctx.lineTo(len * 0.2, w * 0.55);
+    ctx.quadraticCurveTo(len * 0.36, w * 0.62, len * 0.5, 0);
+  };
+  body();
   ctx.fillStyle = (look && look.body) || '#eef1f5';
   ctx.fill();
   ctx.lineWidth = 1;
@@ -757,10 +798,20 @@ export function drawMissileSprite(ctx, x, y, ang, len, color, time, look = null)
     ctx.fillStyle = look.stripe;
     ctx.fillRect(-len * 0.12, -w * 0.5, len * 0.1, w);
   }
-  // Brillo del cilindro (la luz cae de arriba)
-  ctx.fillStyle = look && look.pattern === 'brillo' ? 'rgba(255, 252, 225, 0.7)' : 'rgba(255, 255, 255, 0.32)';
+  // Juntas de los tramos del cuerpo y el anillo de la cola
+  if (big) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.fillRect(-len * 0.3, -w * 0.5, Math.max(1, len * 0.012), w);
+    ctx.fillRect(len * 0.06, -w * 0.52, Math.max(1, len * 0.012), w * 1.04);
+    ctx.fillStyle = fins;
+    ctx.fillRect(-len * 0.5, -w * 0.5, len * 0.05, w);
+  }
+  // El cilindro: brillo arriba y sombra abajo (la luz cae de arriba)
+  ctx.fillStyle = look && look.pattern === 'brillo' ? 'rgba(255, 252, 225, 0.7)' : 'rgba(255, 255, 255, 0.34)';
   ctx.fillRect(-len * 0.46, -w * 0.36, len * 0.66, w * 0.13);
-  // Ojiva con el color del lanzador (o la del aspecto)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+  ctx.fillRect(-len * 0.5, w * 0.2, len * 0.72, w * 0.3);
+  // Ojiva con el color del lanzador (o la del aspecto), con su brillo
   ctx.beginPath();
   ctx.moveTo(len * 0.5, 0);
   ctx.quadraticCurveTo(len * 0.36, -w * 0.62, len * 0.24, -w * 0.56);
@@ -768,5 +819,26 @@ export function drawMissileSprite(ctx, x, y, ang, len, color, time, look = null)
   ctx.quadraticCurveTo(len * 0.36, w * 0.62, len * 0.5, 0);
   ctx.fillStyle = (look && look.nose) || color;
   ctx.fill();
+  if (big) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(len * 0.5, 0);
+    ctx.quadraticCurveTo(len * 0.36, w * 0.62, len * 0.24, w * 0.56);
+    ctx.lineTo(len * 0.24, w * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(len * 0.33, -w * 0.24, len * 0.06, w * 0.09, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    // Anillo entre la ojiva y el cuerpo
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(len * 0.225, -w * 0.56, Math.max(1, len * 0.018), w * 1.12);
+  }
+  // Perfil
+  body();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+  ctx.stroke();
   ctx.restore();
 }

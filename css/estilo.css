@@ -5338,6 +5338,10 @@ button.confirmar { color: #1b0d0a !important; background: linear-gradient(180deg
 
 .compra-skin { display: grid; place-items: center; width: 120px; height: 120px; margin: 0 auto; border-radius: 12px; border: 2px solid var(--rar); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.5)); box-shadow: inset 0 0 18px color-mix(in srgb, var(--rar) 40%, transparent); }
 .compra-skin canvas { width: 96px; height: 96px; }
+/* Vista previa de lo que se ve en el mapa: tu territorio en miniatura con ese aspecto puesto */
+.compra-mapa-caja { display: block; width: min(380px, 100%); aspect-ratio: 16 / 9; margin: 0 auto; border-radius: 14px; overflow: hidden; border: 2px solid color-mix(in srgb, var(--rar) 75%, #fff 0%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 26px color-mix(in srgb, var(--rar) 45%, transparent), 0 10px 22px rgba(0, 0, 0, 0.5); }
+.compra-mapa { display: block; width: 100%; height: 100%; }
 
 /* ---------- Fichas de información en partida: el mismo marco ornamentado ---------- */
 .ficha {
@@ -8613,7 +8617,8 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .col-arte canvas { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)); }
 .col-emblema .col-arte canvas { width: 76px; height: 76px; }
 .col-marco .col-arte canvas { width: 108px; height: 108px; }
-.col-skin .col-arte canvas { width: 92px !important; height: 92px !important; }
+.col-skin .col-arte canvas { width: 150px !important; height: 100px !important; }
+.col-skin .col-arte { min-height: 104px; }
 #inicio .col-estandarte, #inicio .col-patron { padding-top: 0; }
 .col-estandarte .col-arte, .col-patron .col-arte { min-height: 0; overflow: hidden; border-bottom: 1px solid color-mix(in srgb, var(--rar, #888) 40%, transparent); }
 .col-estandarte .col-arte { aspect-ratio: 16 / 9; }
@@ -8635,7 +8640,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 #perfil-aspecto .col-carta[aria-checked="true"]::before { content: "✔"; position: absolute; z-index: 4; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(#ffe7a3, #c78d1d); color: #2a1a05; font-size: 12px; font-weight: 900; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
 #inicio .col-carta.bloqueada { opacity: 1; }
 #inicio .col-carta.bloqueada:not(.en-venta):not(.cofre) { border-color: color-mix(in srgb, var(--rar, #888) 26%, transparent); }
-.col-carta.bloqueada .col-arte > * { filter: saturate(0.5) brightness(0.62); }
+.col-carta.bloqueada .col-arte > * { filter: saturate(0.78) brightness(0.8); }
 .col-carta.bloqueada.en-venta .col-arte > *, .col-carta.bloqueada.cofre .col-arte > * { filter: saturate(0.9) brightness(0.86); }
 .col-carta.bloqueada:not(.en-venta) .col-arte::after { content: "🔒"; position: absolute; z-index: 1; right: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(8, 10, 18, 0.78); font-size: 13px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
 .col-carta.bloqueada.cofre .col-arte::after { content: "🎁"; background: rgba(60, 24, 90, 0.85); box-shadow: 0 0 12px rgba(184, 102, 255, 0.55); }
@@ -8666,7 +8671,8 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
   #inicio .col-estandarte, #inicio .col-patron { padding-top: 0; }
   .col-emblema .col-arte canvas { width: 66px; height: 66px; }
   .col-marco .col-arte canvas { width: 92px; height: 92px; }
-  .col-skin .col-arte canvas { width: 80px !important; height: 80px !important; }
+  .col-skin .col-arte canvas { width: 120px !important; height: 80px !important; }
+  .col-skin .col-arte { min-height: 84px; }
   .col-arte { min-height: 72px; }
   .col-nombre { font-size: 12px; }
   .col-color-muestra { font-size: 18px; padding: 11px 6px; }
@@ -9220,7 +9226,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .td-ficha.destacada .td-arte .pz-ft-est { max-width: 240px; }
 .td-ofertas .td-arte { min-height: 136px; }
 .td-venta .td-arte { min-height: 100px; }
-.td-siempre .td-arte { min-height: 124px; }
+.td-siempre .td-arte { min-height: 140px; }
 .td-ofertas .td-arte .pz-ft-est, .td-siempre .td-arte .pz-ft-est { max-width: 170px; }
 .pz-nota.td-pie { margin: 2px 0 8px; text-align: center; color: var(--texto-3); font-size: 12.5px; }
 #inicio .td-pie .btn-enlace { display: inline; padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: var(--pz-oro); font: inherit; font-weight: 700; cursor: pointer; }
@@ -11028,4 +11034,57 @@ body.en-parte #tregua, body.en-parte #tregua-borde { visibility: hidden; }
   #tregua .tg-txt b { font-size: 13.5px; }
   #tregua .tg-txt small { font-size: 11px; }
   #tregua .tg-seg { font-size: 19px; min-width: 26px; }
+}
+/* ---------- Tienda, cofres y aspectos: escaparate ---------- */
+/* Peana: una sombra en el suelo bajo cada dibujo (lo asienta en la ficha) */
+.td-arte::after { content: ''; position: absolute; z-index: -1; left: 50%; bottom: -2px; width: min(62%, 150px); height: 16px; transform: translateX(-50%); border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)); }
+/* Lo que trae un cofre, en su ficha: las monedas y, con el color de cada rareza, lo probable que es el objeto */
+.td-trae { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center; gap: 4px; max-width: 100%; min-height: 22px; }
+.td-trae-monedas { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 211, 107, 0.45); color: #ffe6a3; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.td-trae-monedas .pz-moneda-ico { width: 14px; height: 14px; }
+.td-trae-corte { display: none; }
+.td-trae i { font-style: normal; padding: 1px 6px; border-radius: 999px; background: var(--rar); color: #0b0f1a; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 0 rgba(0, 0, 0, 0.4); }
+
+/* Apertura de un cofre: el cofre, más grande en pantallas grandes, y los premios como cartas con el color de su rareza */
+.pz-abrir-cofre { width: min(360px, 70vw, 40vh); }
+.pz-abrir-premios { gap: 16px; align-items: stretch; }
+.pz-premio {
+  --rar: #ffd36b; box-sizing: border-box; width: clamp(150px, 19vw, 188px); min-width: 0; gap: 3px; padding: 26px 12px 12px; border-radius: 16px; border: 2px solid var(--rar);
+  background: radial-gradient(95% 58% at 50% 36%, color-mix(in srgb, var(--rar) 48%, transparent), transparent 74%), linear-gradient(180deg, color-mix(in srgb, var(--rar) 24%, #1a2240), #0c1224 88%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 3px 0 rgba(255, 255, 255, 0.2), 0 5px 0 color-mix(in srgb, var(--rar) 38%, #04060c), 0 12px 22px rgba(0, 0, 0, 0.5), 0 0 34px color-mix(in srgb, var(--rar) 42%, transparent);
+}
+.pz-premio-rayos { position: absolute; left: 50%; top: 86px; width: 340px; height: 340px; margin: -170px 0 0 -170px; border-radius: 50%; pointer-events: none; opacity: 0.55;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rar) 55%, #fff) 0deg 9deg, transparent 9deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 62%); mask: radial-gradient(circle, #000 8%, transparent 62%); animation: pzGira 26s linear infinite; }
+.pz-premio > :not(.pz-premio-rayos, .pz-premio-dorso) { position: relative; z-index: 1; }
+.pz-premio > .pz-rareza { position: absolute; z-index: 1; }
+.pz-premio-arte { width: 100%; min-height: 112px; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.45)); }
+.pz-premio-arte > * { max-width: 100%; }
+.pz-premio strong { max-width: 100%; font-size: 16px; line-height: 1.2; color: #fff; text-align: center; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 2px 3px rgba(0, 0, 0, 0.4); overflow-wrap: anywhere; }
+.pz-premio small { color: rgba(255, 255, 255, 0.7); font-size: 12px; }
+.pz-premio-monedas strong { font-size: 30px; line-height: 1.05; color: #ffe6a3; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(90, 50, 0, 0.8), 0 0 18px rgba(255, 196, 80, 0.55); }
+.pz-premio-monedas small { text-transform: uppercase; letter-spacing: 0.12em; font-size: 11px; font-weight: 700; color: rgba(255, 230, 163, 0.8); }
+.pz-premio-obj { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 3px 0 rgba(255, 255, 255, 0.2), 0 5px 0 color-mix(in srgb, var(--rar) 38%, #04060c), 0 12px 22px rgba(0, 0, 0, 0.5), 0 0 34px color-mix(in srgb, var(--rar) 42%, transparent); }
+.pz-premio-obj.repetido { opacity: 1; }
+.pz-premio-obj.repetido .pz-premio-arte { filter: saturate(0.55) brightness(0.9) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.45)); }
+.pz-premio-pie { margin-top: auto; align-self: stretch; min-height: 28px; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 9px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.pz-premio-pie.nuevo { color: #06240f; letter-spacing: 0.06em; text-transform: uppercase; background: linear-gradient(180deg, #b6f7c9, #5fd38d 60%, #36a965); border: 1px solid #d5ffe2; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 0 #1d6a3c; }
+.pz-premio-pie.repe { color: #ffe6a3; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(255, 211, 107, 0.4); font-weight: 700; font-size: 12.5px; }
+.pz-premio-pie .pz-moneda-ico { width: 15px; height: 15px; }
+.pz-premio-monedas { background: radial-gradient(95% 58% at 50% 36%, rgba(255, 196, 80, 0.5), transparent 74%), linear-gradient(180deg, #6a4613, #20160a 88%); }
+.pz-premio-monedas .pz-premio-rayos { opacity: 0.32; }
+.pz-premio-obj.top.brilla { animation-name: pzCartaTop; }
+@keyframes pzCartaTop { 50% { filter: brightness(1.16) drop-shadow(0 0 14px var(--rar)); } }
+@media (max-width: 720px) {
+  .td-trae { gap: 3px; min-height: 40px; }
+  /* En el móvil las monedas van en una línea y las probabilidades en otra:
+     así no queda un porcentaje suelto debajo. */
+  .td-trae-corte { display: block; flex-basis: 100%; height: 0; }
+  .td-trae-monedas { font-size: 11px; padding: 0 6px 0 3px; }
+  .td-trae i { font-size: 10px; padding: 0 5px; }
+  .pz-abrir-premios { gap: 12px; }
+  .pz-premio { width: min(164px, calc(50vw - 24px)); padding: 24px 8px 10px; }
+  .pz-premio-monedas strong { font-size: 26px; }
 }

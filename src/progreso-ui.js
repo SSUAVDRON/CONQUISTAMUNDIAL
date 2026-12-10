@@ -631,7 +631,7 @@ export class ProgresoUI {
   /** Ficha de un cofre a la venta (con lo que puede traer). */
   _fichaCofre(tipo, campos) {
     const def = COFRES[tipo];
-    return { nombre: def.nombre, corto: mayus(def.nombre.replace(/^Cofre de /, '')), tipo: 'Cofre', kind: `cofre-${tipo}`, rareza: tipo === 'comandante' ? 'epico' : 'raro', grupo: 'cofres', probs: def.probabilidades, desc: `${def.monedas[0]}–${def.monedas[1]} monedas y un objeto`, ...campos };
+    return { nombre: def.nombre, corto: mayus(def.nombre.replace(/^Cofre de /, '')), tipo: 'Cofre', kind: `cofre-${tipo}`, rareza: tipo === 'comandante' ? 'epico' : 'raro', grupo: 'cofres', probs: def.probabilidades, monedas: def.monedas, desc: `${def.monedas[0]}–${def.monedas[1]} monedas y un objeto`, ...campos };
   }
 
   /** Ficha de una oferta del día (un objeto o un cofre, con su descuento). */
@@ -687,9 +687,12 @@ export class ProgresoUI {
       x.descuento ? el('span', { class: 'td-dto' }, el('b', { text: `−${x.descuento}%` })) : null,
       arte,
       el('strong', { class: 'td-nombre', text: x.corto || x.nombre }),
-      // En su categoría (cofres), lo que trae; en las demás, de qué tipo es
-      detalle && x.grupo === 'cofres' && x.desc
-        ? el('small', { class: 'td-tipo', text: x.desc })
+      // En su categoría (cofres), lo que trae (las monedas y, con su color, la rareza del objeto); en las demás, de qué tipo es
+      detalle && x.grupo === 'cofres' && x.monedas
+        ? el('span', { class: 'td-trae', 'aria-hidden': 'true' },
+          el('span', { class: 'td-trae-monedas' }, img('moneda', 14, {}, 'pz-moneda-ico'), el('b', { text: `${x.monedas[0]}–${x.monedas[1]}` })),
+          el('span', { class: 'td-trae-corte' }),
+          ...Object.entries(x.probs || {}).filter(([, pr]) => pr > 0).map(([r, pr]) => el('i', { style: `--rar:${(RARITIES[r] || RARITIES.comun).color}`, title: (RARITIES[r] || RARITIES.comun).name, text: `${Math.round(pr * 100)}%` })))
         : tipo ? el('small', { class: 'td-tipo', text: mayus(tipo.replace(/^Aspecto de /, '').replace(/ de (emblema|territorio|nombre)$/, '').replace(/ para la partida$/, '')) }) : null,
       pie);
   }
@@ -977,20 +980,27 @@ export class ProgresoUI {
     // Las cartas (ya en su sitio, para que nada se mueva al salir)
     const carta = (clase, estilo, ...hijos) => el('div', { class: `pz-premio${clase}`, style: estilo }, el('span', { class: 'pz-premio-dorso', 'aria-hidden': 'true' }), ...hijos);
     const cifra = el('strong', { text: `+${num(res.monedas)}` });
-    const tarjetas = [carta('', '', img('monedas', 72), cifra, el('small', { text: 'monedas' }))];
+    // Cada carta: los rayos de su color detrás del dibujo (en grande), lo que es y, abajo, si es nuevo o repetido
+    const rayos = () => el('i', { class: 'pz-premio-rayos', 'aria-hidden': 'true' });
+    const tarjetas = [carta(' pz-premio-monedas', '--rar:#ffd36b', rayos(), el('div', { class: 'pz-premio-arte' }, img('monedas', 104)), cifra, el('small', { text: 'monedas' }))];
     if (res.objeto) {
       const arte = el('div', { class: 'pz-premio-arte' });
       try {
-        arte.append(this.home._itemIcon(item, 72));
+        arte.append(this.home._itemIcon(item, 104));
       } catch {
-        arte.append(img('marco', 72));
+        arte.append(img('marco', 104));
       }
+      const tipo = item ? mayus((TIPO_OBJETO[item.cat] || '').replace(/^Aspecto de /, '').replace(/ de (emblema|territorio|nombre)$/, '').replace(/ para la partida$/, '')) : '';
       tarjetas.push(carta(` pz-premio-obj${res.repetido ? ' repetido' : ''}${especial ? ' top' : ''}`, `--rar:${rar.color}`,
+        rayos(),
         el('span', { class: 'pz-rareza', text: rar.name }),
         arte,
         el('strong', { text: item ? item.name : res.objeto }),
-        el('small', { text: res.repetido ? `Ya lo tenías: +${num(res.compensacion)} monedas` : '¡Nuevo!' })));
-    } else if (res.compensacion) tarjetas.push(carta('', '', img('moneda', 56), el('strong', { text: `+${num(res.compensacion)}` }), el('small', { text: 'por repetido' })));
+        tipo ? el('small', { class: 'pz-premio-tipo', text: tipo }) : null,
+        res.repetido
+          ? el('span', { class: 'pz-premio-pie repe' }, 'Repetido · ', img('moneda', 14, {}, 'pz-moneda-ico'), el('b', { text: `+${num(res.compensacion)}` }))
+          : el('span', { class: 'pz-premio-pie nuevo', text: '¡Nuevo!' })));
+    } else if (res.compensacion) tarjetas.push(carta(' pz-premio-monedas', '--rar:#ffd36b', rayos(), el('div', { class: 'pz-premio-arte' }, img('moneda', 72)), el('strong', { text: `+${num(res.compensacion)}` }), el('small', { text: 'por repetido' })));
     const equipable = item && !res.repetido && EQUIPAR[item.cat];
     const botones = el('div', { class: 'pz-abrir-botones espera' },
       ...[
@@ -1349,17 +1359,17 @@ export class ProgresoUI {
           el('small', { text: 'Todo es aspecto: nada da ventaja en la partida' })),
         el('div', { class: 'pz-bolsa td-bolsa' }, img('monedas', 36, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' })))),
       el('div', { class: 'td-mesa' },
-        seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 128 : 104)),
+        seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 150 : 148)),
           // Cuándo cambia la tienda: en la cinta de las ofertas
           el('span', { class: 'td-cinta-reloj', role: 'status', title: 'La tienda cambia cada día: no todo está a la venta a la vez' },
             el('span', { 'aria-hidden': 'true', text: '⏳' }),
             el('small', { text: 'Cambia en' }),
             el('b', { class: 'td-reloj', 'data-fin': hoy.fin, 'data-txt': '', text: plazo(falta) }))),
         seccion('venta', 'En venta hoy', tengo === venta.length && venta.length ? 'Ya lo tienes todo: mañana, otros' : 'Mañana, otros seis', fila('td-venta', venta, 88)),
-        seccion('cofres', 'Cofres', 'Monedas y un objeto', fila('td-siempre', consumibles.filter((x) => x.grupo === 'cofres'), 108),
+        seccion('cofres', 'Cofres', 'Monedas y un objeto', fila('td-siempre', consumibles.filter((x) => x.grupo === 'cofres'), 132),
           el('button', { type: 'button', class: 'pz-enlace td-prob', 'aria-label': 'Probabilidades de los cofres', onclick: () => this._verProbabilidades() },
             el('span', { class: 'td-prob-largo', text: 'Probabilidades' }), el('span', { class: 'td-prob-corto', 'aria-hidden': 'true', text: 'Ver %' }))),
-        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo', fila('td-siempre', consumibles.filter((x) => x.grupo === 'impulsos'), 108))),
+        seccion('impulsos', 'Impulsos', 'Más experiencia un tiempo', fila('td-siempre', consumibles.filter((x) => x.grupo === 'impulsos'), 132))),
       el('p', { class: 'pz-nota td-pie' }, 'Lo que compras (y lo que sale en los cofres) lo equipas en ', el('button', { type: 'button', class: 'btn-enlace', onclick: () => this.home.go?.('apariencia'), text: 'tu aspecto ›' })),
     );
     if (!oculto) this._relojTienda();

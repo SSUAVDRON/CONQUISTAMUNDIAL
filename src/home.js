@@ -47,7 +47,8 @@ import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
 import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, officialLine, onlinePosition, ownPosition, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
-import { ProfileView } from './perfil-ui.js';
+import { ProfileView, TerritoryPreview } from './perfil-ui.js';
+import { SKIN_CATS, skinShowcase } from './arte-skins.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
 import { apurar, colaDeFondo } from './ratos.js';
 import { estClass } from './estandartes.js';
@@ -2252,9 +2253,14 @@ export class Home {
     return { forma: p.emblema.shape, simbolo: p.emblema.symbol, marco: p.marco, estandarte: p.estandarte, patron: p.patron, color: p.colorNombre, titulo: p.titulo, edificios: p.skinEdificios, barcos: p.skinBarcos, bombas: p.skinBombas }[cat];
   }
 
-  /** Icono pequeño de un objeto de la colección (con tu emblema y tu color). */
+  /**
+   * Icono de un objeto de la colección (con tu emblema y tu color). Los
+   * aspectos del mapa (edificios, barcos y bombas), cuando hay sitio, salen
+   * como una escena (arte-skins.js): el icono suelto se queda pequeño.
+   */
   _itemIcon(item, px = 40, look = null) {
     const p = this.profile;
+    if (px >= 56 && SKIN_CATS.has(item.cat)) return skinShowcase(item.cat, look || item.look, px, p.color);
     const cv = () => {
       const c = el('canvas', { width: px * 2, height: px * 2, 'aria-hidden': 'true' });
       c.style.width = c.style.height = `${px}px`;
@@ -2446,9 +2452,9 @@ export class Home {
   /** Aspectos de edificios, barcos y bombas en la colección. */
   *_skinsPasos() {
     const p = this.profile;
-    for (const [box, list, field] of [['sel-edificios', BUILDING_SKINS, 'skinEdificios'], ['sel-barcos', SHIP_SKINS, 'skinBarcos'], ['sel-bombas', BOMB_SKINS, 'skinBombas']]) {
+    for (const [box, list, field, cat] of [['sel-edificios', BUILDING_SKINS, 'skinEdificios', 'edificios'], ['sel-barcos', SHIP_SKINS, 'skinBarcos', 'barcos'], ['sel-bombas', BOMB_SKINS, 'skinBombas', 'bombas']]) {
       if (!$(box)) continue;
-      yield* this._cartasPasos($(box), list, { kind: 'skin', current: p[field], apply: (item) => (p[field] = item.id), art: (item) => this._itemIcon(item, 92) });
+      yield* this._cartasPasos($(box), list, { kind: 'skin', current: p[field], apply: (item) => (p[field] = item.id), art: (item) => skinShowcase(cat, item.look, 100, p.color, 1.5) });
     }
   }
 
@@ -3999,10 +4005,17 @@ export class Home {
   /** Muestra pequeña de un objeto de la tienda (para la ficha de compra). */
   _itemPreview(item) {
     const p = this.profile;
-    if (item.cat === 'edificios' || item.cat === 'barcos' || item.cat === 'bombas') return el('span', { class: 'compra-skin', style: `--rar:${rarityOf(item).color}` }, this._itemIcon(item, 96));
+    // Lo que se ve en el mapa, como se verá en la partida: tu territorio en miniatura con eso puesto
+    // (los barcos navegan y, si es una bomba, sale una cada poco)
+    const campo = { edificios: 'skinEdificios', barcos: 'skinBarcos', bombas: 'skinBombas', patron: 'patron' }[item.cat];
+    if (campo) {
+      const c = el('canvas', { class: 'compra-mapa', 'aria-hidden': 'true' });
+      const prev = new TerritoryPreview(c, { labels: true, focus: item.cat });
+      requestAnimationFrame(() => prev.set({ color: p.color, patron: p.patron, nombre: p.nombre || 'Mi nación', nameColor: nameColorOf(p), skinEdificios: p.skinEdificios, skinBarcos: p.skinBarcos, skinBombas: p.skinBombas, [campo]: item.id }));
+      return el('span', { class: 'compra-mapa-caja', style: `--rar:${rarityOf(item).color}` }, c);
+    }
     // El estandarte, como tu tarjeta: tu escudo y tu nombre encima de la escena
     if (item.cat === 'estandarte') return el('div', { class: `${estClass(item.id)} compra-estandarte` }, emblemCanvas(p.emblema, 72), el('span', { class: 'est-nombre', style: `color:${nameColorOf(p)}`, text: p.nombre || 'Mi nación' }));
-    if (item.cat === 'patron') return patternCanvas(item.id, p.color, 192, 96);
     if (item.cat === 'color') return el('span', { class: 'compra-nombre', style: `color:${item.color || nameColorOf(p)}`, text: p.nombre || 'Mi nación' });
     if (item.cat === 'titulo') return el('span', { class: 'compra-titulo-txt' }, el('strong', { text: p.nombre || 'Mi nación' }), el('span', { text: item.name }));
     if (item.cat === 'emoji') return el('span', { class: 'compra-emoji', 'aria-hidden': 'true', text: item.e });

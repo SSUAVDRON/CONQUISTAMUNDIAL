@@ -376,9 +376,16 @@ function modeBars(perf) {
  * para si no se ve, si la pestaña está oculta o sin animaciones.
  */
 export class TerritoryPreview {
-  constructor(canvas, { labels = true } = {}) {
+  /**
+   * `focus`: lo que se enseña ('edificios', 'barcos' o 'bombas'; la vista
+   * previa de un aspecto en la tienda): eso sale más grande y, si es la
+   * bomba, cada poco (y también se ve sin animaciones).
+   */
+  constructor(canvas, { labels = true, focus = null } = {}) {
     this.c = canvas;
     this.labels = labels;
+    this.focus = focus;
+    this.bomb = focus === 'bombas';
     this.look = null;
     this.hover = null;
     this.raf = 0;
@@ -558,7 +565,7 @@ export class TerritoryPreview {
     g.bezierCurveTo(b[0], b[1], c2[0], c2[1], d[0], d[1]);
     g.stroke();
     // Edificios (con tu aspecto) y tu capital
-    const size = Math.max(18, Math.min(34, h * 0.21));
+    const size = Math.max(18, Math.min(34, h * 0.21)) * (this.focus === 'edificios' ? 1.22 : 1);
     const bLook = skinLook('edificio', L.skinEdificios);
     const ring = L.color;
     const items = [
@@ -616,7 +623,7 @@ export class TerritoryPreview {
     }
     g.restore();
     const sLook = skinLook('barco', L.skinBarcos);
-    const ship = Math.max(9, h * 0.075);
+    const ship = Math.max(9, h * 0.075) * (this.focus === 'barcos' ? 1.7 : 1);
     // Buque de guerra: patrulla una elipse en el mar
     const ang = t * 0.25;
     const wx = w * 0.82 + Math.cos(ang) * w * 0.09;
@@ -629,8 +636,8 @@ export class TerritoryPreview {
     g.globalAlpha = k < 0.08 ? k / 0.08 : k > 0.9 ? (1 - k) / 0.1 : 1;
     drawTransport(g, tx, ty, -0.85, ship * 2, L.color, true, 1, sLook);
     g.globalAlpha = 1;
-    // Bomba: cada 9 s sale del antimisiles hacia fuera del mapa
-    const m = still ? -1 : (t % 9) / 2.4;
+    // Bomba: cada 9 s (cada 3,4 s si es lo que se enseña) sale del antimisiles hacia fuera del mapa
+    const m = still ? (this.bomb ? 0.42 : -1) : (t % (this.bomb ? 3.4 : 9)) / 2.4;
     if (m >= 0 && m <= 1) {
       const x0 = w * 0.33;
       const y0 = h * 0.8;
@@ -640,7 +647,7 @@ export class TerritoryPreview {
       const my = y0 + (y1 - y0) * m - Math.sin(m * Math.PI) * h * 0.35;
       const dx = x1 - x0;
       const dy = y1 - y0 - Math.cos(m * Math.PI) * Math.PI * h * 0.35;
-      drawMissileSprite(g, mx, my, Math.atan2(dy, dx), Math.max(14, h * 0.13), L.color, t, skinLook('bomba', L.skinBombas));
+      drawMissileSprite(g, mx, my, Math.atan2(dy, dx), Math.max(14, h * (this.bomb ? 0.24 : 0.13)), L.color, t, skinLook('bomba', L.skinBombas));
     }
     // Lo que se puede señalar (los fijos y los barcos, donde están ahora)
     this.items = [...this._fixed, { id: 'buque', label: 'Buque de guerra', x: wx, y: wy, r: ship * 1.6 }, { id: 'lancha', label: 'Lancha de desembarco', x: tx, y: ty, r: ship * 1.6 }];
