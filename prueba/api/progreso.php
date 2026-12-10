@@ -16,7 +16,9 @@
 //   reclamar { ref, importe, motivo, objeto? }  → { ok, saldo, ahora }  ({ ok, repetida, saldo } si esa ref ya estaba)
 //              ref «tipo:…» (tipo: una clave de limites salvo «migracion»); importe de 0 a lo
 //              que da ese premio: limites[tipo] y, en los que se sabe cuál es («nivel:<n>»,
-//              «gesta:<id>», «temporada:T<n>:<paso>» y los cofres), justo lo suyo
+//              «gesta:<id>», «temporada:T<n>:<paso>» y los cofres), justo lo suyo. Si pide
+//              más, se le da lo que da ese premio (no se rechaza: una pestaña abierta desde
+//              antes de que cambiaran los importes no pierde el premio ni cobra de más)
 //              `objeto` solo en un cofre («cofre:<de dónde sale>»), y de los que ese cofre saca
 //              409 { error, espera_ms } si el cofre de suministros («cofre:suministros:…») no está lleno
 //              409 si el cofre es de la tienda («cofre:tienda:<tipo>:…») y no consta comprado
@@ -426,7 +428,11 @@ switch ($accion) {
         if ($tipo === 'migracion' || !array_key_exists($tipo, $eco['limites'])) responder(400, ['error' => 'Esa recompensa no existe.']);
         [$maximo, $cofre] = tope_de($ref, $tipo, $eco);
         $importe = $cuerpo['importe'] ?? null;
-        if (!is_int($importe) || $importe < 0 || $importe > $maximo) responder(400, ['error' => 'Esa cantidad de monedas no vale para esta recompensa.', 'maximo' => $maximo]);
+        if (!is_int($importe) || $importe < 0) responder(400, ['error' => 'Esa cantidad de monedas no vale para esta recompensa.', 'maximo' => $maximo]);
+        // Más de lo que da ese premio: se da lo que da (pedir de más no sirve de
+        // nada, y quien juega con una copia de antes de un cambio de importes
+        // cobra lo de ahora en vez de quedarse sin premio)
+        $importe = min($importe, $maximo);
         $motivo = texto($cuerpo['motivo'] ?? '', 80) ?: $tipo;
         $objeto = objeto_de($cuerpo['objeto'] ?? null, $eco, $cofre);
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
