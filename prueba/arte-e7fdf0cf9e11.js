@@ -4380,10 +4380,10 @@ sparkle(ctx, -24, -26, 7, twinkle(o.t, 0.4));
 sparkle(ctx, 28, 20, 5, twinkle(o.t, 2.6));
 }
 const COFRES = {
-'cofre-suministros': { cuerpo: ['#dd9f5e', '#9d5e2b', '#4e2a10'], tabla: '#3a1d08', metal: BRONCE, cierre: ORO },
-'cofre-campana': { cuerpo: ['#86c6ff', '#3374cc', '#14306a'], tabla: '#0c2252', metal: PLATA, cierre: ORO, tinta: NOCHE },
-'cofre-comandante': { cuerpo: ['#cf9bff', '#7c37d6', '#33106c'], tabla: '#22084a', metal: ORO, cierre: ORO },
-'cofre-temporada': { cuerpo: ['#575d78', '#2a2e40', '#10121b'], tabla: '#06070c', metal: ORO, cierre: ORO, brasa: '#ff9d2e' },
+'cofre-suministros': { cuerpo: ['#dd9f5e', '#9d5e2b', '#4e2a10'], tabla: '#3a1d08', metal: BRONCE, cierre: ORO, adorno: 'clavos' },
+'cofre-campana': { cuerpo: ['#86c6ff', '#3374cc', '#14306a'], tabla: '#0c2252', metal: PLATA, cierre: ORO, tinta: NOCHE, adorno: 'alas', gema: ['#d6f2ff', '#3aa0ff', '#0c3a8c'] },
+'cofre-comandante': { cuerpo: ['#cf9bff', '#7c37d6', '#33106c'], tabla: '#22084a', metal: ORO, cierre: ORO, adorno: 'corona', gema: ['#f3dcff', '#b46bff', '#4a1496'] },
+'cofre-temporada': { cuerpo: ['#575d78', '#2a2e40', '#10121b'], tabla: '#06070c', metal: ORO, cierre: ORO, brasa: '#ff9d2e', adorno: 'llama', gema: ['#fff0c2', '#ff9d2e', '#a8400a'] },
 'cofre-cerrado-gris': { cuerpo: ['#a0a6b1', '#646a75', '#30343c'], tabla: '#23262c', metal: PLATA, cierre: PLATA, candado: true },
 };
 function strap(ctx, m, x, y, w, h, rivets = true) {
@@ -4464,7 +4464,138 @@ ctx.restore();
 lidClosedPath(ctx);
 gloss(ctx, -42, -36, 42, -20, 0.38);
 ink(ctx, 2.6, tinta);
+ctx.save();
+ctx.lineCap = 'round';
+ctx.lineWidth = 2.2;
+ctx.strokeStyle = col('#ffffff', 0.5);
+ctx.beginPath();
+ctx.moveTo(-36, -21);
+ctx.bezierCurveTo(-34, -31, -20, -34.5, -6, -35.5);
+ctx.stroke();
+ctx.restore();
 strap(ctx, pal.metal, -44, -12, 88, 8, false);
+chestCrest(ctx, pal);
+}
+function gem(ctx, x, y, r, g, m) {
+ctx.beginPath();
+ctx.moveTo(x, y - r * 1.25);
+ctx.lineTo(x + r, y);
+ctx.lineTo(x, y + r * 1.25);
+ctx.lineTo(x - r, y);
+ctx.closePath();
+if (m) {
+ctx.lineJoin = 'round';
+ctx.lineWidth = r * 0.9;
+ctx.strokeStyle = col(TINTA);
+ctx.stroke();
+ctx.lineWidth = r * 0.5;
+ctx.strokeStyle = metal(ctx, m, x - r, y - r, x + r, y + r);
+ctx.stroke();
+}
+ctx.fillStyle = lin(ctx, x - r, y - r, x + r, y + r, [[0, g[0]], [0.45, g[1]], [1, g[2]]]);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(x, y - r * 1.25);
+ctx.lineTo(x - r, y);
+ctx.lineTo(x, y - r * 0.15);
+ctx.closePath();
+ctx.fillStyle = col('#ffffff', 0.45);
+ctx.fill();
+}
+function chestCrest(ctx, pal) {
+const a = pal.adorno;
+if (!a) return;
+if (a === 'clavos') {
+for (const x of [-14, 0, 14]) {
+circle(ctx, x, -29 + Math.abs(x) * 0.09, 2);
+ctx.fillStyle = rad(ctx, x - 0.7, -29.7, 0, x, -29, 2, [[0, pal.metal[0]], [1, pal.metal[3]]]);
+ctx.fill();
+ink(ctx, 0.9);
+}
+return;
+}
+if (a === 'alas') {
+for (const s of [-1, 1]) {
+ctx.beginPath();
+ctx.moveTo(s * 5, -30);
+ctx.quadraticCurveTo(s * 15, -41, s * 29, -40);
+ctx.quadraticCurveTo(s * 25, -36.5, s * 23, -35.5);
+ctx.lineTo(s * 26, -33.5);
+ctx.quadraticCurveTo(s * 21, -31, s * 19, -30.5);
+ctx.lineTo(s * 21, -28);
+ctx.quadraticCurveTo(s * 13, -24.5, s * 5, -25.5);
+ctx.closePath();
+solid(ctx, metal(ctx, PLATA, s * 5, -41, s * 29, -24), s > 0 ? [5, -41, 29, -24] : [-29, -41, -5, -24], 1.8, NOCHE, 0.4);
+ctx.strokeStyle = col(PLATA[3], 0.7);
+ctx.lineWidth = 1;
+ctx.beginPath();
+ctx.moveTo(s * 9, -30);
+ctx.quadraticCurveTo(s * 15, -35, s * 22, -36);
+ctx.moveTo(s * 9, -27.5);
+ctx.quadraticCurveTo(s * 14, -30, s * 18.5, -31);
+ctx.stroke();
+}
+circle(ctx, 0, -29, 7.6);
+solid(ctx, metal(ctx, PLATA, -7.6, -36.6, 7.6, -21.4), [-7.6, -36.6, 7.6, -21.4], 1.8, NOCHE, 0.4);
+circle(ctx, 0, -29, 5);
+ctx.fillStyle = rad(ctx, -1.6, -30.8, 0, 0, -29, 5, [[0, pal.gema[0]], [0.45, pal.gema[1]], [1, pal.gema[2]]]);
+ctx.fill();
+ink(ctx, 1.1, NOCHE);
+sparkle(ctx, -2, -31, 3.2, 0.9);
+return;
+}
+if (a === 'corona') {
+ctx.beginPath();
+ctx.moveTo(-15, -31);
+ctx.lineTo(-18, -44);
+ctx.lineTo(-10, -38.5);
+ctx.lineTo(-7, -47);
+ctx.lineTo(-2.5, -40);
+ctx.lineTo(0, -50);
+ctx.lineTo(2.5, -40);
+ctx.lineTo(7, -47);
+ctx.lineTo(10, -38.5);
+ctx.lineTo(18, -44);
+ctx.lineTo(15, -31);
+ctx.quadraticCurveTo(0, -34.5, -15, -31);
+ctx.closePath();
+solid(ctx, metal(ctx, ORO, -18, -50, 18, -31), [-18, -50, 18, -31], 2, TINTA, 0.45);
+ctx.beginPath();
+ctx.moveTo(-15.5, -33.5);
+ctx.quadraticCurveTo(0, -37, 15.5, -33.5);
+ctx.lineWidth = 1.2;
+ctx.strokeStyle = col(ORO[3], 0.8);
+ctx.stroke();
+for (const [x, y] of [[-18, -44.5], [-7, -47.5], [0, -50.5], [7, -47.5], [18, -44.5]]) {
+circle(ctx, x, y + 0.6, 1.9);
+ctx.fillStyle = rad(ctx, x - 0.6, y, 0, x, y + 0.6, 1.9, [[0, '#ffffff'], [1, '#e9c9ff']]);
+ctx.fill();
+ink(ctx, 0.8);
+}
+gem(ctx, 0, -36.5, 2.6, pal.gema);
+gem(ctx, -8.5, -34.6, 1.9, ['#ffd0d6', '#e2283f', '#7a0a1c']);
+gem(ctx, 8.5, -34.6, 1.9, ['#ffd0d6', '#e2283f', '#7a0a1c']);
+return;
+}
+if (a === 'llama') {
+halo(ctx, 0, -38, 20, pal.brasa, 0.5);
+ctx.beginPath();
+ctx.moveTo(-9, -30.5);
+ctx.bezierCurveTo(-15, -37, -8, -41, -7, -46);
+ctx.bezierCurveTo(-3.5, -44, -2.5, -42, -1.5, -39.5);
+ctx.bezierCurveTo(-1.5, -44, 1, -47.5, 4, -50);
+ctx.bezierCurveTo(4, -45, 11, -42, 9.5, -35);
+ctx.bezierCurveTo(9, -33, 8, -31.5, 6.5, -30.5);
+ctx.closePath();
+solid(ctx, lin(ctx, 0, -50, 0, -30, [[0, '#ffd36b'], [0.5, '#ff8a1e'], [1, '#d6400c']]), null, 1.8, TINTA, 0);
+ctx.beginPath();
+ctx.moveTo(-4, -31);
+ctx.bezierCurveTo(-7.5, -35, -3, -37.5, -2, -41);
+ctx.bezierCurveTo(1.5, -39, 5.5, -36.5, 3.5, -31);
+ctx.closePath();
+ctx.fillStyle = lin(ctx, 0, -41, 0, -31, [[0, '#fff6d6'], [1, '#ffc24a']]);
+ctx.fill();
+}
 }
 function chestBody(ctx, pal) {
 const [c0, c1, c2] = pal.cuerpo;
@@ -4492,6 +4623,27 @@ for (const x of [-38, 38]) {
 circle(ctx, x, 33, 1.8);
 ctx.fillStyle = col(pal.metal[3]);
 ctx.fill();
+}
+for (const x of [-28, 28]) {
+if (pal.gema) gem(ctx, x, 11, 2.7, pal.gema, pal.metal);
+else {
+circle(ctx, x, 11, 1.6);
+ctx.fillStyle = rad(ctx, x - 0.6, 10.4, 0, x, 11, 1.6, [[0, pal.metal[0]], [1, pal.metal[3]]]);
+ctx.fill();
+}
+}
+}
+function chestFittings(ctx, pal) {
+for (const s of [-1, 1]) {
+const a0 = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+tube(ctx, () => {
+ctx.beginPath();
+ctx.arc(s * 42.5, 12, 4.6, a0, a0 + Math.PI);
+}, 2.4, metal(ctx, pal.metal, s * 40, 6, s * 49, 18), 1.3);
+}
+for (const x of [-37, 27]) {
+rr(ctx, x, 34, 10, 7, 2);
+solid(ctx, metal(ctx, pal.metal, x, 34, x + 10, 41), [x, 34, x + 10, 41], 2, TINTA, 0.25);
 }
 }
 function chestLock(ctx, pal, abierto) {
@@ -4566,6 +4718,8 @@ ctx.restore();
 }
 function chest(ctx, o, pal) {
 const { abierto, t } = o;
+ctx.translate(0, 3);
+ctx.scale(0.93, 0.93);
 const alto = Math.max(0, o.alto || 0);
 shadow(ctx, 39, 48 * (1 - Math.min(0.55, alto / 140)), 7);
 if (alto) ctx.translate(0, -alto);
@@ -4606,6 +4760,7 @@ ctx.restore();
 } else {
 chestLid(ctx, pal, false);
 }
+chestFittings(ctx, pal);
 chestBody(ctx, pal);
 if (pal.brasa && !GRIS) {
 ctx.save();
