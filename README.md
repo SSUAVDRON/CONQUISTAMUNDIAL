@@ -2850,7 +2850,7 @@ funciona: los módulos ES necesitan HTTP; para eso está `dist/dominia.html`.
 ## Entrar con Google y Apple
 
 Los botones salen cuando `api/proveedores.json` tiene el identificador de
-cada uno. Son **identificadores públicos** (van en la página), no claves
+cada uno (el de Google está puesto desde el 10-dic-2026; el de Apple, aún no). Son **identificadores públicos** (van en la página), no claves
 secretas: se pueden subir al repositorio. También valen `google_cliente` y
 `apple_cliente` en `trinchera-config.php`, o `TRINCHERA_GOOGLE_CLIENTE` y
 `TRINCHERA_APPLE_CLIENTE`.
