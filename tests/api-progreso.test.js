@@ -166,12 +166,17 @@ test('reclamar suma una sola vez por ref (y lo apunta con su objeto)', { skip },
   cuadra(c);
 });
 
-test('reclamar: importe por encima del límite, tipo desconocido y datos raros → 400', { skip }, async () => {
+test('reclamar: por encima del límite se da el límite; tipo desconocido y datos raros → 400', { skip }, async () => {
   const j = await jugador();
-  const r = await j.p('reclamar', { ref: 'partida:1', importe: LIMITES_RECLAMO.partida + 1 });
-  assert.equal(r.status, 400);
-  assert.equal(r.body.maximo, LIMITES_RECLAMO.partida);
-  assert.equal((await j.p('reclamar', { ref: 'partida:1', importe: LIMITES_RECLAMO.partida })).status, 200, 'justo el límite sí');
+  // Pedir de más no da más: se cobra lo que da ese premio (una pestaña de antes de un cambio de importes no pierde el premio)
+  const r = await j.p('reclamar', { ref: 'partida:1', importe: LIMITES_RECLAMO.partida + 1000 });
+  assert.deepEqual([r.status, r.body.saldo], [200, LIMITES_RECLAMO.partida]);
+  const otra = await j.p('reclamar', { ref: 'partida:1', importe: LIMITES_RECLAMO.partida });
+  assert.deepEqual([otra.status, otra.body.repetida, otra.body.saldo], [200, true, LIMITES_RECLAMO.partida], 'y esa ref ya está cobrada');
+  const daGesta = monedasGesta(ACHIEVEMENTS.find((a) => a.id === 'primera_victoria'));
+  const gesta = await j.p('reclamar', { ref: 'gesta:primera_victoria', importe: 300 });
+  assert.ok(daGesta < 300);
+  assert.equal(gesta.body.saldo, LIMITES_RECLAMO.partida + daGesta, 'una gesta con la cifra de antes: lo que da ahora');
   assert.equal((await j.p('reclamar', { ref: 'loteria:1', importe: 5 })).status, 400, 'tipo desconocido');
   assert.equal((await j.p('reclamar', { ref: 'partida:2', importe: -5 })).status, 400, 'negativo');
   assert.equal((await j.p('reclamar', { ref: 'partida:3', importe: 5.5 })).status, 400, 'con decimales');
@@ -185,7 +190,7 @@ test('reclamar: importe por encima del límite, tipo desconocido y datos raros �
   assert.equal((await j.p('reclamar', { ref: 'partida:8', importe: 5, objeto: pool[0].key })).status, 400, 'una partida no da objetos');
   assert.equal((await j.p('desconocida')).status, 400);
   const c = (await j.p('cartera')).body;
-  assert.equal(c.saldo, LIMITES_RECLAMO.partida, 'nada de lo rechazado ha sumado');
+  assert.equal(c.saldo, LIMITES_RECLAMO.partida + daGesta, 'nada de lo rechazado ha sumado');
   cuadra(c);
 });
 
@@ -298,12 +303,12 @@ test('compras a la vez: nunca se cobra dos veces el mismo objeto ni se baja de 0
 
 test('la misma reclamación a la vez solo suma una vez', { skip }, async () => {
   const j = await jugador();
-  const rs = await Promise.all([1, 2, 3, 4].map(() => j.p('reclamar', { ref: 'nivel:7', importe: 50 })));
-  assert.equal(premioNivel(7).monedas, 50, 'el nivel 7 da 50');
+  const da = premioNivel(7).monedas;
+  const rs = await Promise.all([1, 2, 3, 4].map(() => j.p('reclamar', { ref: 'nivel:7', importe: da })));
   assert.ok(rs.every((r) => r.status === 200), rs.map((r) => r.text).join('\n'));
   assert.equal(rs.filter((r) => !r.body.repetida).length, 1);
   const c = (await j.p('cartera')).body;
-  assert.equal(c.saldo, 50);
+  assert.equal(c.saldo, da);
   cuadra(c);
 });
 
@@ -333,22 +338,27 @@ test('el cofre de suministros: una vez y después hay que esperar (con la hora d
 test('cada premio da lo suyo: niveles, gestas y pasos de la temporada que existen, y no más de lo que dan', { skip }, async () => {
   const j = await jugador();
   const st = async (ref, importe) => (await j.p('reclamar', { ref, importe })).status;
+  // Quien pide más de lo que da un premio cobra lo que da (y ya está cobrado)
+  const deMas = async (ref, da) => {
+    const antes = (await j.p('cartera')).body.saldo;
+    const r = await j.p('reclamar', { ref, importe: da + 500 });
+    assert.deepEqual([r.status, r.body.saldo - antes], [200, da], `${ref}: pedir de más da ${da}`);
+    const otra = await j.p('reclamar', { ref, importe: da });
+    assert.deepEqual([otra.status, otra.body.repetida], [200, true]);
+  };
   // Niveles: del 2 al máximo, y cada uno con su premio (el 7 no da lo que un cambio de rango)
   assert.equal(await st('nivel:1', 10), 400, 'el nivel 1 no da premio');
   assert.equal(await st(`nivel:${NIVEL_MAX + 1}`, 10), 400, 'más allá del último nivel');
   assert.equal(await st('nivel:007', 10), 400);
-  assert.equal(await st('nivel:7', premioNivel(7).monedas + 1), 400, 'más de lo que da ese nivel');
-  assert.equal(await st('nivel:7', premioNivel(7).monedas), 200);
+  await deMas('nivel:7', premioNivel(7).monedas);
   // Gestas: las del juego, con sus monedas
   const gesta = ACHIEVEMENTS[0];
   assert.equal(await st('gesta:inventada', 10), 400);
-  assert.equal(await st(`gesta:${gesta.id}`, monedasGesta(gesta) + 1), 400);
-  assert.equal(await st(`gesta:${gesta.id}`, monedasGesta(gesta)), 200);
+  await deMas(`gesta:${gesta.id}`, monedasGesta(gesta));
   // Temporada: la de ahora (o la de al lado) y un paso que exista
   assert.equal(await st(`temporada:${temporadaAhora}:${TEMPORADA.pasos + 1}`, 60), 400, 'paso que no existe');
   assert.equal(await st('temporada:T999:1', 60), 400, 'una temporada que no toca');
-  assert.equal(await st(`temporada:${temporadaAhora}:1`, premioTemporada(1).monedas + 1), 400);
-  assert.equal(await st(`temporada:${temporadaAhora}:1`, premioTemporada(1).monedas), 200);
+  await deMas(`temporada:${temporadaAhora}:1`, premioTemporada(1).monedas);
   const c = (await j.p('cartera')).body;
   assert.equal(c.saldo, premioNivel(7).monedas + monedasGesta(gesta) + premioTemporada(1).monedas);
   cuadra(c);
@@ -361,23 +371,24 @@ test('cofres: solo los que da el juego, con su tope y con objetos que ese cofre 
   assert.equal((await r('cofre:nivel:7', 100)).status, 400, 'el nivel 7 no da cofre');
   assert.equal((await r('cofre:inventado:1', 100)).status, 400);
   assert.equal((await r(`cofre:temporada:${temporadaAhora}:3`, 100)).status, 400, 'el paso 3 no da cofre');
-  assert.equal((await r(`cofre:temporada:${temporadaAhora}:10`, 400)).status, 200);
-  // …y lo más que da cada uno (el de suministros, mucho menos que el de comandante)
+  const deTemporada = COFRES.temporada.monedas[1];
+  const deComandante = COFRES.comandante.monedas[1];
+  assert.equal((await r(`cofre:temporada:${temporadaAhora}:10`, deTemporada)).status, 200);
+  // …y lo más que da cada uno (el de suministros, mucho menos que el de comandante): pedir más no da más
   const maxSum = COFRES.suministros.monedas[1] + COMPENSACION_REPETIDO.epico;
-  const mas = await r('cofre:suministros:x1', maxSum + 1);
-  assert.deepEqual([mas.status, mas.body.maximo], [400, maxSum]);
-  assert.equal((await r('cofre:suministros:x1', maxSum)).status, 200);
+  const mas = await r('cofre:suministros:x1', maxSum + 500);
+  assert.deepEqual([mas.status, mas.body.saldo], [200, deTemporada + maxSum]);
   // El objeto: de la rareza que ese cofre saca (el de suministros no da legendarios)
   const legendario = deRareza('legendario')[0];
   const comun = deRareza('comun')[0];
   assert.ok(legendario, 'hace falta un legendario en el catálogo');
-  assert.equal((await r('cofre:semanal-bonus:2026-S01', 150, legendario)).status, 400, 'el de campaña no saca legendarios');
-  if (comun) assert.equal((await r('cofre:nivel:5', 250, comun)).status, 400, 'el de comandante no saca comunes');
-  assert.equal((await r('cofre:nivel:5', 250, fueraDelPool[0])).status, 400, 'lo de los niveles y las gestas no sale en cofres');
-  assert.equal((await r('cofre:nivel:5', 250, legendario)).status, 200);
+  assert.equal((await r('cofre:semanal-bonus:2026-S01', 50, legendario)).status, 400, 'el de campaña no saca legendarios');
+  if (comun) assert.equal((await r('cofre:nivel:5', deComandante, comun)).status, 400, 'el de comandante no saca comunes');
+  assert.equal((await r('cofre:nivel:5', deComandante, fueraDelPool[0])).status, 400, 'lo de los niveles y las gestas no sale en cofres');
+  assert.equal((await r('cofre:nivel:5', deComandante, legendario)).status, 200);
   const c = (await j.p('cartera')).body;
   assert.deepEqual(c.inventario, [legendario]);
-  assert.equal(c.saldo, 400 + maxSum + 250);
+  assert.equal(c.saldo, deTemporada + maxSum + deComandante);
   cuadra(c);
 });
 

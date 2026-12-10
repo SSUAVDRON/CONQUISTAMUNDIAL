@@ -8,7 +8,7 @@ import { normalizeConfig } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS } from './skins.js';
 import { newRank, normalizeRank, splitRanks } from './rangos.js';
 import { EMOJI_ITEMS } from './emojis.js';
-import { COFRES, IMPULSOS, NIVEL_MAX, xpParaNivel } from './catalogo.js';
+import { COFRES, IMPULSOS, NIVEL_MAX, monedasGesta, xpParaNivel } from './catalogo.js';
 import { gastar, normalizarCartera, saldo, unirCarteras } from './cartera.js';
 
 // (Las claves conservan el nombre de la primera versión para no perder perfiles.)
@@ -208,7 +208,9 @@ function rankBest(p) {
  * Logros. `check(r, profile)` recibe el resultado de la partida (ver
  * gameResult en main.js) y el perfil ya actualizado con ella. `meta`
  * (opcional): los que dependen de una cifra acumulada ({ stat, n }) muestran
- * su progreso («7/10»); ver achievementProgress.
+ * su progreso («7/10»); ver achievementProgress. `coins` es el peso de la
+ * gesta, no lo que paga: las monedas salen de `monedasGesta` (catalogo.js),
+ * que da la cuarta parte.
  */
 export const ACHIEVEMENTS = [
   { id: 'primera_partida', icon: '🌱', name: 'Primeros pasos', desc: 'Juega una partida', coins: 50, meta: { stat: 'partidas', n: 1 }, check: () => true },
@@ -301,7 +303,7 @@ export function buyItem(profile, item) {
 export function rewardsOf(achId) {
   const out = [];
   const ach = ACHIEVEMENTS.find((a) => a.id === achId);
-  if (ach && ach.coins) out.push(`🪙 ${ach.coins}`);
+  if (ach && ach.coins) out.push(`🪙 ${monedasGesta(ach)}`);
   for (const [list, kind] of [[SYMBOLS, 'Símbolo'], [PATTERNS, 'Patrón'], [TITLES, 'Título'], [BANNERS, 'Estandarte'], [FRAMES, 'Marco'], [NAME_COLORS, 'Color de nombre'], [BUILDING_SKINS, 'Edificios'], [SHIP_SKINS, 'Barcos'], [BOMB_SKINS, 'Bombas'], [EMOJI_ITEMS, 'Emoji']]) {
     for (const item of list) if (item.unlock && item.unlock.ach === achId) out.push(`${kind}: ${item.e ? `${item.e} ` : ''}${item.name}`);
   }

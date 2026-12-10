@@ -214,14 +214,14 @@ test('niveles: cada uno da su premio; el rango nuevo, el suyo; los redondos, un 
   assert.equal(registrarPartida(q, partida(), T0).rango.id, 'soldado');
 });
 
-test('gestas: se consiguen jugando y se reclaman con su premio (de 100 a 1.500)', () => {
+test('gestas: se consiguen jugando y se reclaman con su premio (de 10 a 250)', () => {
   const p = defaultProfile();
   const r = registrarPartida(p, partida({ won: true }), T0);
   assert.ok(r.achievements.some((a) => a.id === 'primera_victoria'));
   const g = disponibles(p, T0).find((x) => x.ref === 'gesta:primera_victoria');
   assert.ok(g);
   assert.equal(g.monedas, monedasGesta(r.achievements.find((a) => a.id === 'primera_victoria')));
-  assert.ok(g.monedas >= 100 && g.monedas <= 1500);
+  assert.ok(g.monedas >= 10 && g.monedas <= 250);
   // Las tres más cercanas empiezan por las que se pueden recoger
   assert.equal(gestasCercanas(p)[0].estado, 'disponible');
   assert.ok(reclamar(p, g.ref, T0));

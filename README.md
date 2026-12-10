@@ -11,6 +11,40 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Las monedas se ganan más despacio (10-dic-2026).** Con unas pocas partidas
+sobraban monedas para todo. Medido con el código real de la economía
+(`tests/ritmo-monedas.test.js`): un jugador nuevo que juega 3 partidas al día
+y gana la mitad juntaba **3.840 monedas el primer día** (3.040 solo en
+gestas), 15.485 en una semana y **45.940 en un mes**, cuando todo lo que se
+vende en la tienda cuesta 39.450. No cambia la simulación ni los precios.
+
+- **Jugar paga lo mismo** (10 por partida válida y, aparte, +15, +30 o +60
+  por el puesto): ahora es la fuente que más da.
+- **Todo lo demás da entre un tercio y un sexto** (`src/catalogo.js`): las
+  gestas, la cuarta parte de su peso (de 10 a 250; antes vez y media, de 100
+  a 1.500: las 57 juntas pasan de 25.460 a 4.270); subir de nivel 15 (antes
+  50) y el rango nuevo de 40 a 300 (antes de 150 a 1.000); las misiones del
+  día de 10 a 25 y 25 por hacer las tres (antes de 40 a 100 y 100); las de la
+  semana de 60 a 100 y 120 por todas (antes de 250 a 400 y 500); las de
+  temporada 80, 100 y 150; el camino de la temporada 780 en total (antes
+  2.970); y las monedas de los cofres: suministros 10–30 (antes 60–100) con
+  un 5 % de objeto (antes 15 %), campaña 40–80, comandante 60–100 y temporada
+  80–140. Un objeto repetido devuelve 10, 20, 40, 80 o 150 según su rareza
+  (antes de 40 a 600).
+- **Con el mismo jugador**: 805 monedas el primer día, 4.155 la primera
+  semana y 14.180 en un mes (un 36 % de la tienda), con 14 objetos salidos de
+  cofres (antes 21). Con una partida al día y ganando una de cada cuatro,
+  4.070 en un mes: un objeto legendario (3.500) es cosa de semanas.
+- **Lo que ya se tenía no se toca**: las monedas y los objetos de cada cuenta
+  siguen ahí. Solo cambia lo que se gana desde ahora.
+- **Servidor** (`api/progreso.php`): si alguien reclama un premio con más
+  monedas de las que da (una pestaña abierta desde antes del cambio), se le
+  da lo que da ahora en vez de rechazarlo; antes ese premio se perdía. Pedir
+  de más sigue sin dar más. `api/economia.json` se regenera desde el catálogo.
+- Pruebas: `tests/ritmo-monedas.test.js` (6: el ritmo de un jugador nuevo con
+  el código real, que la partida es la fuente principal y los topes de cada
+  premio) y `tests/api-progreso.test.js` (pedir de más da lo justo).
+
 **Cofres, tienda y aspectos con mejor diseño (10-dic-2026).** Solo cambia
 cómo se ve: ni la simulación (`MECH_VERSION` sigue en `doc-2.18`) ni los
 precios, las probabilidades o lo que se gana.
@@ -2548,12 +2582,14 @@ militar (solo aspecto y experiencia).
   +15, entre los 3 primeros +30 o victoria +60. No cuentan las partidas
   interrumpidas, las abandonadas en pie, las de menos de 3 minutos (salvo una
   victoria) ni las inactivas (sin construir, eliminar, pactar ni crecer), y
-  solo pagan 20 partidas al día por dispositivo. Subir de nivel: 50 (más el
-  premio del rango nuevo, de 150 a 1.000) y un cofre de comandante en los
-  niveles 5, 10, 15…; misiones del día (3 al día, de 40 a 100, y 100 por hacer
-  las tres), de la semana (5, de 250 a 400, y 500 y un cofre de campaña por
-  hacerlas todas) y de temporada; gestas (de 100 a 1.500); el cofre de
-  suministros (60–100 cada 4 horas); y el camino de la temporada.
+  solo pagan 20 partidas al día por dispositivo. Subir de nivel: 15 (más el
+  premio del rango nuevo, de 40 a 300) y un cofre de comandante en los
+  niveles 5, 10, 15…; misiones del día (3 al día, de 10 a 25, y 25 por hacer
+  las tres), de la semana (5, de 60 a 100, y 120 y un cofre de campaña por
+  hacerlas todas) y de temporada; gestas (de 10 a 250); el cofre de
+  suministros (10–30 cada 4 horas); y el camino de la temporada. Jugar es lo
+  que más da: el resto se bajó el 10-dic-2026 (ver arriba), cuando en un mes
+  se juntaba más de lo que cuesta toda la tienda.
 - **Se reclama** (no llega solo, salvo lo de la partida): cada recompensa está
   bloqueada, disponible o recogida, y lo hecho se puede recoger hasta 3 días
   después de que acabe su día, su semana o su temporada.
