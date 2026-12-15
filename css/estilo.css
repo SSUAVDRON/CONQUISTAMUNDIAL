@@ -11310,6 +11310,18 @@ html body #hud.hud3 #pj-banco .ayto-reserva { border-color: #c4994e; background:
 html body #hud.hud3 #pj-banco .ar-txt b small { color: #ccd7e5; }
 html body #hud.hud3 #pj-banco .ar-barra { background: #060c15; }
 html body #hud.hud3 #pj-banco .ar-pct { color: #f9d695; }
+/* Con poco ancho, priorizar las dos cantidades sobre el porcentaje, que
+   ya se representa en la barra y en la ficha de reserva. */
+html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-reserva { container-type: inline-size; column-gap: 4px; padding-inline: 6px; }
+@container (max-width: 152px) {
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ar-pct { display: none; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ar-txt { grid-column: 2 / 4; }
+}
+@container (max-width: 128px) {
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ayto-reserva > i { display: none; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ar-txt { grid-column: 1 / 4; }
+  html body #hud.hud3.escritorio .dock-izq #pj-banco .ar-barra { grid-column: 1 / 5; }
+}
 html body #hud.hud3 #panel-jugador #ratio-resto { color: #b4e7d8; }
 html body #hud.hud3 #panel-jugador #ratio-tropas { color: #ffda95; font-weight: 700; }
 html body #hud.hud3.escritorio #panel-jugador .ratio-titulo { font-size: 12px; text-transform: none; letter-spacing: 0; }
