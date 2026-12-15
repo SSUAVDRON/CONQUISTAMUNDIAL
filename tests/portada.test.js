@@ -6,17 +6,15 @@ import { REAL_MAP_BOUNDS } from '../src/config.js';
 
 // Un mundo como el de la portada (solo cuentan su tamaño y sus latitudes)
 const WORLD = { w: 2000, h: 1000, lat: REAL_MAP_BOUNDS.mundo.lat };
-// Los huecos de `_coverLayout` (src/home.js), con el lienzo al doble de la
-// tarjeta: ordenador (alta), ordenador estrecho, tableta (franja ancha),
-// móvil, iPhone SE y móvil en horizontal
-const card = (w, h, stacked) => ({ W: w * 2, H: h * 2, spot: coverSpot(stacked, h) });
+// La miniatura se ve entera, al lado del reloj y los datos de la partida.
+const card = (w, h) => ({ W: w * 2, H: h * 2, spot: coverSpot() });
 const LAYOUTS = {
-  ordenador: card(552, 625, false),
-  ordenadorEstrecho: card(440, 560, false),
-  tableta: card(780, 420, true),
-  movil: card(388, 420, true),
-  movilPequeno: card(351, 400, true),
-  horizontal: card(860, 300, true),
+  ordenador: card(158, 100),
+  ordenadorEstrecho: card(102, 100),
+  tableta: card(160, 100),
+  movil: card(78, 84),
+  movilPequeno: card(55, 84),
+  horizontal: card(120, 84),
 };
 
 /** La región en píxeles del lienzo: [x0, y0, x1, y1]. */

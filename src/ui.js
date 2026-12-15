@@ -26,7 +26,7 @@ import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
 import { eventRelevant, hudRank, placement } from './resumen.js';
 import { describeSpawn } from './salida.js';
 import { hasSpawn, onlineRivals, rivalSpawnCount, rivalSpawnText } from './rivales.js';
-import { abrirDialogo, actualizarHtml, alternar, cerrarDialogo, cerrarDialogos, mostrar, ocultar } from './movimiento.js';
+import { abrirDialogo, actualizarHtml, alternar, cerrarDialogo, cerrarDialogos, mostrar, ocultar, sinMovimiento } from './movimiento.js';
 import { PantallaFin, abrirFin } from './fin.js';
 
 const $ = (id) => document.getElementById(id);
@@ -456,8 +456,7 @@ export class UI {
         icon.height = 48;
         drawBuildingReal(icon.getContext('2d'), kind, 24, 24, 44);
         this._buildIcons.set(kind, icon);
-        // Sin nombre en el ordenador (ocupa menos): sale al pasar el ratón; en
-        // la bandeja del móvil sí se lee
+        // El nombre se muestra tanto en la barra como en la bandeja táctil.
         btn.setAttribute('aria-label', def.name);
         const name = document.createElement('span');
         name.className = 'b-nombre';
@@ -780,7 +779,6 @@ export class UI {
       }
       paintMode();
       this._lbAt = 0;
-      this._lbOrder = '';
       if (this._game && this._human) this._updateLeaderboard(this._game, this._human, this._game.map.landCount);
     });
 
@@ -1245,7 +1243,9 @@ export class UI {
     const reserva = fmtTroopsCount(snap.reserva);
     // Con oro fijo, la cifra grande de «Tropas» es la reserva: la misma, sin animar
     if (snap.fija && $('pj-pob').textContent !== reserva) $('pj-pob').textContent = reserva;
-    const envio = `próximo envío ${fmtTroops(snap.envio)}`;
+    const envio = `Envías ${fmtTroops(snap.envio)}`;
+    const quedan = `Quedan ${fmtTroops(snap.reserva - snap.envio)}`;
+    if ($('ratio-resto').textContent !== quedan) $('ratio-resto').textContent = quedan;
     if ($('pj-tropas').textContent !== reserva) $('pj-tropas').textContent = reserva;
     if ($('ratio-tropas').textContent !== envio) $('ratio-tropas').textContent = envio;
   }
@@ -3174,7 +3174,7 @@ export class UI {
 
   /**
    * Clasificación con filas estables: se actualizan en su sitio y, si alguien
-   * sube o baja de puesto, la fila se desliza hasta su nueva posición.
+   * sube o baja de puesto, la fila cambia de color brevemente.
    */
   _updateLeaderboard(game, human, landCount) {
     // Una vez por segundo: con muchos jugadores el orden cambia sin parar y
@@ -3234,14 +3234,9 @@ export class UI {
     if ($('lb-colonias').textContent !== colTxt) $('lb-colonias').textContent = colTxt;
     $('lb-colonias').hidden = !colonies;
     const leaderTiles = alive.length ? Math.max(1, score.get(alive[0].id)) : 1;
-    const animate = !document.body.classList.contains('sin-animaciones');
-    // Medir las filas obliga al navegador a recalcular el diseño: solo si
-    // cambia el orden (casi siempre es el mismo de un segundo a otro)
-    const order = rows.map((p) => p.id).join(',');
-    const flip = animate && order !== this._lbOrder;
-    this._lbOrder = order;
-    const before = new Map();
-    if (flip) for (const [id, li] of this._lbRows) before.set(id, li.getBoundingClientRect().top);
+    // Resaltar la subida/bajada sin cruzar los nombres al cambiar el orden.
+    // Las filas ocultas tampoco necesitan mediciones ni animaciones de posición.
+    const animate = !sinMovimiento() && !$('clasificacion').classList.contains('plegado');
 
     rows.forEach((p, i) => {
       let li = this._lbRows.get(p.id);
@@ -3313,17 +3308,6 @@ export class UI {
       if (!keep.has(id)) {
         li.remove();
         this._lbRows.delete(id);
-      }
-    }
-    // FLIP: cada fila que cambió de posición parte de donde estaba (con la
-    // Web Animations API: no deja estilos en línea que anulen el hover)
-    if (flip) {
-      for (const [id, top] of before) {
-        const li = this._lbRows.get(id);
-        if (!li || !li.animate) continue;
-        const dy = top - li.getBoundingClientRect().top;
-        if (Math.abs(dy) < 1) continue;
-        li.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
       }
     }
   }

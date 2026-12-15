@@ -1464,10 +1464,10 @@ export class Renderer {
   }
 
   /**
-   * El cálculo de los nombres en tres trozos, uno por fotograma (en el mundo
+   * El cálculo de los nombres en cuatro etapas, una por fotograma (en el mundo
    * son medio millón de celdas: de una vez daba un tirón cada medio segundo
    * en equipos lentos). 0: copia de los dueños y bordes; 1: pasada de ida;
-   * 2: pasada de vuelta y nombres. Trabaja sobre la copia del paso 0.
+   * 2: pasada de vuelta y nombres; 3: enclaves. Se usa la copia del paso 0.
    */
   _labelStage(stage) {
     const { owner, players, map } = this.game;
@@ -1489,6 +1489,10 @@ export class Renderer {
       return;
     }
     if (stage === 0) {
+      // Guardamos la versión al TOMAR la muestra. Si la frontera cambia
+      // durante las otras tres etapas, habrá otra pasada en el intervalo.
+      this._labelVersion = this.game.ownerVersion;
+      this._labelPhase = this.game.phase;
       this._eliminations();
       const half = F >> 1;
       let cols = this._lbCols;
@@ -1756,8 +1760,8 @@ export class Renderer {
     this._syncForts();
     this._refreshStale();
     this._updateGlowsAndUpload(now);
-    // Nombres: el cálculo se reparte en tres fotogramas seguidos. Si cambias
-    // de sitio en el despliegue, el tuyo va con su círculo al momento
+    // Cuatro etapas. Mientras no cambien las fronteras (pausa, inspección
+    // o tregua), se reutilizan las posiciones. Las cifras siguen en directo.
     const me = game.human;
     if (game.phase === 'spawn' && me && me.spawnTile !== this._mySpawn) {
       this._mySpawn = me.spawnTile;
@@ -1767,7 +1771,8 @@ export class Renderer {
     } else if (this._lbStep) {
       this._labelStage(this._lbStep);
       this._lbStep = (this._lbStep + 1) % 4;
-    } else if (now - this.lastLabelTime > (this.lite ? 2 : 1) * LABEL_INTERVAL_MS) {
+    } else if (now - this.lastLabelTime > (this.lite ? 2 : 1) * LABEL_INTERVAL_MS &&
+      (game.ownerVersion == null || this._labelVersion !== game.ownerVersion || this._labelPhase !== game.phase)) {
       // La primera vez, todo de golpe (para que los nombres salgan ya)
       if (!this.labels.length) this._updateLabels();
       else {
@@ -2006,20 +2011,45 @@ export class Renderer {
 
   _drawPing(now, ping) {
     const age = (now - ping.t) / 1000;
+    if (!this.anim) {
+      if (age > (ping.small ? .4 : 1)) return;
+      const { ctx, camera } = this;
+      const [x, y] = camera.worldToScreen(ping.x, ping.y);
+      ctx.beginPath();
+      ctx.arc(x, y, ping.small ? 9 : 18, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ping.danger ? '#ff7373' : '#ffe399';
+      ctx.stroke();
+      return;
+    }
     if (ping.small) {
-      // Toque: dos anillos pequeños y rápidos donde cae la orden
+      // El punto marca la casilla exacta. La onda se frena al abrirse y
+      // lleva un filo oscuro, visible incluso en el desierto o en la nieve.
       if (age > 0.7) return;
       const { ctx, camera } = this;
       const [x, y] = camera.worldToScreen(ping.x, ping.y);
-      for (let k = 0; k < 2; k++) {
-        const a = age - k * 0.15;
-        if (a < 0 || a > 0.55) continue;
-        ctx.beginPath();
-        ctx.arc(x, y, 5 + a * 34, 0, Math.PI * 2);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = `rgba(255, 255, 255, ${0.9 * (1 - a / 0.55)})`;
-        ctx.stroke();
+      const t = clamp(age / .7, 0, 1);
+      const rad = 5 + 22 * (1 - (1 - t) ** 3);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = 1 - t * t;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(rad - 2, 0);
+        ctx.lineTo(rad + 4, 0);
+        ctx.rotate(Math.PI / 2);
       }
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#09192ba8';
+      ctx.stroke();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = ctx.fillStyle = ping.danger ? '#ff9389' : '#ffe49a';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8 * (1 - t), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       return;
     }
     if (age > 1.6) return;
@@ -4609,13 +4639,39 @@ export class Renderer {
     // dibujado, se omite (al alejar no se amontonan).
     const order = (this._labelOrder ??= []);
     order.length = 0;
+    const zr = camera.zoom * RES;
+    const names = this.options.names;
+    let bigNations;
     for (const L of this.labels) {
       const p = L.player;
+      // Descartar antes de ordenar. Al acercarse solo queda una pequeña
+      // parte del mundo, pero se conserva el margen de los nombres largos.
+      L.size = 0;
+      L.sx = (L.x - camera.x) * camera.zoom;
+      L.sy = (L.y - camera.y) * camera.zoom;
+      if (L.sx < -200 || L.sy < -100 || L.sx > camera.viewW + 200 || L.sy > camera.viewH + 100) {
+        L.shown = L.fading = false;
+        L.alpha = 0;
+        continue;
+      }
+      // En la vista mundial la mayoría de los bots no tienen placa. Aplicar
+      // el mismo umbral de zoom y tamaño antes de ordenar los candidatos.
+      const allied = human && p !== human && human.allies.has(p.id);
+      if (!allied && !p.isHuman) {
+        const k = L.shown ? 0.85 : 1;
+        const tooSmall = zr < (p.weak ? ZOOM.placaColonia : ZOOM.placaNacion) * k &&
+          L.r * camera.zoom < (p.weak ? COLONY_LABEL_R : BOT_LABEL_R) * k;
+        if (tooSmall || names === 'jugadores' || (names === 'grandes' && !(bigNations ??= this._bigNations()).has(p))) {
+          L.shown = L.fading = false;
+          L.alpha = 0;
+          continue;
+        }
+      }
+      L.allied = allied;
       // Las colonias, después de todas las naciones
       // El que ya se veía tiene preferencia (un 30 % más de radio): así dos
       // nombres parecidos que se pisan no se turnan en cada fotograma
-      L.rank = (p === human ? 4e9 : 0) + (human && human.allies.has(p.id) ? 3e9 : 0) + (p.isHuman ? 2e9 : 0) + (p.weak ? 0 : 1e9) + L.r * (L.shown ? 1.3 : 1);
-      L.size = 0;
+      L.rank = (p === human ? 4e9 : 0) + (allied ? 3e9 : 0) + (p.isHuman ? 2e9 : 0) + (p.weak ? 0 : 1e9) + L.r * (L.shown ? 1.3 : 1);
       order.push(L);
     }
     order.sort((a, b) => b.rank - a.rank);
@@ -4662,24 +4718,11 @@ export class Renderer {
     for (const L of order) {
       const p = L.player;
       if (spawnPhase && p.isHuman && p !== human && hasSpawn(p)) continue;
-      let [sx, sy] = camera.worldToScreen(L.x, L.y);
-      L.sy = sy;
-      if (sx < -200 || sy < -100 || sx > camera.viewW + 200 || sy > camera.viewH + 100) continue;
+      const sx = L.sx;
+      let sy = L.sy;
       const radiusPx = L.r * camera.zoom;
-      const allied = human && p !== human && human.allies.has(p.id);
+      const allied = L.allied;
       const player = p.isHuman;
-      // Bots (naciones y colonias): placa solo cuando el país se ve grande;
-      // al alejar no (eran cientos de placas). Un poco de margen para el que
-      // ya se veía, así no aparece y desaparece en el límite
-      if (!allied && !player) {
-        // Ajuste «Nombres de los países»: solo jugadores, o las naciones grandes
-        const names = this.options.names;
-        if (names === 'jugadores' || (names === 'grandes' && !this._bigNations().has(p))) continue;
-        const k = L.was ? 0.85 : 1;
-        const minR = (p.weak ? COLONY_LABEL_R : BOT_LABEL_R) * k;
-        const minZoom = (p.weak ? ZOOM.placaColonia : ZOOM.placaNacion) * k;
-        if (radiusPx < minR && camera.zoom * RES < minZoom) continue;
-      }
       const len = Math.max(4, p.name.length + (allied ? 2 : 0));
       // Lo que cabe dentro del país…
       let size = Math.min(radiusPx * 0.6, (radiusPx * 2.6) / len, 28);
@@ -4932,7 +4975,7 @@ export class Renderer {
     e.key = key;
     e.size = size;
     const name = traitor ? `⚠ ${p.name}` : allied ? `${p.name} 🤝` : p.name;
-    const font = `${me ? 800 : player ? 600 : 500} ${size}px system-ui, sans-serif`;
+    const font = `${me ? 800 : player ? 700 : p.weak ? 500 : 650} ${size}px system-ui, sans-serif`;
     const mc = this.ctx;
     mc.font = font;
     const w = mc.measureText(name).width;
@@ -4948,18 +4991,25 @@ export class Renderer {
     e.ty = pad + size * 0.85;
     const g = this._spriteCanvas(e.canvas, e.cw, e.ch);
     e.canvas = g.canvas;
-    // Nombres de mapa: texto gris oscuro con un halo claro muy tenue (solo
-    // se nota si el nombre se sale sobre el mar); aliados en verde y traidores
-    // en rojo, oscuros. El tuyo, en su color vivo, con contorno y un halo para
-    // encontrarlo de un vistazo
+    // Los países destacan sobre el relieve. Las colonias quedan en segundo
+    // plano. El fondo del jugador se guarda en el mismo sprite que el nombre.
+    if (me) {
+      g.beginPath();
+      g.roundRect(e.tx - w / 2 - iconW - 5, e.ty - size * .77, w + iconW + 10, size * 1.54, 6);
+      g.fillStyle = 'rgba(6, 18, 30, .84)';
+      g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.62)';
+      g.lineWidth = 1;
+      g.stroke();
+    }
     g.font = font;
-    g.fillStyle = me ? color : allied ? '#0e4d28' : traitor ? '#7a1d12' : 'rgba(48, 48, 48, 0.92)';
-    g.lineWidth = me ? lw : Math.max(2, size / 7);
-    g.strokeStyle = me ? 'rgba(20, 12, 0, 0.85)' : 'rgba(255, 255, 255, 0.3)';
+    g.fillStyle = me ? color : allied ? '#afffce' : traitor ? '#ffb2a1' : p.weak ? '#e2e8ee' : '#fff';
+    g.lineWidth = me ? lw : Math.max(2.5, size / 5);
+    g.strokeStyle = me ? '#07101e' : 'rgba(6, 15, 30, .76)';
     g.strokeText(name, e.tx, e.ty);
     if (me) {
       g.shadowColor = color;
-      g.shadowBlur = blur;
+      g.shadowBlur = blur * .26;
     }
     g.fillText(name, e.tx, e.ty);
     g.shadowBlur = 0;
@@ -5021,8 +5071,8 @@ export class Renderer {
     g.font = font;
     g.textAlign = 'left';
     g.lineWidth = me ? lw : Math.max(2, s2 / 6);
-    g.strokeStyle = me ? 'rgba(20, 12, 0, 0.85)' : 'rgba(255, 255, 255, 0.3)';
-    g.fillStyle = me ? color : 'rgba(48, 48, 48, 0.92)';
+    g.strokeStyle = 'rgba(6, 15, 30, .85)';
+    g.fillStyle = me ? color : '#f5f8ff';
     const ty = pad + s2 * 0.7;
     for (const ch of chars) {
       g.strokeText(ch, xs[ch] + pad, ty);
@@ -5445,12 +5495,32 @@ export class Renderer {
     if (!h || !h.spawned) return;
     const map = game.map;
     const [sx, sy] = camera.worldToScreen(map.x(h.spawnTile) + SPAWN_C, map.y(h.spawnTile) + SPAWN_C);
-    const pulse = (Math.sin(now / 200) + 1) / 2;
+    // Mira fija y onda de localización. El centro permanece libre para el emblema.
+    ctx.save();
+    ctx.translate(sx, sy);
     ctx.beginPath();
-    ctx.arc(sx, sy, 14 + pulse * 8, 0, Math.PI * 2);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = `rgba(255,255,255,${0.5 + pulse * 0.5})`;
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2;
+      ctx.moveTo(18 * Math.cos(angle - .56), 18 * Math.sin(angle - .56));
+      ctx.arc(0, 0, 18, angle - .56, angle + .56);
+      ctx.moveTo(21 * Math.cos(angle), 21 * Math.sin(angle));
+      ctx.lineTo(26 * Math.cos(angle), 26 * Math.sin(angle));
+    }
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#0b182c';
     ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffe39b';
+    ctx.stroke();
+    if (this.anim) {
+      const t = (now % 1500) / 1500;
+      ctx.globalAlpha = (1 - t) ** 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 + t * 32, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**

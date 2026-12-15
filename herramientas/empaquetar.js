@@ -227,7 +227,19 @@ async function main() {
   const appleData = icons['icono-180'] ? `<link rel="apple-touch-icon" href="data:image/png;base64,${icons['icono-180'].png.toString('base64')}">` : '';
   const appleFile = icons['icono-180'] ? `<link rel="apple-touch-icon" href="${icons['icono-180'].file}">` : '';
   const baseHead = `<title>${title}</title>\n<meta name="trinchera-build" content="${build}">\n${favicon}\n${fonts}\n<style>\n${css}\n</style>`;
-  const head = `${baseHead}\n${appleData}`;
+  // El HTML autónomo incluye los fondos. La web los descarga por separado
+  // con huella, y solo cuando se abre la pantalla correspondiente.
+  let standalone = baseHead;
+  let hosted = baseHead;
+  const scenes = new Map();
+  for (const name of ['fortaleza', 'puerto']) {
+    const bytes = await readFile(join(ROOT, 'img', name + '.webp'));
+    const file = `escena-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.webp`;
+    scenes.set(name, { file, bytes });
+    standalone = standalone.replaceAll(`../img/${name}.webp`, 'data:image/webp;base64,' + bytes.toString('base64'));
+    hosted = hosted.replaceAll(`../img/${name}.webp`, file);
+  }
+  const head = `${standalone}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
   const content = `${body}\n${stamp}\n<script>\n${js}\n</script>`;
   const fragment = `${head}\n${bodyScript}${content}\n`;
@@ -246,7 +258,7 @@ ${bodyHtml}
   const full = page(head, content);
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
   // en cuanto empieza a cargar, en paralelo con el resto
-  const webHead = `${baseHead}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
+  const webHead = `${hosted}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
   const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
@@ -256,6 +268,7 @@ ${bodyHtml}
   await rm(join(DIST, 'web'), { recursive: true, force: true });
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
+  for (const { file, bytes } of scenes.values()) await writeFile(join(DIST, 'web', file), bytes);
   if (artFile) await writeFile(join(DIST, 'web', artFile), web.art);
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
   // (fase 6) Web instalable: el manifiesto (nombre, colores e iconos) y el
@@ -276,7 +289,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : [])];
+  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);

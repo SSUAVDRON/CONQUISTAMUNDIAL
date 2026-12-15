@@ -67,7 +67,7 @@
       "./src/gestor.js": "./src/gestor.js?v=30eb3bf9fc",
       "./src/guia.js": "./src/guia.js?v=e8a2cfff28",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=f99e24ce62",
+      "./src/home.js": "./src/home.js?v=1489e70c82",
       "./src/ia-perfiles.js": "./src/ia-perfiles.js?v=8ae87400f2",
       "./src/icons.js": "./src/icons.js?v=f055d9e010",
       "./src/identidad.js": "./src/identidad.js?v=43838b1aba",
@@ -78,12 +78,12 @@
       "./src/loading.js": "./src/loading.js?v=60917bb931",
       "./src/lote.js": "./src/lote.js?v=0ebfb8dd89",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=e89797e059",
+      "./src/main.js": "./src/main.js?v=da1172ae98",
       "./src/map.js": "./src/map.js?v=0c81604faf",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=527d28e7d7",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
       "./src/mecanicas.js": "./src/mecanicas.js?v=a3c6ecdf94",
-      "./src/minimapa.js": "./src/minimapa.js?v=872869fc5d",
+      "./src/minimapa.js": "./src/minimapa.js?v=bdac017ffb",
       "./src/movimiento.js": "./src/movimiento.js?v=80e74d5189",
       "./src/mqtt.js": "./src/mqtt.js?v=25e77d24f7",
       "./src/multiplayer.js": "./src/multiplayer.js?v=4092b8e469",
@@ -100,7 +100,7 @@
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=e6a6825613",
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=ec2dd2812d",
       "./src/player.js": "./src/player.js?v=22d750fc15",
-      "./src/portada.js": "./src/portada.js?v=c1153c7374",
+      "./src/portada.js": "./src/portada.js?v=ec4712c3ac",
       "./src/porton.js": "./src/porton.js?v=40c8bb1c4a",
       "./src/presentacion.js": "./src/presentacion.js?v=a2e37e14bc",
       "./src/presumir.js": "./src/presumir.js?v=2716672bb9",
@@ -114,7 +114,7 @@
       "./src/ratos.js": "./src/ratos.js?v=05aded236b",
       "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
-      "./src/render.js": "./src/render.js?v=1aa1df1796",
+      "./src/render.js": "./src/render.js?v=5c5c90f813",
       "./src/repeticion-guardada.js": "./src/repeticion-guardada.js?v=994fc2a442",
       "./src/repeticion-ui.js": "./src/repeticion-ui.js?v=d2e21da0a7",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
@@ -135,17 +135,17 @@
       "./src/suelo.js": "./src/suelo.js?v=924b0f1524",
       "./src/tecnologias.js": "./src/tecnologias.js?v=f21eed58c0",
       "./src/telemetria.js": "./src/telemetria.js?v=3a8a25643c",
-      "./src/terreno.js": "./src/terreno.js?v=9a2fa86540",
+      "./src/terreno.js": "./src/terreno.js?v=e4426756ca",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=0194765d09",
+      "./src/ui.js": "./src/ui.js?v=c4d9320b3c",
       "./src/ventana.js": "./src/ventana.js?v=863f10d097",
       "./src/zoom.js": "./src/zoom.js?v=4b4d168be0"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=dd6c31c7c4">
+  <link rel="stylesheet" href="css/estilo.css?v=63cfab3d3f">
 </head>
 <body class="arrancando">
   <!-- Definiciones gráficas compartidas (degradado del logotipo, siluetas e iconos de las pantallas de carga) -->
@@ -273,7 +273,7 @@
       <section class="vista" data-vista="jugar" role="tabpanel" aria-labelledby="tab-jugar">
         <!-- Portada: escena al atardecer, título, tus datos, botones y nuestro mapa -->
         <div class="heroe">
-          <canvas class="heroe-escena" id="heroe-escena" aria-hidden="true"></canvas>
+          <div class="heroe-escena" aria-hidden="true"></div>
           <div class="heroe-mapa">
             <canvas class="portada-arte" id="portada-mapa" width="560" height="640" aria-hidden="true"></canvas>
             <!-- Partida pública: una cada minuto, en línea, libre (sin rango) y con reglas al azar; de fondo, el relieve de su mapa (src/publicas.js, src/publicas-ui.js, src/portada.js) -->
@@ -290,19 +290,18 @@
           <div class="heroe-texto">
             <span class="portada-saludo"><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="5" rx="5" ry="2.2" fill="currentColor"/><path d="M3 5 v5 c0 1.2 2.2 2.2 5 2.2 s5 -1 5 -2.2 V5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span id="portada-saludo">Las trincheras</span></span>
             <h1 class="portada-titulo">Conquista el mundo</h1>
-            <p class="heroe-sub">Expande tu territorio, administra tus tropas y domina el mapa global.</p>
+            <p class="heroe-sub">Elige dónde empezar, expande tus fronteras y protege tu capital.</p>
             <div class="portada-datos" id="portada-datos"></div>
             <!-- Primera vez (A5): la partida guiada, en lugar del tutorial -->
             <div class="nuevo-aqui" id="nuevo-aqui" hidden>
-              <span class="na-icono" aria-hidden="true">🎓</span>
-              <span class="na-texto"><strong>¿Nuevo aquí?</strong><small>Juega tu primera partida guiada: el Mediterráneo, 14 naciones fáciles y cinco objetivos que te enseñan lo importante.</small></span>
-              <button type="button" class="principal na-jugar" id="na-jugar">Jugar la guiada</button>
+              <span class="na-texto"><strong>Primera partida</strong><small>Mediterráneo · 5 pasos guiados</small></span>
+              <button type="button" class="na-jugar" id="na-jugar">Aprender a jugar</button>
               <button type="button" class="na-no" id="na-no" aria-label="No, gracias" title="No, gracias">×</button>
             </div>
             <div class="portada-botones">
               <button type="button" class="principal grande btn-brillo" id="btn-jugar-ya" title="El mundo con 90 naciones de la IA, perfil Clásico">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="currentColor"/></svg>
-                Jugar rápido
+                <span>Jugar rápido<small>Contra la IA · Clásico</small></span>
               </button>
               <!-- Competitivo tiene su hueco: una placa con tu insignia, tu liga, tus PL y lo que falta para subir (home.js renderRanked). Al entrar se abre el portón (src/porton.js) -->
               <button type="button" class="placa-rango" id="btn-competitivo" data-ir="competitivo">
@@ -509,7 +508,7 @@
           <div class="pagina-titulos"><small>Contra la IA · a tu medida</small><h1 id="pg-crear-h1">Crear partida</h1></div>
         </header>
         <form id="form-rapida" class="crear-pagina" autocomplete="off">
-          <section class="bloque crear-bloque crear-mapa"><h2 id="ia-mapa-tit">Mapa</h2>
+          <section class="bloque crear-bloque crear-mapa"><h2 id="ia-mapa-tit">Mapa <span class="mapa-elegido" id="ia-mapa-actual"></span></h2>
           <div id="galeria-mapas" aria-labelledby="ia-mapa-tit"></div>
           </section>
           <section class="bloque crear-bloque crear-rivales"><h2>Rivales</h2>
@@ -541,6 +540,10 @@
           <span class="pagina-extra"><span id="estado-red" class="chip">Conectando…</span></span>
         </header>
         <div id="bloque-online" class="bloque">
+          <div class="puerto-salas">
+            <h2>Juega con amigos</h2>
+            <p>Abre una sala con tus reglas o entra con un código de invitación.</p>
+          </div>
           <div class="online-acciones">
             <button type="button" id="btn-crear-sala" class="principal" disabled>＋ Crear sala</button>
             <form id="form-unirse" class="unirse" autocomplete="off">
@@ -1223,8 +1226,8 @@
       <div class="pj-col pj-ataque">
       <label class="ratio">
         <span class="ratio-titulo">Fuerza de ataque</span>
-        <span class="ratio-cifra"><strong id="ratio-valor">20%</strong> <span id="ratio-tropas"></span></span>
-        <input id="ratio" type="range" min="1" max="100" value="20">
+        <span class="ratio-cifra"><strong id="ratio-valor">20%</strong> <span id="ratio-tropas"></span><span id="ratio-resto"></span></span>
+        <input id="ratio" type="range" min="1" max="100" value="20" aria-label="Fuerza de ataque" aria-describedby="ratio-tropas ratio-resto">
       </label>
       <label class="ratio reparto" title="Reparto de la población: soldados (atacan y defienden) y trabajadores (producen oro). El cambio se aplica en el turno siguiente, sin crear ni perder población; los ataques salen solo de los soldados">
         <span class="ratio-titulo">Reparto</span>
@@ -1767,6 +1770,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=e89797e059"></script>
+  <script type="module" src="./src/main.js?v=da1172ae98"></script>
 </body>
 </html>

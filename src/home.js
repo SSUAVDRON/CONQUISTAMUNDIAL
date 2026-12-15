@@ -10,7 +10,7 @@ import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
 import { paintMapPreview, paintMapPreviewSteps } from './terreno.js';
 import { CoverArt, coverSpot, regionCrop } from './portada.js';
-import { drawHeroScene, drawModeArt, drawNewsArt } from './ilustraciones.js';
+import { drawModeArt, drawNewsArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
 import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawEmblem, drawEmblemFramed, drawMedallion, drawPointIcon, flagCss, flagName } from './icons.js';
@@ -1146,22 +1146,11 @@ export class Home {
           if (!this.cover.resize(lay.W, lay.H, crop)) this.cover.setCrop(crop);
         }, 200);
       };
-      if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover.parentElement);
+      if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover);
       else window.addEventListener('resize', refit);
     }
     // Ilustraciones de la portada y de las tarjetas de modo (después del primer pintado)
     whenMaps(() => setTimeout(() => this._paintArt(), 30));
-    // La escena de la portada se repinta solo si cambia de tamaño (antes se
-    // pintaba al arrancar con una altura provisional, se quedaba estirada y se
-    // repintaba, con su tirón, cada vez que se volvía a «Jugar»)
-    const hero = $('heroe-escena');
-    let resizeTimer = 0;
-    const repaint = () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => this._paintHero(), 120);
-    };
-    if (hero && typeof ResizeObserver === 'function') new ResizeObserver(repaint).observe(hero);
-    else window.addEventListener('resize', repaint);
     segmented($('seg-dificultad'), Object.entries(DIFFICULTY), this.choice.difficulty, (v) => {
       this.choice.difficulty = v;
       this._syncSummaryIA();
@@ -1697,7 +1686,6 @@ export class Home {
 
   /** Escena de la portada y dibujos de las tarjetas de modo. */
   _paintArt() {
-    this._paintHero();
     this._paintBackdrop();
     // (Europa, recortada del mundo: así no hay que bajar su mapa para la portada)
     const world = realPreviewData('mundo');
@@ -1753,24 +1741,20 @@ export class Home {
   }
 
   /**
-   * Forma del lienzo de la portada: la del recuadro de la partida pública
-   * (alto a la derecha de la línea dorada en el ordenador; franja bajo los
-   * botones en la tableta y el móvil), con sus píxeles por la densidad de la
-   * pantalla (hasta 2 y sin pasar de ~1,4 Mpx) para que el relieve se vea
-   * nítido. `spot`: dónde cae la región de la partida, que llena casi toda la
-   * tarjeta (arriba, la diagonal; abajo, los datos, que dejan ver algo detrás).
+   * La miniatura de la partida pública se adapta al espacio real que ocupa.
+   * El texto y el reloj quedan fuera del lienzo en escritorio.
    */
   _coverLayout() {
-    const box = $('portada-mapa')?.parentElement;
+    const box = $('portada-mapa');
     const bw = box?.offsetWidth || 0;
     const bh = box?.offsetHeight || 0;
-    if (bw < 40 || bh < 40) return { W: 560, H: 640, spot: coverSpot(false, 625) };
-    const stacked = typeof matchMedia === 'function' && matchMedia('(max-width: 1000px)').matches;
+    const spot = coverSpot();
+    if (bw < 40 || bh < 40) return { W: 240, H: 160, spot };
     const s = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(1.4e6 / (bw * bh)));
     return {
       W: Math.max(8, Math.round((bw * s) / 8) * 8),
       H: Math.max(8, Math.round((bh * s) / 8) * 8),
-      spot: coverSpot(stacked, bh),
+      spot,
     };
   }
 
@@ -1792,24 +1776,10 @@ export class Home {
     return regionCrop(this._coverWorld, REAL_MAP_BOUNDS[mapa], W || c.width, H || c.height, this._coverSpot);
   }
 
-  /** La escena al atardecer, al tamaño real de la portada (nítida en pantallas densas). */
-  _paintHero() {
-    const c = $('heroe-escena');
-    if (!c || !c.clientWidth) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const W = Math.round(c.clientWidth * dpr);
-    const H = Math.round(c.clientHeight * dpr);
-    if (c.width === W && c.height === H && c._painted) return;
-    c.width = W;
-    c.height = H;
-    const narrow = c.clientWidth < 700;
-    drawHeroScene(c.getContext('2d'), W, H, 0, narrow ? 0.7 : 0.5);
-    c._painted = true;
-  }
-
   /** Resumen de la partida contra la IA (barra de abajo) y de sus reglas (cabecera de «Reglas avanzadas»). */
   _syncSummaryIA() {
     const c = this.choice;
+    $('ia-mapa-actual').textContent = mapLabel(c.map);
     const n = Number($('in-bots').value);
     const col = c.rules.colonies ?? colonyCount(landTilesOf(c.map), n);
     $('ia-resumen').replaceChildren(
@@ -2538,7 +2508,6 @@ export class Home {
     if (was) this._slideIn($('inicio'), from ? -1 : 0);
     this.renderAll();
     if (this.view === 'jugar' || !this.view) this.cover?.start();
-    requestAnimationFrame(() => this._paintHero());
     this._renderPill();
     this._warmViews();
     this._fondo.sigue();

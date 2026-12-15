@@ -87,20 +87,20 @@ export function boxBlur(a, W, H, r) {
 // (al acabarla). [desde, hasta, metros que abarca la franja]
 const RAMPS = [
   null,
-  [[104, 150, 80], [142, 170, 92], 300], // hierba: de la vega al pie de monte
+  [[77, 139, 90], [137, 171, 96], 300], // hierba: de la vega al pie de monte
   [[158, 174, 100], [178, 174, 108], 130], // llanura seca
-  [[192, 172, 122], [168, 148, 110], 1020], // tierra: mesetas y desiertos
-  [[204, 184, 134], [196, 176, 128], 1020], // arenales
+  [[198, 169, 114], [160, 136, 99], 1020], // tierra: mesetas y desiertos
+  [[222, 194, 139], [204, 174, 116], 1020], // arenales
   [[152, 138, 118], [140, 136, 132], 1250], // roca
   [[224, 226, 228], [248, 249, 252], 1800], // nieve
 ];
 // Con frío (hacia los polos), la hierba tira a bosque boreal y la tierra, a tundra
 const BOREAL = [96, 132, 86];
 const TUNDRA = [150, 152, 128];
-const SEA_SHELF = [38, 80, 134]; // plataforma y orillas
-const SEA_MID = [22, 54, 104];
-const SEA_DEEP = [11, 30, 68]; // fosas
-export const SEA = [22, 54, 104]; // mar de las vistas previas (un tono medio)
+const SEA_SHELF = [28, 91, 135]; // plataforma y orillas
+const SEA_MID = [17, 54, 98];
+const SEA_DEEP = [8, 28, 60]; // fosas
+export const SEA = SEA_MID; // mar de las vistas previas
 // Ríos: azul de agua dulce (algo más claro que el mar) y el de los grandes, más hondo
 const RIVER = [52, 92, 146];
 const RIVER_BIG = [40, 74, 126];
@@ -259,10 +259,12 @@ function* paintTerrainSteps(map) {
       const dx = (hr - hl) * 0.5;
       const dy = (hd - hu) * 0.5;
       const lit = (dx + dy + 1) / Math.sqrt(1 + dx * dx + dy * dy); // 1 en llano
-      const m = clamp(1 + (lit - 1) * 0.42, 0.72, 1.16);
-      R[i] = R[i] * m;
+      // Luz cálida en las cumbres y sombra fría en las laderas. Se hornea
+      // en la base una sola vez, sin tocar las clases de suelo de la partida.
+      const m = clamp(1 + (lit - 1) * 0.5, 0.66, 1.21);
+      R[i] = R[i] * m + (m - 1) * 15;
       G[i] = G[i] * m;
-      B[i] = B[i] * m;
+      B[i] = B[i] * m - (m - 1) * 26;
     }
   }
 
@@ -466,11 +468,15 @@ function* paintTerrainSteps(map) {
       let r = lerp(lo[0], hi[0], u);
       let g = lerp(lo[1], hi[1], u);
       let b = lerp(lo[2], hi[2], u);
-      // La casilla pegada a tierra, un punto más clara (el rompiente)
+      // Aguas someras: reutilizar la distancia suavizada para que la costa
+      // se lea también al alejar la cámara, sin otra textura ni otra pasada.
+      const shelf = Math.max(0, 1 - sd[i] / (7 * RES));
+      g += 34 * shelf * shelf;
+      b += 22 * shelf * shelf;
       if (edge[i] & 15) {
-        r += 14;
-        g += 18;
-        b += 20;
+        r += 36;
+        g += 28;
+        b += 24;
       }
       wd[o] = r;
       wd[o + 1] = g;

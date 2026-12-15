@@ -59,15 +59,9 @@ export function regionCrop(data, bounds, W, H, spot = { x0: 0, x1: 1, y0: 0.04, 
   };
 }
 
-/**
- * Dónde cae la región en la tarjeta de la portada (fracciones del lienzo),
- * según el alto del recuadro en px: arriba, lo que corta la diagonal (y la
- * línea dorada de la franja del móvil); abajo, los datos de la partida, que
- * dejan ver algo de la región detrás.
- */
-export function coverSpot(stacked, bh) {
-  const top = stacked ? 44 : 14;
-  return { x0: stacked ? 0 : 0.1, x1: 1, y0: Math.min(0.2, top / bh), y1: Math.max(0.6, Math.min(0.86, 1 - 100 / bh)) };
+/** Encuadre con margen para la costa. El reloj ya queda fuera del mapa. */
+export function coverSpot() {
+  return { x0: 0.04, x1: 0.96, y0: 0.12, y1: 0.88 };
 }
 
 export class CoverArt {

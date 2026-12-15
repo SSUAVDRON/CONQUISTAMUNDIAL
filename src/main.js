@@ -3493,8 +3493,8 @@ const input = new Input(canvas, camera, {
     // el clic en el agua sí llega, para explicar por qué no se puede empezar ahí
     if (!state.game.map.isLand(tile) && state.game.phase !== 'spawn') return;
     humanIntent({ type: 'action', tile, ratio: state.ratio });
-    // Con el dedo, unos anillos pequeños marcan a dónde va la orden
-    if (touch && state.game.phase === 'playing' && state.game.owner[tile] !== state.human.id) {
+    // Marcar el destino de la orden tanto con ratón como con pantalla táctil.
+    if (state.game.phase === 'playing' && state.game.owner[tile] !== state.human.id && !state.game.inCeasefire() && !state.human.allies.has(state.game.owner[tile])) {
       const m = state.game.map;
       state.ping = { x: m.x(tile) + 0.5, y: m.y(tile) + 0.5, t: performance.now(), danger: false, small: true };
     }

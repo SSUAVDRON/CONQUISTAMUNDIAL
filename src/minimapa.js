@@ -103,7 +103,8 @@ export class Minimap {
     this.terr.width = this.pw;
     this.terr.height = this.ph;
     this.terrImg = this.terr.getContext('2d').createImageData(this.pw, this.ph);
-    this._lastTerritory = 0;
+    this._lastTerritory = -Infinity;
+    this._lastDraw = -Infinity;
   }
 
   _paintTerritory() {
@@ -142,10 +143,21 @@ export class Minimap {
     this.terr.getContext('2d').putImageData(this.terrImg, 0, 0);
   }
 
-  /** Cada fotograma: territorios cada 0,4 s; recuadro de la cámara y tu marca, siempre. */
+  /** La cámara sigue al dedo a cada fotograma. Con la vista quieta, las
+   * marcas solo necesitan 15 Hz. El muestreo del territorio sigue a 2,5 Hz. */
   draw(now) {
     if (!this.game || !this.base) return;
-    if (now - this._lastTerritory > 400) {
+    const c = this.camera;
+    const moving = c.x !== this._x || c.y !== this._y || c.zoom !== this._zoom || c.viewW !== this._vw || c.viewH !== this._vh;
+    const repaint = now - this._lastTerritory >= 400;
+    if (!moving && !repaint && this.game.phase !== 'spawn' && now - this._lastDraw < 1000 / 15) return;
+    this._x = c.x;
+    this._y = c.y;
+    this._zoom = c.zoom;
+    this._vw = c.viewW;
+    this._vh = c.viewH;
+    this._lastDraw = now;
+    if (repaint) {
       this._lastTerritory = now;
       this._paintTerritory();
     }
@@ -159,7 +171,7 @@ export class Minimap {
     const h = this.game.human;
     const L = h && this.renderer.labelById.get(h.id);
     if (L && h.alive) {
-      const r = (4 + Math.sin(now / 300) * 1.5) * dpr;
+      const r = (4 + (this.renderer.anim ? Math.sin(now / 300) * 1.5 : 0)) * dpr;
       ctx.beginPath();
       ctx.arc(L.x * k, L.y * k, r, 0, Math.PI * 2);
       ctx.lineWidth = 2 * dpr;
@@ -182,7 +194,7 @@ export class Minimap {
     // (doc-2.16) Puntos en disputa: puntos dorados que laten, para saber hacia dónde mirar
     const dsp = this.game.phase === 'playing' ? this.game.dispute : null;
     if (dsp) {
-      const r = (2.6 + Math.sin(now / 260) * 0.8) * dpr;
+      const r = (2.6 + (this.renderer.anim ? Math.sin(now / 260) * 0.8 : 0)) * dpr;
       for (const pt of this.game.points) {
         if (!dsp.ids.includes(pt.id)) continue;
         ctx.beginPath();
@@ -195,7 +207,6 @@ export class Minimap {
       }
     }
     // Lo que ves ahora mismo
-    const c = this.camera;
     const x = c.x * k;
     const y = c.y * k;
     const w = (c.viewW / c.zoom) * k;

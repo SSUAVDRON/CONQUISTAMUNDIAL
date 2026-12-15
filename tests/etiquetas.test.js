@@ -21,6 +21,22 @@ function etiquetas(width, height, owner, players) {
   return r;
 }
 
+test('la versión de las etiquetas identifica la frontera muestreada, aunque cambie entre etapas', () => {
+  const W = 10 * RES;
+  const r = etiquetas(W, W, new Uint16Array(W * W).fill(1), [null, { id: 1, alive: true }]);
+  r.game.ownerVersion = 20;
+  r._labelStage(0);
+  r.game.ownerVersion++;
+  r.game.owner.fill(0);
+  for (let k = 1; k < 4; k++) r._labelStage(k);
+  assert.equal(r._labelVersion, 20);
+  assert.equal(r._labelPhase, 'playing');
+  assert.ok(r.labelById.has(1));
+  r._updateLabels();
+  assert.equal(r._labelVersion, 21);
+  assert.equal(r.labelById.size, 0);
+});
+
 test('el trozo más grande de un país nunca se queda sin nombre ni bandera', () => {
   const W = 120 * RES;
   const H = 60 * RES;
