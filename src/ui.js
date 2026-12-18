@@ -7,6 +7,7 @@ import { fmtTroops, fmtTroopsCount, fmtTroopsExact, fmtTroopsKnown, formatCount,
 import { drawBuildingReal, drawEmblem, drawFlag, flagCss, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { drawTown } from './arquitectura.js';
+import { atlasReady, whenAtlasLoads } from './atlas-edificios.js';
 import { drawGroupIcon, drawPadlock } from './arte-grupos.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
@@ -166,6 +167,14 @@ function drawGroupArt(canvas, group) {
   g.clearRect(0, 0, canvas.width, canvas.height);
   const w = canvas.width;
   if (!drawGroupIcon(g, group.id, w / 2, w / 2, w * 0.94, { contorno: w * 0.035 })) drawBuildingReal(g, group.icon, w / 2, w / 2, w * 0.88);
+}
+
+function drawBuildButton(canvas, kind) {
+  const g = canvas.getContext('2d');
+  const size = canvas.width, mid = size / 2;
+  g.clearRect(0, 0, size, size);
+  if (!atlasReady() && kind !== 'capital' && drawTown(g, kind, mid, mid, size * .82, 2, '#529edf')) return;
+  drawBuildingReal(g, kind, mid, mid, size * .97, { level: kind === 'capital' ? 0 : 2 });
 }
 
 /**
@@ -453,10 +462,8 @@ export class UI {
         // Lo que da cada uno: una ficha al pasar el ratón (o al mantenerlo
         // pulsado en el móvil), no el título del navegador (doc-1.7)
         const icon = document.createElement('canvas');
-        icon.width = 48;
-        icon.height = 48;
-        const g = icon.getContext('2d');
-        if (!drawTown(g, kind, 24, 25, 38, 2, '#529edf')) drawBuildingReal(g, kind, 24, 24, 44);
+        icon.width = icon.height = 96;
+        drawBuildButton(icon, kind);
         this._buildIcons.set(kind, icon);
         // El nombre se muestra tanto en la barra como en la bandeja táctil.
         btn.setAttribute('aria-label', def.name);
@@ -562,8 +569,9 @@ export class UI {
       list.append(lock);
       box.append(tab, list);
       bar.append(box);
-      this._groups.push({ group, box, tab, list, lock, icon: gIcon, count: gCount, shown: group.icon });
+      this._groups.push({ group, box, tab, list, lock, icon: gIcon, count: gCount, shown: 'grupo' });
     }
+    whenAtlasLoads(() => this.repaintIcons());
     // Ficha de lo que da cada cosa (doc-1.7)
     this._ficha = new FichaUI($('hud'), {
       iconFor: (k) => {
@@ -907,11 +915,10 @@ export class UI {
 
   /** Vuelve a dibujar los iconos del panel de construir (si el navegador descartó su contenido). */
   repaintIcons() {
-    for (const [kind, icon] of this._buildIcons) {
-      const g = icon.getContext('2d');
-      g.clearRect(0, 0, icon.width, icon.height);
-      if (!drawTown(g, kind, 24, 25, 38, 2, '#529edf')) drawBuildingReal(g, kind, 24, 24, 44);
-    }
+    this._iconUrls?.clear();
+    this._emblemLvl = this._capIconLvl = null;
+    for (const [kind, icon] of this._buildIcons) drawBuildButton(icon, kind);
+    for (const group of this._groups) group.shown = null;
   }
 
   /** Oculta la interfaz de partida (al volver al inicio). */
@@ -2101,7 +2108,7 @@ export class UI {
         unavailable = unavailable || !ready;
       } else {
         coste = formatNumber(cost);
-        num = human.buildings[kind] ? `×${human.buildings[kind]}${works[kind] ? ' 🔨' : ''}` : '';
+        num = human.buildings[kind] ? `×${human.buildings[kind]}` : '';
       }
       // Aún sin desbloquear por el ayuntamiento (doc-2.5): candado y el nivel que falta
       const need = founding || needCap ? 0 : game.lockedBy(human, kind);
@@ -2151,15 +2158,11 @@ export class UI {
       }
       const active = g.group.kinds.includes(buildMode) ? buildMode : buildMode === 'capital' && g.group.id === 'economia' ? 'capital' : null;
       g.tab.classList.toggle('activo', !!active);
-      const want = active || g.group.icon;
+      const want = active || 'grupo';
       if (g.shown !== want) {
         g.shown = want;
-        if (want === g.group.icon) drawGroupArt(g.icon, g.group);
-        else {
-          const ctx = g.icon.getContext('2d');
-          ctx.clearRect(0, 0, 80, 80);
-          if (want === 'capital' || !drawTown(ctx, want, 40, 42, 64, 2, '#529edf')) drawBuildingReal(ctx, want, 40, 40, 70);
-        }
+        if (active) drawBuildButton(g.icon, active);
+        else drawGroupArt(g.icon, g.group);
       }
     }
 
@@ -2275,9 +2278,9 @@ export class UI {
       el.classList.toggle('acaba', b.left != null && b.left <= 5);
       const aria = `${b.title}: ${b.value}${b.left != null ? `, quedan ${b.left} s` : ''}`;
       if (el.getAttribute('aria-label') !== aria) el.setAttribute('aria-label', aria);
-      if (kind === 'capital' && el.dataset.lvl !== String(this._capIconLvl)) {
-        el.dataset.lvl = String(this._capIconLvl);
+      if (kind === 'capital' && (this._capIconLvl == null || el.dataset.lvl !== String(this._human?.capital?.up || 0))) {
         el.querySelector('img').src = this._capIcon().toDataURL();
+        el.dataset.lvl = String(this._capIconLvl);
       }
     }
     for (const el of [...box.children]) if (!seen.has(el.dataset.id)) el.remove();
@@ -2345,7 +2348,7 @@ export class UI {
       c.width = c.height = 64;
       const g = c.getContext('2d');
       g.clearRect(0, 0, 64, 64);
-      drawCapitalEmblem(g, 32, 33, 50, lvl, {});
+      drawCapitalEmblem(g, 32, 32, 62, lvl, {});
     }
     return this._capIconC;
   }
@@ -2373,14 +2376,8 @@ export class UI {
       s.height = c.height;
       drawCastillo(s.getContext('2d'), s.width / 2, s.height / 2, s.width * 0.98, lvl, { fundado: founded });
       this._emblemSprite = s;
-      // El botón de mejorar la capital de la barra lleva el mismo emblema
-      const icon = this._buildIcons.get('capUp');
-      if (icon) {
-        const g = icon.getContext('2d');
-        g.clearRect(0, 0, icon.width, icon.height);
-        drawCapitalEmblem(g, icon.width / 2, icon.height / 2 + 1, icon.width * 0.78, lvl, {});
-        this._iconUrls?.delete('capUp');
-      }
+      this._iconUrls?.delete('capital');
+      this._iconUrls?.delete('capUp');
     }
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);

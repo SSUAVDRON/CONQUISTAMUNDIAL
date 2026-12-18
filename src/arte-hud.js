@@ -5,6 +5,7 @@
 // remates dorados. Solo canvas 2D (en unidades de una caja de 100×100).
 
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
+import { drawMiniature } from './atlas-edificios.js';
 
 /** Tejado de cada tramo: claro, medio y oscuro. */
 const TEJADOS = [
@@ -159,6 +160,7 @@ export function drawCastillo(ctx, cx, cy, size, lvl = 0, opts = {}) {
     ctx.restore();
     return;
   }
+  if (drawMiniature(ctx, 'capital', cx, cy, size, lvl, opts.bandera, opts.propio)) return;
   const t = opts.t || 0;
   const tier = capitalTier(lvl);
   const tejado = TEJADOS[Math.min(tier, TEJADOS.length - 1)];

@@ -1,6 +1,7 @@
 // Iconos de edificios dibujados con primitivas de canvas. Se usan igual en el
 // mapa y en los botones de construcción, así siempre coinciden.
 import { CAPITAL_TIERS, capitalTier } from './capital-tier.js';
+import { drawMiniature } from './atlas-edificios.js';
 import { FLAG_COLS, FLAG_H, FLAG_INDEX, FLAG_SPRITE, FLAG_W } from './banderas.js';
 import { POI_TYPES } from './estrategia.js';
 import { EXTRA_COLS, EXTRA_H, EXTRA_INDEX, EXTRA_SPRITE, EXTRA_W, FLAG_CATALOG } from './banderas-extra.js';
@@ -256,12 +257,12 @@ function paintGlyph(ctx, g, color, outline) {
 }
 
 /**
- * Icono de edificio. Sin `ring` (panel de construcción): solo el pictograma
- * blanco. Con `ring` (el color del dueño, en el mapa): pictograma claro sobre
- * un disco oscuro semitransparente (triángulo para silo y antimisiles) con un
- * anillo fino de ese color. `outline`: tuyo (filo blanco por fuera).
+ * La barra y el mapa comparten la ilustración. De lejos se usa el pictograma
+ * de alto contraste. Los aspectos equipados tienen prioridad sobre el atlas.
+ * `ring` identifica al dueño y `outline` añade el filo claro del jugador.
  */
-export function drawBuildingReal(ctx, kind, cx, cy, size, { ring = null, outline = false, color = '#ffffff', skin = null } = {}) {
+export function drawBuildingReal(ctx, kind, cx, cy, size, { ring = null, outline = false, color = '#ffffff', skin = null, level = 1, compact = false } = {}) {
+  if (!skin && !compact && drawMiniature(ctx, kind, cx, cy, size, level, ring, outline)) return;
   const g = glyphs()[kind];
   if (!g) return;
   ctx.save();
@@ -754,6 +755,7 @@ function paintSkinnedPlate(ctx, kind, g, ring, outline, L) {
  * del color del dueño; `outline`: filo blanco (la tuya).
  */
 export function drawCapitalEmblem(ctx, cx, cy, size, level, { ring = null, outline = false } = {}) {
+  if (drawMiniature(ctx, 'capital', cx, cy, size, level, ring, outline)) return;
   const T = CAPITAL_TIERS[capitalTier(level)];
   const [hi, mid, lo] = T.metal;
   const g = glyphs().capital;

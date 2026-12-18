@@ -232,16 +232,20 @@ async function main() {
   let standalone = baseHead;
   let hosted = baseHead;
   const scenes = new Map();
-  for (const name of ['fortaleza', 'puerto', 'victoria', 'derrota']) {
+  for (const name of ['fortaleza', 'puerto', 'victoria', 'derrota', 'edificios']) {
     const bytes = await readFile(join(ROOT, 'img', name + '.webp'));
     const file = `escena-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.webp`;
     scenes.set(name, { file, bytes });
-    standalone = standalone.replaceAll(`../img/${name}.webp`, 'data:image/webp;base64,' + bytes.toString('base64'));
-    hosted = hosted.replaceAll(`../img/${name}.webp`, file);
+    if (name !== 'edificios') {
+      standalone = standalone.replaceAll(`../img/${name}.webp`, 'data:image/webp;base64,' + bytes.toString('base64'));
+      hosted = hosted.replaceAll(`../img/${name}.webp`, file);
+    }
   }
+  const atlas = scenes.get('edificios');
+  const artBody = (url) => body.replace('src="img/edificios.webp"', `src="${url}"`);
   const head = `${standalone}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
-  const content = `${body}\n${stamp}\n<script>\n${js}\n</script>`;
+  const content = `${artBody('data:image/webp;base64,' + atlas.bytes.toString('base64'))}\n${stamp}\n<script>\n${js}\n</script>`;
   const fragment = `${head}\n${bodyScript}${content}\n`;
   const page = (headHtml, bodyHtml) => `<!doctype html>
 <html lang="es">
@@ -259,7 +263,7 @@ ${bodyHtml}
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
   // en cuanto empieza a cargar, en paralelo con el resto
   const webHead = `${hosted}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
-  const webContent = `${body}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
+  const webContent = `${artBody(atlas.file)}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
   await mkdir(DIST, { recursive: true });
@@ -289,7 +293,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file];
+  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file, atlas.file];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);

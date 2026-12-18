@@ -4,6 +4,26 @@ import { drawTown } from '../src/arquitectura.js';
 import { drawBreeze, drawLandmarks, landscape } from '../src/paisaje.js';
 import { SOIL } from '../src/suelo.js';
 import { Fx } from '../src/fx.js';
+import { buildingCell, drawMiniature } from '../src/atlas-edificios.js';
+import { CAPITAL_TIERS } from '../src/capital-tier.js';
+
+test('el atlas asigna un recorte distinto a cada edificio y etapa de capital', () => {
+  const cells = [];
+  for (const { from } of CAPITAL_TIERS) cells.push(buildingCell('capital', from));
+  assert.deepEqual(buildingCell('capital', 11), buildingCell('capital', 9));
+  for (const kind of ['city', 'port', 'factory', 'fort', 'sam', 'silo']) {
+    for (let level = 1; level <= 3; level++) cells.push(buildingCell(kind, level));
+    assert.deepEqual(buildingCell(kind, 0), buildingCell(kind, 1));
+    assert.deepEqual(buildingCell(kind, 9), buildingCell(kind, 3));
+  }
+  assert.equal(cells.length, 24);
+  for (const [i, [x, y, d]] of cells.entries()) {
+    assert.ok(x >= 0 && y >= 0 && x + d <= 1152 && y + d <= 384);
+    for (const [u, v, s] of cells.slice(0, i)) assert.ok(x >= u+s || y >= v+s || u >= x+d || v >= y+d);
+  }
+  assert.equal(buildingCell('warship', 1), null);
+  assert.equal(drawMiniature(null, 'city', 12, 12, 24, 1), false);
+});
 
 test('el atlas es reproducible, acotado y cubre todos los tipos de tierra', () => {
   const a = landscape(7);

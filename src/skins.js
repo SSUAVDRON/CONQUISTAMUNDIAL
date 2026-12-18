@@ -29,7 +29,7 @@ export function rarityOf(item) {
 
 /** Edificios colocados en el mapa: placa, aros, pictograma y adornos. */
 export const BUILDING_SKINS = [
-  { id: 'estandar', name: 'Estándar', rarity: 'comun', unlock: null, desc: 'El de siempre: disco oscuro con el aro de tu color.', look: null },
+  { id: 'estandar', name: 'Estándar', rarity: 'comun', unlock: null, desc: 'Edificios ilustrados que crecen al mejorar, con una base de tu color.', look: null },
   { id: 'piedra', name: 'Piedra labrada', rarity: 'poco', unlock: { level: 5 }, desc: 'Placa hexagonal de piedra con remaches.', look: { mat: 'piedra', shape: 'hex', plate: ['#a9adb3', '#5f636a'], rim2: '#2c2f35', glyph: '#f6f1e6', ornament: 'rivets' } },
   { id: 'bronce', name: 'Bronce bruñido', rarity: 'poco', unlock: { price: 300 }, desc: 'Medallón de bronce con borde oscuro.', look: { mat: 'bronce', shape: 'round', plate: ['#e2a35a', '#7a4a1d'], rim2: '#3d2410', glyph: '#fff1d6', glyphShadow: 'rgba(61, 36, 16, 0.75)' } },
   { id: 'marmol', name: 'Mármol y oro', rarity: 'raro', unlock: { level: 12 }, desc: 'Mármol blanco con filo dorado.', look: { mat: 'marmol', shape: 'disc', plate: ['#fbf9f4', '#cfc8ba'], rim2: '#c99a24', glyph: '#2b2f36', glyphShadow: 'rgba(255, 255, 255, 0.7)' } },

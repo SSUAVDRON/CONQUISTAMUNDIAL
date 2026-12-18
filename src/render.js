@@ -12,6 +12,7 @@ import { fineBlock, fineMargin, fineSize } from './bordes-finos.js';
 import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
 import { drawTown } from './arquitectura.js';
+import { atlasReady } from './atlas-edificios.js';
 import { drawBreeze, drawLandmarks } from './paisaje.js';
 import { WALL_RAYS, drawWall, profileOutline, wallProfile } from './muralla.js';
 import { forgetTerrain, paintTerrain } from './terreno.js';
@@ -2430,7 +2431,8 @@ export class Renderer {
   _capitalSprite(b, p, size) {
     const px = Math.max(8, Math.round((size * this.dpr) / 2) * 2);
     const human = p === this.game.human;
-    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${b.up || 0}|${size >= 22}`;
+    const illustrated = atlasReady();
+    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${b.up || 0}|${size >= 22}|${illustrated}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
@@ -2439,16 +2441,17 @@ export class Renderer {
       c = makeCanvas(S, S);
       const g = c.getContext('2d');
       const col = rgbToCss(p.color);
-      // Peana del color del dueño
-      g.fillStyle = col;
-      g.strokeStyle = human ? '#ffffff' : 'rgba(10, 14, 24, 0.9)';
-      g.lineWidth = Math.max(1, px * (human ? 0.07 : 0.05));
-      g.beginPath();
-      g.ellipse(S / 2, S / 2 + px * 0.42, px * 0.5, px * 0.15, 0, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      if (size >= 22 && b.up >= 2) drawTown(g, 'capital', S / 2, S / 2, px, 1 + Math.floor(b.up / 5), col);
-      drawCastillo(g, S / 2, S / 2 - px * 0.02, px * 1.12, b.up || 0, { bandera: col });
+      if (!illustrated) {
+        g.fillStyle = col;
+        g.strokeStyle = human ? '#ffffff' : 'rgba(10, 14, 24, 0.9)';
+        g.lineWidth = Math.max(1, px * (human ? 0.07 : 0.05));
+        g.beginPath();
+        g.ellipse(S / 2, S / 2 + px * 0.42, px * 0.5, px * 0.15, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        if (size >= 22 && b.up >= 2) drawTown(g, 'capital', S / 2, S / 2, px, 1 + Math.floor(b.up / 5), col);
+      }
+      drawCastillo(g, S / 2, S / 2, px * 1.12, b.up || 0, { bandera: col, propio: human });
       this._sprites.set(key, c);
     }
     return c;
@@ -3256,7 +3259,8 @@ export class Renderer {
     const human = p === this.game.human;
     const skin = p.skins ? p.skins.edificio : 'estandar';
     const tier = size >= 14 && (!skin || skin === 'estandar') ? Math.min(3, level || 1) : 0;
-    const key = `${kind}|${p.id}|${px}|${human ? 1 : 0}|${skin}|${tier}`;
+    const illustrated = tier > 0 && atlasReady();
+    const key = `${kind}|${p.id}|${px}|${human ? 1 : 0}|${skin}|${tier}|${illustrated}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
@@ -3264,8 +3268,8 @@ export class Renderer {
       const S = Math.ceil(px * 1.45);
       c = makeCanvas(S, S);
       const g = c.getContext('2d'), ring = rgbToCss(p.color);
-      if (!tier || !drawTown(g, kind, S / 2, S / 2, px, tier, ring, human)) {
-        drawBuildingReal(g, kind, S / 2, S / 2, px, { ring, outline: human, skin: skinLook('edificio', skin) });
+      if (illustrated || !tier || !drawTown(g, kind, S / 2, S / 2, px, tier, ring, human)) {
+        drawBuildingReal(g, kind, S / 2, S / 2, px, { ring, outline: human, skin: skinLook('edificio', skin), level: tier, compact: !tier });
       }
       this._sprites.set(key, c);
     }
@@ -3331,14 +3335,13 @@ export class Renderer {
     }
   }
 
-  /** Nivel del edificio (2 o más): el número en una chapa dorada encima del icono. */
   /**
    * Insignia de nivel de un edificio: ya dibujada (una por nivel y tamaño) y
    * pegada. Antes era un círculo con texto en cada fotograma por edificio, y
    * con cientos a la vista pesaba.
    */
   _drawLevel(sx, sy, size, level) {
-    const r = Math.max(6.5, size * 0.3);
+    const r = Math.max(level >= 10 ? 8 : 6.5, size * 0.22);
     const rq = Math.round(r * 2) / 2;
     const key = `nivel|${level}|${rq}|${this.dpr}`;
     this._sprites ??= new Map();
@@ -3352,20 +3355,20 @@ export class Renderer {
       const m = rq + 2;
       g.beginPath();
       g.arc(m, m, rq, 0, Math.PI * 2);
-      g.fillStyle = '#ffd34d';
+      g.fillStyle = '#101d30';
       g.fill();
-      g.lineWidth = Math.max(1.5, rq * 0.22);
-      g.strokeStyle = 'rgba(40, 26, 0, 0.9)';
+      g.lineWidth = 1.5;
+      g.strokeStyle = '#ffcf68';
       g.stroke();
-      g.fillStyle = '#2a1a00';
-      g.font = `900 ${Math.round(rq * 1.35)}px system-ui, sans-serif`;
+      g.fillStyle = '#fff2cd';
+      g.font = `800 ${Math.round(rq * (level >= 10 ? 1.14 : 1.35))}px system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(String(level), m, m + rq * 0.08);
       this._sprites.set(key, c);
     }
     const w = c.width / this.dpr;
-    this.ctx.drawImage(c, sx - w / 2, sy - size * 0.62 - r * 0.35 - w / 2, w, w);
+    this.ctx.drawImage(c, sx - w / 2, sy - size * 0.60 - r - w / 2, w, w);
   }
 
   /**
@@ -4365,7 +4368,7 @@ export class Renderer {
     }
     const size = Math.max(18, this._buildingSize());
     ctx.globalAlpha = 0.9;
-    drawBuildingReal(ctx, 'capital', sx, sy, size, { ring: color });
+    drawBuildingReal(ctx, 'capital', sx, sy, size, { ring: color, level: cap.up || 0 });
     ctx.globalAlpha = 1;
   }
 
@@ -4589,7 +4592,7 @@ export class Renderer {
     }
     const size = Math.max(18, this._buildingSize());
     ctx.globalAlpha = 0.9;
-    drawBuildingReal(ctx, kind, sx, sy, size, { ring: color });
+    drawBuildingReal(ctx, kind, sx, sy, size, { ring: color, level: check.upgrade ? check.upgrade.level + 1 : 1 });
     ctx.globalAlpha = 1;
     if (!check.upgrade) {
       // Encima del fantasma: qué es y cuánto cuesta, o por qué no se puede
@@ -4813,7 +4816,7 @@ export class Renderer {
       const x1 = sx + w / 2 + 2;
       // (C1) Si cae sobre el emblema de su capital, el rótulo sube y queda encima
       const cap = capOf(p);
-      const topCap = p.capital?.up > 0 ? capSize * .62 + Math.max(6.5, capSize * .3) * 1.35 + 4 : capHalf;
+      const topCap = p.capital?.up > 0 ? capSize * .60 + Math.max(8, capSize * .22) * 2 + 4 : capHalf;
       if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - topCap < sy + size * 0.6 + s2 * 0.6) {
         sy = cap[1] - topCap - (size * 0.6 + s2 * 0.6) - 2;
         L.sy = sy;

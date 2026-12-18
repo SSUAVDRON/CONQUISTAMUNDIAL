@@ -11338,8 +11338,26 @@ html body #hud.hud3.escritorio #barra-obras .obra .b-nombre {
 }
 #hud.escritorio #construir.agrupado .g-items { grid-template-rows: 60px; }
 #hud.escritorio #construir.agrupado .obra { height: 60px; border-radius: 8px; }
-#hud.escritorio #construir.agrupado .obra:not(.obra-candado) canvas { width: 25px; height: 25px; }
+#hud.escritorio #construir.agrupado .obra:not(.obra-candado) canvas { width: 29px; height: 29px; border-radius: 0; }
+#hud .bandeja-obras .obra[data-kind] canvas { width: 40px; height: 40px; border-radius: 0; }
+@media (min-width: 1440px) and (min-height: 780px) {
+  #hud.escritorio #construir.agrupado .g-items { grid-template-rows: 68px; }
+  #hud.escritorio #construir.agrupado .obra { height: 68px; }
+  #hud.escritorio #construir.agrupado .obra:not(.obra-candado) canvas { width: 36px; height: 36px; }
+}
 #hud.escritorio #construir.agrupado .obra .b-tecla { left: 3px; font-size: 9px; color: #c4d2e6; }
+#hud .obra.en-obras .b-num:not(:empty)::after { content: "🔨"; display: block; font-size: 10px; }
+#hud.escritorio #construir .obra .b-num:not(:empty) {
+  top: 1px; right: 1px; line-height: 1.16; padding: 1px 2px; border-radius: 4px;
+  background: #101b2cee; font-size: 9px; text-align: right; pointer-events: none;
+}
+#hud.escritorio #construir .obra.en-obras .b-num { color: #ffda84; }
+@media (max-width: 1439px) {
+  #hud.escritorio #construir.agrupado .obra:has(.b-num:not(:empty)) canvas { margin-right: 8px; }
+  html body #hud.hud3.escritorio #barra-obras .obra:is([data-kind="missile"],[data-kind="hbomb"],[data-kind="mirv"]) .b-coste {
+    font-size: 9px; letter-spacing: -.3px; transform: scaleX(.9);
+  }
+}
 #hud.escritorio #construir.agrupado .obra:not(.obra-candado) { padding-inline: 0; }
 @media (max-width: 1470px) {
   html body #hud.hud3.escritorio #barra-obras .obra[data-kind="sam"] .b-nombre { font-size: 9px; letter-spacing: -.3px; }
