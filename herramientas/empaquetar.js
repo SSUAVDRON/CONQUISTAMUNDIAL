@@ -232,7 +232,7 @@ async function main() {
   let standalone = baseHead;
   let hosted = baseHead;
   const scenes = new Map();
-  for (const name of ['fortaleza', 'puerto']) {
+  for (const name of ['fortaleza', 'puerto', 'victoria', 'derrota']) {
     const bytes = await readFile(join(ROOT, 'img', name + '.webp'));
     const file = `escena-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.webp`;
     scenes.set(name, { file, bytes });

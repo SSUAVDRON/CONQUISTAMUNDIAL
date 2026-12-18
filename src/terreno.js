@@ -13,6 +13,7 @@
 // conquistarla) lo decide src/suelo.js, y aquí se pinta ese mismo suelo.
 import { RES, TERRAIN } from './config.js';
 import { hash2 } from './noise.js';
+import { landscape } from './paisaje.js';
 import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoilRows, soilClass, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
@@ -207,6 +208,7 @@ function* paintTerrainSteps(map) {
   const { width: W, height: H, size, terrain } = map;
   const S = terrainScale(map);
   const seed = terrainSeed(map);
+  const { land: atlas, sea: waves } = landscape(seed);
 
   // ---- Tierra: color según el suelo (src/suelo.js, el mismo que usa la
   // simulación para el coste de conquista) y su altura, y sombreado del
@@ -262,9 +264,11 @@ function* paintTerrainSteps(map) {
       // Luz cálida en las cumbres y sombra fría en las laderas. Se hornea
       // en la base una sola vez, sin tocar las clases de suelo de la partida.
       const m = clamp(1 + (lit - 1) * 0.5, 0.66, 1.21);
-      R[i] = R[i] * m + (m - 1) * 15;
-      G[i] = G[i] * m;
-      B[i] = B[i] * m - (m - 1) * 26;
+      const reliefInk = atlas[soil[i]][((y & 255) << 8) | (x & 255)];
+      const trees = soil[i] === SOIL.GRASS;
+      R[i] = R[i] * m + (m - 1) * 15 + reliefInk * (trees ? 1.24 : 1);
+      G[i] = G[i] * m + reliefInk * (trees ? .74 : 1);
+      B[i] = B[i] * m - (m - 1) * 26 + reliefInk * (trees ? .36 : .9);
     }
   }
 
@@ -470,13 +474,15 @@ function* paintTerrainSteps(map) {
       let b = lerp(lo[2], hi[2], u);
       // Aguas someras: reutilizar la distancia suavizada para que la costa
       // se lea también al alejar la cámara, sin otra textura ni otra pasada.
-      const shelf = Math.max(0, 1 - sd[i] / (7 * RES));
-      g += 34 * shelf * shelf;
-      b += 22 * shelf * shelf;
+      const shelf = Math.max(0, 1 - sd[i] / (9 * RES));
+      const wave = waves[((y & 255) << 8) | (x & 255)];
+      r += wave * .6;
+      g += 49 * shelf * shelf + wave;
+      b += 26 * shelf * shelf + wave;
       if (edge[i] & 15) {
-        r += 36;
-        g += 28;
-        b += 24;
+        r += 66;
+        g += 39;
+        b += 31;
       }
       wd[o] = r;
       wd[o + 1] = g;

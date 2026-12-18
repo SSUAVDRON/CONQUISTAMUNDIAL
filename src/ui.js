@@ -6,6 +6,7 @@ import { rgbToCss } from './colors.js';
 import { fmtTroops, fmtTroopsCount, fmtTroopsExact, fmtTroopsKnown, formatCount, formatNumber, formatPercent, formatShare, formatTime, hudSnapshot } from './format.js';
 import { drawBuildingReal, drawEmblem, drawFlag, flagCss, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
+import { drawTown } from './arquitectura.js';
 import { drawGroupIcon, drawPadlock } from './arte-grupos.js';
 import { POI, POI_TYPES } from './estrategia.js';
 import { BRANCHES, SPECS, SPEC_IDS, TECHS, TECH_IDS, techAvailable } from './tecnologias.js';
@@ -454,7 +455,8 @@ export class UI {
         const icon = document.createElement('canvas');
         icon.width = 48;
         icon.height = 48;
-        drawBuildingReal(icon.getContext('2d'), kind, 24, 24, 44);
+        const g = icon.getContext('2d');
+        if (!drawTown(g, kind, 24, 25, 38, 2, '#529edf')) drawBuildingReal(g, kind, 24, 24, 44);
         this._buildIcons.set(kind, icon);
         // El nombre se muestra tanto en la barra como en la bandeja táctil.
         btn.setAttribute('aria-label', def.name);
@@ -908,7 +910,7 @@ export class UI {
     for (const [kind, icon] of this._buildIcons) {
       const g = icon.getContext('2d');
       g.clearRect(0, 0, icon.width, icon.height);
-      drawBuildingReal(g, kind, 24, 24, 44);
+      if (!drawTown(g, kind, 24, 25, 38, 2, '#529edf')) drawBuildingReal(g, kind, 24, 24, 44);
     }
   }
 
@@ -2156,7 +2158,7 @@ export class UI {
         else {
           const ctx = g.icon.getContext('2d');
           ctx.clearRect(0, 0, 80, 80);
-          drawBuildingReal(ctx, want, 40, 40, 70);
+          if (want === 'capital' || !drawTown(ctx, want, 40, 42, 64, 2, '#529edf')) drawBuildingReal(ctx, want, 40, 40, 70);
         }
       }
     }

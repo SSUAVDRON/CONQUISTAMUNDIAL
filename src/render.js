@@ -11,6 +11,8 @@ import { ZOOM, ZOOM_PX } from './zoom.js';
 import { fineBlock, fineMargin, fineSize } from './bordes-finos.js';
 import { PATTERN_FNS, badgePath, drawBuildingReal, drawCapitalFx, drawEmblem, drawFlag, drawMedallion, drawPointIcon, emblemFor, flagReady, hasFlag } from './icons.js';
 import { drawCastillo } from './arte-hud.js';
+import { drawTown } from './arquitectura.js';
+import { drawBreeze, drawLandmarks } from './paisaje.js';
 import { WALL_RAYS, drawWall, profileOutline, wallProfile } from './muralla.js';
 import { forgetTerrain, paintTerrain } from './terreno.js';
 import { MECH, startOffsets } from './mecanicas.js';
@@ -55,8 +57,8 @@ function drawCapitalLevelBadge(g, x, y, r, level) {
 // Territorio: un píxel por casilla, de color casi opaco (el relieve se intuye
 // debajo, pero manda el color de la nación) y dibujado sin suavizar: cada
 // casilla es un cuadrado nítido
-const COLONY_ALPHA = 168; // las colonias, más tenues
-const FILL_ALPHA = 198;
+const COLONY_ALPHA = 144; // las colonias, más tenues
+const FILL_ALPHA = 184;
 const FORT_SHADE = 0.7; // zona de un puesto defensivo: el color de la nación, a este brillo
 const LABEL_INTERVAL_MS = 500;
 const FLASH_N = 16384;
@@ -462,6 +464,7 @@ export class Renderer {
     this._queued = null;
     this._mips = null;
     this._spawnMaskCanvas = null;
+    this._landmarks = null;
     this._lbOwner = null;
     this.distField = null;
     this._sprites?.clear();
@@ -534,6 +537,7 @@ export class Renderer {
     this.baseCanvas = terrain.base;
     this.baseScale = terrain.scale;
     this._mips = null;
+    this._landmarks = null;
     this._fineFree();
     this.tctx.putImageData(this.image, 0, 0);
     for (const c of this._chunkList) this._chunkDirty[c] = 0;
@@ -563,6 +567,7 @@ export class Renderer {
     this.alt = new Uint32Array(n);
     this.border = new Uint32Array(n); // frontera: media casilla, opaca
     this.border2 = new Uint32Array(n); // franja interior de la frontera, en el color vivo de la nación
+    this.litBorder = new Uint32Array(n);
     this.ring2 = new Uint8Array(n);
     this.patterns = new Array(n).fill(null);
     this.allied = new Uint8Array(n);
@@ -603,6 +608,8 @@ export class Renderer {
       const band = p === human ? vividRgb(p.color, 0.1, 1.1, 0.36, 0.7) : p.weak ? shadeRgb(pale, 0.84) : vividRgb(pale, 0.12, 0.76, 0.2, 0.52);
       this.border[p.id] = pack(line[0], line[1], line[2], p.weak ? 205 : 255);
       this.border2[p.id] = pack(band[0], band[1], band[2], p.weak ? 190 : 235);
+      const light = p === human ? .34 : .22;
+      this.litBorder[p.id] = pack(...band.map(v => Math.round(v + (255 - v) * light)), p.weak ? 190 : 235);
       this.ring2[p.id] = 1;
       // Despliegue: interior del color de la nación, translúcido, y aro opaco
       const sf = vividRgb(p.color, 0.06, 1, 0.36, 0.64);
@@ -670,7 +677,10 @@ export class Renderer {
     }
     const P = this.pixels;
     if (!inner) P[i] = this.border[o];
-    else if (this.ring2[o] && this._nearEdge(i, o, x, y)) P[i] = this.border2[o];
+    else if (this.ring2[o] && this._nearEdge(i, o, x, y)) {
+      // Luz noroeste en el bisel interior. La línea exterior siempre sigue al dueño real.
+      P[i] = s[i - 2 * W] !== o || s[i - 2] !== o || s[i - W - 1] !== o ? this.litBorder[o] : this.border2[o];
+    }
     else {
       // Dentro del radio de un puesto defensivo de su dueño: un tono más oscuro
       const fort = this._fortCells !== null && this._fortified(o, x, y);
@@ -1177,6 +1187,7 @@ export class Renderer {
     wild.length = 0;
     const watch = this.anim && this.camera.zoom * RES >= ZOOM.combates;
     const glowFrom = this._glow.head;
+    let advance = watch && this.game.phase === 'playing' && now >= (this._nextWave || 0) ? this.game.human?.id : 0;
     // El brillo solo se ve con casillas de más de un píxel y dentro de la pantalla
     const glowOn = this.anim && this.camera.zoom * this.dpr >= ZOOM_PX.brillo;
     const q = this._q;
@@ -1262,7 +1273,14 @@ export class Renderer {
         if (kind === 0) {
           if (glowOn && this._inView(x, y, 2)) this._pushGlow(t, o, now, kind);
         } else if (kind === 2 && this.game.phase !== 'spawn') this._pushFlash(t, now, kind);
-        if (watch && kind < 2 && this._inView(x, y, 2)) (kind === 0 ? battles : wild).push(t);
+        if (watch && kind < 2 && this._inView(x, y, 2)) {
+          (kind === 0 ? battles : wild).push(t);
+          if (advance && advance === o) {
+            this.fx.add({ x: x + .5, y: y + .5, life: .54, s0: .3, s1: 1.7, min: 2, ring: true, color: '#fff3ba', lw: .21 });
+            this._nextWave = now + 145;
+            advance = 0;
+          }
+        }
       }
       this._runD[r] = Math.max(this._runD[r], target);
       pending += len - this._runD[r];
@@ -1816,9 +1834,8 @@ export class Renderer {
       ctx.drawImage(img, x0 * S, y0 * S, w * S, h * S, x0, y0, w, h);
       if (fine) this._drawFine(ctx, x0, y0, x1, y1, now, z);
       else {
-        // Territorio: cada casilla, un cuadrado nítido. Alejado, con menos de un
-        // píxel de pantalla por casilla, suavizado (si no, las fronteras salen a trozos)
-        ctx.imageSmoothingEnabled = z < ZOOM_PX.suavizado;
+        // Interpolar también a media distancia para evitar el salto al entrar en Scale2x.
+        ctx.imageSmoothingEnabled = z < ZOOM_PX.suavizado || (this.options.smooth !== false && this.options.smoothFilter !== false);
         ctx.drawImage(this.territoryCanvas, x0, y0, w, h, x0, y0, w, h);
         if (this._fine.size && now - this._fineAt > FINE_IDLE_MS) this._fineFree();
       }
@@ -1848,10 +1865,17 @@ export class Renderer {
     const clean = !!this.reportView;
     this.fx.drawDecals(ctx, camera);
     if (!clean) {
+      if (this.options.smooth !== false && this.options.smoothFilter !== false)
+        drawLandmarks(ctx, camera, game.map, this._landmarks ??= []);
+      if (this.anim && !camera.moving && game.phase === 'playing' && camera.zoom * RES >= ZOOM.edificiosAjenosConIcono)
+        drawBreeze(ctx, camera, game.map, now);
       this._drawRails();
       this._drawFortRings();
+      // De cerca las murallas deben quedar detrás de los puertos de la costa.
+      const close = this._buildingSize() >= 22;
+      if (close) this._drawCapitals(now);
       this._drawBuildings(now);
-      this._drawCapitals(now);
+      if (!close) this._drawCapitals(now);
     }
     this._actHits = null;
     if (!clean) {
@@ -2073,7 +2097,7 @@ export class Renderer {
    * guarda en el propio sprite). `cy`: dónde cae el centro del icono.
    */
   _shadedSprite(spr, size) {
-    if (spr._shaded && spr._shadedSize === size) return spr._shaded;
+    if (spr._shaded && spr._shadedDpr === this.dpr) return spr._shaded;
     const d = this.dpr;
     const w = spr.width;
     const extra = Math.ceil(Math.max(0, size * 0.6 * d - w / 2)) + Math.ceil(2 * d);
@@ -2086,7 +2110,7 @@ export class Renderer {
     g.drawImage(spr, 0, 0);
     c.cy = w / 2;
     spr._shaded = c;
-    spr._shadedSize = size;
+    spr._shadedDpr = this.dpr;
     return c;
   }
 
@@ -2139,7 +2163,7 @@ export class Renderer {
 
   _buildingSize() {
     // Iconos pequeños y discretos: el mapa manda
-    return Math.min(30, Math.max(11, this.camera.zoom * RES * 3));
+    return Math.min(38, Math.max(11, this.camera.zoom * RES * 4.3));
   }
 
   _drawBuildings(now) {
@@ -2148,6 +2172,8 @@ export class Renderer {
     const map = game.map;
     const size = this._buildingSize();
     const detail = size >= 14;
+    const jobs = this._jobs ??= new WeakSet();
+    const margin = size / camera.zoom + 1;
     // (rendimiento, doc-2.4) De lejos, los edificios de los demás son puntos
     // de su color (todos los de un país en un solo trazo); los tuyos y los de
     // tus aliados siguen con su icono. Al final de la partida eran cientos
@@ -2158,7 +2184,9 @@ export class Renderer {
     if (dots) for (const l of dots.values()) l.length = 0;
     for (const b of game.buildings) {
       if (b.kind === 'capital') continue; // aparte (_drawCapitals), también de lejos
-      const [sx, sy] = camera.worldToScreen(map.x(b.tile) + 0.5, map.y(b.tile) + 0.5);
+      const x = map.x(b.tile) + 0.5, y = map.y(b.tile) + 0.5;
+      if (!this._inView(x, y, margin)) continue;
+      const [sx, sy] = camera.worldToScreen(x, y);
       if (sx < -size || sy < -size || sx > camera.viewW + size || sy > camera.viewH + size) continue;
       if (far && human && b.owner !== human.id && !human.allies.has(b.owner)) {
         let l = dots.get(b.owner);
@@ -2168,16 +2196,32 @@ export class Renderer {
       }
       const p = game.players[b.owner];
       const building = game.isBuilding ? game.isBuilding(b) : false;
-      if (building) ctx.globalAlpha = 0.55;
       // (rendimiento, doc-2.4) La sombra va dentro de la imagen guardada:
       // antes era una elipse más por edificio y fotograma (cientos al final)
-      const spr = this._shadedSprite(this._buildingSprite(b.kind, p, size), size);
+      const spr = this._shadedSprite(this._buildingSprite(b.kind, p, size, building ? b.target : b.level), size);
       const w = spr.width / this.dpr;
       const h = spr.height / this.dpr;
-      ctx.drawImage(spr, sx - w / 2, sy - spr.cy / this.dpr, w, h);
-      ctx.globalAlpha = 1;
-      if (building) this._drawConstruction(sx, sy, size, game.buildProgress(b), now);
-      else if (detail) {
+      const left = sx - w / 2, top = sy - spr.cy / this.dpr;
+      if (building) {
+        jobs.add(b);
+        const frac = game.buildProgress(b);
+        ctx.globalAlpha = detail ? 0.34 : 0.55;
+        ctx.drawImage(spr, left, top, w, h);
+        ctx.globalAlpha = 1;
+        if (detail) {
+          // La parte terminada asoma desde los cimientos. Sin lienzos intermedios.
+          const cut = Math.floor(spr.width * (0.82 - 0.7 * frac));
+          const rest = spr.height - cut;
+          ctx.drawImage(spr, 0, cut, spr.width, rest, left, top + cut / this.dpr, w, rest / this.dpr);
+          ctx.fillStyle = '#ffde8d';
+          ctx.fillRect(sx - size * .42, top + cut / this.dpr, size * .84, 1.5);
+        }
+        this._drawConstruction(sx, sy, size, frac, now);
+        continue;
+      }
+      ctx.drawImage(spr, left, top, w, h);
+      if (jobs.delete(b) && this.anim && game.ticks - b.buildEnd < 5 && (detail || p === human)) this.fx.finishSite(x, y);
+      if (detail) {
         // Recarga y nivel solo cuando el icono se ve (de lejos no se leen)
         if ((b.kind === 'sam' || b.kind === 'silo') && b.level > 0) this._drawReload(sx, sy, size, b);
         if (b.level > 1) this._drawLevel(sx, sy, size, b.level);
@@ -2325,7 +2369,7 @@ export class Renderer {
     const map = game.map;
     const zr = camera.zoom * RES;
     const human = game.human;
-    const size = clamp(this._buildingSize() * 1.45, 12, 34);
+    const size = clamp(this._buildingSize() * 1.45, 12, 44);
     for (const b of game.capitals) {
       const p = game.players[b.owner];
       if (!p) continue;
@@ -2368,7 +2412,7 @@ export class Renderer {
     const p = game.human;
     if (!game.rules?.capitals || !p || !p.alive || p.weak || !p.spawned || !(p.spawnTile >= 0)) return;
     const map = game.map;
-    const size = clamp(this._buildingSize() * 1.45, 14, 34);
+    const size = clamp(this._buildingSize() * 1.45, 14, 44);
     const [sx, sy] = camera.worldToScreen(map.x(p.spawnTile) + 0.5, map.y(p.spawnTile) + 0.5);
     const m = size * 2;
     if (sx < -m || sy < -m || sx > camera.viewW + m || sy > camera.viewH + m) return;
@@ -2386,7 +2430,7 @@ export class Renderer {
   _capitalSprite(b, p, size) {
     const px = Math.max(8, Math.round((size * this.dpr) / 2) * 2);
     const human = p === this.game.human;
-    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${b.up || 0}`;
+    const key = `capital|${p.id}|${px}|${human ? 1 : 0}|${b.up || 0}|${size >= 22}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
@@ -2403,6 +2447,7 @@ export class Renderer {
       g.ellipse(S / 2, S / 2 + px * 0.42, px * 0.5, px * 0.15, 0, 0, Math.PI * 2);
       g.fill();
       g.stroke();
+      if (size >= 22 && b.up >= 2) drawTown(g, 'capital', S / 2, S / 2, px, 1 + Math.floor(b.up / 5), col);
       drawCastillo(g, S / 2, S / 2 - px * 0.02, px * 1.12, b.up || 0, { bandera: col });
       this._sprites.set(key, c);
     }
@@ -3206,18 +3251,22 @@ export class Renderer {
    * Edificio a color ya pintado (se dibuja una vez por tipo, dueño y tamaño
    * y se reutiliza: los degradados y detalles no cuestan en cada fotograma).
    */
-  _buildingSprite(kind, p, size) {
+  _buildingSprite(kind, p, size, level) {
     const px = Math.max(8, Math.round((size * this.dpr) / 2) * 2);
     const human = p === this.game.human;
     const skin = p.skins ? p.skins.edificio : 'estandar';
-    const key = `${kind}|${p.id}|${px}|${human ? 1 : 0}|${skin}`;
+    const tier = size >= 14 && (!skin || skin === 'estandar') ? Math.min(3, level || 1) : 0;
+    const key = `${kind}|${p.id}|${px}|${human ? 1 : 0}|${skin}|${tier}`;
     this._sprites ??= new Map();
     let c = this._sprites.get(key);
     if (!c) {
       if (this._sprites.size > 600) this._sprites.clear();
       const S = Math.ceil(px * 1.45);
       c = makeCanvas(S, S);
-      drawBuildingReal(c.getContext('2d'), kind, S / 2, S / 2, px, { ring: rgbToCss(p.color), outline: human, skin: skinLook('edificio', skin) });
+      const g = c.getContext('2d'), ring = rgbToCss(p.color);
+      if (!tier || !drawTown(g, kind, S / 2, S / 2, px, tier, ring, human)) {
+        drawBuildingReal(g, kind, S / 2, S / 2, px, { ring, outline: human, skin: skinLook('edificio', skin) });
+      }
       this._sprites.set(key, c);
     }
     return c;
@@ -3841,7 +3890,7 @@ export class Renderer {
       }
       if (e.kind === 'razed') {
         // Puesto defensivo derribado al tomarlo (doc-2.5): polvo y cascotes
-        if (visible) fx.explosion(e.x, e.y, 1.3);
+        if (visible) fx.collapse(e.x, e.y);
         continue;
       }
       if (e.kind === 'siege') {
@@ -3853,6 +3902,7 @@ export class Renderer {
       if (e.kind === 'capitalFall') {
         if (!visible) continue;
         const p = game.players[e.owner];
+        fx.collapse(e.x, e.y);
         fx.capture(e.x, e.y, p ? pcss(p) : '#ffffff');
         fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital tomada!', '#ffffff', 15, 2.6);
         continue;
@@ -4694,8 +4744,8 @@ export class Renderer {
     // (C1) Emblemas de las capitales a la vista: cada nombre se aparta del de
     // su país (se pone encima) y no pisa los de los demás
     const map = this.game.map;
-    const capSize = clamp(this._buildingSize() * 1.45, spawnPhase ? 14 : 12, 34);
-    const capHalf = capSize * 0.62;
+    const capSize = clamp(this._buildingSize() * 1.45, spawnPhase ? 14 : 12, 44);
+    const capHalf = capSize * 0.74;
     const zrCap = camera.zoom * RES;
     const capOf = (p) => {
       // Despliegue: tu ayuntamiento, donde empiezas (_drawSpawnCapitals)
@@ -4711,7 +4761,8 @@ export class Renderer {
     for (const b of this.game.capitals || []) {
       const p = this.game.players[b.owner];
       const c = p && p.capital === b ? capOf(p) : null;
-      if (c) boxes.push(c[0] - capHalf, c[1] - capHalf, c[0] + capHalf, c[1] + capHalf);
+      if (c && c[0] >= -200 && c[1] >= -200 && c[0] <= camera.viewW + 200 && c[1] <= camera.viewH + 200)
+        boxes.push(c[0] - capHalf, c[1] - capHalf, c[0] + capHalf, c[1] + capHalf);
     }
     const spawnCap = spawnPhase && human ? capOf(human) : null;
     if (spawnCap) boxes.push(spawnCap[0] - capHalf, spawnCap[1] - capHalf, spawnCap[0] + capHalf, spawnCap[1] + capHalf);
@@ -4762,8 +4813,9 @@ export class Renderer {
       const x1 = sx + w / 2 + 2;
       // (C1) Si cae sobre el emblema de su capital, el rótulo sube y queda encima
       const cap = capOf(p);
-      if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - capHalf < sy + size * 0.6 + s2 * 0.6) {
-        sy = cap[1] - capHalf - (size * 0.6 + s2 * 0.6) - 2;
+      const topCap = p.capital?.up > 0 ? capSize * .62 + Math.max(6.5, capSize * .3) * 1.35 + 4 : capHalf;
+      if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - topCap < sy + size * 0.6 + s2 * 0.6) {
+        sy = cap[1] - topCap - (size * 0.6 + s2 * 0.6) - 2;
         L.sy = sy;
       }
       const y0 = sy - size * 0.95;
@@ -4992,15 +5044,32 @@ export class Renderer {
     const g = this._spriteCanvas(e.canvas, e.cw, e.ch);
     e.canvas = g.canvas;
     // Los países destacan sobre el relieve. Las colonias quedan en segundo
-    // plano. El fondo del jugador se guarda en el mismo sprite que el nombre.
-    if (me) {
+    // plano. El estandarte y sus remates se guardan en la imagen del nombre.
+    if (me || (!p.weak && size >= 12)) {
+      const l = pad - (me ? 5 : 3), r = e.cw - l, h = size * .72;
+      const top = e.ty - h, bottom = e.ty + h;
+      const tint = traitor ? '#ff8264' : allied ? '#7cebb3' : rgbToCss(p.color);
+      const fabric = g.createLinearGradient(0, top, 0, bottom);
+      fabric.addColorStop(0, me ? '#243b54' : 'rgba(27,46,66,.85)');
+      fabric.addColorStop(1, me ? '#081422' : 'rgba(6,16,30,.78)');
       g.beginPath();
-      g.roundRect(e.tx - w / 2 - iconW - 5, e.ty - size * .77, w + iconW + 10, size * 1.54, 6);
-      g.fillStyle = 'rgba(6, 18, 30, .84)';
+      g.moveTo(l + 4, top);
+      g.lineTo(r - 4, top);
+      g.lineTo(r, top + 4);
+      g.lineTo(r, bottom - 4);
+      g.lineTo(r - 4, bottom);
+      g.lineTo(l + 4, bottom);
+      g.lineTo(l, bottom - 4);
+      g.lineTo(l, top + 4);
+      g.closePath();
+      g.fillStyle = fabric;
       g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.62)';
-      g.lineWidth = 1;
+      g.strokeStyle = me ? '#ffe095' : tint;
+      g.lineWidth = me ? 1.6 : 1;
       g.stroke();
+      g.fillStyle = tint;
+      g.fillRect(l + 1, top + 4, 2, 2 * h - 8);
+      g.fillRect(r - 3, top + 4, 2, 2 * h - 8);
     }
     g.font = font;
     g.fillStyle = me ? color : allied ? '#afffce' : traitor ? '#ffb2a1' : p.weak ? '#e2e8ee' : '#fff';
@@ -5144,12 +5213,12 @@ export class Renderer {
       g.lineTo(x + 5, y + 3);
       // (doc-2.6) Verde, como en la maqueta: se distingue de cualquier nación
       const grad = g.createLinearGradient(0, y - 15, 0, y + 9);
-      grad.addColorStop(0, '#5fe07a');
-      grad.addColorStop(1, '#1f9a3e');
+      grad.addColorStop(0, '#167e72');
+      grad.addColorStop(1, '#08493e');
       g.fillStyle = grad;
       g.fill();
       g.lineWidth = 2;
-      g.strokeStyle = '#eaffef';
+      g.strokeStyle = '#a1ffe3';
       g.stroke();
       g.fillStyle = '#ffffff';
       g.shadowColor = 'rgba(0, 60, 20, 0.6)';

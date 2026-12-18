@@ -445,6 +445,23 @@ export class Fx {
     this.add({ x, y, vz: 0.6, life: 1.2, s0: 0.5 * size, s1: 1.6 * size, min: 3, sprite: 'steam', a0: 0.5, fadeIn: 0.1 });
   }
 
+  // Solo se emiten al pasar de obra visible a edificio completo.
+  finishSite(x, y) {
+    this.add({ x, y, life: .65, s0: 1.5, s1: 4.2, min: 7, ring: true, color: '#fff2a1', lw: .25 });
+    for (let k = -2; k <= 2; k++) {
+      this.add({ x, y, vx: k * .95, vz: 5 - Math.abs(k), g: 6, life: .85, s0: .6, s1: .1, min: 2, sprite: 'gold' });
+    }
+  }
+
+  collapse(x, y) {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const vx = Math.cos(a) * 2, vy = Math.sin(a) * 1.6;
+      this.add({ x, y, vx, vy, z: 1, vz: rnd(1, 3), g: 13, life: .8, s0: .48, min: 2, chunk: true, color: i % 2 ? '#f5cb92' : '#574536' });
+      this.add({ x, y, vx, vy, vz: .7, drag: .6, life: 1.45, s0: .7, s1: 2.1, min: 5, sprite: 'dust', a0: .74, fadeIn: .13 });
+    }
+  }
+
   /** Barco hundido: llamarada, salpicadura, humo y mancha. */
   sink(x, y, big = false) {
     const k = big ? 1.8 : 1;

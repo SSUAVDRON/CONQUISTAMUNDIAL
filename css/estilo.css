@@ -11391,3 +11391,43 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
 @keyframes horizonteCampana { from { transform: scale(1.045); } to { transform: none; } }
 @keyframes entrarPartida { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes obraElegida { 0% { transform: scale(.88); } 55% { transform: scale(1.12); } 100% { transform: none; } }
+
+/* La escena pertenece al resultado local. Los finales neutros y las
+   desconexiones conservan su propia cabecera, sin atribuirles un resultado. */
+#fin .fin-tarjeta[data-res="victoria"] { --escena-fin: url("../img/victoria.webp"); }
+#fin .fin-tarjeta[data-res="derrota"] { --escena-fin: url("../img/derrota.webp"); }
+#fin .fin-tarjeta:is([data-res="victoria"], [data-res="derrota"]) .fin-cab::before {
+  mask-image: none;
+  -webkit-mask-image: none;
+  background:
+    linear-gradient(90deg, #091628ee, #0b182cbb 36%, transparent 73%),
+    linear-gradient(0deg, #071329a8, transparent 40%),
+    var(--escena-fin) center 34% / cover no-repeat;
+}
+#fin .fin-cab-textos :is(.fin-ante, #fin-texto) { text-shadow: 0 2px 6px #030816; }
+#fin .fin-cab-textos h2 { text-shadow: none; }
+#fin .fin-cab #fin-texto { color: #e2e8f3; }
+#fin .fin-dato { background-color: #091528cf; border-color: #e3eaff38; }
+#fin .fin-cifra:not(.terr), #fin .fin-clasif {
+  background: linear-gradient(145deg, #192941ba, #0c1629a8);
+  border-color: #a4cae32b;
+}
+#fin .fin-cifra .fc-ico { box-shadow: inset 0 1px 0 #ffffff20; }
+@media (min-width: 760px) and (min-height: 820px) {
+  #fin .fin-tarjeta:is([data-res="victoria"], [data-res="derrota"]) .fin-cab { min-height: 185px; }
+}
+@media (max-width: 759px) {
+  #fin .fin-tarjeta:is([data-res="victoria"], [data-res="derrota"]) .fin-cab::before {
+    background-position: center, center, 75% 32%;
+    opacity: .8;
+  }
+  #fin .fin-cab-textos h2 { filter: drop-shadow(0 1px 3px #030816); }
+  #fin .fin-cab-textos :is(.fin-ante, #fin-texto) { text-shadow: 0 1px 3px #030816, 0 0 8px #030816; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.sin-animaciones) #fin .fin-tarjeta:is([data-res="victoria"], [data-res="derrota"]) .fin-cab::before {
+    animation: revelarEscenaFin 1.65s cubic-bezier(.16,.65,.25,1) both;
+    transform-origin: 79% 38%;
+  }
+}
+@keyframes revelarEscenaFin { from { transform: scale(1.09); } to { transform: scale(1); } }
