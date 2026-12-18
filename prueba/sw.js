@@ -18,13 +18,13 @@
 //    SITIO: la raíz y …/prueba/ comparten origen, y cada una borraba las de
 //    la otra.
 
-const BUILD = "f8ea8ba 2026-12-10 16:17 UTC";
-const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-e7fdf0cf9e11.js"];
+const BUILD = "22ef2db 2026-12-18 20:17 UTC";
+const PRECACHE = ["./","mapas-mundo-c9d36ef6b5f3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-e7fdf0cf9e11.js","escena-60bab7c9f1.webp","escena-3c44fcc52a.webp"];
 const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
 const PREFIX = `trinchera@${SCOPE.pathname}@`;
 const CACHE = PREFIX + BUILD;
-const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[0-9a-f]+\.js)$/;
+const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|arte-[0-9a-f]+\.js|escena-[0-9a-f]+\.webp)$/;
 // Lo que se guarda al instalar, por su ruta
 const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
 // Lo que se espera a la red al abrir la página si ya hay una copia guardada
