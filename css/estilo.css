@@ -4514,11 +4514,6 @@ body.sin-animaciones .arranque * { animation: none !important; }
   #inicio.en-pagina .ini-marco { padding-bottom: 16px; }
 }
 
-/* Pantalla de carga esperando un toque (el navegador aún no deja sonar) */
-.arranque.esperando { cursor: pointer; }
-.arranque.esperando .arr-paso { color: var(--oro-claro); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; animation: arrToca 1.7s ease-in-out infinite; }
-@keyframes arrToca { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.97); } }
-@media (prefers-reduced-motion: reduce) { .arranque.esperando .arr-paso { animation: none; } }
 
 /* =====================================================================
    Presentación de la partida (presentacion.js): los participantes en
@@ -5907,7 +5902,7 @@ label.aj-fila { cursor: pointer; }
 /* Texto del paso: con un pequeño anillo que gira delante */
 .arr-paso { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: 15px; font-weight: 600; color: var(--texto-1); letter-spacing: 0.01em; }
 .arr-paso::before { content: ""; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255, 211, 107, 0.25); border-top-color: #ffd36b; animation: insGira 0.8s linear infinite; }
-:is(.arranque, .carga).listo .arr-paso::before, .arranque.esperando .arr-paso::before { border-color: #5fd38d; border-top-color: #5fd38d; animation: none; }
+:is(.arranque, .carga).listo .arr-paso::before { border-color: #5fd38d; border-top-color: #5fd38d; animation: none; }
 
 /* Barra dorada con la punta que brilla (va en una capa del ancho de la barra
    que se desplaza: transform, igual que el relleno) */

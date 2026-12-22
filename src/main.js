@@ -24,6 +24,7 @@ import { avisoFallo, insistir, loadMapData } from './mapas-carga.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
+import { frase, idioma, traduceDom } from './idioma.js';
 import { Telemetry, deviceKind, loadClock, matchMode, privacyRequested, queueWaitBucket } from './telemetria.js';
 import { initPwa } from './pwa.js';
 import { initShortcuts } from './atajos.js';
@@ -90,6 +91,9 @@ if (!profile.nombre) {
 }
 let cloud = null;
 let transport = null;
+
+// Lo escrito en la página está en español: en otro idioma se cambia antes de pintar nada
+if (idioma() !== 'es') traduceDom(document);
 
 const state = {
   game: null,
@@ -290,7 +294,7 @@ async function loadMapAsync(mapSize, seed, avisar) {
 }
 
 /** Primer paso de la carga de una partida: su mapa (si no llega, se pregunta si se reintenta). */
-const mapStep = (mapSize, seed) => ({ label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
+const mapStep = (mapSize, seed) => ({ label: frase('carga.relieve'), name: frase('carga.relieve.corto'), icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
 
 /**
  * La partida no ha llegado a empezar: el jugador ha cancelado la carga (el mapa
@@ -669,13 +673,13 @@ async function startGame(opts) {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
       mapStep(opts.mapSize, seed),
       {
-        label: 'Desplegando naciones…',
-        name: 'Naciones',
+        label: frase('carga.naciones'),
+        name: frase('carga.naciones.corto'),
         icon: 'banderas',
         run: (loaded) =>
           newGame({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficulty, rules: opts.rules, humans: [myIdentity()], localIndex: 0, loaded }),
       },
-      { label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
+      { label: frase('carga.trincheras'), name: frase('carga.trincheras.corto'), icon: 'frente', run: (game) => game },
     ], { onReady: hideScreensForGame });
     state.loadSeconds = reloj();
     // Qué partida es (para repetirla desde el historial)
@@ -1603,8 +1607,8 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
     [
       mapStep(payload.settings.mapSize, payload.seed),
       {
-        label: 'Desplegando naciones…',
-        name: 'Naciones',
+        label: frase('carga.naciones'),
+        name: frase('carga.naciones.corto'),
         icon: 'banderas',
         run: (loaded) =>
           newGame({
@@ -4244,10 +4248,10 @@ async function boot() {
   // paralelo, pero el menú no lo espera (ver prewarmWorld)
   loadMapData().catch(() => {});
   try {
-    loader?.step('Preparando el cuartel…', 0.45, 600, 'cuartel');
+    loader?.step(frase('carga.cuartel'), 0.45, 600, 'cuartel');
     // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
     await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500)]);
-    loader?.step('Abriendo el cuartel general…', 0.85, 400, 'perfil');
+    loader?.step(frase('carga.abriendo'), 0.85, 400, 'perfil');
     await paint();
     home.renderChip();
     home.renderHero();

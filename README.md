@@ -11,6 +11,20 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 4.1: base de idiomas (22-dic-2026).** Todos siguen
+viendo el juego en español; esto es la base para el inglés.
+
+- **Los textos nuevos nacen en los dos idiomas:** están en `src/textos-es.js` y
+  `src/textos-en.js`, con las mismas claves, y se piden con `frase('clave',
+  { datos })` (`src/idioma.js`). En `index.html`, el elemento lleva su clave en
+  `data-t` (o `data-t-title`, `data-t-aria-label`…).
+- **Pasados ya:** las dos pantallas de carga con sus consejos, el fallo del mapa
+  y el diálogo del nombre. Se ven en inglés con `?idioma=en`.
+- **Los de antes** se pasan en la entrega 4.2. `node herramientas/textos.js` los
+  cuenta por archivo (con `--ver home.js`, los enseña) y la prueba
+  `tests/idioma.test.js` no deja que la cuenta suba. Al pasar unos cuantos,
+  `--apuntar` guarda la cuenta nueva.
+
 **Plan de lanzamiento, 0.4: enterarse de los fallos (22-dic-2026).** No cambia
 la simulación.
 

@@ -1,38 +1,11 @@
 // Pantalla de carga: muestra los pasos reales de preparar la partida, una
 // barra de progreso y un consejo. Dura un mínimo para que dé tiempo a leerlo.
 
+import { frase, frases } from './idioma.js';
 import { mostrar } from './movimiento.js';
 import { paintMapPreview } from './terreno.js';
 
 const $ = (id) => document.getElementById(id);
-
-export const TIPS = [
-  'Las montañas y mesetas cuestan más tropas y tiempo: rodéalas.',
-  'Tus tropas crecen más rápido cerca del 40 % del máximo: ataca antes de llenarte.',
-  'Con la regla de trabajadores: más trabajadores, más oro; más soldados, más fuerza.',
-  'La fuerza de ataque es un porcentaje de tus soldados, no de toda la población.',
-  'Un puerto lanza mercantes a los puertos de otros jugadores: al llegar, cobráis los dos.',
-  'Tus buques de guerra capturan los mercantes enemigos y hunden sus transportes.',
-  'Dos misiles a la vez saturan una batería antimisiles.',
-  'Aliarte con los vecinos del líder es la mejor defensa.',
-  'Romper una alianza te marca como traidor: conquistarte será más barato.',
-  'Las fábricas tienden vías: cada tren que llega a una estación te da oro.',
-  'Clic derecho (o mantener pulsado) sobre una nación abre su ficha.',
-  'Mayús + clic construye varios edificios seguidos.',
-  'Si el borde de la pantalla se pone rojo, alguien te está atacando: mira las tarjetas de combate.',
-  'Si pierdes de vista tu nación, sigue la flecha del borde o pulsa C.',
-  'Cerca de un puesto defensivo, conquistarte cuesta el triple de tiempo y de bajas.',
-  'Las colonias son débiles y guardan oro: conquístalas pronto.',
-  'Si eliminas a una nación, te quedas con todo su oro.',
-  'Haz clic sobre un edificio tuyo con su tipo seleccionado para subirlo de nivel.',
-  'Cada compra encarece el resto: elige bien qué construyes primero.',
-  'Los antimisiles tardan en construirse: no esperes a ver el misil.',
-  'Pulsa V para minimizar el panel de abajo y ver más mapa.',
-  'Para un puerto basta con hacer clic cerca de tu costa.',
-  'Los ríos son fronteras: no se cruzan por tierra. Si llegan al mar, se navegan y admiten puertos en sus orillas.',
-  'Al otro lado de un río solo se llega en barco: necesitas un puerto.',
-  'Los edificios están en tres grupos: Economía, Defensa y Ataque.',
-];
 
 /** Espera a que el navegador pinte (para que la barra avance de verdad). */
 const nextPaint = () =>
@@ -100,7 +73,7 @@ function preguntarFallo(box, { texto, recargar = false }) {
   const otra = $('carga-reintentar');
   const no = $('carga-cancelar');
   $('carga-fallo-texto').textContent = texto;
-  otra.textContent = recargar ? 'Recargar' : 'Reintentar';
+  otra.textContent = recargar ? frase('boton.recargar') : frase('boton.reintentar');
   box.classList.add('parada');
   caja.hidden = false;
   otra.focus();
@@ -166,7 +139,8 @@ export async function withLoading(title, steps, { minMs = 1300, onReady = null }
   const list = $('carga-pasos');
   const text = $('carga-paso');
   $('carga-mapa').textContent = title;
-  $('carga-consejo').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  const consejos = frases('carga.consejos');
+  $('carga-consejo').textContent = consejos[Math.floor(Math.random() * consejos.length)];
   if (list) {
     const ICONS = ['terreno', 'banderas', 'frente', 'revista'];
     list.style.setProperty('--n', String(steps.length));
@@ -208,7 +182,7 @@ export async function withLoading(title, steps, { minMs = 1300, onReady = null }
         }
       }
     }
-    say('¡A las trincheras!');
+    say(frase('carga.lista'));
     markSteps(list, steps.length);
     setBar(bar, tip, pct, 1, 250);
     box.classList.add('listo');
@@ -261,7 +235,7 @@ export function bootLoader() {
   }
   box.classList.add('js');
   // Cinco consejos distintos al azar: cada uno 5 s, en bucle
-  const pool = [...TIPS];
+  const pool = [...frases('carga.consejos')];
   const tips = [];
   while (tips.length < 5 && pool.length) tips.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   const cycle = tips.length * 5;
@@ -304,8 +278,8 @@ export function bootLoader() {
      * se aleja, una línea dorada cruza la pantalla y las puertas se abren;
      * `onOpen()` justo cuando empiezan a abrirse (para que entre el menú).
      */
-    async done({ minMs = 500, onOpen = () => {}, ready = null, tap = null } = {}) {
-      this.step('¡A las trincheras!', 1, 300);
+    async done({ minMs = 500, onOpen = () => {}, ready = null } = {}) {
+      this.step(frase('carga.lista'), 1, 300);
       markSteps(list, marks.length);
       box.classList.add('listo');
       const listo = performance.now();
@@ -324,15 +298,6 @@ export function bootLoader() {
       }
       // Un mínimo total y con el 100 % a la vista (que no sea un parpadeo)
       await wait(Math.max(0, 200 - (performance.now() - listo), minMs - (performance.now() - started)));
-      // El navegador aún no deja sonar: «Toca para entrar» (ese toque abre las
-      // puertas con su fanfarria). `tap()` se resuelve con el gesto.
-      if (tap) {
-        const touch = !!window.matchMedia?.('(pointer: coarse)').matches;
-        text.textContent = touch ? 'Toca para entrar' : 'Pulsa en cualquier sitio para entrar';
-        box.classList.add('esperando');
-        await tap();
-        box.classList.remove('esperando');
-      }
       const still = document.body.classList.contains('sin-animaciones') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       if (still) {
         box.hidden = true;

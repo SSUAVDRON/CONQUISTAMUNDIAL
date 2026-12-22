@@ -6,6 +6,7 @@
 // más arrancar (portada y partida rápida) y los demás al elegirlos o al
 // empezar una partida en ellos. En desarrollo, en el artifact y en
 // dist/dominia.html (un solo archivo) ya vienen dentro y esto no hace nada.
+import { frase } from './idioma.js';
 import { REAL_MAP_DATA } from './mapas-reales.js';
 import { RIVERS } from './rios.js';
 
@@ -91,9 +92,9 @@ export function avisoFallo(err) {
   const motivo = motivoFallo(err);
   if (!motivo) return null;
   const texto = {
-    lento: 'El mapa no llega: tu conexión no responde.',
-    red: 'No se ha podido descargar el mapa. Comprueba tu conexión a internet.',
-    version: 'Hay una versión nueva de Trinchera. Recarga la página para jugar.',
+    lento: frase('mapa.fallo.lento'),
+    red: frase('mapa.fallo.red'),
+    version: frase('mapa.fallo.version'),
   }[motivo];
   return { texto, recargar: motivo === 'version' };
 }
@@ -110,7 +111,7 @@ export async function insistir(id, { avisar = () => {}, pausa = 1000, silencio }
       const motivo = motivoFallo(err);
       // (sin respuesta, cada intento son 12 s: con dos ya se pregunta)
       if (motivo === 'version' || intento >= (motivo === 'lento' ? 2 : 3)) throw err;
-      avisar('La conexión falla: volviendo a pedir el mapa…');
+      avisar(frase('mapa.insistiendo'));
       await new Promise((ok) => setTimeout(ok, pausa * intento));
     }
   }
