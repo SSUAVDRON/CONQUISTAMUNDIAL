@@ -41,6 +41,22 @@ test('servidores en paralelo: gana el preferido aunque tarde más; si falla, el 
   assert.equal(await firstByPreference([]), null);
 });
 
+test('si el preferido tarda, se entra con el que ya ha contestado (el otro se suma después)', async () => {
+  const con = (ms, name) => () => new Promise((ok) => setTimeout(() => ok({ name, close() {} }), ms));
+  const margen = [60, 60, 200];
+  let t = performance.now();
+  let won = await firstByPreference([con(2000, 'a'), con(20, 'b'), con(10, 'c')], { keep: true, margen });
+  // (c contesta antes, pero es el repetidor: se le da más margen a un servidor)
+  assert.deepEqual([won.value.name, won.index], ['b', 1]);
+  assert.ok(performance.now() - t < 500, 'no espera al que no contesta');
+  won = await firstByPreference([con(50, 'a'), con(5, 'b'), con(5, 'c')], { keep: true, margen });
+  assert.equal(won.value.name, 'a', 'el preferido llega dentro del margen');
+  t = performance.now();
+  won = await firstByPreference([con(2000, 'a'), con(2000, 'b'), con(5, 'c')], { keep: true, margen });
+  assert.equal(won.value.name, 'c');
+  assert.ok(performance.now() - t >= 190);
+});
+
 test('MQTT: una conexión «zombi» se detecta sola (vigilante) y con check(), y se recupera', async () => {
   const broker = await startBroker(0);
   const a = await new MqttClient(broker.url, { keepAlive: 2 }).connect(3000);
@@ -221,10 +237,11 @@ test('invitado: si falta un turno pero llegan los siguientes, lo pide enseguida;
   host._stopTicker();
   try {
     net.deliver();
-    host._hostStep();
-    host._hostStep();
+    // Se pierden los mensajes de los turnos 1 a 12 (con uno o dos perdidos no
+    // hay hueco: cada mensaje repite los últimos ocho, ver red-mala.test.js)
+    for (let i = 0; i < 12; i++) host._hostStep();
     host._flush();
-    net.deliver((m) => m.topic === 'turn'); // se pierde el mensaje de los turnos 1-2
+    net.deliver((m) => m.topic === 'turn');
     host._hostStep();
     host._hostStep();
     host._flush();
@@ -346,5 +363,29 @@ test('varios servidores a la vez: dos jugadores se ven con que compartan uno y c
     B.close();
     C.close();
     for (const b of brokers) await b.close();
+  }
+});
+
+test('mi conexión se comprueba con el eco de lo que mando, y se sabe cuánto lleva callado cada uno', async () => {
+  const broker = await startBroker(0);
+  const t = async (id) => new MqttTransport(await new MqttClient(broker.url, { clientId: id }).connect(3000), -1, broker.url, id);
+  const [ta, tb] = [await t('ana'), await t('beto')];
+  const [a, b] = [await ta.join('ECO01'), await tb.join('ECO01')];
+  try {
+    await until(() => a.peers().length === 2 && b.peers().length === 2, 3000, 'se ven');
+    assert.ok(a.silence('beto') < 2500);
+    assert.equal(a.silence('nadie'), Infinity);
+    b._close(); // (se va sin avisar)
+    await wait(2600);
+    assert.ok(a.silence('beto') > 2000);
+    assert.ok(a.link() < 1800, `sigue llegando lo mío: ${a.link()} ms`);
+    await ta.client.close();
+    await wait(1900);
+    assert.ok(a.link() > 1500, 'sin conexión, ni el eco');
+  } finally {
+    a.leave({ now: true });
+    ta.close();
+    tb.close();
+    broker.close();
   }
 });

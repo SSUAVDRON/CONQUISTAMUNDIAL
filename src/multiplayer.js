@@ -111,6 +111,17 @@ const INTENT_RETRY_MS = 1500;
 // recuperan de golpe.
 const CATCHUP_TURNS = 10;
 const SMOOTH_BUFFER = 2;
+// El colchón crece con la red de cada uno: tras un parón, hasta lo que habría
+// hecho falta para no notarlo (con tope: es retraso), y baja si no hay más
+const BUFFER_MAX = 6;
+const BUFFER_CALM_MS = 15000;
+/**
+ * Cada mensaje de turnos repite los últimos ya enviados: si uno se pierde o
+ * llega tarde, el siguiente lo trae y no hay que pedirlo (ida y vuelta al
+ * anfitrión). Sin órdenes son unos pocos bytes; con ellas, con tope.
+ */
+const REPEAT_TICKS = 8;
+const REPEAT_BYTES = 1000;
 export const OFFLINE_NOTE = 'Sin conexión: reconectando…';
 export const ALONE_NOTE = 'Sin señal de los demás jugadores: esperando…';
 const LOAD_WAIT_MS = 20000; // el anfitrión espera como mucho esto a que carguen todos
@@ -164,6 +175,14 @@ const PAUSE_QUIET_MS = 4000;
  * anfitrión repite cada PULSE_MS que sigue ahí.
  */
 const HOST_SILENT_MS = 10000;
+/**
+ * Anfitrión desaparecido sin avisar: si no se oye nada suyo (ni latidos) en
+ * HOST_LOST_MS y mi conexión ha ido bien todo ese rato (oigo a otros, o el eco
+ * de lo que mando), se da por ido sin esperar a que caduque su plaza (15 s).
+ * Es algo más que lo que tarda él en pararse al quedarse solo (PAUSE_QUIET_MS).
+ */
+const HOST_LOST_MS = 5000;
+const LINK_OK_MS = 2500;
 const REENTRY_SILENT_MS = 3000;
 const CONTEST_MS = 10000;
 const CUT_MEMORY_MS = 20000;
@@ -1345,6 +1364,12 @@ export class NetSync {
     this.hostSince = now();
     /** Último momento en que estuve cortado (sin conexión, sin oír a nadie o congelado). */
     this.cutAt = -Infinity;
+    /** Como cutAt, pero también con un corte breve; y último momento en que no estaba seguro de mi conexión (ver _hostVanished). */
+    this.briefCutAt = -Infinity;
+    this.linkBad = now();
+    /** Colchón de turnos de ahora mismo (ver BUFFER_MAX), y cuándo se notó el último parón. */
+    this.buffer = SMOOTH_BUFFER;
+    this.bufferAt = now();
     this.lastUpdate = now();
     /** A quién dice seguir cada uno (Map par → puesto de su anfitrión en la sucesión). */
     this.follows = new Map();
@@ -1745,12 +1770,24 @@ export class NetSync {
     const now = this.now();
     // Dos se han proclamado a la vez y se acaban de oír
     if (e === this.term && now - this.hostSince < CONTEST_MS) return true;
-    if (this.isHost) return this._wasCut() || this._backed(peer, peer);
+    if (this.isHost) {
+      // (tras un corte breve, si no hay nadie más a quien mirar, se le cree)
+      const alone = ![...this.peerToPlayer.keys()].some((p) => p !== this.myPeer && p !== peer && !this.gone.has(p));
+      return this._wasCut() || (alone && now - this.briefCutAt < CUT_MEMORY_MS) || this._backed(peer, peer);
+    }
     const h = this.hostPeer;
     if (h == null || h === this.myPeer || this.gone.has(h) || this.expecting || this.waitingFor) return true;
     const silent = now - this.hostSign;
     if (this.hostSeen ? silent > HOST_SILENT_MS : this.reentry && silent > REENTRY_SILENT_MS) return true;
     return this._backed(peer, peer);
+  }
+
+  /** ¿Ha desaparecido el anfitrión? (nada suyo en HOST_LOST_MS, y mi conexión bien todo ese rato) */
+  _hostVanished(now, offline) {
+    if (typeof this.room.silence !== 'function' || typeof this.room.link !== 'function') return false;
+    if (offline || this.room.link() > LINK_OK_MS) this.linkBad = now;
+    if (this.expecting || this.waitingFor || this.recovering || this.hostPeer == null || this.gone.has(this.hostPeer)) return false;
+    return this.room.silence(this.hostPeer) > HOST_LOST_MS && now - this.linkBad > HOST_LOST_MS;
   }
 
   /** Paso a seguir a `peer`, que manda con el mandato `e`. */
@@ -2248,14 +2285,19 @@ export class NetSync {
     // El turno, con su envoltura, en bytes UTF-8 (DEV06)
     if (this.batch.length && wireBytes('turn', this._turnHead({ turns: [...this.batch, entry], bg: 1 })) > MAX_MSG_BYTES) this._flush();
     this.batch.push(entry);
-    if (this.batch.length >= TURN_TICKS) this._flush();
+    // (con órdenes sale ya: que se vean cuanto antes)
+    if (this.batch.length >= TURN_TICKS || intents.length) this._flush();
   }
 
   _flush() {
     if (!this.batch.length) return;
     // bg: la pestaña del anfitrión está en segundo plano (los invitados lo avisan)
     const bg = typeof document !== 'undefined' && document.hidden ? 1 : 0;
-    this.room.emit('turn', this._turnHead(bg ? { turns: this.batch, bg } : { turns: this.batch })).catch(() => {});
+    const head = this._turnHead(bg ? { turns: this.batch, bg } : { turns: this.batch });
+    const first = this.batch[0][0];
+    const again = this._pack(Math.max(1, this.histFrom, first - REPEAT_TICKS), first - 1, Math.max(wireBytes('turn', head), MAX_MSG_BYTES - REPEAT_BYTES)).turns;
+    head.turns = [...again, ...this.batch];
+    this.room.emit('turn', head).catch(() => {});
     this.batch = [];
   }
 
@@ -2456,6 +2498,8 @@ export class NetSync {
     const now = this.now();
     const offline = this._offline();
     if (offline || now - this.lastUpdate > HOST_SILENT_MS || (typeof this.room.quiet === 'function' && this.room.quiet() > HOST_SILENT_MS)) this.cutAt = now;
+    if (offline || (typeof this.room.quiet === 'function' && this.room.quiet() > PAUSE_QUIET_MS)) this.briefCutAt = now;
+    if (now - this.lastUpdate > 1000) this.linkBad = now; // (la página ha estado congelada)
     this.lastUpdate = now;
     if (this.isHost) {
       if (this.waiting.size && now - this.waitStart < LOAD_WAIT_MS) {
@@ -2546,6 +2590,10 @@ export class NetSync {
       else if (now - tk.asked >= TAKEOVER_ASK_MS) this._askRelevo();
       return;
     }
+    if (this._hostVanished(now, offline)) {
+      this._peerLeft(this.hostPeer, 'conexion');
+      if (this.takeover || this.dropped) return;
+    }
     // Invitado: el turno a medias, primero; si no se acaba, se sigue en la próxima llamada
     const hadPartial = !!this._partial;
     const partialDone = this._finishPartial(this._deadline(this.slice?.ms));
@@ -2558,7 +2606,7 @@ export class NetSync {
     if (!this.smooth || ready > CATCHUP_TURNS) {
       // Sin suavizado, o muy por detrás: todo lo que haya (hasta 60 por llamada),
       // dejando el colchón para no quedarse sin turnos al momento siguiente
-      const keep = this.smooth ? SMOOTH_BUFFER : 0;
+      const keep = this.smooth ? this.buffer : 0;
       // Con reparto, un tope de tiempo por llamada (la pantalla sigue viva mientras se recupera)
       const far = this.recovering && this.slice;
       const deadline = this._deadline(far ? RECOVER_SLICE_MS : this.slice?.catchupMs);
@@ -2574,8 +2622,17 @@ export class NetSync {
       if (!ready) this.playAcc = Math.min(TICK_MS, this.playAcc + dt); // el próximo, en cuanto llegue
       else {
         this.playAcc += dt;
+        // Llega tras un parón: el colchón que lo habría tapado
+        const late = Math.floor((now - this.lastAdvance) / TICK_MS) - 1;
+        if (late > 0) {
+          this.buffer = Math.min(BUFFER_MAX, Math.max(this.buffer, SMOOTH_BUFFER + late));
+          this.bufferAt = now;
+        } else if (this.buffer > SMOOTH_BUFFER && now - this.bufferAt > BUFFER_CALM_MS) {
+          this.buffer--;
+          this.bufferAt = now;
+        }
         // A ritmo normal, y algo más deprisa si se acumulan (hasta volver al colchón)
-        const every = ready <= SMOOTH_BUFFER ? TICK_MS : ready <= 5 ? TICK_MS * 0.9 : TICK_MS * 0.75;
+        const every = ready <= this.buffer ? TICK_MS : ready <= this.buffer + 3 ? TICK_MS * 0.9 : TICK_MS * 0.75;
         const deadline = this._deadline(this.playAcc >= 2 * every ? this.slice?.behindMs : this.slice?.ms);
         while (this.playAcc >= every && steps < ready && (performance.now() < deadline || (!steps && !hadPartial))) {
           this.playAcc -= every;

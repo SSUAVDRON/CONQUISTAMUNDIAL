@@ -14,7 +14,9 @@ export function partida(map, countries, { seed = 7, bots = 14, colonias = 30, re
   game.addBots(bots, 'dificil', countries);
   game.addColonies(colonias);
   game.start();
-  game.brains.set(yo.id, new BotBrain(game, yo, 'dificil'));
+  const cerebro = new BotBrain(game, yo, 'dificil');
+  game.brains.set(yo.id, cerebro);
+  game.bots.push(cerebro); // (sin esto no piensa: se queda quieto toda la partida)
   return game;
 }
 export const avanza = (game, n) => {

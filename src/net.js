@@ -24,6 +24,14 @@ export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.c
 /** Prefijo de los temas MQTT del juego (cambia con incompatibilidades de protocolo). */
 export const TOPIC_PREFIX = 'trinchera-ssuav/v1';
 
+/**
+ * Cuando un servidor contesta, lo que se espera a que lo haga otro mejor (el
+ * preferido, el de los enlaces). Antes se le esperaba hasta 5 s aunque los
+ * demás ya estuvieran listos. Al repetidor de la web, que es más lento, se
+ * recurre más tarde.
+ */
+const MARGEN_MS = 400;
+const MARGEN_REPETIDOR_MS = 2000;
 const HEARTBEAT_MS = 1500;
 /** Tras este silencio, un par se marca «reconectando» (sigue en la lista). */
 export const STALE_MS = 4000;
@@ -116,7 +124,7 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
       attempts.push(new RelayClient(relay).connect(5000));
       idx.push(RELAY_INDEX);
     }
-    const won = await firstByPreference(attempts.map((p) => () => p), { keep: true });
+    const won = await firstByPreference(attempts.map((p) => () => p), { keep: true, margen: idx.map((i) => (i === RELAY_INDEX ? MARGEN_REPETIDOR_MS : MARGEN_MS)) });
     if (won) {
       const t = new MqttTransport(won.value, idx[won.index], null, pid, list, ident);
       attempts.forEach((p, k) => {
@@ -139,19 +147,29 @@ export async function connectTransport({ prefer = null, brokerUrl = null, peerId
  * deben acabar en el mismo servidor para verse). Así, si el preferido no
  * responde, no hay que esperar 5 s por cada uno, uno detrás de otro. Los que
  * conectan y no se usan se cierran. Devuelve { value, index } o null.
+ *
+ * `margen[k]`: cuando contesta el n.º k, lo que se espera (ms) a los que van
+ * antes; pasado, gana el primero de la lista que haya contestado. Solo con
+ * `keep`, si todos los que respondan se van a usar igual.
  */
-export function firstByPreference(starts, { keep = false } = {}) {
+export function firstByPreference(starts, { keep = false, margen = null } = {}) {
   return new Promise((resolve) => {
     const n = starts.length;
     const state = new Array(n).fill('wait');
     const values = new Array(n);
     let done = false;
-    const settle = () => {
+    let reloj = 0;
+    let limite = Infinity;
+    const settle = (yaBasta = false) => {
       if (done) return;
       for (let k = 0; k < n; k++) {
-        if (state[k] === 'wait') return; // uno preferido aún puede llegar
+        if (state[k] === 'wait') {
+          if (yaBasta) continue;
+          return; // uno preferido aún puede llegar
+        }
         if (state[k] === 'ok') {
           done = true;
+          clearTimeout(reloj);
           if (!keep) for (let j = 0; j < n; j++) if (j !== k && state[j] === 'ok') values[j]?.close?.();
           resolve({ value: values[k], index: k });
           return;
@@ -173,6 +191,14 @@ export function firstByPreference(starts, { keep = false } = {}) {
           state[k] = 'ok';
           if (done && !keep) v?.close?.(); // llegó tarde: ya se eligió otro
           settle();
+          if (!done && margen) {
+            const fin = performance.now() + margen[k];
+            if (!reloj || fin < limite) {
+              clearTimeout(reloj);
+              limite = fin;
+              reloj = setTimeout(() => settle(true), margen[k]);
+            }
+          }
         },
         () => {
           state[k] = 'fail';
@@ -513,6 +539,7 @@ export class PeerChannel {
     this._byeReady = Promise.resolve();
     this._closing = null;
     this.heardAt = Date.now();
+    this.linkAt = Date.now();
     this.mine = {};
     this.others = new Map(); // peer → { presence, updatedAt, lastSeen }
     this.topics = new Map(); // tema → Set(fn)
@@ -578,7 +605,10 @@ export class PeerChannel {
   }
 
   _recv(m) {
-    if (!m || typeof m !== 'object' || typeof m.peer !== 'string' || m.peer === this.peerId) return;
+    if (!m || typeof m !== 'object' || typeof m.peer !== 'string') return;
+    // Lo mío que vuelve del servidor, o lo de otros: mi conexión va bien
+    this.linkAt = Date.now();
+    if (m.peer === this.peerId) return;
     if (!this.identity) {
       this._handle(m);
       return;
@@ -694,6 +724,17 @@ export class PeerChannel {
   /** Milisegundos sin oír a nadie del canal (ni latidos ni mensajes). */
   quiet() {
     return Date.now() - this.heardAt;
+  }
+
+  /** Milisegundos desde que se comprobó que mi conexión va (llegó algo, aunque sea el eco de lo mío). */
+  link() {
+    return Date.now() - this.linkAt;
+  }
+
+  /** Milisegundos sin oír nada de `peer` (Infinity si no está). */
+  silence(peer) {
+    const info = this.others.get(peer);
+    return info ? Date.now() - info.lastSeen : Infinity;
   }
 
   _expire() {

@@ -6,3 +6,22 @@ Generado por `node herramientas/carga-salas.js` (auditoría DEV06). Cada cliente
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-14 13:09 | 16 | 2 min | europa | 60 / 278 | 9.88 | 0 clientes · 0/2 huellas distintas | 0 ticks | 147 / 225 / 303 ms | 353 | 3.3 s (2 fragmentos) | 1645 MB por hilo | 4 × Intel(R) Xeon(R) Processor @ 2.30GHz, 17 GB · servidor de pruebas en el mismo equipo (WebSocket local) · fd0f7ae + entrega C (DEV06) |
 | 2026-11-14 13:20 | 32 | 10 min | mediano | 60 / 130 | 9.89 | 0 clientes · 0/11 huellas distintas | 2 ticks | 129 / 216 / 516 ms | 3646 | 3.3 s (3 fragmentos) | 2891 MB por hilo | 4 × Intel(R) Xeon(R) Processor @ 2.30GHz, 17 GB · servidor de pruebas en el mismo equipo (WebSocket local) · fd0f7ae + entrega C (DEV06) |
+
+## Con mala red (1.5)
+
+Generado por `node herramientas/red-mala.js` (17 s): partidas de 4 jugadores sobre una red de mentira con retraso, vaivenes y pérdidas, siempre las mismas. «Orden» = desde que un invitado la manda hasta que se ve aplicada. «Parón» = más de 0,3 s sin que avance su juego. No sustituye a probar con móviles y redes reales.
+
+| Red (ida, vaivén, pérdidas) | Orden 50 % / 95 % antes | Ahora | Parones por minuto antes | Ahora | El peor, antes | Ahora |
+|---|---|---|---|---|---|---|
+| Buena (50 ms, 10, 0 %) | 320 / 380 ms | 320 / 360 ms | 0 | 0 | – | – |
+| Normal (90 ms, 35, 0,3 %) | 480 / 720 ms | 540 / 720 ms | 2 | 0 | 540 ms | – |
+| Móvil (120 ms, 90, 1 %) | 700 / 1200 ms | 740 / 1040 ms | 8,9 | 0,4 | 900 ms | 360 ms |
+| Mala (200 ms, 180, 4 %) | 1140 / 2240 ms | 1120 / 1940 ms | 14,7 | 2,2 | 1280 ms | 520 ms |
+
+| El anfitrión desaparece sin avisar | Antes | Ahora |
+|---|---|---|
+| Red normal | 16,8 s parados | 5,4 s |
+| Red de móvil | 16,9 s | 5,5 s |
+| Red mala | 17,5 s | 6,1 s |
+
+Qué ha cambiado: cada mensaje de turnos repite los ocho últimos (perder uno ya no obliga a pedirlo), los turnos con órdenes salen al momento, el colchón del invitado crece con su red (hasta 0,6 s) y el anfitrión se da por ido a los 5 s de silencio si la conexión propia va bien. Barrido de 117 cortes de 3,5 a 9,5 s con 2, 3 y 4 jugadores: siempre un solo anfitrión, la misma partida para todos y nadie fuera. Un corte del anfitrión de menos de 5 s no le quita el puesto; si vuelve justo al darle por perdido, el parón puede llegar a unos 8 s con la peor red.
