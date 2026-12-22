@@ -54,6 +54,15 @@ export const EN = {
   'mapa.fallo.version': 'There is a new version of Trinchera. Reload the page to play.',
   'mapa.insistiendo': 'Connection trouble: requesting the map again…',
 
+  // Seguir la partida contra la IA tras recargar
+  'seguir.titulo': 'Unfinished match',
+  'seguir.ir': 'Continue',
+  'seguir.no': 'Leave this match',
+  'seguir.datos': '{sitio} · {tiempo} · you are #{puesto} of {total}',
+  'seguir.clasificatoria': 'Ranked · {tiempo} · you are #{puesto} of {total}. Leaving counts as a retreat.',
+  'seguir.hecho': 'Right where you left off',
+  'seguir.fallo': 'The match could not be recovered.',
+
   'nombre.titulo': 'What should we call you?',
   'nombre.explica': 'This is your name on the map, in the rankings and in online matches. You can change it anytime in your profile.',
   'nombre.campo': 'Your name',

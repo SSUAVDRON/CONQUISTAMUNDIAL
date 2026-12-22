@@ -127,8 +127,10 @@ function resumir({ eventos, fallos, dias, hoy }) {
   const vuelven = suma('regreso', (v) => v === 'd1');
   const partidas = suma('partida');
   const conFallo = suma('fallo_partida');
-  const finales = suma('acaba');
-  const abandonos = suma('acaba', (v) => v.split('.')[1] === 'abandono');
+  // Cerrar la página cuenta como dejarla a medias; si después se siguió, se descuenta («retoma»)
+  const retomadas = suma('retoma');
+  const finales = suma('acaba') - retomadas;
+  const abandonos = suma('acaba', (v) => v.split('.')[1] === 'abandono') - retomadas;
   const porDia = listaDias(hoy, dias).map((dia) => ({ dia, n: suma('regreso', (v, d) => d === dia) }));
   const carga = (evento, disp) => {
     const n = (t) => suma(evento, (v) => disp.some((d) => v === `${d}.${t}`));
@@ -139,7 +141,7 @@ function resumir({ eventos, fallos, dias, hoy }) {
   const desde = de('acaba').reduce((d, x) => (!d || x.dia < d ? x.dia : d), '');
   const largo = { tuto: 'tutorial', clas: 'clasificatoria' };
   const modos = Object.entries(MODOS).map(([id, nombre]) => {
-    const n = (r, m = '') => suma('acaba', (v) => v.startsWith(`${id}.${r}`) && v.endsWith(m));
+    const n = (r, m = '') => suma('acaba', (v) => v.startsWith(`${id}.${r}`) && v.endsWith(m)) - (!r || r === 'abandono' ? suma('retoma', (v) => v.startsWith(`${id}.`) && v.endsWith(m)) : 0);
     const total = n('');
     const empezadas = desde ? suma('partida', (v, dia) => v === (largo[id] || id) && dia >= desde) : 0;
     return { id, nombre, total, empezadas, sinFinal: parte(Math.max(0, empezadas - total), empezadas), victoria: parte(n('victoria'), total), derrota: parte(n('derrota') + n('tiempo'), total), abandono: parte(n('abandono'), total), pronto: parte(n('abandono', '.0-2'), total) };

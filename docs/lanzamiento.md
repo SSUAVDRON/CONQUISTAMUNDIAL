@@ -6,8 +6,8 @@ Se congelan ligas, cofres, monedas y modos nuevos hasta tener datos de gente
 real. No se toca el equilibrio de las partidas normales, clasificatorias ni en
 línea.
 
-Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.3 y 1.4 → fase 2 → fase 3 →
-4.2 y 4.3 → fase 5 → fase 6.
+Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.5 → 1.3 y 1.4 → fase 2 →
+fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 
 | Entrega | Qué | Estado |
 |---|---|---|
@@ -17,7 +17,8 @@ Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.3 y 1.4 → fas
 | 4.1 | Base de idiomas | hecha (22-dic-2026) |
 | 1.1 | Colocar naciones deprisa | hecha (22-dic-2026) |
 | 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
-| 0.2 | Seguir la partida tras recargar | pendiente |
+| 0.2 | Seguir la partida tras recargar | hecha (22-dic-2026) |
+| 1.5 | Multijugador mejor sin servidor propio | pendiente |
 | 1.3 y 1.4 | Portada ligera y memoria | pendiente |
 | Fase 2 | La primera partida perfecta | pendiente |
 | Fase 3 | Que luzca perfecto | pendiente |
@@ -25,7 +26,28 @@ Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.3 y 1.4 → fas
 | Fase 5 | Que se comparta solo | pendiente |
 | Fase 6 | Abrir las puertas | pendiente |
 
-Metas: partida en 5 s o menos en el móvil simulado (hoy, 22,7 s en la web
+## 1.5 · Multijugador mejor sin servidor propio
+
+Añadido el 22-dic-2026 a petición del dueño: el servidor sigue para más
+adelante, pero lo que hay se mejora ya. Hoy cada mensaje viaja a la vez por
+tres servidores públicos gratuitos y por el repetidor de la web.
+
+| Paso | Hoy | Qué se hace | Cómo se sabe que está |
+|---|---|---|---|
+| 1. Medir | Solo hay medidas con todo en el mismo equipo | Banco de pruebas con retraso, pérdidas y cortes, y las mismas cifras antes y después | Tabla en `docs/carga-salas.md` |
+| 2. Entrar antes | Se espera al servidor preferido hasta 5 s aunque otro ya haya contestado | Entrar con el primero que conteste; los demás se suman después | Con el preferido caído, se entra en menos de 1,5 s |
+| 3. Que se note menos si se va el anfitrión | Si se corta sin avisar, el relevo llega a los 15 s | Detectarlo antes y dar el mando a quien mejor conexión tenga; un móvil que pasa a segundo plano lo cede | Relevo en 6 s o menos, sin partidas partidas ni relevos falsos con mala red |
+| 4. Volver tras un corte | Al recargar se repite la partida entera desde el principio | Partir de la foto guardada (0.2) y pedir solo los turnos que faltan | Volver a una partida de 10 min en menos de 5 s, con la misma huella |
+| 5. Ver la conexión | Un aviso cuando ya se ha cortado | Señal de cada jugador en la sala y en la partida | Capturas en PC y móvil |
+| 6. Conexión directa entre jugadores | No hay | Por decidir: es más rápida, pero cada jugador podría averiguar la dirección IP de los demás. Si se hace, solo en salas con amigos | Decisión del dueño |
+
+No cambia el equilibrio ni las reglas. Lo que sigue necesitando servidor: que
+el anfitrión no tenga ningún poder, varias partidas públicas a la vez y no
+depender de servicios ajenos.
+
+## Metas
+
+Partida en 5 s o menos en el móvil simulado (hoy, 22,7 s en la web
 real) y menos de 300 MB de memoria; quien juega por primera vez gana 7 de cada
 10 veces; para salir de la beta, 75 % de quien entra llega a jugar, más de 10
 min de media, 12 % vuelve al día siguiente y menos de 1 error por cada 200

@@ -27,6 +27,9 @@ import { errorReport } from './errores.js';
 import { drawChart, drawSparkline } from './resumen.js';
 import { VideoBoton, crearReproductor } from './repeticion-ui.js';
 import { REPLAY_KEEP, clearReplays, loadReplay } from './repeticion-guardada.js';
+import { olvidaPartida } from './partida-guardada.js';
+import { frase } from './idioma.js';
+import { mmss } from './resumen.js';
 import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
@@ -1221,7 +1224,7 @@ export class Home {
         /* sin almacenamiento: no había nada que borrar */
       }
       // (y las repeticiones guardadas; si la base de datos no contesta, no se espera más de un momento)
-      Promise.race([clearReplays(), new Promise((r) => setTimeout(r, 800))]).then(() => location.reload());
+      Promise.race([Promise.all([clearReplays(), olvidaPartida()]), new Promise((r) => setTimeout(r, 800))]).then(() => location.reload());
     });
     $('aj-error-copiar').addEventListener('click', async () => {
       try {
@@ -1331,6 +1334,8 @@ export class Home {
     $('btn-repetir').addEventListener('click', () => this._replay());
     $('btn-diario').addEventListener('click', () => this.h.onDaily?.());
     $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
+    $('seguir-ir').addEventListener('click', () => this.h.onSeguir?.());
+    $('seguir-no').addEventListener('click', () => this.h.onSeguirNo?.());
     // ¿Nuevo aquí? (A5): la partida guiada, o «no, gracias» (no vuelve a salir)
     $('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
     $('na-no').addEventListener('click', () => {
@@ -1850,6 +1855,16 @@ export class Home {
     $('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0 || !!p.ajustes.nuevoAquiNo;
     this.renderMissions();
     this.renderLastGame();
+  }
+
+  /** La partida contra la IA que se puede seguir (`ficha`, partida-guardada.js), o null. */
+  renderSeguir(ficha) {
+    const caja = $('seguir');
+    caja.hidden = !ficha;
+    if (caja.hidden) return;
+    const { segundos, puesto, extra } = ficha;
+    const datos = { sitio: mapLabel(ficha.mapa), tiempo: mmss(segundos), puesto: puesto.place, total: puesto.of };
+    $('seguir-datos').textContent = extra.clas ? frase('seguir.clasificatoria', datos) : frase('seguir.datos', datos);
   }
 
   /** Misiones del día en la portada (las mismas que en «Progreso»): se recogen aquí mismo. */

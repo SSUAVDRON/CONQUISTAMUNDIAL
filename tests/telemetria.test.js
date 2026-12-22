@@ -159,7 +159,7 @@ test('servidor: cuenta solo eventos y tramos permitidos, por día y sin identifi
 function banco({ permitido = true } = {}) {
   const m = new Map();
   const enviado = [];
-  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
   const t = new Telemetry({ enabled: () => permitido, storage, fetchFn: (url, o) => (enviado.push(JSON.parse(o.body)), Promise.resolve()) });
   const eventos = () => enviado.filter((x) => x.accion === 'contar').flatMap((x) => x.eventos).map((x) => `${x.e}=${x.v}`);
   return { t, enviado, eventos, m };
@@ -228,6 +228,37 @@ test('cerrar la página a media partida cuenta como dejarla; guardarla para volv
   assert.deepEqual(cierra(false, 'spawn'), [], 'aún no había empezado');
   const main = readFileSync(join(ROOT, 'src', 'main.js'), 'utf8');
   assert.match(main, /addEventListener\('pagehide', \(e\) => telemetry\.leave\(e\)\)/);
+});
+
+test('seguir una partida guardada no la cuenta otra vez, y descuenta el abandono si se contó', () => {
+  const { t, eventos } = banco();
+  const game = { phase: 'playing', ticks: 0, rules: { capitals: true } };
+  t.start(game, 'rapida', { device: 'movil', loadSeconds: 4 });
+  t.watch(game, { tiles: 5 });
+  game.ticks = Math.round(400000 / TICK_MS);
+  t.leave(); // se recarga la página
+  const antes = eventos().length;
+  assert.ok(eventos().includes('acaba=rapida.abandono.5-10'));
+  t.start(game, 'rapida', { device: 'movil', loadSeconds: 3, retomada: { desde: 0 } });
+  t.watch(game, { tiles: 900 });
+  game.ticks = Math.round(700000 / TICK_MS);
+  t.watch(game, { tiles: 900 });
+  t.finish('victoria');
+  assert.deepEqual(eventos().slice(antes), ['retoma=rapida.5-10', 'fin=victoria', 'acaba=rapida.victoria.10-15', 'visita=movil.acaba']);
+  // Si el móvil la cerró de golpe no se había contado como abandono: nada que descontar
+  const otra = { phase: 'playing', ticks: 0, rules: {} };
+  const cuantos = eventos().length;
+  t.start(otra, 'ia', { device: 'pc', retomada: { desde: 0 } });
+  t.finish('derrota');
+  assert.ok(!eventos().slice(cuantos).some((x) => x.startsWith('retoma')));
+  // Y empezar otra distinta olvida lo anotado
+  t.start(otra, 'ia', { device: 'pc' });
+  t.watch(otra, { tiles: 5 });
+  t.leave();
+  t.start(otra, 'ia', { device: 'pc' });
+  t.start(otra, 'ia', { device: 'pc', retomada: { desde: 0 } });
+  t.finish('derrota');
+  assert.equal(eventos().filter((x) => x.startsWith('retoma')).length, 1);
 });
 
 test('el regreso se cuenta una vez al día, sin mandar nada que identifique', () => {

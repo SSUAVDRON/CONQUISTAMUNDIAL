@@ -60,6 +60,8 @@ import { claimText, getIdentity, signClaim, verifiedRank } from './identidad.js'
 import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
 import { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } from './reto-diario.js';
 import { packReplay, replayIds, saveReplay } from './repeticion-guardada.js';
+import { leeFoto, olvidaPartida, revive, reviveGrabacion } from './partida-guardada.js';
+import { Guardian } from './seguir.js';
 import { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, canVoidDesync, ensureSeason, inPlacement, pendingRivals, rankOf, rivalsAtWithdrawal, seasonName, voidResult } from './rangos.js';
 import { renderRankChange } from './rango-fin.js';
 import { cleanSkins } from './skins.js';
@@ -77,6 +79,10 @@ const canvas = document.getElementById('lienzo');
 const camera = new Camera();
 // Parte de guerra (regla `breaks`): el reloj del parón en solitario y su pantalla (se crea con la entrada del mapa)
 const breakHold = new BreakHold();
+/** Guarda la partida contra la IA cada poco, para seguirla tras recargar (seguir.js). */
+const guardian = new Guardian({ reglas: `${MECH_VERSION}.${RULES_FINGERPRINT}`, alFallar: (err) => reportError(err, 'guardar'), quieto: () => performance.now() - ultimoToque > 700 });
+let ultimoToque = -1e9;
+for (const tipo of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(tipo, () => (ultimoToque = performance.now()), { passive: true, capture: true });
 let parte = null;
 const ui = new UI();
 const profile = loadProfile();
@@ -375,6 +381,7 @@ function startFailed(err, { volver = false } = {}) {
  * (el mapa en negro) o cerrando la pestaña.
  */
 function releaseGame() {
+  guardian.acaba();
   if (state.game) state.game.onEvent = null;
   try {
     state.renderer?.dispose();
@@ -568,7 +575,8 @@ function warnLowMemory(game) {
   setTimeout(() => state.game === game && ui.hint(`Este dispositivo tiene poca memoria (${gb} GB) para un mapa tan grande. Si el navegador se cierra, prueba uno regional: Mediterráneo, Caribe…`, 'warn'), 3000);
 }
 
-function enterGame(game) {
+/** `retomada`: se sigue una partida guardada ({ rec, objetivo }: su grabación y por qué objetivo iba). */
+function enterGame(game, { retomada = null } = {}) {
   warnLowMemory(game);
   ui.lookHint = TOUCH && lookHintCount() < LOOK_TIMES;
   const small = TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
@@ -582,7 +590,7 @@ function enterGame(game) {
   // (fase 6) Con el dispositivo, el papel (contra la IA, anfitrión o invitado) y los humanos de la sala, para cruzar el rendimiento
   const humans = game.players.filter((p) => p && p.isHuman).length;
   const role = state.net ? (state.net.isHost ? 'anf' : 'inv') : 'ia';
-  telemetry.start(game, matchMode(state.config, !!state.net), { device: deviceKind(), role, humans, loadSeconds: state.loadSeconds ?? null });
+  telemetry.start(game, matchMode(state.config, !!state.net), { device: deviceKind(), role, humans, loadSeconds: state.loadSeconds ?? null, retomada: retomada && { desde: CONFIG.spawnTicks } });
   state.loadSeconds = null;
   socialUI.hideToast(); // una invitación no saca a nadie de su partida
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
@@ -592,7 +600,7 @@ function enterGame(game) {
   // La partida tiene su entrada en el historial: el botón atrás abre su menú en vez de sacarte
   home.pushLayer('partida');
   // Resumen de partida: graba cómo va (sin tocar la simulación)
-  state.rec = game.human ? new Grabador(game, game.human) : null;
+  state.rec = !game.human ? null : retomada ? reviveGrabacion(retomada.rec, game) : new Grabador(game, game.human);
   // Se llama en mitad del turno: un fallo de la interfaz no debe dejar el
   // turno a medias (ni desincronizar una sala)
   game.onEvent = (evt) => {
@@ -613,7 +621,8 @@ function enterGame(game) {
       reportError(err, 'avisos de la partida');
     }
   };
-  for (const evt of game.eventLog) game.onEvent(evt);
+  // (al seguir una guardada, lo que pasó antes ya se avisó)
+  if (!retomada) for (const evt of game.eventLog) game.onEvent(evt);
   state.speed = 1; // la partida va siempre a velocidad normal
   ui.setRatio(state.ratio);
   ui.setNetNote('');
@@ -622,6 +631,126 @@ function enterGame(game) {
   // Objetivos (A6): la partida guiada lleva los suyos, fijos
   ui.objectiveOrder = state.guided ? 'guiada' : 'normal';
   ui.showHud();
+  if (retomada) ui.objectiveIndex = retomada.objetivo;
+  if (!state.net && !state.guided && game.human) guardian.empieza(game, state.soloId, datosPartida);
+}
+
+// ------------------------------------------------- seguir la partida guardada
+
+/** Lo que se guarda con la partida contra la IA para volver a montarla igual (ver seguirPartida). */
+function datosPartida() {
+  const { game, lastOpts } = state;
+  const punto = camera.screenToWorld(camera.viewW / 2, camera.viewH / 2);
+  return {
+    mapa: state.mapSize,
+    semilla: game.seed,
+    rec: state.rec && state.rec.game === game ? state.rec : null,
+    extra: {
+      id: state.soloId,
+      titulo: state.soloTitulo,
+      opts: lastOpts,
+      config: state.config,
+      reto: state.challenge,
+      diario: state.daily,
+      clas: state.ranked ? { cola: state.ranked, partida: state.rankedMatch, dificultad: state.rankedDifficulty } : null,
+      camara: { x: punto[0], y: punto[1], zoom: camera.zoom },
+      objetivo: ui.objectiveIndex,
+    },
+  };
+}
+
+/** Al abrir la página: ¿hay una partida que seguir? Hasta saberlo, una clasificatoria a medias ni se ofrece ni se da por dejada. */
+function buscaGuardada() {
+  const busca = guardian.encuentra().catch(() => null);
+  state.buscando = busca;
+  return busca.then((ficha) => {
+    if (state.buscando !== busca) return; // (ya se está jugando otra)
+    state.buscando = null;
+    state.guardada = ficha;
+    home.renderSeguir(ficha);
+    settlePendingRanked({ keep: esperanVuelta() });
+  });
+}
+
+/** Se deja la partida guardada: si era clasificatoria, cuenta como retirarse. */
+function olvidaGuardada() {
+  const { guardada, buscando } = state;
+  if (!guardada && !buscando) return;
+  state.guardada = null;
+  state.buscando = null;
+  home.renderSeguir(null);
+  if (guardada) olvidaPartida(); // (sin saber aún cuál es, puede ser de otra pestaña)
+  settlePendingRanked({ keep: esperanVuelta() });
+}
+
+/**
+ * Clasificatorias a medias que no se han dejado: la de en línea a la que se
+ * puede volver (reentrada), la guardada contra la IA (o la que haya, si aún no
+ * se ha podido mirar) y la que se está jugando.
+ */
+function esperanVuelta() {
+  const { reentry, guardada, buscando, game, demo, ranked, rankedMatch } = state;
+  return [
+    reentry && `${reentry.code}.${reentry.payload.ronda}.${reentry.payload.seed >>> 0}`,
+    guardada?.extra.clas?.partida,
+    buscando && profile.rango.pendiente?.partida,
+    game && !demo && ranked && rankedMatch,
+  ].filter(Boolean);
+}
+
+/** «Continuar partida»: la misma partida, en el turno en que se quedó. */
+async function seguirPartida() {
+  const ficha = state.guardada;
+  if (state.loading || !ficha) return;
+  state.loading = true;
+  const { extra } = ficha;
+  if (state.mm) stopMatchmaking();
+  state.match = null;
+  leaveOnline();
+  state.holdSim = true;
+  const reloj = loadClock(performance.now());
+  try {
+    const foto = await leeFoto(ficha);
+    if (!foto) throw new Error('sin-foto');
+    const game = await withLoading(extra.titulo || mapLabel(ficha.mapa), [
+      mapStep(ficha.mapa, ficha.semilla),
+      {
+        ...nationsStep({}),
+        run: async (loaded) => {
+          releaseGame();
+          await loaded.suelo();
+          await respiro();
+          const vuelta = revive(foto, loaded.map);
+          await loaded.pintado();
+          await respiro();
+          return mountGame(vuelta, ficha.mapa);
+        },
+      },
+    ], { onReady: hideScreensForGame });
+    // Desde aquí es la partida de siempre: lo que startGame deja dicho
+    state.guardada = null;
+    home.renderSeguir(null);
+    Object.assign(state, {
+      guided: false, soloId: extra.id, soloTitulo: extra.titulo, lastOpts: extra.opts, lastSeed: ficha.semilla, config: extra.config,
+      challenge: extra.reto, daily: extra.diario, dailyOut: null, pubPlaying: null, coop: null,
+      ranked: extra.clas?.cola || null, rankedMatch: extra.clas?.partida || '', rankedDifficulty: extra.clas?.dificultad,
+      rankedDone: false, rankedVoid: false, rankedVoidDesync: false, rankedFrozen: false, rankOut: null, loadSeconds: reloj(),
+    });
+    camera.zoom = extra.camara.zoom;
+    camera.centerOn(extra.camara.x, extra.camara.y);
+    enterGame(game, { retomada: { rec: foto.rec, objetivo: extra.objetivo } });
+    ui.hint(frase('seguir.hecho'));
+  } catch (err) {
+    if (err instanceof CargaCancelada) backToMenu(); // (el mapa no llegaba: sigue guardada)
+    else {
+      reportError(err, 'seguir');
+      olvidaGuardada();
+      backToMenu();
+      home.flash?.(frase('seguir.fallo'));
+    }
+  } finally {
+    state.loading = false;
+  }
 }
 
 /**
@@ -716,6 +845,8 @@ async function startGame(opts) {
   const fija = opts.ranked ? NaN : Number(new URLSearchParams(location.search).get('semilla') ?? NaN);
   const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : Number.isFinite(fija) ? fija >>> 0 : randomSeed();
   state.lastSeed = opts.guided ? null : seed;
+  state.soloId = opts.ranked ? state.rankedMatch : `solo.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}`;
+  state.soloTitulo = opts.title || '';
   state.holdSim = true;
   const reloj = loadClock(performance.now());
   try {
@@ -734,6 +865,7 @@ async function startGame(opts) {
     const enter = () => {
       if (entered || state.game !== game) return;
       entered = true;
+      if (!opts.guided) olvidaGuardada(); // (solo se guarda una: la que se juega)
       enterGame(game);
     };
     if (opts.ranked && !opts.guided) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
@@ -1824,6 +1956,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') telemetry.flush();
 });
 window.addEventListener('pagehide', (e) => telemetry.leave(e));
+// La partida contra la IA, guardada tal como está al irse (al recargar, «beforeunload»
+// llega antes de que la página se vaya, y a la base de datos le da tiempo)
+window.addEventListener('beforeunload', () => guardian.guarda());
+document.addEventListener('visibilitychange', () => document.hidden && guardian.guarda());
 
 /**
  * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se
@@ -2066,6 +2202,7 @@ function finishGame({ interrupted = false } = {}) {
   const { game, human } = state;
   if (state.recorded || state.demo || !game || !human) return null;
   state.recorded = true;
+  guardian.acaba();
   // Acabada (o interrumpida) la partida en línea, una recarga ya no ofrece volver a ella
   if (state.online) forgetSession();
   if (state.rec && state.rec.game === game) state.rec.finish();
@@ -2173,6 +2310,8 @@ function pushRankRow() {
 
 /** Clasificatoria contra la IA: el mundo, 90 naciones, perfil Clásico; la dificultad, según tu liga. */
 function startRanked() {
+  // (la que quedó a medias se resuelve antes de apuntar esta)
+  if (state.buscando || state.guardada?.extra.clas) olvidaGuardada();
   const r = profile.rango;
   const reward = ensureSeason(r);
   if (reward) grantSeasonReward(reward, r);
@@ -2261,16 +2400,16 @@ function applyRanked(result) {
 /**
  * Partida clasificatoria que quedó a medias (se cerró la página): cuenta el
  * último puesto en que te retirabas (se guarda cada poco y al cerrar), sin
- * castigo aparte. Sin ninguno guardado, el último.
+ * castigo aparte. Sin ninguno guardado, el último. `keep`: las que aún se
+ * pueden seguir, que esperan (ver esperanVuelta).
  */
-function settlePendingRanked({ keep = null } = {}) {
+function settlePendingRanked({ keep = [] } = {}) {
   for (const r of [profile.rango, profile.rangoOnline]) {
     const reward = ensureSeason(r);
     if (reward) grantSeasonReward(reward, r);
     if (!r.pendiente) continue;
     const { tipo, partida, puesto, de } = r.pendiente;
-    // (la de una partida en línea a la que aún se puede volver espera a ver si se vuelve)
-    if (keep && tipo === 'sala' && partida === keep) continue;
+    if (keep.includes(partida)) continue;
     const place = puesto > 0 && de >= puesto ? { place: puesto, of: de } : null;
     // Ya resuelta (se aplicó antes de cerrar): no se cuenta otra vez
     // (en línea, frente a los rivales guardados con la partida: antes se resolvía sin ellos y abandonar salía más barato que perder)
@@ -2537,6 +2676,8 @@ const home = new Home(profile, {
   onDaily() {
     offerDaily();
   },
+  onSeguir: () => seguirPartida(),
+  onSeguirNo: () => olvidaGuardada(),
   onTutorial() {
     startGuided();
   },
@@ -4289,14 +4430,14 @@ async function boot() {
   try {
     loader?.step(frase('carga.cuartel'), 0.45, 600, 'cuartel');
     // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
-    await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500)]);
+    await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500), atMost(buscaGuardada(), 1200)]);
     loader?.step(frase('carga.abriendo'), 0.85, 400, 'perfil');
     await paint();
     home.renderChip();
     home.renderHero();
     // Clasificatoria que quedó a medias al cerrar la página: cuenta como abandono
     // (salvo la de una partida en línea a la que se ofrece volver: ver offerReentry)
-    settlePendingRanked({ keep: state.reentry ? `${state.reentry.code}.${state.reentry.payload.ronda}.${state.reentry.payload.seed >>> 0}` : null });
+    settlePendingRanked({ keep: esperanVuelta() });
     // Colas separadas (DEV07): se avisa una vez de cómo queda el rango de antes
     if (profile.rangoMigrado && !profile.ajustes.avisoColas) {
       profile.ajustes.avisoColas = Date.now();
@@ -4553,7 +4694,7 @@ function dropReentry() {
   if (!state.reentry) return;
   state.reentry = null;
   clearSession();
-  settlePendingRanked();
+  settlePendingRanked({ keep: esperanVuelta() });
 }
 
 /** «Estabas en una partida en línea»: volver a ella o dejarla. */
@@ -4571,7 +4712,7 @@ function offerReentry(t) {
     cerrarDialogo(el);
     reenterOnline(saved).catch((err) => {
       startFailed(err, { volver: true });
-      settlePendingRanked(); // (dejarla cuenta: ya estaba empezada)
+      settlePendingRanked({ keep: esperanVuelta() }); // (dejarla cuenta: ya estaba empezada)
     });
   };
   abrirDialogo(el, { foco: '#dvo-volver', sinFondo: true, alCerrar: () => !accepted && dropReentry() });

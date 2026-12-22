@@ -946,6 +946,15 @@ export class UI {
     }
   }
 
+  /** Por qué objetivo se va (para guardar la partida y seguirla). */
+  get objectiveIndex() {
+    return this._obj ? this._obj.index : 0;
+  }
+
+  set objectiveIndex(n) {
+    if (this._obj) this._obj.index = Math.max(0, Math.min(this._obj.order.length, n | 0));
+  }
+
   showHud() {
     // Los consejos empiezan de cero en cada partida
     this._advice?.reset();

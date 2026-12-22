@@ -11162,7 +11162,11 @@ body.en-parte #tregua, body.en-parte #tregua-borde { visibility: hidden; }
 .heroe .na-texto small { color: #c9d5e8; font-size: 12px; }
 #inicio .heroe .na-jugar { grid-column: auto; border: 1px solid #bc9657; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 13px; color: #ffdc92; background: #ffc96610; }
 .heroe .na-no { top: calc(50% - 13px); }
-.heroe-texto:has(.nuevo-aqui:not([hidden])) #btn-tutorial { display: none; }
+.heroe-texto:has(#nuevo-aqui:not([hidden])):not(:has(#seguir:not([hidden]))) #btn-tutorial { display: none; }
+/* La partida a medias, si la hay, va delante de todo: con ella no se ofrece la guiada (queda «Tutorial» abajo) */
+.heroe-texto:has(#seguir:not([hidden])) #nuevo-aqui { display: none; }
+.heroe .seguir { border-color: #e3b85e; background: #1b2540eb; }
+#inicio .heroe .seguir .na-jugar { color: #2a1a02; background: linear-gradient(180deg, #ffd77e, #f0ae38); border-color: #ffe2a0; }
 .heroe .heroe-mapa {
   display: grid; isolation: isolate; align-items: center; position: absolute;
   inset: auto var(--margen) 34px auto; width: 41%; height: auto; margin: 0;

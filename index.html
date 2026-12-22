@@ -36,6 +36,7 @@
       "./src/barcos.js": "./src/barcos.js?v=743f998bc4",
       "./src/bordes-finos.js": "./src/bordes-finos.js?v=1cfbb4ee1d",
       "./src/bot.js": "./src/bot.js?v=5f1cd1442b",
+      "./src/cajon.js": "./src/cajon.js?v=f87efb3f8a",
       "./src/camera.js": "./src/camera.js?v=afb019c2ac",
       "./src/capital-tier.js": "./src/capital-tier.js?v=8c5a486702",
       "./src/cartera-remota.js": "./src/cartera-remota.js?v=79d0b28427",
@@ -72,7 +73,7 @@
       "./src/gestor.js": "./src/gestor.js?v=30eb3bf9fc",
       "./src/guia.js": "./src/guia.js?v=e8a2cfff28",
       "./src/heap.js": "./src/heap.js?v=31712cfa71",
-      "./src/home.js": "./src/home.js?v=1489e70c82",
+      "./src/home.js": "./src/home.js?v=43dc1d3534",
       "./src/ia-perfiles.js": "./src/ia-perfiles.js?v=8ae87400f2",
       "./src/icons.js": "./src/icons.js?v=e8d8d05030",
       "./src/identidad.js": "./src/identidad.js?v=2c1209a906",
@@ -84,7 +85,7 @@
       "./src/loading.js": "./src/loading.js?v=995a7853a2",
       "./src/lote.js": "./src/lote.js?v=0ebfb8dd89",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=84f78ee294",
+      "./src/main.js": "./src/main.js?v=b34b435d87",
       "./src/map.js": "./src/map.js?v=0f5f63e86a",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=4651b1ffaa",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -103,6 +104,7 @@
       "./src/pantalla-activa.js": "./src/pantalla-activa.js?v=e906b96d71",
       "./src/parte-ui.js": "./src/parte-ui.js?v=6efff9d305",
       "./src/parte.js": "./src/parte.js?v=df2c8ab346",
+      "./src/partida-guardada.js": "./src/partida-guardada.js?v=a79df3322f",
       "./src/partidas.js": "./src/partidas.js?v=d2c8f68ff4",
       "./src/perfil-datos.js": "./src/perfil-datos.js?v=e6a6825613",
       "./src/perfil-ui.js": "./src/perfil-ui.js?v=ec2dd2812d",
@@ -122,7 +124,7 @@
       "./src/reentrada.js": "./src/reentrada.js?v=991102c54b",
       "./src/relay.js": "./src/relay.js?v=6e878ef1db",
       "./src/render.js": "./src/render.js?v=710af930ac",
-      "./src/repeticion-guardada.js": "./src/repeticion-guardada.js?v=994fc2a442",
+      "./src/repeticion-guardada.js": "./src/repeticion-guardada.js?v=dd554b6e2c",
       "./src/repeticion-ui.js": "./src/repeticion-ui.js?v=d2e21da0a7",
       "./src/repeticion.js": "./src/repeticion.js?v=5d726656a5",
       "./src/reserva-ui.js": "./src/reserva-ui.js?v=65abb4f1f7",
@@ -135,6 +137,7 @@
       "./src/rng.js": "./src/rng.js?v=68feacbfae",
       "./src/rpg.js": "./src/rpg.js?v=6d8bbfee1b",
       "./src/salida.js": "./src/salida.js?v=e58982c21b",
+      "./src/seguir.js": "./src/seguir.js?v=1e279f217c",
       "./src/skins.js": "./src/skins.js?v=bc5d6663dc",
       "./src/social-ui.js": "./src/social-ui.js?v=74f370dc2d",
       "./src/social.js": "./src/social.js?v=449ef7c63d",
@@ -143,20 +146,20 @@
       "./src/taller-fondo.js": "./src/taller-fondo.js?v=693edae485",
       "./src/taller.js": "./src/taller.js?v=4a92063241",
       "./src/tecnologias.js": "./src/tecnologias.js?v=f21eed58c0",
-      "./src/telemetria.js": "./src/telemetria.js?v=3c1abc1748",
+      "./src/telemetria.js": "./src/telemetria.js?v=2473795851",
       "./src/terreno.js": "./src/terreno.js?v=8de7ebc9d2",
-      "./src/textos-en.js": "./src/textos-en.js?v=4dad485d93",
-      "./src/textos-es.js": "./src/textos-es.js?v=c49312ee5d",
+      "./src/textos-en.js": "./src/textos-en.js?v=eacc1fcdea",
+      "./src/textos-es.js": "./src/textos-es.js?v=1b193dd572",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
-      "./src/ui.js": "./src/ui.js?v=6df3d69c78",
+      "./src/ui.js": "./src/ui.js?v=9f67b993a1",
       "./src/ventana.js": "./src/ventana.js?v=863f10d097",
       "./src/zoom.js": "./src/zoom.js?v=4b4d168be0"
     }
   }
   </script>
   <!-- /versiones -->
-  <link rel="stylesheet" href="css/estilo.css?v=b0e823c028">
+  <link rel="stylesheet" href="css/estilo.css?v=792177f092">
 </head>
 <body class="arrancando">
   <img id="atlas-edificios" src="img/edificios.webp" hidden alt="" decoding="async">
@@ -348,6 +351,12 @@
             <h1 class="portada-titulo">Conquista el mundo</h1>
             <p class="heroe-sub">Elige dónde empezar, expande tus fronteras y protege tu capital.</p>
             <div class="portada-datos" id="portada-datos"></div>
+            <!-- Una partida contra la IA que se quedó a medias (src/seguir.js) -->
+            <div class="nuevo-aqui seguir" id="seguir" hidden>
+              <span class="na-texto"><strong data-t="seguir.titulo">Partida a medias</strong><small id="seguir-datos"></small></span>
+              <button type="button" class="na-jugar principal" id="seguir-ir" data-t="seguir.ir">Continuar</button>
+              <button type="button" class="na-no" id="seguir-no" data-t-aria-label="seguir.no" data-t-title="seguir.no" aria-label="Dejar esta partida" title="Dejar esta partida">×</button>
+            </div>
             <!-- Primera vez (A5): la partida guiada, en lugar del tutorial -->
             <div class="nuevo-aqui" id="nuevo-aqui" hidden>
               <span class="na-texto"><strong>Primera partida</strong><small>Mediterráneo · 5 pasos guiados</small></span>
@@ -1834,6 +1843,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=84f78ee294"></script>
+  <script type="module" src="./src/main.js?v=b34b435d87"></script>
 </body>
 </html>

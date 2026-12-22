@@ -55,6 +55,15 @@ export const ES = {
   'mapa.fallo.version': 'Hay una versión nueva de Trinchera. Recarga la página para jugar.',
   'mapa.insistiendo': 'La conexión falla: volviendo a pedir el mapa…',
 
+  // Seguir la partida contra la IA tras recargar
+  'seguir.titulo': 'Partida a medias',
+  'seguir.ir': 'Continuar',
+  'seguir.no': 'Dejar esta partida',
+  'seguir.datos': '{sitio} · {tiempo} · vas {puesto}.º de {total}',
+  'seguir.clasificatoria': 'Clasificatoria · {tiempo} · vas {puesto}.º de {total}. Si la dejas, cuenta como retirada.',
+  'seguir.hecho': 'Sigues donde lo dejaste',
+  'seguir.fallo': 'No se ha podido recuperar la partida.',
+
   // El nombre, antes de la primera partida
   'nombre.titulo': '¿Cómo te llamamos?',
   'nombre.explica': 'Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.',

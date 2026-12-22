@@ -20,6 +20,8 @@ import { TICK_MS } from './config.js';
 const API = 'api/telemetria.php';
 /** En el dispositivo: el primer día que se jugó y el último contado (días desde 1970). */
 const KEY_DIAS = 'trinchera.dias';
+/** Al cerrar la página a media partida: qué abandono se ha contado, por si luego se sigue. */
+const KEY_DEJADA = 'trinchera.dejada';
 /** Fallos distintos que se mandan por visita. */
 const MAX_FALLOS = 6;
 const DIA_MS = 86400000;
@@ -246,16 +248,39 @@ export class Telemetry {
    * Empieza a seguir una partida (`mode`: rapida, ia, tutorial, reto, diario,
    * clasificatoria u online). `ctx`: { device ('movil', 'tableta', 'pc'),
    * role ('ia', 'anf', 'inv'), humans (en la sala), loadSeconds (lo que ha
-   * tardado en cargar, si se ha medido) }.
+   * tardado en cargar, si se ha medido), retomada ({ desde: turno en que se
+   * empezó a jugar }, si se sigue una guardada) }.
    */
   start(game, mode, ctx = {}) {
     this.finish(null);
     const role = ctx.role || 'ia';
     const device = ctx.device || 'pc';
     this.g = { game, mode: MODO_CORTO[mode] || mode, device, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals, perf: { tag: `${device}.${role}`, frames: [], simMs: 0, simTicks: 0 } };
+    if (this._retoma(ctx.retomada)) return;
     this._push('partida', mode);
     if (ctx.loadSeconds != null) this._push('carga_partida', `${device}.${loadBucket(ctx.loadSeconds)}`);
     if (role !== 'ia') this._push('sala', playersBucket(ctx.humans || 1));
+  }
+
+  /**
+   * Una partida guardada que se sigue ya se contó al empezar: solo falta su
+   * final. Si al cerrar la página se contó como abandono, `retoma` lo descuenta.
+   */
+  _retoma(retomada) {
+    let dejada = null;
+    try {
+      dejada = this.storage?.getItem(KEY_DEJADA);
+      if (dejada) this.storage.removeItem(KEY_DEJADA);
+    } catch {
+      /* sin almacenamiento: no se anotó */
+    }
+    if (!retomada) return false;
+    if (dejada) this.count('retoma', dejada);
+    // (lo del principio de la partida ya se contó, o ya no se puede medir)
+    for (const e of ['partida', 'salida', 'expansion60', 'fundacion', 'reserva', 'mejora']) this.g.sent.add(e);
+    for (const m of PERF_MINUTES) if (((this.g.game.ticks - retomada.desde) * TICK_MS) / 60000 >= m) this.g.sent.add(`fps_m${m}`).add(`lento_m${m}`).add(`turno_m${m}`);
+    if (this.g.game.phase === 'playing') this.g.play0 = retomada.desde;
+    return true;
   }
 
   /** Lo que tardó un fotograma (ms, de uno al siguiente). Barato: guarda los últimos ~10 s. */
@@ -331,7 +356,16 @@ export class Telemetry {
 
   /** Se cierra la página (`pagehide`). Si el navegador la guarda para volver, la partida sigue. */
   leave({ persisted = false } = {}) {
-    if (!persisted) this.finish(this.g?.play0 != null && this.g.game.phase === 'playing' ? 'abandono' : null);
+    const g = this.g;
+    if (!persisted && g) {
+      const aMedias = g.play0 != null && g.game.phase === 'playing';
+      this.finish(aMedias ? 'abandono' : null);
+      try {
+        if (aMedias) this.storage?.setItem(KEY_DEJADA, `${g.mode}.${endBucket(((g.game.ticks - g.play0) * TICK_MS) / 60000)}`);
+      } catch {
+        /* sin sitio: si se sigue, constará un abandono de más */
+      }
+    }
     this.flush();
   }
 

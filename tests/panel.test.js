@@ -159,7 +159,8 @@ test('las cuentas del panel: llegar a jugar, volver al día siguiente, fallos po
       e(A, 'visita', 'movil.entra', 60), e(B, 'visita', 'pc.entra', 40), e(B, 'visita', 'movil.portada', 80), e(B, 'visita', 'pc.juega', 50), e(B, 'visita', 'pc.acaba', 20),
       e(A, 'regreso', 'd0', 40), e(B, 'regreso', 'd0', 10), e(B, 'regreso', 'd1', 6), e(B, 'regreso', 'd7', 2),
       e(A, 'partida', 'rapida', 60), e(B, 'partida', 'rapida', 16), e(B, 'partida', 'tutorial', 24), e(B, 'fallo_partida', 'movil', 1),
-      e(B, 'acaba', 'rapida.victoria.10-15', 3), e(B, 'acaba', 'rapida.derrota.5-10', 5), e(B, 'acaba', 'rapida.tiempo.15+', 1), e(B, 'acaba', 'rapida.abandono.0-2', 1), e(B, 'acaba', 'rapida.abandono.5-10', 2),
+      e(B, 'acaba', 'rapida.victoria.10-15', 3), e(B, 'acaba', 'rapida.derrota.5-10', 5), e(B, 'acaba', 'rapida.tiempo.15+', 1), e(B, 'acaba', 'rapida.abandono.0-2', 1), e(B, 'acaba', 'rapida.abandono.5-10', 3),
+      e(B, 'retoma', 'rapida.5-10', 1), // (una de esas se siguió al volver: no era un abandono)
       e(B, 'carga_portada', 'movil.0-3', 1), e(B, 'carga_portada', 'tableta.3-5', 1), e(B, 'carga_portada', 'movil.10-20', 2),
       e(B, 'fps_m1', 'movil.ia.55+', 3), e(B, 'fps_m1', 'movil.anf.20-30', 1),
     ],

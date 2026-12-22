@@ -11,6 +11,26 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 0.2: seguir la partida tras recargar (22-dic-2026).**
+
+La partida contra la IA se guarda sola en el navegador (IndexedDB). Si se
+recarga la página o el móvil cierra la pestaña, la portada ofrece «Continuar».
+
+- `src/partida-guardada.js`: la foto de toda la simulación y su vuelta. Una
+  partida revivida sigue exactamente igual que sin interrumpir (se compara el
+  estado entero en `tests/partida-guardada-sigue.test.js`). Lo que se añada a
+  la simulación entra solo; una clase nueva hay que apuntarla en `CLASES`.
+- `src/seguir.js` (`Guardian`): cuándo se guarda. Cada 30 s o más, según lo que
+  cueste en ese equipo y sin tocar la pantalla; y siempre al ocultar o cerrar
+  la página. Al terminar, rendirse o salir, se olvida.
+- Solo se puede seguir con las mismas reglas (`MECH_VERSION` y huella) y
+  durante 3 días. Con dos pestañas, guarda la que empezó antes.
+- Clasificatoria contra la IA: recargar ya no cuenta como abandono si se sigue.
+  Dejarla, o empezar otra, cuenta como retirada. Mientras no se sabe si se
+  puede seguir, no se resuelve.
+- Recuento anónimo: `retoma` descuenta el abandono que se contó al salir.
+- No vale para partidas en línea (tienen su propia vuelta) ni para la guiada.
+
 **Plan de lanzamiento, 1.1 y 1.2: entrar a jugar en segundos (22-dic-2026).**
 No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`): con la misma
 semilla salen las mismas posiciones, el mismo suelo y los mismos píxeles que

@@ -9,6 +9,7 @@
 // (valor, cuántas casillas seguidas); las demás solo dicen qué ha cambiado
 // respecto a la anterior (los tramos iguales llevan el valor SAME). Un mapa
 // del mundo con 90 naciones ocupa unos cientos de KB en vez de 15 MB.
+import { cajon } from './cajon.js';
 import { WATER } from './resumen.js';
 
 export const REPLAY_VERSION = 1;
@@ -169,59 +170,7 @@ export function replaysToDrop(ids, keep = REPLAY_KEEP) {
   return [...new Set(ids.filter((x) => Number.isFinite(x)))].sort((a, b) => b - a).slice(Math.max(0, keep));
 }
 
-// ------------------------------------------------------------- IndexedDB
-// Todo con try/catch y sin promesas rechazadas: en un marco aislado, en modo
-// privado o sin sitio, simplemente no se guarda (y el juego sigue igual).
-
-function openDb() {
-  return new Promise((resolve) => {
-    try {
-      const idb = globalThis.indexedDB;
-      if (!idb) return resolve(null);
-      const req = idb.open(DB, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-function run(mode, fn) {
-  return openDb().then(
-    (db) =>
-      new Promise((resolve) => {
-        if (!db) return resolve(null);
-        let out = null;
-        try {
-          const tx = db.transaction(STORE, mode);
-          const done = (v) => {
-            try {
-              db.close();
-            } catch {
-              // ya cerrada
-            }
-            resolve(v);
-          };
-          tx.oncomplete = () => done(out);
-          tx.onerror = () => done(null);
-          tx.onabort = () => done(null);
-          fn(tx.objectStore(STORE), (v) => (out = v));
-        } catch {
-          try {
-            db.close();
-          } catch {
-            // ya cerrada
-          }
-          resolve(null);
-        }
-      }),
-  );
-}
+const run = cajon(DB, STORE);
 
 /** Fechas (id) de las partidas con repetición guardada, de la más reciente a la más antigua. */
 export function replayIds() {
