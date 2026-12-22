@@ -27,6 +27,11 @@ export class GameMap {
     if (derive) this._computeDerived();
   }
 
+  /** Rehace un mapa a partir de sus datos sueltos (`{ ...map }`, tal como llegan del trabajador en segundo plano). */
+  static from({ width, height, terrain, shade, river, ...rest }) {
+    return Object.assign(new GameMap(width, height, terrain, shade, river, false), rest);
+  }
+
   isLand(i) {
     return this.terrain[i] !== WATER;
   }
@@ -65,23 +70,21 @@ export class GameMap {
   }
 
   _computeDerived() {
-    // Una sola cola para las dos búsquedas (en el mundo son 18 MB)
-    const queue = new Int32Array(this.size);
-    this._deriveLand(queue);
-    this._deriveWater(queue);
+    this._deriveLand();
+    this._deriveWater();
     this._deriveCoast();
   }
 
   /** Masas de tierra (primer paso de lo derivado). */
-  _deriveLand(queue) {
-    const land = labelComponents(this, true, queue);
+  _deriveLand() {
+    const land = labelComponents(this, true);
     this.landBody = compactLabels(land.labels, land.sizes.length);
     this.landBodySizes = land.sizes;
   }
 
   /** Masas de agua (segundo paso). */
-  _deriveWater(queue) {
-    const water = labelComponents(this, false, queue);
+  _deriveWater() {
+    const water = labelComponents(this, false);
     this.waterBody = compactLabels(water.labels, water.sizes.length);
     this.waterBodySizes = water.sizes;
   }
@@ -151,102 +154,81 @@ function compactLabels(labels, count) {
   return count <= 0x7fff ? new Int16Array(labels) : labels;
 }
 
-/** Etiqueta componentes conexas (4-vecindad) de tierra o de agua (vecinas en línea: es de lo más lento al cargar un mapa). */
-function labelComponents(map, wantLand, queue = new Int32Array(map.size)) {
-  const st = labelBegin(map, wantLand, queue);
+/** Etiqueta componentes conexas (4-vecindad) de tierra o de agua. */
+function labelComponents(map, wantLand) {
+  const st = labelBegin(map, wantLand);
   while (!labelSome(st, 0x7fffffff));
   return { labels: st.labels, sizes: st.sizes };
 }
 
 /** Empieza un etiquetado que se puede hacer a trozos (labelSome). */
-function labelBegin(map, wantLand, queue = new Int32Array(map.size)) {
+function labelBegin(map, wantLand) {
   const { size, terrain, width: w } = map;
-  // kind: 1 = del tipo buscado (tierra o agua); lo rellena labelSome, a trozos, antes de empezar (p)
-  return { size, w, terrain, want: wantLand ? 1 : 0, labels: new Int32Array(size), sizes: [], kind: new Uint8Array(size), queue, p: 0, s: 0, head: 0, tail: 0, id: -1 };
+  return { size, w, terrain, want: wantLand, labels: new Int32Array(size), sizes: [], padre: [], final: null, i: 0, j: 0 };
 }
 
 /**
- * Sigue el etiquetado `st` hasta recorrer `tope` casillas más; devuelve true
- * al acabar. El orden es siempre el mismo (cada masa, desde su primera
- * casilla, en anchura), se haga de una vez o a trozos. Lo de antes de empezar
- * (todas sin etiqueta y de qué tipo es cada una) y el barrido en busca de la
- * masa siguiente también van contra el tope: ningún trozo se alarga.
+ * Sigue el etiquetado `st` unas `tope` casillas más; devuelve true al acabar.
+ * Dos barridos en orden: en el primero cada casilla toma el número de su
+ * vecina de la izquierda o de arriba (y si son dos distintos, se apunta que
+ * son la misma masa); en el segundo, el número definitivo. Las masas quedan
+ * numeradas por su primera casilla, igual que si se rellenaran una a una.
  */
 function labelSome(st, tope) {
-  const { size, w, labels, sizes, kind, queue } = st;
-  if (st.p < size) {
-    const { terrain, want } = st;
-    const end = Math.min(size, st.p + tope * 2);
-    labels.fill(-1, st.p, end);
-    for (let i = st.p; i < end; i++) kind[i] = (terrain[i] !== WATER ? 1 : 0) === want ? 1 : 0;
-    st.p = end;
+  const { size, w, terrain, want, labels, sizes, padre } = st;
+  const raiz = (n) => {
+    while (padre[n] !== n) n = padre[n] = padre[padre[n]];
+    return n;
+  };
+  if (st.i < size) {
+    const end = Math.min(size, st.i + tope);
+    let x = st.i % w;
+    for (let i = st.i; i < end; i++) {
+      if ((terrain[i] !== WATER) !== want) labels[i] = -1;
+      else {
+        const izq = x > 0 ? labels[i - 1] : -1;
+        const arr = i >= w ? labels[i - w] : -1;
+        if (izq >= 0) {
+          labels[i] = izq;
+          if (arr >= 0 && arr !== izq) {
+            // (manda el número menor: el de la primera casilla de la masa)
+            const a = raiz(izq);
+            const b = raiz(arr);
+            if (a < b) padre[b] = a;
+            else padre[a] = b;
+          }
+        } else if (arr >= 0) labels[i] = arr;
+        else {
+          labels[i] = padre.length;
+          padre.push(padre.length);
+        }
+      }
+      if (++x === w) x = 0;
+    }
+    st.i = end;
     return false;
   }
-  let { s, head, tail, id } = st;
-  let left = tope;
-  for (;;) {
-    if (id < 0) {
-      // (barrer es mucho más barato que etiquetar: cuatro casillas por una)
-      const s0 = s;
-      const stop = Math.min(size, s + (left > 1 ? left : 1) * 4);
-      while (s < stop && (labels[s] !== -1 || !kind[s])) s++;
-      left -= (s - s0) >> 2;
-      if (s >= size) {
-        st.s = s;
-        st.id = -1;
-        return true;
-      }
-      if (s >= stop) {
-        // Tope gastado barriendo: se sigue desde aquí en la llamada siguiente
-        st.s = s;
-        st.id = -1;
-        return false;
-      }
-      id = sizes.length;
-      head = 0;
-      tail = 0;
-      queue[tail++] = s;
-      labels[s] = id;
-      s++;
+  if (!st.final) {
+    st.final = new Int32Array(padre.length);
+    for (let n = 0; n < padre.length; n++) {
+      const r = raiz(n);
+      st.final[n] = r === n ? sizes.push(0) - 1 : st.final[r];
     }
-    while (head < tail) {
-      if (left-- <= 0) {
-        st.s = s;
-        st.head = head;
-        st.tail = tail;
-        st.id = id;
-        return false;
-      }
-      const t = queue[head++];
-      const x = t % w;
-      let n = t - 1;
-      if (x > 0 && kind[n] && labels[n] === -1) {
-        labels[n] = id;
-        queue[tail++] = n;
-      }
-      n = t + 1;
-      if (x < w - 1 && kind[n] && labels[n] === -1) {
-        labels[n] = id;
-        queue[tail++] = n;
-      }
-      n = t - w;
-      if (n >= 0 && kind[n] && labels[n] === -1) {
-        labels[n] = id;
-        queue[tail++] = n;
-      }
-      n = t + w;
-      if (n < size && kind[n] && labels[n] === -1) {
-        labels[n] = id;
-        queue[tail++] = n;
-      }
-    }
-    sizes.push(tail);
-    id = -1;
   }
+  const { final } = st;
+  const end = Math.min(size, st.j + tope);
+  for (let i = st.j; i < end; i++) {
+    if (labels[i] < 0) continue;
+    const id = final[labels[i]];
+    labels[i] = id;
+    sizes[id]++;
+  }
+  st.j = end;
+  return end >= size;
 }
 
-/** Genera un mapa determinista a partir de la semilla. */
-export function generateMap(width, height, seed) {
+/** Genera un mapa determinista a partir de la semilla. (`avisa(0-1)`, según avanza.) */
+export function generateMap(width, height, seed, avisa = null) {
   const rng = new Rng(seed >>> 0);
   const base = createNoise2D(rng.int(0, 0x7fffffff));
   const warp = createNoise2D(rng.int(0, 0x7fffffff));
@@ -256,6 +238,7 @@ export function generateMap(width, height, seed) {
   const scale = Math.min(width, height) / 3.2;
 
   for (let y = 0; y < height; y++) {
+    avisa?.((y / height) * 0.6);
     for (let x = 0; x < width; x++) {
       const nx = x / scale;
       const ny = y / scale;
@@ -289,6 +272,7 @@ export function generateMap(width, height, seed) {
     const e = elev[i];
     const x = i % width;
     const y = (i / width) | 0;
+    if (x === 0) avisa?.(0.65 + (y / height) * 0.2);
     const grain = (fbm(rough, x / (5 * RES), y / (5 * RES), 2) - 0.5) * 50;
     if (e < sea) {
       terrain[i] = WATER;
@@ -365,6 +349,7 @@ export function riversToWater(w, h, terrain, river, shade) {
  * Lo mismo que riversToWater, a trozos: cada `next()` hace como mucho unas
  * `tope` casillas de trabajo (las mismas cuentas en el mismo orden, así que el
  * mapa sale idéntico). El generador devuelve al acabar los tramos sin salida.
+ * (`shade` puede faltar si el mapa es solo para pintarlo.)
  */
 export function* riversToWaterSteps(w, h, terrain, river, shade, tope) {
   const size = w * h;
@@ -515,7 +500,7 @@ export function* riversToWaterSteps(w, h, terrain, river, shade, tope) {
   // Los ríos pasan a ser agua
   for (const i of list) {
     terrain[i] = WATER;
-    shade[i] = 0;
+    if (shade) shade[i] = 0;
   }
   yield;
   hecho = 0;
@@ -556,7 +541,7 @@ export function* riversToWaterSteps(w, h, terrain, river, shade, tope) {
       if (!big) {
         for (const t of region) {
           terrain[t] = WATER;
-          shade[t] = 0;
+          if (shade) shade[t] = 0;
           river[t] = 1;
         }
       }
@@ -763,6 +748,31 @@ export function loadRealMap(id) {
   return plan.fin();
 }
 
+/** El último mapa real cargado, si es `id` (null si no: loadRealMap tendría que calcularlo). */
+export function realMapCached(id) {
+  return lastReal && lastReal.id === id ? loadRealMap(id) : null;
+}
+
+/** Da por cargado el mapa real `id`, que ya viene calculado (del trabajador en segundo plano). */
+export function adoptRealMap(id, map, countries) {
+  lastReal = { id, map, countries };
+  enCurso = null;
+  return loadRealMap(id);
+}
+
+/**
+ * Calcula el mapa real `id` por pasos; cada uno dice cuánto se lleva (0-1), y
+ * el último devuelve { map, countries }, sin guardarlo (ver adoptRealMap). Con
+ * `soloDibujo`, solo lo que hace falta para pintarlo (terreno, ríos, relieve y
+ * fondo del mar): sirve para terreno.js, no para jugar.
+ */
+export function* realMapSteps(id, { trozo = 1 << 18, soloDibujo = false } = {}) {
+  const plan = realMapPlan(id, trozo, soloDibujo);
+  const n = plan.pasos.length;
+  for (let i = 0; i < n; i++) while (plan.pasos[i]() === false) yield i / n;
+  return plan.hecho();
+}
+
 /**
  * Lo mismo que loadRealMap, pero soltando el hilo cada pocos milisegundos
  * (`pausa()` devuelve una promesa que se cumple en el siguiente rato libre,
@@ -806,17 +816,17 @@ export async function prepareRealMap(id, pausa, ms = 6, trozo = TROZO) {
 const TROZO = 1 << 13;
 
 /**
- * Los pasos de cargar un mapa real, en orden, y `fin()`, que lo guarda y lo
- * devuelve. Un paso que devuelve false pide que se le llame otra vez (va a
+ * Los pasos de cargar un mapa real, en orden, `hecho()`, que lo devuelve, y
+ * `fin()`, que además lo guarda. Un paso que devuelve false pide que se le llame otra vez (va a
  * trozos de `tope` casillas); con un tope enorme, cada paso acaba a la segunda
- * como mucho.
+ * como mucho. `soloDibujo`: ver realMapSteps.
  */
-function realMapPlan(id, tope) {
+function realMapPlan(id, tope, soloDibujo = false) {
   const data = REAL_MAP_DATA[id];
   if (!data) throw new Error(`Mapa desconocido: ${id}`);
   const { w, h } = data;
   const size = w * h;
-  const c = { terrain: null, bin: null, k: 0, i: 0, st: null, shade: null, river: null, lineas: null, li: 0, rios: null, map: null, queue: null, lab: null, costa: null, relieve: null, countries: null };
+  const c = { terrain: null, bin: null, k: 0, i: 0, st: null, shade: null, river: null, lineas: null, li: 0, rios: null, map: null, lab: null, costa: null, relieve: null, countries: null };
   // (reservar las tablas grandes también cuesta: cada una va en su propia llamada)
   /** Un generador que se sigue llamada a llamada; al acabar, `listo(valor)`. */
   const sigue = (clave, crea, listo) => () => {
@@ -830,6 +840,7 @@ function realMapPlan(id, tope) {
     listo?.(r.value);
     return true;
   };
+  const paraJugar = (...ps) => (soloDibujo ? [] : ps);
   const pasos = [
     () => {
       // El terreno viene en tramos (2 bits de tipo y 6 de longitud)
@@ -853,20 +864,22 @@ function realMapPlan(id, tope) {
       carveStraits(data, terrain);
       return true;
     },
-    () => {
-      if (!c.st) {
-        c.st = shadeBegin(w, h, c.terrain);
-        return false;
-      }
-      return shadeSeed(c.st, tope);
-    },
-    () => shadeSpread(c.st, tope),
-    () => {
-      if (!shadeFill(c.st, id, tope)) return false;
-      c.shade = c.st.shade;
-      c.st = null;
-      return true;
-    },
+    ...paraJugar(
+      () => {
+        if (!c.st) {
+          c.st = shadeBegin(w, h, c.terrain);
+          return false;
+        }
+        return shadeSeed(c.st, tope);
+      },
+      () => shadeSpread(c.st, tope),
+      () => {
+        if (!shadeFill(c.st, id, tope)) return false;
+        c.shade = c.st.shade;
+        c.st = null;
+        return true;
+      },
+    ),
     () => {
       // Ríos: se marcan sobre la tierra (línea a línea, en el orden de los datos)…
       if (!c.lineas) {
@@ -884,35 +897,34 @@ function realMapPlan(id, tope) {
     // …y pasan a ser agua antes de calcular costas y masas
     sigue('rios', () => riversToWaterSteps(w, h, c.terrain, c.river, c.shade, tope)),
     () => {
-      if (!c.map) {
-        c.map = new GameMap(w, h, c.terrain, c.shade, c.river, false);
-        c.queue = new Int32Array(size);
-        return false;
-      }
-      // Masas de tierra y de agua (lo mismo que hace el mapa al crearse, pero a trozos)
-      if (!c.lab) {
-        c.lab = labelBegin(c.map, true, c.queue);
-        return false;
-      }
-      if (!labelSome(c.lab, tope)) return false;
-      c.map.landBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-      c.map.landBodySizes = c.lab.sizes;
-      c.lab = null;
-      return true;
+      c.map = new GameMap(w, h, c.terrain, c.shade, c.river, false);
     },
-    () => {
-      if (!c.lab) {
-        c.lab = labelBegin(c.map, false, c.queue);
-        return false;
-      }
-      if (!labelSome(c.lab, tope)) return false;
-      c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-      c.map.waterBodySizes = c.lab.sizes;
-      c.lab = null;
-      c.queue = null;
-      return true;
-    },
-    sigue('costa', () => c.map._coastSteps(tope * 2)),
+    // Masas de tierra y de agua (lo mismo que hace el mapa al crearse, pero a trozos)
+    ...paraJugar(
+      () => {
+        if (!c.lab) {
+          c.lab = labelBegin(c.map, true);
+          return false;
+        }
+        if (!labelSome(c.lab, tope)) return false;
+        c.map.landBody = compactLabels(c.lab.labels, c.lab.sizes.length);
+        c.map.landBodySizes = c.lab.sizes;
+        c.lab = null;
+        return true;
+      },
+      () => {
+        if (!c.lab) {
+          c.lab = labelBegin(c.map, false);
+          return false;
+        }
+        if (!labelSome(c.lab, tope)) return false;
+        c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
+        c.map.waterBodySizes = c.lab.sizes;
+        c.lab = null;
+        return true;
+      },
+      sigue('costa', () => c.map._coastSteps(tope * 2)),
+    ),
     () => {
       c.map.lat = data.lat || null; // [sur, norte] en grados: clima del terreno (desiertos, tundra…)
       c.map.relief = null;
@@ -928,16 +940,18 @@ function realMapPlan(id, tope) {
         const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
         map.tileKm = ((data.lon[1] - data.lon[0]) * 111 * Math.max(0.3, Math.cos(mid))) / w;
       }
+      if (soloDibujo) return;
       map.rowWeight = data.lat ? rowWeights(data.lat, h) : null;
       // Un punto real que ahora cae en un río (Burundi, Bangladés…) pasa a la tierra más cercana
       c.countries = data.countries.map(([name, tile, area, iso]) => ({ name, tile: map.isLand(tile) ? tile : nearestLand(map, tile), area, iso: iso || '' }));
     },
   ];
+  const hecho = () => ({ map: c.map, countries: c.countries });
   const fin = () => {
     lastReal = { id, map: c.map, countries: c.countries };
     return { map: c.map, countries: c.countries.map((x) => ({ ...x })) };
   };
-  return { pasos, fin };
+  return { pasos, fin, hecho };
 }
 
 /** Casilla de tierra más cercana a `tile` (búsqueda en anchura determinista; prefiere la tierra más grande en un empate). */
@@ -1136,70 +1150,56 @@ function* decodeReliefSteps({ w, h, step, d, data }, maxM, tope) {
  */
 function shadeBegin(w, h, terrain) {
   const size = w * h;
-  return {
-    w,
-    size,
-    terrain,
-    // Distancia al tipo de terreno distinto (agua→costa, montaña→falda); 255 = sin calcular (lo pone shadeSeed al pasar)
-    dist: new Uint8Array(size),
-    queue: new Int32Array(size),
-    nb: new Int32Array(4),
-    tmp: { width: w, size, neighbors: GameMap.prototype.neighbors },
-    t: 0,
-    head: 0,
-    tail: 0,
-    shade: null,
-    rough: null,
-  };
+  // dist: casillas hasta el terreno distinto más cercano (del agua a la costa,
+  // de la montaña a la falda), 255 si está más lejos; el resto no se usa
+  return { w, size, terrain, dist: new Uint8Array(size), t: 0, shade: null, rough: null };
 }
 
-/** Tonos, paso 1: las casillas de agua o montaña que tocan otro terreno (distancia 1). */
+/** Tonos, paso 1: la distancia mirando a la izquierda y arriba (de la primera casilla a la última)… */
 function shadeSeed(st, tope = 0x7fffffff) {
-  const { size, terrain, dist, queue, nb, tmp } = st;
-  let tail = st.tail;
+  const { w, size, terrain, dist } = st;
   const end = Math.min(size, st.t + tope);
-  dist.fill(255, st.t, end);
+  let x = st.t % w;
   for (let t = st.t; t < end; t++) {
-    const c = tmp.neighbors(t, nb);
-    for (let k = 0; k < c; k++) {
-      if (terrain[nb[k]] !== terrain[t] && (terrain[t] === WATER || terrain[t] === MOUNTAIN)) {
-        dist[t] = 1;
-        queue[tail++] = t;
-        break;
+    const k = terrain[t];
+    let d = 255;
+    if (k === WATER || k === MOUNTAIN) {
+      if (x > 0) d = terrain[t - 1] === k ? dist[t - 1] + 1 : 1;
+      if (t >= w) {
+        const a = terrain[t - w] === k ? dist[t - w] + 1 : 1;
+        if (a < d) d = a;
       }
     }
+    dist[t] = d < 255 ? d : 255;
+    if (++x === w) x = 0;
   }
-  st.tail = tail;
   st.t = end;
   return end >= size;
 }
 
-/** Tonos, paso 2: la distancia se extiende hacia dentro de cada mar y de cada macizo. */
+/** …y paso 2: a la derecha y abajo, de vuelta. Con los dos sale la distancia exacta por casillas. */
 function shadeSpread(st, tope = 0x7fffffff) {
-  const { terrain, dist, queue, nb, tmp } = st;
-  let head = st.head;
-  let tail = st.tail;
-  let left = tope;
-  while (head < tail) {
-    if (left-- <= 0) {
-      st.head = head;
-      st.tail = tail;
-      return false;
-    }
-    const t = queue[head++];
-    const c = tmp.neighbors(t, nb);
-    for (let k = 0; k < c; k++) {
-      const n = nb[k];
-      if (terrain[n] === terrain[t] && dist[n] === 255 && dist[t] < 254) {
-        dist[n] = dist[t] + 1;
-        queue[tail++] = n;
+  const { w, size, terrain, dist } = st;
+  const end = Math.max(0, st.t - tope);
+  let x = (st.t - 1) % w;
+  for (let t = st.t - 1; t >= end; t--) {
+    const k = terrain[t];
+    if (k === WATER || k === MOUNTAIN) {
+      let d = dist[t];
+      if (x < w - 1) {
+        const a = terrain[t + 1] === k ? dist[t + 1] + 1 : 1;
+        if (a < d) d = a;
       }
+      if (t + w < size) {
+        const a = terrain[t + w] === k ? dist[t + w] + 1 : 1;
+        if (a < d) d = a;
+      }
+      dist[t] = d;
     }
+    if (--x < 0) x = w - 1;
   }
-  st.head = head;
-  st.tail = tail;
-  st.t = 0; // el paso 3 vuelve a recorrer las casillas
-  return true;
+  st.t = end; // (al acabar, 0: el paso 3 vuelve a empezar por la primera)
+  return end === 0;
 }
 
 /** Tonos, paso 3: de la distancia al tono de cada casilla (queda en st.shade). */

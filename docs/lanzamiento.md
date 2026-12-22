@@ -15,8 +15,8 @@ Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.3 y 1.4 → fas
 | 0.3 | Integridad que no necesita servidor propio | hecha (22-dic-2026) |
 | 0.4 | Recuento de fallos, página del dueño y copias | hecha (22-dic-2026) |
 | 4.1 | Base de idiomas | hecha (22-dic-2026) |
-| 1.1 | Colocar naciones deprisa | pendiente |
-| 1.2 | Relieve y suelo en segundo plano | pendiente |
+| 1.1 | Colocar naciones deprisa | hecha (22-dic-2026) |
+| 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
 | 0.2 | Seguir la partida tras recargar | pendiente |
 | 1.3 y 1.4 | Portada ligera y memoria | pendiente |
 | Fase 2 | La primera partida perfecta | pendiente |

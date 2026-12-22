@@ -14,7 +14,7 @@
 import { RES, TERRAIN } from './config.js';
 import { hash2 } from './noise.js';
 import { landscape } from './paisaje.js';
-import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoilRows, soilClass, terrainSeed } from './suelo.js';
+import { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, soilClass, soilScanner, terrainSeed } from './suelo.js';
 
 const { WATER } = TERRAIN;
 
@@ -47,9 +47,20 @@ export function* boxBlurSteps(a, W, H, r, cada = 24) {
     const o = y * W;
     let sum = 0;
     for (let x = -r; x <= r; x++) sum += a[o + clamp(x, 0, W - 1)];
-    for (let x = 0; x < W; x++) {
+    // (en medio no hay bordes que mirar: es casi toda la fila)
+    const medio = Math.max(r, W - 1 - r);
+    let x = 0;
+    for (; x < W && x < r; x++) {
       line[x] = sum / n;
-      sum += a[o + Math.min(W - 1, x + r + 1)] - a[o + Math.max(0, x - r)];
+      sum += a[o + Math.min(W - 1, x + r + 1)] - a[o];
+    }
+    for (; x < medio; x++) {
+      line[x] = sum / n;
+      sum += a[o + x + r + 1] - a[o + x - r];
+    }
+    for (; x < W; x++) {
+      line[x] = sum / n;
+      sum += a[o + W - 1] - a[o + x - r];
     }
     a.set(line, o);
   }
@@ -69,11 +80,13 @@ export function* boxBlurSteps(a, W, H, r, cada = 24) {
     const mine = (y % keep) * W; // la fila y, tal como estaba
     old.set(a.subarray(o, o + W), mine);
     const add = Math.min(H - 1, y + r + 1);
-    const addO = add === y ? -1 : add * W; // (la última fila se lee de la copia)
+    const de = add === y ? old : a; // (la última fila se lee de la copia)
+    const addO = add === y ? mine : add * W;
     const sub = (Math.max(0, y - r) % keep) * W;
     for (let x = 0; x < W; x++) {
-      a[o + x] = sum[x] / n;
-      sum[x] += (addO < 0 ? old[mine + x] : a[addO + x]) - old[sub + x];
+      const v = sum[x];
+      a[o + x] = v / n;
+      sum[x] = v + (de[addO + x] - old[sub + x]);
     }
   }
 }
@@ -140,13 +153,24 @@ export function terrainScale(map) {
   return clamp(Math.floor(Math.sqrt(3.2e6 / map.size)), 1, 4);
 }
 
+let lastPaint = null; // el terreno pintado del último mapa (mismo mapa = mismo dibujo): { map, result }
+let enCurso = null; // el pintado a medias del menú: { map, pasos }
+let enPixeles = null; // los píxeles ya calculados en segundo plano, a falta de llevarlos al lienzo: { map, hecho }
+
+/** Da por calculados los píxeles de `map` (vienen de terrainPixels, hechos por el trabajador: ver taller.js). */
+export function adoptPixels(map, hecho) {
+  enPixeles = { map, hecho };
+}
+
+/** ¿Está ya pintado `map` (o a falta solo de llevarlo al lienzo)? */
+export function terrainReady(map) {
+  return lastPaint?.map === map || enPixeles?.map === map;
+}
+
 /**
  * Devuelve { base, scale }: `base` es la imagen del terreno (mar y tierra),
  * `scale` veces mayor que el mapa.
  */
-let lastPaint = null; // el terreno pintado del último mapa (mismo mapa = mismo dibujo)
-let enCurso = null; // el pintado a medias del menú: { map, pasos }
-
 export function paintTerrain(map) {
   if (lastPaint && lastPaint.map === map) return lastPaint.result;
   // Si el menú lo estaba pintando a ratos, se remata aquí (no se empieza de cero)
@@ -199,12 +223,44 @@ export function forgetTerrain() {
   enCurso = null;
 }
 
-/**
- * El pintado, en pasos muy cortos (unas pocas filas cada uno): cada `yield` es
- * un punto donde se puede soltar el hilo (el dibujo no cambia). Quien lo
- * recorre decide cuántos pasos seguidos da (prepareTerrain: unos milisegundos).
- */
+/** El pintado entero, en pasos cortos: los píxeles (si no vienen ya hechos) y, con ellos, el lienzo. */
 function* paintTerrainSteps(map) {
+  const { pixels, scale } = enPixeles?.map === map ? enPixeles.hecho : yield* terrainPixelSteps(map);
+  const LW = map.width * scale;
+  const LH = map.height * scale;
+  const base = makeCanvas(LW, LH);
+  const ctx = base.getContext('2d');
+  yield;
+  // (por franjas: de una vez, el mundo son 8 millones de píxeles)
+  for (let y = 0; y < LH; y += 64) {
+    const h = Math.min(64, LH - y);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset + y * LW * 4, h * LW * 4), LW, h), 0, y);
+    yield;
+  }
+  enPixeles = null; // (son decenas de megas y ya están en el lienzo)
+  return { base, scale };
+}
+
+/** Los píxeles del terreno (RGBA en 32 bits, `scale` por casilla), sin lienzos: también en segundo plano. */
+export function terrainPixels(map) {
+  const pasos = terrainPixelSteps(map);
+  for (;;) {
+    const paso = pasos.next();
+    if (paso.done) return paso.value;
+  }
+}
+
+/** Un color (sin decimales) en un píxel opaco de 32 bits. */
+const pixel = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+
+/**
+ * Lo mismo, en pasos muy cortos (unas pocas filas cada uno): cada `yield` es
+ * un punto donde se puede soltar el hilo (el dibujo no cambia). Quien lo
+ * recorre decide cuántos pasos seguidos da; algunos dicen cuánto se lleva
+ * (0-1). De paso deja en `map.soil` la
+ * clase de suelo de cada casilla, que también usa la simulación.
+ */
+export function* terrainPixelSteps(map) {
   const { width: W, height: H, size, terrain } = map;
   const S = terrainScale(map);
   const seed = terrainSeed(map);
@@ -219,9 +275,8 @@ function* paintTerrainSteps(map) {
   const kz = 30 / (Math.max(0.5, map.tileKm || 4) * 1000);
   const relief = new Float32Array(size);
   yield;
-  const R = new Uint8ClampedArray(size);
-  const G = new Uint8ClampedArray(size);
-  const B = new Uint8ClampedArray(size);
+  // El color de cada casilla (r, g, b y opaca), redondeado en cada paso
+  const color = new Uint8ClampedArray(size * 4);
   yield;
   const rgb = [0, 0, 0];
   const alPintar = (i, c, e, v, dry, cold, chill, speck) => {
@@ -232,15 +287,17 @@ function* paintTerrainSteps(map) {
     const fine = v - dry * DRY_M - chill * COLD_M - e;
     soilColor(c, v, cold, rgb);
     const b = 1 + (speck - 0.5) * 0.05 + clamp(fine / 300, -0.3, 1.1) * 0.09;
-    R[i] = rgb[0] * b;
-    G[i] = rgb[1] * b;
-    B[i] = rgb[2] * b;
+    const o = i * 4;
+    color[o] = rgb[0] * b;
+    color[o + 1] = rgb[1] * b;
+    color[o + 2] = rgb[2] * b;
   };
   // (por tandas de filas: cada fila es independiente, así que da lo mismo que de una vez)
   const soil = new Uint8Array(size);
+  const filas = soilScanner(map, alPintar);
   for (let y = 0; y < H; y += 6) {
-    scanSoilRows(map, soil, alPintar, y, Math.min(H, y + 6));
-    yield;
+    filas(soil, y, Math.min(H, y + 6));
+    yield (y / H) * 0.35; // (cuánto va, más o menos: para la barra de la carga)
   }
   if (!map.soil) map.soil = soil;
   // La rejilla del relieve es algo más gruesa que las casillas: un suavizado
@@ -248,8 +305,9 @@ function* paintTerrainSteps(map) {
   yield* boxBlurSteps(relief, W, H, 1);
   yield;
   // Sombreado: luz del noroeste; las laderas al sureste, más oscuras
-  for (let y = 1; y < H - 1; y++) {
-    if ((y & 15) === 0) yield;
+  // (cada fila va en su función: dentro de un generador, los bucles largos
+  // salen algo más lentos)
+  const sombrea = (y) => {
     for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
       if (terrain[i] === WATER) continue;
@@ -266,45 +324,81 @@ function* paintTerrainSteps(map) {
       const m = clamp(1 + (lit - 1) * 0.5, 0.66, 1.21);
       const reliefInk = atlas[soil[i]][((y & 255) << 8) | (x & 255)];
       const trees = soil[i] === SOIL.GRASS;
-      R[i] = R[i] * m + (m - 1) * 15 + reliefInk * (trees ? 1.24 : 1);
-      G[i] = G[i] * m + reliefInk * (trees ? .74 : 1);
-      B[i] = B[i] * m - (m - 1) * 26 + reliefInk * (trees ? .36 : .9);
+      const o = i * 4;
+      color[o] = color[o] * m + (m - 1) * 15 + reliefInk * (trees ? 1.24 : 1);
+      color[o + 1] = color[o + 1] * m + reliefInk * (trees ? .74 : 1);
+      color[o + 2] = color[o + 2] * m - (m - 1) * 26 + reliefInk * (trees ? .36 : .9);
     }
+  };
+  for (let y = 1; y < H - 1; y++) {
+    if ((y & 15) === 0) yield 0.4 + (y / H) * 0.1;
+    sombrea(y);
   }
 
-  // ---- Qué vecinos son de otro tipo (agua/tierra), para la orilla
-  //  bits: 1 O, 2 E, 4 N, 8 S, 16 NO, 32 NE, 64 SO, 128 SE
-  // Los ríos son agua en la partida, pero se dibujan sobre la tierra: no
-  // cuentan como mar para la costa ni para el color del mar
+  // ---- Mar: distancia a la costa (casillas, hasta `reach`), suavizada para
+  // que no salgan los rombos de contar por casillas. Los ríos son agua en la
+  // partida, pero se dibujan sobre la tierra: no cuentan como mar
   const river = map.river && map.river.some((v) => v) ? map.river : null;
-  const edge = new Uint8Array(size);
   const isW = new Uint8Array(size);
   for (let i = 0; i < size; i++) {
     if ((i & 0x3ffff) === 0x3ffff) yield;
     isW[i] = terrain[i] === WATER && !(river && river[i]) ? 1 : 0;
   }
   yield;
+  const reach = 60 * RES;
+  const sd = relief; // (el relieve ya está sombreado: se aprovecha su sitio)
+  // Dos barridos (de ida mirando a la izquierda y arriba, de vuelta a la
+  // derecha y abajo) dan la distancia exacta por casillas
+  const ida = (y) => {
+    for (let x = 0, i = y * W; x < W; x++, i++) {
+      let d = 0;
+      if (isW[i]) {
+        d = reach;
+        if (x > 0 && sd[i - 1] + 1 < d) d = sd[i - 1] + 1;
+        if (y > 0 && sd[i - W] + 1 < d) d = sd[i - W] + 1;
+      }
+      sd[i] = d;
+    }
+  };
+  const vuelta = (y) => {
+    for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) {
+      let d = sd[i];
+      if (x < W - 1 && sd[i + 1] + 1 < d) d = sd[i + 1] + 1;
+      if (y < H - 1 && sd[i + W] + 1 < d) d = sd[i + W] + 1;
+      sd[i] = d;
+    }
+  };
   for (let y = 0; y < H; y++) {
     if ((y & 31) === 31) yield;
-    const up = y > 0;
-    const down = y < H - 1;
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      const w = isW[i];
-      const left = x > 0;
-      const right = x < W - 1;
-      let m = 0;
-      if (left && isW[i - 1] !== w) m |= 1;
-      if (right && isW[i + 1] !== w) m |= 2;
-      if (up && isW[i - W] !== w) m |= 4;
-      if (down && isW[i + W] !== w) m |= 8;
-      if (up && left && isW[i - W - 1] !== w) m |= 16;
-      if (up && right && isW[i - W + 1] !== w) m |= 32;
-      if (down && left && isW[i + W - 1] !== w) m |= 64;
-      if (down && right && isW[i + W + 1] !== w) m |= 128;
-      edge[i] = m;
-    }
+    ida(y);
   }
+  for (let y = H - 1; y >= 0; y--) {
+    if ((y & 31) === 31) yield;
+    vuelta(y);
+  }
+  const sr = Math.max(2, 2 * RES);
+  yield;
+  yield* boxBlurSteps(sd, W, H, sr);
+  yield;
+  yield* boxBlurSteps(sd, W, H, sr);
+  yield;
+
+  // ---- Los píxeles. Con uno por casilla se escriben encima de los colores;
+  // con varios (mapas pequeños), en su propia imagen
+  const tile = new Uint32Array(color.buffer);
+  const pixels = S === 1 ? tile : new Uint32Array(size * S * S);
+  yield;
+  /** Vecinas (4) del otro tipo, agua o tierra: 1 O, 2 E, 4 N, 8 S. */
+  const orilla = (i, x, y) => {
+    const w = isW[i];
+    return (x > 0 && isW[i - 1] !== w ? 1 : 0) | (x < W - 1 && isW[i + 1] !== w ? 2 : 0) | (y > 0 && isW[i - W] !== w ? 4 : 0) | (y < H - 1 && isW[i + W] !== w ? 8 : 0);
+  };
+  /** Las 4 de las esquinas (solo con varios píxeles por casilla): 16 NO, 32 NE, 64 SO, 128 SE. */
+  const esquinas = (i, x, y) => {
+    const w = isW[i];
+    const [o, e, n, s] = [x > 0, x < W - 1, y > 0, y < H - 1];
+    return (n && o && isW[i - W - 1] !== w ? 16 : 0) | (n && e && isW[i - W + 1] !== w ? 32 : 0) | (s && o && isW[i + W - 1] !== w ? 64 : 0) | (s && e && isW[i + W + 1] !== w ? 128 : 0);
+  };
   /** Distancia (en casillas) desde (fx, fy) dentro de la casilla al borde con el otro tipo. */
   const edgeDist = (m, fx, fy) => {
     let d = 9;
@@ -318,134 +412,52 @@ function* paintTerrainSteps(map) {
     if (m & 128) d = Math.min(d, Math.hypot(1 - fx, 1 - fy));
     return d;
   };
-
-  // ---- Tierra a alta resolución
-  const LW = W * S;
-  const LH = H * S;
-  const land = makeCanvas(LW, LH);
-  const lctx = land.getContext('2d');
-  yield;
-  // Por franjas de BH filas, con un solo búfer que se reutiliza: se pintan y
-  // se vuelcan sobre la marcha (antes, una imagen entera del tamaño del mapa:
-  // decenas de megas y un volcado largo de una vez)
-  const BH = Math.min(64, LH);
-  const img = lctx.createImageData(LW, BH);
-  const px = new Uint32Array(img.data.buffer);
-  yield;
-  for (let py = 0; py < LH; py++) {
-    const by = py % BH; // fila dentro de la franja
-    if (by === 0 && py) px.fill(0);
-    else if ((py & 7) === 0) yield;
-    const ty = (py + 0.5) / S;
-    const cy = Math.floor(ty);
-    const fy = ty - cy;
-    for (let pxl = 0; pxl < LW; pxl++) {
-      const tx = (pxl + 0.5) / S;
-      const cx = Math.floor(tx);
-      const fx = tx - cx;
-      const i = cy * W + cx;
-      const o = by * LW + pxl;
-      const m = edge[i];
-      const rv = river ? river[i] : 0;
-      if (terrain[i] === WATER && !rv) continue; // el mar va en su propia capa
-      if (rv) {
-        // Río: azul algo más claro que el mar (los grandes, un poco más hondos),
-        // con la orilla un pelín más oscura y algo de grano
-        const bank = (riverEdge(i, W, H, river) ? 0.86 : 1) + (hash2(pxl, py, seed + 41) - 0.5) * 0.05;
-        const c = rv === 2 ? RIVER_BIG : RIVER;
-        px[o] = ((255 << 24) | ((clamp(c[2] * bank, 0, 255) | 0) << 16) | ((clamp(c[1] * bank, 0, 255) | 0) << 8) | (clamp(c[0] * bank, 0, 255) | 0)) >>> 0;
-        continue;
-      }
-      let r = R[i];
-      let g = G[i];
-      let b = B[i];
-      if (m & 15) {
-        // Orilla: la casilla pegada al mar, bastante más oscura (el contorno
-        // de la costa, sin llegar a una línea negra). Con varios píxeles por
-        // casilla, solo la franja que da al agua
-        if (S === 1 || edgeDist(m, fx, fy) < 0.5) {
-          r *= 0.56;
-          g *= 0.58;
-          b *= 0.6;
-        }
-      }
-      px[o] = ((255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
-    }
-    // Franja completa (o la última, más corta): a la imagen
-    if (by === BH - 1 || py === LH - 1) {
-      yield;
-      lctx.putImageData(img, 0, py - by, 0, 0, LW, by + 1);
-      yield;
-    }
-  }
-
-  // ---- Mar: fondo real (si el mapa lo trae) y distancia a la costa → color
-  const dist = new Uint8Array(size).fill(255);
-  const queue = new Int32Array(size);
-  const nb = new Int32Array(4);
-  let head = 0;
-  let tail = 0;
-  yield;
-  for (let i = 0; i < size; i++) {
-    if ((i & 0x3ffff) === 0x3ffff) yield;
-    if (!isW[i]) {
-      dist[i] = 0;
-      queue[tail++] = i;
-    }
-  }
-  const reach = 60 * RES;
-  yield;
-  while (head < tail) {
-    if ((head & 0x3fff) === 0x3fff) yield;
-    const t = queue[head++];
-    if (dist[t] >= reach) continue;
-    const c = map.neighbors(t, nb);
-    for (let k = 0; k < c; k++) {
-      const n = nb[k];
-      if (dist[n] === 255) {
-        dist[n] = dist[t] + 1;
-        queue[tail++] = n;
-      }
-    }
-  }
-  // Distancia suavizada (sin los rombos de la distancia por casillas)
-  const sd = new Float32Array(size);
-  yield;
-  for (let i = 0; i < size; i++) {
-    if ((i & 0x3ffff) === 0x3ffff) yield;
-    sd[i] = dist[i] === 255 ? reach : dist[i];
-  }
-  const sr = Math.max(2, 2 * RES);
-  yield;
-  yield* boxBlurSteps(sd, W, H, sr);
-  yield;
-  yield* boxBlurSteps(sd, W, H, sr);
-  yield;
-  const water = makeCanvas(W, H);
-  const wctx = water.getContext('2d');
-  yield;
-  const WB = Math.min(96, H);
-  const wimg = wctx.createImageData(W, WB);
-  yield;
-  const wd = wimg.data;
   const far = 26 * RES;
   const dep = map.depth;
-  for (let y = 0; y < H; y++) {
-    if ((y & 15) === 15) yield;
+  const mar = new Uint8ClampedArray(4);
+  const marPx = new Uint32Array(mar.buffer);
+  mar[3] = 255;
+  const pinta = (y) => {
     const gy = dep ? y / dep.step : 0;
     const y0 = dep ? Math.min(dep.h - 2, gy | 0) : 0;
     const ty = gy - y0;
-    const wy = y % WB; // fila dentro de la franja
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      const o = (wy * W + x) * 4;
-      wd[o + 3] = 255;
       if (!isW[i]) {
-        // debajo de la tierra no se ve (negro: el búfer viene de la franja anterior)
-        wd[o] = wd[o + 1] = wd[o + 2] = 0;
+        const rv = river ? river[i] : 0;
+        if (rv) {
+          // Río: azul algo más claro que el mar (los grandes, un poco más hondos),
+          // con la orilla un pelín más oscura y algo de grano
+          const c = rv === 2 ? RIVER_BIG : RIVER;
+          const orillaRio = riverEdge(i, W, H, river) ? 0.86 : 1;
+          for (let py = y * S; py < (y + 1) * S; py++) {
+            for (let px = x * S; px < (x + 1) * S; px++) {
+              const bank = orillaRio + (hash2(px, py, seed + 41) - 0.5) * 0.05;
+              pixels[py * W * S + px] = pixel(clamp(c[0] * bank, 0, 255) | 0, clamp(c[1] * bank, 0, 255) | 0, clamp(c[2] * bank, 0, 255) | 0);
+            }
+          }
+          continue;
+        }
+        const o = i * 4;
+        const r = color[o];
+        const g = color[o + 1];
+        const b = color[o + 2];
+        const m = orilla(i, x, y);
+        // Orilla: la casilla pegada al mar, bastante más oscura (el contorno
+        // de la costa, sin llegar a una línea negra). Con varios píxeles por
+        // casilla, solo la franja que da al agua
+        const claro = pixel(r, g, b);
+        if (S === 1) {
+          pixels[i] = m ? pixel((r * 0.56) | 0, (g * 0.58) | 0, (b * 0.6) | 0) : claro;
+          continue;
+        }
+        const oscuro = pixel((r * 0.56) | 0, (g * 0.58) | 0, (b * 0.6) | 0);
+        const todas = m ? m | esquinas(i, x, y) : 0;
+        for (let a = 0; a < S; a++) for (let k = 0; k < S; k++) pixels[(y * S + a) * W * S + x * S + k] = m && edgeDist(todas, (x * S + k + 0.5) / S - x, (y * S + a + 0.5) / S - y) < 0.5 ? oscuro : claro;
         continue;
       }
-      // Junto a la costa, siempre una franja clara; mar adentro manda el fondo
+      // Mar: el fondo real (si el mapa lo trae); junto a la costa, siempre una
+      // franja clara; mar adentro manda el fondo
       const near = 1 - smooth(0, far, sd[i]);
       let deep; // 0 plataforma … 1 fosa
       if (dep) {
@@ -479,35 +491,23 @@ function* paintTerrainSteps(map) {
       r += wave * .6;
       g += 49 * shelf * shelf + wave;
       b += 26 * shelf * shelf + wave;
-      if (edge[i] & 15) {
+      if (orilla(i, x, y)) {
         r += 66;
         g += 39;
         b += 31;
       }
-      wd[o] = r;
-      wd[o + 1] = g;
-      wd[o + 2] = b;
+      mar[0] = r;
+      mar[1] = g;
+      mar[2] = b;
+      if (S === 1) pixels[i] = marPx[0];
+      else for (let a = 0; a < S; a++) pixels.fill(marPx[0], (y * S + a) * W * S + x * S, (y * S + a) * W * S + (x + 1) * S);
     }
-    if (wy === WB - 1 || y === H - 1) {
-      yield;
-      wctx.putImageData(wimg, 0, y - wy, 0, 0, W, wy + 1);
-      yield;
-    }
+  };
+  for (let y = 0; y < H; y++) {
+    if ((y & 7) === 7) yield 0.7 + (y / H) * 0.3;
+    pinta(y);
   }
-  // Mar y tierra en una sola imagen opaca: en cada fotograma se dibuja una
-  // vez (y solo la parte visible), en lugar de dos capas con transparencia
-  const base = makeCanvas(W * S, H * S);
-  const bctx = base.getContext('2d');
-  bctx.imageSmoothingEnabled = false;
-  yield;
-  // (por franjas: lo mismo que de una vez, sin escalado suave y con S entero)
-  for (let y = 0; y < H; y += 128) {
-    const h = Math.min(128, H - y);
-    bctx.drawImage(water, 0, y, W, h, 0, y * S, W * S, h * S);
-    bctx.drawImage(land, 0, y * S, W * S, h * S, 0, y * S, W * S, h * S);
-    yield;
-  }
-  return { base, scale: S };
+  return { pixels, scale: S };
 }
 
 /**

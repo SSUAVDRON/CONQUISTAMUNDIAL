@@ -42,9 +42,64 @@ const MINI_WIDTH = 336;
  */
 const ART_MODULES = ['arte-emblemas', 'arte-estandartes', 'arte-progreso', 'arte-rangos', 'banderas', 'banderas-extra'];
 
+/** El módulo de entrada del trabajador en segundo plano (va en su propio archivo, con lo que usa). */
+const WORKER = 'taller-fondo';
+
 const IMPORT_RE = /^import\s*\{([^}]*)\}\s*from\s*'\.\/([\w-]+)\.js';?[ \t]*$/gm;
 // (también generadores: `export function* nombre`)
 const EXPORT_RE = /^export\s+(async\s+function\*?|function\*?|class|const|let)\s+([A-Za-z_$][\w$]*)/gm;
+
+/** Un módulo sin sus import/export: { code, exported, imports }. */
+function unwrap(file, source) {
+  const exported = [];
+  const imports = [];
+  const code = source
+    .replace(IMPORT_RE, (_, names, mod) => {
+      imports.push(mod);
+      const list = names
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => s.replace(/\s+as\s+/, ': '));
+      return `const { ${list.join(', ')} } = __require('${mod}');`;
+    })
+    .replace(EXPORT_RE, (_, kw, id) => {
+      exported.push(id);
+      return `${kw} ${id}`;
+    });
+  if (/^\s*(import|export)\b/m.test(code)) {
+    throw new Error(`${file}: sintaxis de import/export no soportada por el empaquetador`);
+  }
+  return { code, exported, imports };
+}
+
+/**
+ * El trabajador en segundo plano (src/taller-fondo.js) con los módulos que usa
+ * y nada más. Los datos de los mapas no van dentro: le llegan con cada encargo.
+ */
+async function bundleWorker() {
+  const vacios = { 'mapas-reales': 'export const REAL_MAP_DATA = {};', rios: 'export const RIVERS = {};' };
+  const parts = new Map();
+  const anade = async (name) => {
+    if (parts.has(name)) return;
+    parts.set(name, ''); // (los módulos pueden pedirse unos a otros)
+    const { code, exported, imports } = unwrap(`${name}.js`, vacios[name] || compactJs(await readFile(join(SRC, `${name}.js`), 'utf8')));
+    for (const mod of imports) await anade(mod);
+    parts.set(name, `__f['${name}'] = function () {\n${code}\nreturn { ${exported.join(', ')} };\n};`);
+  };
+  await anade(WORKER);
+  const js = `(function () {
+'use strict';
+const __f = {};
+const __cache = {};
+function __require(name) { return name in __cache ? __cache[name] : (__cache[name] = __f[name]()); }
+${[...parts.values()].join('\n')}
+__require('${WORKER}');
+})();
+`;
+  new Function(js); // (que sea JavaScript válido)
+  return { js, file: `taller-${createHash('sha256').update(js).digest('hex').slice(0, 12)}.js` };
+}
 
 /**
  * Los módulos de src/ en un solo script. Con `externalMaps`, en mapas-reales.js
@@ -54,7 +109,7 @@ const EXPORT_RE = /^export\s+(async\s+function\*?|function\*?|class|const|let)\s
  * mapa, para descargarlo solo cuando haga falta (ver src/mapas-carga.js).
  */
 async function bundleModules({ externalMaps = false, externalArt = false } = {}) {
-  const files = (await readdir(SRC)).filter((f) => f.endsWith('.js')).sort();
+  const files = (await readdir(SRC)).filter((f) => f.endsWith('.js') && f !== `${WORKER}.js`).sort();
   const parts = [];
   const artParts = [];
   const artNames = [];
@@ -71,7 +126,8 @@ async function bundleModules({ externalMaps = false, externalArt = false } = {})
       maps = {};
       for (const [id, d] of Object.entries(all)) {
         const { rle, relief, depth, ...rest } = d;
-        const heavy = JSON.stringify({ rle, relief, depth, rivers: RIVERS[id] || [] });
+        // (con lo ligero también: el trabajador que lo baja al abrirse la página no tiene otra cosa)
+        const heavy = JSON.stringify({ ...rest, rle, relief, depth, rivers: RIVERS[id] || [] });
         const hash = createHash('sha256').update(heavy).digest('hex').slice(0, 12);
         const mini = miniPng(id, d, MINI_WIDTH);
         const miniHash = createHash('sha256').update(mini).digest('hex').slice(0, 12);
@@ -85,22 +141,8 @@ async function bundleModules({ externalMaps = false, externalArt = false } = {})
     }
     // Los ríos de cada mapa van en su archivo (arriba)
     if (externalMaps && name === 'rios') code = 'export const RIVERS = {};\n';
-    const exported = [];
-    code = code.replace(IMPORT_RE, (_, names, mod) => {
-      const list = names
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((s) => s.replace(/\s+as\s+/, ': '));
-      return `const { ${list.join(', ')} } = __require('${mod}');`;
-    });
-    code = code.replace(EXPORT_RE, (_, kw, id) => {
-      exported.push(id);
-      return `${kw} ${id}`;
-    });
-    if (/^\s*(import|export)\b/m.test(code)) {
-      throw new Error(`${file}: sintaxis de import/export no soportada por el empaquetador`);
-    }
+    let exported;
+    ({ code, exported } = unwrap(file, code));
     if (externalArt && ART_MODULES.includes(name)) artNames.push(name);
     if (externalArt && ART_MODULES.includes(name)) artParts.push(`__arte['${name}'] = function (__require) {\n${code}\nreturn { ${exported.join(', ')} };\n};`);
     else parts.push(`__define('${name}', function () {\n${code}\nreturn { ${exported.join(', ')} };\n});`);
@@ -188,6 +230,34 @@ function buildStamp() {
   return `${commit} ${fecha} UTC`;
 }
 
+/**
+ * Va al principio de la web: el mapa del mundo (el de la partida rápida) se
+ * baja y se calcula en segundo plano desde el primer momento, mientras llega
+ * el resto del juego. Lo que vaya saliendo se guarda en `cola` hasta que
+ * src/taller.js lo recoja. Aparte del juego y sin nada suyo: si aquí falla
+ * algo, el juego lo hace como siempre.
+ */
+const adelanto = (worker, map) => `<script>(function () {
+  try {
+    if (!window.Worker || !window.MessageChannel || !window.fetch) return;
+    var a = { mapa: 'mundo', obreros: [], cola: [], mal: false };
+    var url = ${JSON.stringify(map)};
+    var pide = function (pedido, puertos) {
+      var n = a.obreros.length, w = new Worker(${JSON.stringify(worker)});
+      w.onmessage = function (e) { a.cola.push([n, e.data]); };
+      w.onerror = function (e) { a.mal = true; e.preventDefault(); };
+      w.postMessage(pedido, puertos);
+      a.obreros.push(w);
+    };
+    if (navigator.hardwareConcurrency >= 4) {
+      var c = new MessageChannel();
+      pide({ real: 'mundo', parte: 'mapa', url: new URL(url, location.href).href, pasa: c.port1 }, [c.port1]);
+      pide({ real: 'mundo', parte: 'dibujo', espera: c.port2 }, [c.port2]);
+    } else pide({ real: 'mundo', url: new URL(url, location.href).href }, []);
+    window.__TRINCHERA_ADELANTO = a;
+  } catch (e) { /* lo hará el juego */ }
+})();</script>`;
+
 /** Evita que el código cierre la etiqueta <script> antes de tiempo. */
 const safeForScript = (js) => js.replace(/<\/script/gi, '<\\/script');
 
@@ -198,6 +268,7 @@ async function main() {
   const js = safeForScript((await bundleModules()).js);
   const web = await bundleModules({ externalMaps: true, externalArt: true });
   const artFile = web.artFile;
+  const worker = await bundleWorker();
   const mapFiles = Object.fromEntries(Object.entries(web.maps).map(([id, m]) => [id, m.file]));
 
   const title = /<title>([\s\S]*?)<\/title>/.exec(html)[1].trim();
@@ -247,7 +318,7 @@ async function main() {
   const artBody = (url) => body.replace('src="img/edificios.webp"', `src="${url}"`);
   const head = `${standalone}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
-  const content = `${artBody('data:image/webp;base64,' + atlas.bytes.toString('base64'))}\n${stamp}\n<script>\n${js}\n</script>`;
+  const content = `${artBody('data:image/webp;base64,' + atlas.bytes.toString('base64'))}\n${stamp}\n<script type="text/plain" id="codigo-taller">\n${safeForScript(worker.js)}\n</script>\n<script>\n${js}\n</script>`;
   const fragment = `${head}\n${bodyScript}${content}\n`;
   const page = (headHtml, bodyHtml) => `<!doctype html>
 <html lang="es">
@@ -262,10 +333,11 @@ ${bodyHtml}
 </html>
 `;
   const full = page(head, content);
-  // La web: cada mapa aparte; el del mundo (portada y partida rápida) se pide
-  // en cuanto empieza a cargar, en paralelo con el resto
-  const webHead = `${hosted}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="preload" href="${mapFiles.mundo}" as="fetch" crossorigin="anonymous">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
-  const webContent = `${artBody(atlas.file)}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
+  // La web: cada mapa aparte; el del mundo (portada y partida rápida) lo baja
+  // el trabajador en cuanto empieza a cargar la página, en paralelo con el
+  // resto (cuando el juego lo pide para la portada, ya está en la caché)
+  const webHead = `<meta charset="utf-8">\n${adelanto(worker.file, mapFiles.mundo)}\n${hosted}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
+  const webContent = `${artBody(atlas.file)}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};window.__TRINCHERA_TALLER = ${JSON.stringify(worker.file)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
   const webPage = page(webHead, webContent);
 
   await mkdir(DIST, { recursive: true });
@@ -276,6 +348,7 @@ ${bodyHtml}
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
   for (const { file, bytes } of scenes.values()) await writeFile(join(DIST, 'web', file), bytes);
   if (artFile) await writeFile(join(DIST, 'web', artFile), web.art);
+  await writeFile(join(DIST, 'web', worker.file), worker.js);
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
   // (fase 6) Web instalable: el manifiesto (nombre, colores e iconos) y el
   // trabajador de servicio (herramientas/sw.js, con esta compilación y lo que
@@ -296,7 +369,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, mapFiles.mediterraneo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file, atlas.file];
+  const precache = ['./', mapFiles.mundo, mapFiles.mediterraneo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), worker.file, scenes.get('fortaleza').file, atlas.file];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);
@@ -310,7 +383,7 @@ ${bodyHtml}
   }
   const kb = (s) => `${Math.round((typeof s === 'number' ? s : Buffer.byteLength(s)) / 1024)} KB`;
   const n = Object.keys(web.maps).length;
-  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)}${artFile ? ` + arte ${kb(web.art)}` : ''} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
+  console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)}${artFile ? ` + arte ${kb(web.art)}` : ''} + taller ${kb(worker.js)} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
 }
 
 main().catch((err) => {

@@ -1,6 +1,6 @@
 // Simulación de la partida. No toca el DOM: se puede ejecutar en Node (tests) o
 // en el navegador. Es determinista: misma semilla + mismas acciones = misma partida.
-import { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TICK_MS, cleanRules, unlockLevel } from './config.js';
+import { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TERRAIN, TICK_MS, cleanRules, unlockLevel } from './config.js';
 import { EMOJI_CHARS } from './emojis.js';
 import { fmtTroops, formatNumber } from './format.js';
 import { BATCH_MAX, batchCount, batchable, planBatch } from './lote.js';
@@ -21,6 +21,9 @@ import { bankShare, bigEmpireBonus, capitalPerks, capitalPrice, MECH, neutralTim
 /** Desplazamientos de la zona inicial: el disco de radio 4 del documento (02.2: 52 casillas calibradas), × GRID con más resolución. */
 // La zona inicial: el disco del documento, con la misma superficie a cualquier resolución
 const START_OFFSETS = startOffsets(MECH.startingRadius * GRID);
+// Las mismas, del borde al centro: si una zona no cabe, casi siempre falla por el borde
+const START_RIM = [...START_OFFSETS].sort((a, b) => b[0] * b[0] + b[1] * b[1] - a[0] * a[0] - a[1] * a[1]);
+const START_REACH = Math.max(...START_OFFSETS.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
 
 // Buffers de vecinos, uno por función para evitar reentradas
 const NB_SET = new Int32Array(4);
@@ -328,9 +331,28 @@ export class Game {
     for (const [id, c] of colors) this.players[id].color = c;
   }
 
-  /** Casillas de la zona inicial (52) que caben en `t`: tierra libre de la misma masa. */
+  /**
+   * ¿Cabe entera la zona inicial en `t`? Todas sus casillas son tierra libre
+   * de la misma masa (es un disco: si están todas, están unidas). Al empezar
+   * se pregunta cientos de miles de veces: sale en cuanto una no vale.
+   */
   startFits(t) {
-    return this._startZone(t).length;
+    const map = this.map;
+    const W = map.width;
+    const x = t % W;
+    const y = (t / W) | 0;
+    if (x < START_REACH || y < START_REACH || x + START_REACH >= W || y + START_REACH >= map.height) {
+      for (const [dx, dy] of START_OFFSETS) if (!map.inBounds(x + dx, y + dy)) return false;
+    }
+    const rim = (this._zoneRim ??= Int32Array.from(START_RIM, ([dx, dy]) => dy * W + dx));
+    const { owner } = this;
+    const { landBody, terrain } = map;
+    const body = landBody[t];
+    for (let k = 0; k < rim.length; k++) {
+      const i = t + rim[k];
+      if (terrain[i] === TERRAIN.WATER || owner[i] !== 0 || landBody[i] !== body) return false;
+    }
+    return true;
   }
 
   /**
@@ -343,25 +365,27 @@ export class Game {
     const cx = map.x(t);
     const cy = map.y(t);
     const body = map.landBody[t];
-    const cand = (this._zoneSet ??= new Set());
-    cand.clear();
+    // (marcada con `libre`: entra en la zona si se llega a ella; con `dentro`, ya está)
+    const libre = this._nextStamp();
+    const dentro = this._nextStamp();
+    const seen = this._stampArr;
     for (const [dx, dy] of START_OFFSETS) {
       const x = cx + dx;
       const y = cy + dy;
       if (!map.inBounds(x, y)) continue;
       const i = map.index(x, y);
       const o = this.owner[i];
-      if (map.isLand(i) && (o === 0 || (self && o === self)) && map.landBody[i] === body) cand.add(i);
+      if (map.isLand(i) && (o === 0 || (self && o === self)) && map.landBody[i] === body) seen[i] = libre;
     }
-    if (!cand.has(t)) return [];
+    if (seen[t] !== libre) return [];
     const out = [t];
-    cand.delete(t);
+    seen[t] = dentro;
     const nb = (this._zoneNb ??= new Int32Array(4));
     for (let q = 0; q < out.length; q++) {
       const c = map.neighbors(out[q], nb);
       for (let k = 0; k < c; k++) {
-        if (!cand.has(nb[k])) continue;
-        cand.delete(nb[k]);
+        if (seen[nb[k]] !== libre) continue;
+        seen[nb[k]] = dentro;
         out.push(nb[k]);
       }
     }
@@ -395,7 +419,7 @@ export class Game {
         if (!map.inBounds(x, y)) continue;
         const t = map.index(x, y);
         if (!map.isLand(t) || this.owner[t] !== 0 || map.landBodySizes[map.landBody[t]] < minBody) continue;
-        if (this.startFits(t) < full) continue;
+        if (!this.startFits(t)) continue;
         // Terreno medio de la zona (llanura 0; montaña ~1)
         let cost = 0;
         for (const [ox, oy] of START_OFFSETS) cost += MECH.terrain[this.soil[map.index(x + ox, y + oy)] || 1].tileCost;
@@ -437,7 +461,6 @@ export class Game {
     for (const p of this.players) if (p && p.spawned) spawns.push(p.spawnTile, p.weak ? 1 : 0);
     let minDist = Math.sqrt(map.landCount / Math.max(1, this.players.length - 1)) * 0.9;
     const rows = map.rowWeight || null;
-    const full = START_OFFSETS.length;
     for (let attempt = 0; attempt < 3000; attempt++) {
       if (attempt % 250 === 249) minDist *= 0.8;
       const t = map.landTiles[this.rng.int(0, map.landTiles.length - 1)];
@@ -446,7 +469,7 @@ export class Game {
       const tx = map.x(t);
       const ty = map.y(t);
       if (rows && this.rng.float() > rows[ty]) continue;
-      if (attempt < 1500 && this.startFits(t) < full) continue;
+      if (attempt < 1500 && !this.startFits(t)) continue;
       const nationDist = colony ? Math.min(minDist, 8 * RES) : minDist;
       let ok = true;
       for (let k = 0; k < spawns.length; k += 2) {

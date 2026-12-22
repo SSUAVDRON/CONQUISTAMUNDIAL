@@ -7,7 +7,7 @@
 // latitud y ruido con semilla). Las latitudes, que salen de funciones
 // trigonométricas, se redondean para que den lo mismo en cualquier navegador.
 import { RES, TERRAIN } from './config.js';
-import { hash2, valueNoise } from './noise.js';
+import { hash2 } from './noise.js';
 
 const { WATER } = TERRAIN;
 
@@ -67,88 +67,148 @@ export const DRY_M = 650;
 export const COLD_M = 1100;
 
 /**
- * Recorre la tierra del mapa y devuelve la clase de suelo de cada casilla
- * (Uint8Array, ver SOIL). La clase sale de la altura real de la casilla (el
- * relieve del mapa, interpolado) más lo que suman el clima (la franja de
- * desiertos y el frío de los polos) y un grano fino: las cordilleras se ven
- * donde están, sin manchas de ruido. Si se pasa `sink(i, cls, e, v, dry,
- * cold, chill, speck)`, lo llama por cada casilla de tierra con su clase, su
- * altura y su «altura de color» (m), la aridez, el frío de su latitud, el que cuenta en su altura y
- * el grano, para que el pintado no los recalcule.
+ * valueNoise fila a fila (mismos números): lo que solo depende de la columna se
+ * calcula una vez, y los valores de las esquinas de las celdas, una vez por
+ * fila de celdas. `fila(y)` y luego `en(x)`.
  */
-export function scanSoil(map, sink = null) {
-  const cls = new Uint8Array(map.size);
-  scanSoilRows(map, cls, sink, 0, map.height);
-  return cls;
+class RuidoPorFilas {
+  constructor(W, cell, seed) {
+    this.cell = cell;
+    this.seed = seed;
+    this.x0 = new Int32Array(W);
+    this.sx = new Float64Array(W);
+    for (let x = 0; x < W; x++) {
+      const fx = x / cell;
+      const x0 = Math.floor(fx);
+      const tx = fx - x0;
+      this.x0[x] = x0;
+      this.sx[x] = tx * tx * (3 - 2 * tx);
+    }
+    const n = this.x0[W - 1] + 2;
+    this.y0 = -9;
+    this.sy = 0;
+    this.arriba = new Float64Array(n);
+    this.abajo = new Float64Array(n);
+  }
+
+  fila(y) {
+    const fy = y / this.cell;
+    const y0 = Math.floor(fy);
+    const ty = fy - y0;
+    this.sy = ty * ty * (3 - 2 * ty);
+    if (y0 === this.y0) return;
+    const { arriba, abajo, seed } = this;
+    if (y0 === this.y0 + 1) {
+      this.arriba = abajo;
+      this.abajo = arriba;
+    } else for (let k = 0; k < arriba.length; k++) arriba[k] = hash2(k, y0, seed);
+    const nueva = this.abajo;
+    for (let k = 0; k < nueva.length; k++) nueva[k] = hash2(k, y0 + 1, seed);
+    this.y0 = y0;
+  }
+
+  en(x) {
+    const k = this.x0[x];
+    const sx = this.sx[x];
+    const { sy } = this;
+    const a = this.arriba[k];
+    const b = this.arriba[k + 1];
+    const c = this.abajo[k];
+    const d = this.abajo[k + 1];
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
 }
 
 /**
- * Las filas [yA, yB) de scanSoil, sobre `cls`. Cada fila sale solo de su
- * posición (no de las demás), así que hacerlo por tandas da lo mismo que de
- * una vez: el pintado del menú lo usa para no bloquear el hilo.
+ * Recorre la tierra del mapa y dice la clase de suelo de cada casilla (ver
+ * SOIL). La clase sale de la altura real de la casilla (el relieve del mapa,
+ * interpolado) más lo que suman el clima (la franja de desiertos y el frío de
+ * los polos) y un grano fino: las cordilleras se ven donde están, sin manchas
+ * de ruido. Si se pasa `sink(i, cls, e, v, dry, cold, chill, speck)`, lo llama
+ * por cada casilla de tierra con su clase, su altura y su «altura de color»
+ * (m), la aridez, el frío de su latitud, el que cuenta en su altura y el
+ * grano, para que el pintado no los recalcule.
+ *
+ * Devuelve `filas(cls, yA, yB)`, que rellena las filas [yA, yB) de `cls`. Cada
+ * fila sale solo de su posición (no de las demás), así que hacerlo por tandas
+ * da lo mismo que de una vez.
  */
-export function scanSoilRows(map, cls, sink, yA, yB) {
+export function soilScanner(map, sink = null) {
   const { width: W, terrain } = map;
   const seed = terrainSeed(map);
   const latOf = latitudes(map);
   const rel = map.relief;
-  for (let y = yA; y < yB; y++) {
-    const lat = latOf ? Math.abs(latOf[y]) : -1;
-    const sub = lat >= 0 ? dryBand(lat) : 0;
-    const cold = lat >= 0 ? coldBand(lat) : 0;
-    const fy = rel ? y / rel.step : 0;
-    const y0 = rel ? Math.min(rel.h - 2, fy | 0) : 0;
-    const ty = fy - y0;
-    for (let x = 0; x < W; x++) {
-      const i = y * W + x;
-      const t = terrain[i];
-      if (t === WATER) continue;
-      let e;
-      let span = 0; // desnivel entre las muestras de alrededor: lo abrupto del terreno
-      if (rel) {
-        const fx = x / rel.step;
-        const x0 = Math.min(rel.w - 2, fx | 0);
-        const tx = fx - x0;
-        const k = y0 * rel.w + x0;
-        const d = rel.data;
-        const a = d[k];
-        const b = d[k + 1];
-        const c = d[k + rel.w];
-        const dd = d[k + rel.w + 1];
-        e = a + (b - a) * tx + (c - a) * ty + (a - b - c + dd) * tx * ty;
-        span = Math.max(a, b, c, dd) - Math.min(a, b, c, dd);
-      } else e = FALLBACK_M[t];
-      // Crestas: en las tierras altas y, sobre todo, donde el terreno es abrupto
-      const rough = Math.max(smooth(500, 2800, e) * 0.6, smooth(80, 650, span));
-      let ridge = 0;
-      if (rough > 0) {
-        const r1 = 1 - Math.abs(valueNoise(x, y, 2.4 * RES, seed + 21) * 2 - 1);
-        const r2 = 1 - Math.abs(valueNoise(x, y, 1 * RES, seed + 22) * 2 - 1);
-        ridge = (r1 * 0.65 + r2 * 0.35) * rough;
+  const cresta1 = new RuidoPorFilas(W, 2.4 * RES, seed + 21);
+  const cresta2 = new RuidoPorFilas(W, 1 * RES, seed + 22);
+  const humedad1 = new RuidoPorFilas(W, 30 * RES, seed);
+  const humedad2 = new RuidoPorFilas(W, 6 * RES, seed + 3);
+  const manchas = new RuidoPorFilas(W, 1.5 * RES, seed + 5);
+  const cuencas = new RuidoPorFilas(W, 4 * RES, seed + 7);
+  const ruidos = [cresta1, cresta2, humedad1, humedad2, manchas, cuencas];
+  return (cls, yA, yB) => {
+    for (let y = yA; y < yB; y++) {
+      for (const r of ruidos) r.fila(y);
+      const lat = latOf ? Math.abs(latOf[y]) : -1;
+      const sub = lat >= 0 ? dryBand(lat) : 0;
+      const cold = lat >= 0 ? coldBand(lat) : 0;
+      const fy = rel ? y / rel.step : 0;
+      const y0 = rel ? Math.min(rel.h - 2, fy | 0) : 0;
+      const ty = fy - y0;
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        const t = terrain[i];
+        if (t === WATER) continue;
+        let e;
+        let span = 0; // desnivel entre las muestras de alrededor: lo abrupto del terreno
+        if (rel) {
+          const fx = x / rel.step;
+          const x0 = Math.min(rel.w - 2, fx | 0);
+          const tx = fx - x0;
+          const k = y0 * rel.w + x0;
+          const d = rel.data;
+          const a = d[k];
+          const b = d[k + 1];
+          const c = d[k + rel.w];
+          const dd = d[k + rel.w + 1];
+          e = a + (b - a) * tx + (c - a) * ty + (a - b - c + dd) * tx * ty;
+          span = Math.max(a, b, c, dd) - Math.min(a, b, c, dd);
+        } else e = FALLBACK_M[t];
+        // Crestas: en las tierras altas y, sobre todo, donde el terreno es abrupto
+        const rough = Math.max(smooth(500, 2800, e) * 0.6, smooth(80, 650, span));
+        let ridge = 0;
+        if (rough > 0) {
+          const r1 = 1 - Math.abs(cresta1.en(x) * 2 - 1);
+          const r2 = 1 - Math.abs(cresta2.en(x) * 2 - 1);
+          ridge = (r1 * 0.65 + r2 * 0.35) * rough;
+        }
+        // Aridez: en la franja de desiertos (o según la humedad en los mapas
+        // aleatorios) las tierras bajas tiran a arena. La humedad varía a lo
+        // grande y a lo mediano: el borde del desierto no es una mancha lisa
+        const moist = humedad1.en(x) * 0.72 + humedad2.en(x) * 0.28;
+        const dry = lat >= 0 ? clamp(sub * (1.3 - moist * 0.8), 0, 1) : smooth(0.34, 0.16, moist);
+        const speck = hash2(x, y, seed + 17);
+        const patch = manchas.en(x);
+        // (el frío solo «sube» lo que ya tiene altura: la tundra llana sigue
+        // siendo hierba, pero las montañas y los hielos del norte son roca y nieve)
+        const chill = chillAt(cold, e);
+        const v = e + ridge * 300 + dry * DRY_M + chill * COLD_M + (patch - 0.5) * 110 + (speck - 0.5) * 70;
+        // Arenales: en lo más bajo de los desiertos (las cuencas), no en manchas al azar
+        const sandy = dry > 0.4 && e + (cuencas.en(x) - 0.5) * 260 + (speck - 0.5) * 90 < 330;
+        const c = soilClass(v, sandy);
+        cls[i] = c;
+        if (sink) sink(i, c, e, v, dry, cold, chill, speck);
       }
-      // Aridez: en la franja de desiertos (o según la humedad en los mapas
-      // aleatorios) las tierras bajas tiran a arena. La humedad varía a lo
-      // grande y a lo mediano: el borde del desierto no es una mancha lisa
-      const moist = valueNoise(x, y, 30 * RES, seed) * 0.72 + valueNoise(x, y, 6 * RES, seed + 3) * 0.28;
-      const dry = lat >= 0 ? clamp(sub * (1.3 - moist * 0.8), 0, 1) : smooth(0.34, 0.16, moist);
-      const speck = hash2(x, y, seed + 17);
-      const patch = valueNoise(x, y, 1.5 * RES, seed + 5);
-      // (el frío solo «sube» lo que ya tiene altura: la tundra llana sigue
-      // siendo hierba, pero las montañas y los hielos del norte son roca y nieve)
-      const chill = chillAt(cold, e);
-      const v = e + ridge * 300 + dry * DRY_M + chill * COLD_M + (patch - 0.5) * 110 + (speck - 0.5) * 70;
-      // Arenales: en lo más bajo de los desiertos (las cuencas), no en manchas al azar
-      const sandy = dry > 0.4 && e + (valueNoise(x, y, 4 * RES, seed + 7) - 0.5) * 260 + (speck - 0.5) * 90 < 330;
-      const c = soilClass(v, sandy);
-      cls[i] = c;
-      if (sink) sink(i, c, e, v, dry, cold, chill, speck);
     }
-  }
+  };
 }
 
 /** Clase de suelo de cada casilla (se calcula una vez por mapa). */
 export function soilOf(map) {
-  if (!map.soil) map.soil = scanSoil(map);
+  if (!map.soil) {
+    const cls = new Uint8Array(map.size);
+    soilScanner(map)(cls, 0, map.height);
+    map.soil = cls;
+  }
   return map.soil;
 }
 

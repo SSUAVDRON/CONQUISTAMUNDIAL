@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 1.1 y 1.2: entrar a jugar en segundos (22-dic-2026).**
+No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`): con la misma
+semilla salen las mismas posiciones, el mismo suelo y los mismos píxeles que
+antes (`tests/colocar.test.js` y `tests/mapa-huellas.test.js` guardan las
+huellas del código anterior).
+
+- **Colocar las naciones** (`startFits` y `_startZone`, `src/game.js`): de 2,1 s
+  a 0,3 s en un PC. Se deja de mirar un sitio en cuanto una casilla no vale, y
+  las marcas son sellos en una tabla en vez de conjuntos.
+- **El mapa se calcula y se pinta en segundo plano** (`src/taller.js` lo encarga,
+  `src/taller-fondo.js` lo hace en un trabajador). Los mapas reales se reparten
+  entre dos trabajadores a la vez (uno si hay menos de 4 núcleos): uno calcula
+  masas, costas y países y el otro pinta. En la web, el mapa del mundo empieza a
+  bajarse y prepararse **nada más abrirse la página**, sin esperar al juego
+  (`adelanto`, en `herramientas/empaquetar.js`). Las naciones se crean mientras
+  se acaba el dibujo (`createGame` y `mountGame`, `src/main.js`).
+- **Si el navegador no puede** (sin trabajadores, archivo que no llega, uno que
+  se calla más de 8 s), lo hace la página a ratos, como antes.
+- **Los mismos cálculos, más rápidos**: masas y sombreado en dos pasadas sin
+  cola (`src/map.js`), el suelo fila a fila (`soilScanner`, `src/suelo.js`) y el
+  desenfoque del relieve (`src/terreno.js`).
+
+Medido con `node herramientas/carga.cjs --movil` (procesador 4 veces más
+lento, también para los trabajadores) y el juego servido en local: tras pulsar
+«Jugar», de **27,8 s a 2,6 s**. Pruebas nuevas: `colocar`, `mapa-huellas` y
+`taller`.
+
 **Plan de lanzamiento, 4.1: base de idiomas (22-dic-2026).** Todos siguen
 viendo el juego en español; esto es la base para el inglés.
 
@@ -1661,7 +1688,8 @@ Solo interfaz y sonido: las reglas (`doc-2.11`) y la simulación no cambian.
   mapa y 1437 ms del terreno, de una vez). Ahora el mismo trabajo se hace
   **a trozos de 0,1 s como mucho**, solo cuando llevas 0,6 s sin tocar nada y
   la pestaña está a la vista (`prepareRealMap` en `src/map.js`,
-  `prepareTerrain` en `src/terreno.js`, `scanSoilRows` en `src/suelo.js`).
+  `prepareTerrain` en `src/terreno.js`, `soilScanner` en `src/suelo.js`; desde
+  el 22-dic-2026 lo hace un trabajador en segundo plano, y esto es el respaldo).
   Empezar una partida a medias no falla: se acaba de golpe lo que falte.
   El resultado es **idéntico byte a byte** al de antes (comprobado en los 12
   mapas reales, el suelo y los píxeles del terreno), así que las partidas en
@@ -3015,7 +3043,7 @@ comprimido), un `mapas-<id>-<huella>.json` por mapa (terreno, relieve, fondo
 del mar y ríos; el del mundo, ~620 KB comprimido) y una miniatura
 `mini-<id>-<huella>.png` por mapa para el menú (pintada como en el juego por
 `herramientas/miniaturas.js`, con el color a 5 bits). Se baja solo el mapa que
-se juega: el del mundo nada más arrancar y los demás al elegirlos o al
+se juega: el del mundo nada más abrirse la página y los demás al elegirlos o al
 empezar una partida en ellos (`src/mapas-carga.js`). Los mapas casi nunca
 cambian y llevan la huella en el nombre: el navegador los guarda para siempre.
 Si la descarga de un mapa falla, se reintenta sola.
@@ -3097,7 +3125,7 @@ bash herramientas/hostinger.sh produccion   # → carpeta web/ (la raíz): lo mi
   `api/`, a `web/api/`), hace un commit y sube. Después, **purga la caché de
   la CDN** en hPanel.
 - El `.htaccess` de la raíz sirve `web/index.html` en `/` (la dirección no
-  cambia) y los `mapas-*.json`, `mini-*.png` y `arte-*.js` que pide desde `web/`. La API
+  cambia) y los `mapas-*.json`, `mini-*.png`, `arte-*.js` y `taller-*.js` que pide desde `web/`. La API
   de producción (`/api/…`) es **`web/api/`**, la copia que se validó en
   prueba, con la base de datos de la raíz; la carpeta `api/` de la raíz es la
   de desarrollo (cambia con cada subida a `main`) y solo responde si en
@@ -3696,6 +3724,9 @@ CONQUISTAMUNDIAL/
 │   ├── map.js          Mundo procedural y carga de mapas reales
 │   ├── mapas-reales.js GENERADO: mapas reales (herramientas/mapas.js)
 │   ├── mapas-carga.js  En la web, descarga aparte el terreno y el relieve de los mapas
+│   ├── descarga.js     Bajar un mapa con límite de silencio (lo usan la página y el trabajador)
+│   ├── taller.js       Encarga el mapa de la partida en segundo plano y recoge lo que va saliendo
+│   ├── taller-fondo.js El trabajador: calcula el mapa y lo pinta (va en su propio archivo)
 │   ├── player.js       Estado de cada nación
 │   ├── attack.js       Estado de un ataque (frente de casillas)
 │   ├── render.js       Dibujo en canvas: terreno, territorios, barcos, nombres

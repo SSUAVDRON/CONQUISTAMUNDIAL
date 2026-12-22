@@ -22,6 +22,7 @@ import { saldo } from './cartera.js';
 import { CargaCancelada, bootLoader, withLoading } from './loading.js';
 import { avisoFallo, insistir, loadMapData } from './mapas-carga.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
+import { encargaMapa, encargoEnMarcha, setTallerFallo } from './taller.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
 import { frase, idioma, traduceDom } from './idioma.js';
@@ -285,16 +286,59 @@ function loadMap(mapSize, seed) {
 }
 
 /**
+ * Un respiro para que la pantalla de carga siga moviéndose cuando el mapa lo
+ * tiene que hacer la página: se trabaja en ratos de RATO_MS.
+ */
+const respiro = () => new Promise((ok) => setTimeout(ok, 0));
+const RATO_MS = 24;
+
+/**
  * Prepara y crea el mapa de una partida: en la web, cada mapa real se baja
- * aparte (ver mapas-carga.js), y si falla la red se insiste un poco.
+ * aparte (ver mapas-carga.js), y si falla la red se insiste un poco. Lo
+ * calcula el trabajador en segundo plano (taller.js; el del mundo suele estar
+ * ya hecho desde la portada) y, si este navegador no puede, la página a ratos.
+ * Con el mapa van `suelo()` y `pintado()`: esperan a que esté el suelo (ya se
+ * puede crear la partida) y el dibujo (ya se puede enseñar).
  */
 async function loadMapAsync(mapSize, seed, avisar) {
-  if (REAL_MAPS[mapSize]) await insistir(mapSize, { avisar });
-  return loadMap(mapSize, seed);
+  const real = !!REAL_MAPS[mapSize];
+  let encargo = encargoEnMarcha(mapSize); // (el que empezó la página al abrirse baja el mapa él mismo)
+  let hecho = encargo && (await encargo.mapa);
+  if (!hecho) {
+    if (real) await insistir(mapSize, { avisar });
+    encargo = encargaMapa(mapSize, seed);
+    hecho = await encargo.mapa;
+  }
+  if (!hecho) {
+    if (real) await prepareRealMap(mapSize, respiro, RATO_MS);
+    hecho = loadMap(mapSize, seed);
+  }
+  const { map } = hecho;
+  const pintado = async () => {
+    await encargo.listo;
+    await prepareTerrain(map, respiro, RATO_MS); // (si ya vienen los píxeles, solo los lleva al lienzo)
+  };
+  return { ...hecho, pintado, suelo: async () => (await encargo.suelo) || pintado() };
 }
 
 /** Primer paso de la carga de una partida: su mapa (si no llega, se pregunta si se reintenta). */
 const mapStep = (mapSize, seed) => ({ label: frase('carga.relieve'), name: frase('carga.relieve.corto'), icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
+
+/** Segundo paso: las naciones, mientras acaba de pintarse el mapa, y la partida lista para verse (`opciones`: las de createGame). */
+const nationsStep = (opciones) => ({
+  label: frase('carga.naciones'),
+  name: frase('carga.naciones.corto'),
+  icon: 'banderas',
+  run: async (loaded) => {
+    releaseGame();
+    await loaded.suelo();
+    await respiro();
+    const game = createGame({ ...opciones, loaded });
+    await loaded.pintado();
+    await respiro();
+    return mountGame(game, opciones.mapSize);
+  },
+});
 
 /**
  * La partida no ha llegado a empezar: el jugador ha cancelado la carga (el mapa
@@ -348,9 +392,9 @@ function releaseGame() {
   sound.releaseGame();
 }
 
-function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = DEFAULT_RULES, loaded = null }) {
-  releaseGame();
-  const { map, countries } = loaded || loadMap(mapSize, seed);
+/** Crea la partida (la simulación, sin dibujar nada todavía: ver mountGame) en el mapa `loaded`. */
+function createGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = DEFAULT_RULES, loaded }) {
+  const { map, countries } = loaded;
   const game = new Game({ map, seed, rules });
   const used = new Set();
   // Cooperativo: cada dos jugadores (en el orden de la sala) llevan una nación
@@ -401,7 +445,12 @@ function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = 
     rules: game.rules,
     seed,
   });
+  return game;
+}
 
+/** Pone la partida en pantalla (con el mapa ya pintado: ver loadMapAsync). */
+function mountGame(game, mapSize) {
+  const { map } = game;
   state.game = game;
   state.human = game.human;
   state.mapSize = mapSize;
@@ -672,13 +721,7 @@ async function startGame(opts) {
   try {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
       mapStep(opts.mapSize, seed),
-      {
-        label: frase('carga.naciones'),
-        name: frase('carga.naciones.corto'),
-        icon: 'banderas',
-        run: (loaded) =>
-          newGame({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficulty, rules: opts.rules, humans: [myIdentity()], localIndex: 0, loaded }),
-      },
+      nationsStep({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficulty, rules: opts.rules, humans: [myIdentity()], localIndex: 0 }),
       { label: frase('carga.trincheras'), name: frase('carga.trincheras.corto'), icon: 'frente', run: (game) => game },
     ], { onReady: hideScreensForGame });
     state.loadSeconds = reloj();
@@ -1606,22 +1649,15 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
     `${mapLabel(payload.settings.mapSize)}${REAL_MAPS[payload.settings.mapSize] ? '' : ` · semilla ${payload.seed >>> 0}`} · ${transport && transport.kind === 'local' ? 'prueba local' : 'online'}`,
     [
       mapStep(payload.settings.mapSize, payload.seed),
-      {
-        label: frase('carga.naciones'),
-        name: frase('carga.naciones.corto'),
-        icon: 'banderas',
-        run: (loaded) =>
-          newGame({
-            seed: payload.seed,
-            mapSize: payload.settings.mapSize,
-            bots: payload.settings.bots,
-            difficulty: payload.settings.difficulty,
-            rules: payload.settings.rules,
-            humans: payload.players,
-            localIndex: index,
-            loaded,
-          }),
-      },
+      nationsStep({
+        seed: payload.seed,
+        mapSize: payload.settings.mapSize,
+        bots: payload.settings.bots,
+        difficulty: payload.settings.difficulty,
+        rules: payload.settings.rules,
+        humans: payload.players,
+        localIndex: index,
+      }),
       // Los rangos de los demás (para la presentación), con la carga aún delante:
       // antes se esperaban después y el mapa pelado asomaba hasta casi 1 s
       { label: 'Pasando revista…', name: 'Revista', icon: 'revista', run: async (game) => (await Promise.race([ranksReady, new Promise((r) => setTimeout(r, 900))]), game) },
@@ -4245,8 +4281,11 @@ async function boot() {
       .catch(() => {});
   };
   // En la web el mapa del mundo llega aparte: la descarga empieza ya, en
-  // paralelo, pero el menú no lo espera (ver prewarmWorld)
-  loadMapData().catch(() => {});
+  // paralelo (y la página lo está preparando ya en segundo plano, ver
+  // taller.js); el menú no lo espera (ver prewarmWorld)
+  setTallerFallo((motivo) => telemetry.fault({ where: 'taller', msg: motivo }));
+  if (!encargoEnMarcha('mundo')) loadMapData().then(() => encargaMapa('mundo')).catch(() => {});
+  else loadMapData().catch(() => {}); // (la portada también lo usa)
   try {
     loader?.step(frase('carga.cuartel'), 0.45, 600, 'cuartel');
     // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
@@ -4331,11 +4370,12 @@ async function boot() {
 
 /**
  * El mundo (la partida rápida) se prepara con el menú ya abierto: su mapa y el
- * terreno pintado, que la primera partida reutiliza. Va en pasos cortos, cada
- * uno en un rato libre y nunca justo después de tocar algo, para que el menú
- * no se quede congelado mientras tanto (de una vez eran más de dos segundos
- * en un ordenador y varias veces más en un móvil). Si se empieza a jugar
- * antes, se deja: la partida lo hace ella (y espera al mapa si hace falta).
+ * terreno pintado, que la primera partida reutiliza. Las cuentas las hace el
+ * trabajador en segundo plano (taller.js) y aquí solo se lleva el dibujo al
+ * lienzo; si el navegador no puede, todo se hace aquí. Va en pasos cortos,
+ * cada uno en un rato libre y nunca justo después de tocar algo, para que el
+ * menú no se quede congelado mientras tanto. Si se empieza a jugar antes, se
+ * deja: la partida recoge lo que haya (y espera a lo que falte).
  */
 let lastTouch = 0;
 if (typeof window !== 'undefined') {
@@ -4366,10 +4406,16 @@ function prewarmWorld() {
   loadMapData().then(
     async () => {
       try {
-        await prepareRealMap('mundo', pausa);
+        const { mapa, listo } = encargaMapa('mundo');
+        let hecho = await mapa;
+        await listo;
         await pausa();
-        const { map } = loadRealMap('mundo'); // ya está hecho: no calcula nada
-        await prepareTerrain(map, pausa);
+        if (!hecho) {
+          await prepareRealMap('mundo', pausa);
+          await pausa();
+          hecho = loadRealMap('mundo'); // ya está hecho: no calcula nada
+        }
+        await prepareTerrain(hecho.map, pausa);
       } catch (err) {
         if (err !== STOP) reportError(err, 'preparar el mundo');
       }

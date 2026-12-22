@@ -46,8 +46,8 @@ if [ "$DESTINO" = prueba ]; then
   mkdir -p prueba
   rm -f prueba/escena-*.webp
   cp dist/web/escena-*.webp prueba/
-  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest
-  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png dist/web/arte-*.js dist/web/sw.js dist/web/manifest.webmanifest prueba/
+  rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/taller-*.js prueba/sw.js prueba/manifest.webmanifest
+  cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png dist/web/arte-*.js dist/web/taller-*.js dist/web/sw.js dist/web/manifest.webmanifest prueba/
   # La página del dueño (cómo va el juego; se abre solo con su cuenta)
   cp panel.html prueba/
   # API en PHP (rangos, cuentas, progreso…): en prueba/api/ crea su propia base
@@ -65,8 +65,8 @@ else
   mkdir -p web
   rm -f web/escena-*.webp
   cp prueba/escena-*.webp web/
-  rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/arte-*.js web/sw.js web/manifest.webmanifest
-  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest web/
+  rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/arte-*.js web/taller-*.js web/sw.js web/manifest.webmanifest
+  cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/taller-*.js prueba/sw.js prueba/manifest.webmanifest web/
   cp prueba/panel.html web/
   # La API que se validó en prueba (la sirve la raíz como /api/: ver .htaccess)
   if [ -d prueba/api ]; then
@@ -81,7 +81,7 @@ fi
 # Comprobación: están todos los mapas, miniaturas e iconos que pide index.html,
 # y el archivo del arte (su nombre es «arte-» y 12 cifras de huella: dentro de
 # la página hay otros textos que empiezan igual, como nombres de módulos)
-for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png|escena-[0-9a-f]{10}\.webp|arte-[0-9a-f]{12}\.js)' "$CARPETA/index.html" | sort -u); do
+for f in $(grep -oE '(mapas-[a-z0-9-]*\.json|(mini|icono)-[a-z0-9-]*\.png|escena-[0-9a-f]{10}\.webp|arte-[0-9a-f]{12}\.js|taller-[0-9a-f]{12}\.js)' "$CARPETA/index.html" | sort -u); do
   if [ ! -f "$CARPETA/$f" ]; then
     echo "Falta $CARPETA/$f, que pide index.html." >&2
     exit 1
