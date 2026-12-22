@@ -9,8 +9,13 @@
 // No se guarda quién: ni cuenta, ni nombre, ni dirección IP, ni identificador
 // de dispositivo; solo (día, evento, tramo) → cuántas veces.
 //
+// Plan de lanzamiento 0.4: los pasos de cada visita, lo que tarda en cargar,
+// el regreso en días y cómo acaba cada modo; y los fallos del juego, agrupados
+// por (día, versión, dónde, mensaje, sitio del código, familia de navegador).
+// Los lee solo el dueño, con su cuenta (panel.php y panel.html).
+//
 //   POST api/telemetria.php { accion: 'contar', eventos: [{ e, v }, …] }  → { ok }
-//   POST api/telemetria.php { accion: 'resumen', dias: 1-90 }            → { dias, filas: [{ dia, evento, valor, n }] }
+//   POST api/telemetria.php { accion: 'fallo', fallo: { version, donde, mensaje, sitio, nav } } → { ok }
 //
 // Eventos y tramos permitidos (lo demás se descarta): ver EVENTOS. Como mucho
 // 12 eventos por petición y 60 peticiones por hora desde una conexión (el
@@ -20,6 +25,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/comun.php';
+require __DIR__ . '/telemetria-comun.php';
 
 const TRAMOS_S = ['0-30', '30-60', '60-120', '120-300', '300+', 'nunca'];
 const DISPOSITIVOS = ['movil', 'tableta', 'pc'];
@@ -29,6 +35,24 @@ const TRAMOS_LENTO = ['<25', '25-40', '40-70', '70-120', '120+'];
 const TRAMOS_TURNO = ['<2', '2-5', '5-10', '10-20', '20+'];
 const TRAMOS_COLA = ['0-15', '15-30', '30-60', '60-120', '120+'];
 
+const TRAMOS_CARGA = ['0-3', '3-5', '5-10', '10-20', '20-40', '40+'];
+const TRAMOS_MIN = ['0-2', '2-5', '5-10', '10-15', '15+'];
+const MODOS = ['rapida', 'ia', 'tuto', 'reto', 'diario', 'clas', 'online'];
+// Fallos: los que caben por conexión y hora, y los distintos que se guardan al día
+const FALLOS_HORA = 40;
+const FALLOS_DISTINTOS_DIA = 300;
+
+/** «a.b» (o «a.b.c») para cada combinación. */
+function cruzar(array ...$listas): array {
+    $r = [''];
+    foreach ($listas as $l) {
+        $s = [];
+        foreach ($r as $a) foreach ($l as $b) $s[] = $a === '' ? $b : "$a.$b";
+        $r = $s;
+    }
+    return $r;
+}
+
 /** «dispositivo.papel.tramo» para cada combinación. */
 function combinar(array $tramos): array {
     $r = [];
@@ -37,7 +61,7 @@ function combinar(array $tramos): array {
 }
 
 $EVENTOS = [
-    'partida' => ['rapida', 'ia', 'tutorial', 'reto', 'clasificatoria', 'online'],
+    'partida' => ['rapida', 'ia', 'tutorial', 'reto', 'diario', 'clasificatoria', 'online'],
     'sala' => ['1', '2', '3-4', '5-8', '9+'],
     'salida' => ['auto', '0-5', '5-10', '10-20', '20+'],
     'expansion60' => ['<100', '100-300', '300-1000', '1000-3000', '3000+'],
@@ -51,6 +75,13 @@ $EVENTOS = [
     'cola_cancela' => TRAMOS_COLA,
     'cola_fin' => ['sin_rivales'],
     'anulada' => ['anfitrion', 'desinc'],
+    // Plan 0.4: la visita paso a paso, la carga, el regreso y cómo acaba cada modo
+    'visita' => cruzar(DISPOSITIVOS, ['entra', 'portada', 'juega', 'acaba']),
+    'carga_portada' => cruzar(DISPOSITIVOS, TRAMOS_CARGA),
+    'carga_partida' => cruzar(DISPOSITIVOS, TRAMOS_CARGA),
+    'regreso' => ['d0', 'd1', 'd2-6', 'd7', 'd8-29', 'd30+'],
+    'acaba' => cruzar(MODOS, ['victoria', 'derrota', 'abandono', 'tiempo'], TRAMOS_MIN),
+    'fallo_partida' => DISPOSITIVOS,
 ];
 foreach ([1, 5, 10, 15] as $m) {
     $EVENTOS["fps_m$m"] = combinar(TRAMOS_FPS);
@@ -58,15 +89,11 @@ foreach ([1, 5, 10, 15] as $m) {
     $EVENTOS["turno_m$m"] = combinar(TRAMOS_TURNO);
 }
 
-function preparar_telemetria(PDO $pdo): void {
-    $charset = es_mysql($pdo) ? ' DEFAULT CHARSET=utf8mb4' : '';
-    $pdo->exec("CREATE TABLE IF NOT EXISTS telemetria (
-        dia CHAR(10) NOT NULL,
-        evento VARCHAR(24) NOT NULL,
-        valor VARCHAR(24) NOT NULL,
-        n BIGINT NOT NULL,
-        PRIMARY KEY (dia, evento, valor)
-    )$charset");
+/** Texto de un fallo: lo limpia el juego, y otra vez aquí (lo manda cualquiera): ni direcciones, ni correos, ni claves. */
+function texto_fallo($v, int $max): string {
+    $s = is_string($v) ? substr($v, 0, 2000) : '';
+    $s = preg_replace(['~\b(?:https?|wss?|blob|file|data):[^\s\'")]*~iu', '~[^\s@\'"]+@[^\s@\'"]+~u', '~\b\d{1,3}(?:\.\d{1,3}){3}\b~u', '~\b[0-9a-f]{16,}\b~iu'], ['(dirección)', '(correo)', '(ip)', '(clave)'], $s) ?? '';
+    return texto(preg_replace('/\s+/u', ' ', $s) ?? '', $max);
 }
 
 $c = configuracion();
@@ -80,7 +107,7 @@ switch ($accion) {
     case 'contar': {
         $lista = $cuerpo['eventos'] ?? null;
         if (!is_array($lista) || count($lista) > 12) responder(400, ['error' => 'Eventos no válidos.']);
-        if (!dentro_del_limite($pdo, 'tel:' . ip_hash($c), 3600, 60)) responder(429, ['error' => 'Demasiadas peticiones.']);
+        if (!dentro_del_limite($pdo, 'tel:' . ip_hash($c), 3600, 240)) responder(429, ['error' => 'Demasiadas peticiones.']);
         $dia = gmdate('Y-m-d');
         $mysql = es_mysql($pdo);
         $sql = $mysql
@@ -99,15 +126,30 @@ switch ($accion) {
         responder(200, ['ok' => true, 'contados' => $contados]);
     }
 
-    case 'resumen': {
-        $dias = (int) ($cuerpo['dias'] ?? 30);
-        $dias = max(1, min(90, $dias));
-        $desde = gmdate('Y-m-d', time() - ($dias - 1) * 86400);
-        $st = $pdo->prepare('SELECT dia, evento, valor, n FROM telemetria WHERE dia >= ? ORDER BY dia, evento, valor');
-        $st->execute([$desde]);
-        $filas = [];
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $f) $filas[] = ['dia' => $f['dia'], 'evento' => $f['evento'], 'valor' => $f['valor'], 'n' => (int) $f['n']];
-        responder(200, ['dias' => $dias, 'filas' => $filas]);
+    case 'fallo': {
+        $f = $cuerpo['fallo'] ?? null;
+        if (!is_array($f)) responder(400, ['error' => 'Fallo no válido.']);
+        $version = $f['version'] ?? '';
+        $nav = $f['nav'] ?? '';
+        $mensaje = texto_fallo($f['mensaje'] ?? '', 160);
+        if (!is_string($version) || !preg_match('/^([0-9a-f]{7,12}(-dirty)?|desarrollo)$/', $version)) responder(400, ['error' => 'Fallo no válido.']);
+        if (!is_string($nav) || !preg_match('/^(ios|android|pc)\.(chrome|safari|firefox|edge|samsung|otro)$/', $nav) || $mensaje === '') responder(400, ['error' => 'Fallo no válido.']);
+        if (!dentro_del_limite($pdo, 'telf:' . ip_hash($c), 3600, FALLOS_HORA)) responder(429, ['error' => 'Demasiadas peticiones.']);
+        $donde = texto_fallo($f['donde'] ?? '', 32) ?: 'desconocido';
+        $sitio = texto_fallo($f['sitio'] ?? '', 60);
+        $dia = gmdate('Y-m-d');
+        $huella = substr(hash('sha256', json_encode([$version, $donde, $mensaje, $sitio, $nav])), 0, 32);
+        $st = $pdo->prepare('UPDATE fallos SET n = n + 1 WHERE dia = ? AND huella = ?');
+        $st->execute([$dia, $huella]);
+        if ($st->rowCount() === 0) {
+            // Uno nuevo: con un tope al día, para que nadie llene la tabla
+            $st = $pdo->prepare('SELECT COUNT(*) AS n FROM fallos WHERE dia = ?');
+            $st->execute([$dia]);
+            if ((int) una($st)['n'] >= FALLOS_DISTINTOS_DIA) responder(200, ['ok' => true, 'guardado' => false]);
+            $pdo->prepare('DELETE FROM fallos WHERE dia < ?')->execute([gmdate('Y-m-d', time() - FALLOS_VIDA_DIAS * 86400)]);
+            $pdo->prepare('INSERT INTO fallos (dia, huella, version, donde, mensaje, sitio, nav, n) VALUES (?, ?, ?, ?, ?, ?, ?, 1)')->execute([$dia, $huella, $version, $donde, $mensaje, $sitio, $nav]);
+        }
+        responder(200, ['ok' => true]);
     }
 
     default:

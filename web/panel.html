@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Trinchera · Cómo va el juego</title>
+<!-- Página del dueño: lee api/panel.php con la sesión que ya tiene el juego en este navegador. Sin permiso no hay nada que ver. -->
+<style>
+:root {
+  color-scheme: dark;
+  --fondo: #0b1120;
+  --sup: #121a2c;
+  --sup2: #18233a;
+  --linea: #26324b;
+  --texto: #e9eef7;
+  --texto2: #a9b5ca;
+  --oro: #e9b955;
+  --serie: #338ced;
+  --pista: #1c2b47;
+  --bien: #0aac23;
+  --aviso: #fbb315;
+  --mal: #dc3c3d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 24px; margin: 0; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0 0 2px; font-weight: 650; }
+p { margin: 0; }
+.nota { color: var(--texto2); font-size: 13.5px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+.marca { color: var(--oro); font-size: 13px; font-weight: 650; }
+.mandos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+button, .boton { font: inherit; color: var(--texto); background: var(--sup2); border: 1px solid var(--linea); border-radius: 8px; padding: 8px 14px; min-height: 40px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+button:hover, .boton:hover { background: #20304e; }
+button:focus-visible, .boton:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.tramos { display: inline-flex; border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; }
+.tramos button { border: 0; border-radius: 0; background: transparent; }
+.tramos button[aria-pressed="true"] { background: var(--oro); color: #1c1503; font-weight: 650; }
+.separa { margin-left: auto; }
+section { background: var(--sup); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+.fichas { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ficha { background: var(--sup); border-radius: 12px; padding: 14px 16px; }
+.ficha .que { color: var(--texto2); font-size: 13.5px; }
+.ficha .cifra { font-size: 30px; font-weight: 650; line-height: 1.2; margin: 2px 0; }
+.estado { font-size: 13px; color: var(--texto2); display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
+.estado b { font-weight: 700; white-space: nowrap; }
+.estado.bien b { color: #41c758; }
+.estado.mal b { color: #ff8586; }
+.estado.aviso b { color: var(--aviso); }
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.dos > section { margin: 0; min-width: 0; }
+@media (min-width: 960px) {
+  .dos.desigual { grid-template-columns: 3fr 2fr; }
+}
+.dos { margin-bottom: 16px; }
+.barras { display: grid; grid-template-columns: max-content 1fr max-content; gap: 8px 10px; align-items: center; margin-top: 12px; }
+.barras .pista { height: 18px; }
+.barras .barra { display: block; height: 18px; background: var(--serie); border-radius: 0 4px 4px 0; min-width: 2px; }
+.barras .cero { background: var(--linea); }
+.fila { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; border-radius: 4px; }
+.fila:hover .barra { filter: brightness(1.18); }
+.num { font-variant-numeric: tabular-nums; text-align: right; }
+.pares { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px 28px; margin-top: 12px; }
+.pares h3 { font-size: 14px; margin: 0; font-weight: 650; }
+.dias { position: relative; height: 170px; margin-top: 14px; display: flex; align-items: end; gap: 2px; border-bottom: 1px solid var(--linea); }
+.dias .dia { flex: 1 1 0; height: 100%; display: flex; align-items: end; justify-content: center; min-width: 0; border-radius: 4px; }
+.dias .dia i { display: block; width: 100%; max-width: 24px; background: var(--serie); border-radius: 4px 4px 0 0; }
+.dias .dia:hover, .dias .dia:focus-visible { background: rgba(255, 255, 255, 0.05); }
+.dias .tope { position: absolute; left: 0; top: -2px; color: var(--texto2); font-size: 12px; pointer-events: none; }
+.pie { display: flex; justify-content: space-between; color: var(--texto2); font-size: 12.5px; margin-top: 6px; }
+#globo { position: fixed; z-index: 5; pointer-events: none; background: #05080f; border: 1px solid var(--linea); border-radius: 8px; padding: 6px 10px; font-size: 13px; color: var(--texto2); }
+#globo b { color: var(--texto); font-size: 15px; display: block; }
+.ancho { overflow-x: auto; margin-top: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.entero { white-space: nowrap; }
+th { color: var(--texto2); font-weight: 600; font-size: 13px; white-space: nowrap; }
+td.num, th.num { text-align: right; }
+td.mensaje { min-width: 260px; overflow-wrap: anywhere; }
+td.mensaje small { display: block; color: var(--texto2); font-size: 12.5px; }
+.puerta { max-width: 520px; margin: 12vh auto 0; }
+.puerta p { margin: 10px 0 16px; }
+.codigo { font: 600 24px/1.3 ui-monospace, Menlo, Consolas, monospace; background: var(--sup2); border-radius: 8px; padding: 12px 14px; margin: 14px 0; user-select: all; overflow-wrap: anywhere; }
+.carga { opacity: 0.55; }
+[hidden] { display: none !important; }
+@media (max-width: 560px) {
+  .separa { margin-left: 0; }
+  section { padding: 16px 14px; }
+}
+</style>
+</head>
+<body>
+<main id="todo"></main>
+<div id="globo" hidden></div>
+<script id="calculo">
+// Las cuentas del panel (sin pantalla: lo prueba tests/panel.test.js)
+const PASOS = [['entra', 'Abre la página'], ['portada', 'Ve la portada'], ['juega', 'Empieza una partida'], ['acaba', 'Acaba una partida']];
+const CARGA = ['0-3', '3-5', '5-10', '10-20', '20-40', '40+'];
+const MODOS = { rapida: 'Jugar rápido', ia: 'Contra la IA', tuto: 'Primera partida', reto: 'Reto de un amigo', diario: 'Reto diario', clas: 'Clasificatoria', online: 'En línea' };
+
+/** Los recuentos, sumados: suma('visita', (v) => …) y por día. */
+function cuentas(eventos) {
+  const de = (evento) => eventos.filter((x) => x.evento === evento);
+  const suma = (evento, vale = () => true) => de(evento).reduce((n, x) => n + (vale(x.valor, x.dia) ? x.n : 0), 0);
+  return { de, suma };
+}
+
+/** a / b en tanto por ciento, o null si no hay de qué. */
+const parte = (a, b) => (b > 0 ? (100 * a) / b : null);
+
+/** Días «AAAA-MM-DD» de `dias` días hasta `hoy`. */
+function listaDias(hoy, dias) {
+  const fin = Date.parse(`${hoy}T00:00:00Z`);
+  return Array.from({ length: dias }, (_, i) => new Date(fin - (dias - 1 - i) * 86400000).toISOString().slice(0, 10));
+}
+
+function resumir({ eventos, fallos, dias, hoy }) {
+  const { de, suma } = cuentas(eventos);
+  const paso = (p, d = '') => suma('visita', (v) => v.endsWith(`.${p}`) && v.startsWith(d));
+  const embudo = PASOS.map(([id, nombre]) => ({ id, nombre, n: paso(id) }));
+  const [entra, , juega] = embudo.map((x) => x.n);
+  // Volver al día siguiente: los «d1» frente a los que llegaron nuevos el día antes (los de hoy aún no han podido)
+  const nuevos = suma('regreso', (v, dia) => v === 'd0' && dia < hoy);
+  const vuelven = suma('regreso', (v) => v === 'd1');
+  const partidas = suma('partida');
+  const conFallo = suma('fallo_partida');
+  const finales = suma('acaba');
+  const abandonos = suma('acaba', (v) => v.split('.')[1] === 'abandono');
+  const porDia = listaDias(hoy, dias).map((dia) => ({ dia, n: suma('regreso', (v, d) => d === dia) }));
+  const carga = (evento, disp) => {
+    const n = (t) => suma(evento, (v) => disp.some((d) => v === `${d}.${t}`));
+    const total = CARGA.reduce((s, t) => s + n(t), 0);
+    return { total, rapida: parte(n('0-3') + n('3-5'), total), tramos: CARGA.map((t) => ({ tramo: t, n: n(t), pct: parte(n(t), total) || 0 })) };
+  };
+  // Partidas de cada modo que empezaron y no dijeron cómo acabaron (desde el día en que eso se cuenta)
+  const desde = de('acaba').reduce((d, x) => (!d || x.dia < d ? x.dia : d), '');
+  const largo = { tuto: 'tutorial', clas: 'clasificatoria' };
+  const modos = Object.entries(MODOS).map(([id, nombre]) => {
+    const n = (r, m = '') => suma('acaba', (v) => v.startsWith(`${id}.${r}`) && v.endsWith(m));
+    const total = n('');
+    const empezadas = desde ? suma('partida', (v, dia) => v === (largo[id] || id) && dia >= desde) : 0;
+    return { id, nombre, total, empezadas, sinFinal: parte(Math.max(0, empezadas - total), empezadas), victoria: parte(n('victoria'), total), derrota: parte(n('derrota') + n('tiempo'), total), abandono: parte(n('abandono'), total), pronto: parte(n('abandono', '.0-2'), total) };
+  }).filter((x) => x.total || x.empezadas);
+  const fps = [1, 5, 10, 15].map((m) => {
+    const de2 = (disp) => {
+      const vale = (v) => disp.some((d) => v.startsWith(`${d}.`));
+      const total = suma(`fps_m${m}`, vale);
+      return { total, bien: parte(suma(`fps_m${m}`, (v) => vale(v) && /\.(45-55|55\+)$/.test(v)), total) };
+    };
+    return { minuto: m, movil: de2(['movil', 'tableta']), pc: de2(['pc']) };
+  }).filter((x) => x.movil.total || x.pc.total);
+  // El mismo fallo en varios navegadores, en una fila
+  const juntos = new Map();
+  for (const f of fallos) {
+    const k = [f.version, f.donde, f.mensaje, f.sitio].join('|');
+    const x = juntos.get(k) || { version: f.version, donde: f.donde, mensaje: f.mensaje, sitio: f.sitio, navs: new Set(), n: 0, ultimo: '' };
+    x.navs.add(f.nav);
+    x.n += f.n;
+    if (f.ultimo > x.ultimo) x.ultimo = f.ultimo;
+    juntos.set(k, x);
+  }
+  return {
+    embudo, entra, juega, llega: parte(juega, entra),
+    porDia, media: porDia.reduce((s, x) => s + x.n, 0) / dias,
+    nuevos, vuelven, vuelve: parte(vuelven, nuevos),
+    partidas, conFallo, fallosPor200: partidas ? (200 * conFallo) / partidas : null,
+    finales, abandono: parte(abandonos, finales),
+    carga: { portada: { movil: carga('carga_portada', ['movil', 'tableta']), pc: carga('carga_portada', ['pc']) }, partida: { movil: carga('carga_partida', ['movil', 'tableta']), pc: carga('carga_partida', ['pc']) } },
+    modos, fps, hayAcaba: de('acaba').length > 0,
+    fallos: [...juntos.values()].map((x) => ({ ...x, navs: [...x.navs].sort() })).sort((a, b) => (a.ultimo < b.ultimo ? 1 : a.ultimo > b.ultimo ? -1 : b.n - a.n)),
+  };
+}
+
+const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+const num = (v) => (v == null ? '–' : NUM.format(v));
+const pct = (v) => (v == null ? '–' : `${NUM.format(Math.round(v))}\u00a0%`);
+const cuantos = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
+const tramo = (t) => (t === '40+' ? 'Más de 40 s' : `${t} s`);
+const SISTEMA = { ios: 'iPhone o iPad', android: 'Android', pc: 'ordenador' };
+const NAVEGADOR = { safari: 'Safari', chrome: 'Chrome', firefox: 'Firefox', edge: 'Edge', samsung: 'Samsung', otro: 'Otro' };
+/** «ios.safari» → «Safari en iPhone o iPad». */
+const navegador = (v) => {
+  const [s, n] = v.split('.');
+  return `${NAVEGADOR[n] || n} en ${SISTEMA[s] || s}`;
+};
+
+/** Lo mismo en texto, para pegarlo en un mensaje. */
+function enTexto(r, d) {
+  const l = [`Trinchera, últimos ${d.dias} días (hasta ${d.hoy})`];
+  l.push(`Dispositivos al día: ${num(r.media)} · Cuentas: ${d.cuentas.total} (${d.cuentas.nuevas} nuevas)`);
+  l.push(`Visita: ${r.embudo.map((x) => `${x.nombre.toLowerCase()} ${x.n}`).join(' → ')} · llega a jugar ${pct(r.llega)}`);
+  l.push(`Vuelve al día siguiente: ${pct(r.vuelve)} (${r.vuelven} de ${r.nuevos})`);
+  for (const [k, nombre] of [['portada', 'Carga de la portada'], ['partida', 'Carga de la partida']]) for (const [s, que] of [['movil', 'móvil'], ['pc', 'ordenador']]) if (r.carga[k][s].total) l.push(`${nombre} (${que}, ${r.carga[k][s].total}): ${r.carga[k][s].tramos.map((t) => `${t.tramo} s ${pct(t.pct)}`).join(', ')}`);
+  for (const m of r.modos) l.push(`${m.nombre}: ${m.total} partidas, victoria ${pct(m.victoria)}, derrota ${pct(m.derrota)}, abandono ${pct(m.abandono)} (en los 2 primeros minutos ${pct(m.pronto)}), sin final ${pct(m.sinFinal)}`);
+  for (const f of r.fps) l.push(`Fluidez, minuto ${f.minuto}: móvil ${pct(f.movil.bien)} y ordenador ${pct(f.pc.bien)} a 45 fps o más`);
+  l.push(`Partidas con algún fallo: ${r.conFallo} de ${r.partidas}`);
+  for (const f of r.fallos.slice(0, 30)) l.push(`- [${f.version}] ${f.donde}: ${f.mensaje} · ${f.sitio} · ${f.navs.join(', ')} · ×${f.n} · ${f.ultimo}`);
+  l.push(`Última copia: ${d.copias.hechas[0]?.dia || 'ninguna'}${d.copias.fallo ? ' (la última ha fallado)' : ''}`);
+  return l.join('\n');
+}
+</script>
+<script>
+(() => {
+  const todo = document.getElementById('todo');
+  const globo = document.getElementById('globo');
+  const el = (tag, props = {}, ...hijos) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
+    }
+    e.append(...hijos.filter((x) => x != null));
+    return e;
+  };
+  const fecha = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  let dias = 30;
+
+  /** Lo que se dice al pasar por encima (o con el teclado). */
+  const conGlobo = (e, cifra, que) => {
+    const pon = (x, y) => {
+      globo.replaceChildren(el('b', { text: cifra }), que);
+      globo.hidden = false;
+      const w = globo.offsetWidth;
+      globo.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x - w / 2))}px`;
+      globo.style.top = `${Math.max(8, y - globo.offsetHeight - 14)}px`;
+    };
+    e.addEventListener('pointermove', (ev) => pon(ev.clientX, ev.clientY));
+    e.addEventListener('focus', () => {
+      const r = e.getBoundingClientRect();
+      pon(r.left + r.width / 2, r.top + 10);
+    });
+    for (const n of ['pointerleave', 'blur']) e.addEventListener(n, () => (globo.hidden = true));
+    e.tabIndex = 0;
+    e.setAttribute('aria-label', `${que}: ${cifra}`);
+    return e;
+  };
+
+  function puerta(titulo, texto, ...mas) {
+    todo.replaceChildren(el('section', { class: 'puerta' }, el('div', { class: 'marca', text: 'Trinchera' }), el('h1', { text: titulo }), el('p', { class: 'nota', text: texto }), ...mas));
+  }
+  const alJuego = (texto) => el('a', { class: 'boton', href: './', text: texto });
+
+  const copiar = (boton, texto) => {
+    const antes = boton.textContent;
+    const di = (t) => {
+      boton.textContent = t;
+      setTimeout(() => (boton.textContent = antes), 1800);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(texto).then(() => di('Copiado'), () => di('No se ha podido copiar'));
+    else di('No se ha podido copiar');
+  };
+
+  /** Una cifra con su meta. `n`: de cuántos sale (con pocos no se juzga). */
+  function ficha(que, cifra, { nota = '', meta = null, bien = null, n = Infinity } = {}) {
+    let estado = el('div', { class: 'estado', text: nota });
+    if (meta) {
+      estado = n < 30
+        ? el('div', { class: 'estado', text: `Meta: ${meta}. Aún son pocos datos.` })
+        : el('div', { class: `estado ${bien ? 'bien' : 'mal'}` }, el('b', { text: bien ? '✓ Cumple' : '✕ No llega' }), ` Meta: ${meta}`);
+    }
+    return el('div', { class: 'ficha' }, el('div', { class: 'que', text: que }), el('div', { class: 'cifra', text: cifra }), estado);
+  }
+
+  function barras(filas) {
+    return el('div', { class: 'barras' }, ...filas.map((f) => {
+      const barra = el('span', { class: `barra${f.pct ? '' : ' cero'}` });
+      barra.style.width = `${f.pct}%`;
+      return conGlobo(el('div', { class: 'fila' }, el('span', { text: f.nombre }), el('span', { class: 'pista' }, barra), el('span', { class: 'num', text: f.cifra })), f.detalle, f.nombre);
+    }));
+  }
+
+  const vacio = (t) => el('p', { class: 'nota', text: t });
+  function tabla(cabeza, filas) {
+    return el('div', { class: 'ancho' }, el('table', {}, el('thead', {}, el('tr', {}, ...cabeza.map(([t, c]) => el('th', { class: c, scope: 'col', text: t })))), el('tbody', {}, ...filas.map((f) => el('tr', {}, ...f.map((c, i) => (c instanceof Node ? c : el('td', { class: cabeza[i][1], text: c }))))))));
+  }
+
+  function pinta(d) {
+    const r = resumir(d);
+    const boton = el('button', { class: 'separa', type: 'button', text: 'Copiar resumen' });
+    boton.addEventListener('click', () => copiar(boton, enTexto(r, d)));
+    const mayor = Math.max(1, ...r.porDia.map((x) => x.n));
+    const carga = (k) => [['movil', 'Móvil y tableta'], ['pc', 'Ordenador']].map(([s, nombre]) => {
+      const c = r.carga[k][s];
+      return el('div', {}, el('h3', { text: nombre }), c.total
+        ? el('div', {}, el('p', { class: 'nota', text: `${pct(c.rapida)} en 5 s o menos` }), barras(c.tramos.map((t) => ({ nombre: tramo(t.tramo), pct: t.pct, cifra: pct(t.pct), detalle: `${t.n} de ${c.total}` }))))
+        : vacio('Sin datos todavía.'));
+    });
+    const c = d.copias;
+    const ultima = c.hechas[0];
+    const alDia = ultima && (Date.parse(d.hoy) - Date.parse(ultima.dia)) / 86400000 <= 1;
+    const mb = (b) => (b >= 1048576 ? `${num(b / 1048576)} MB` : `${num(Math.ceil(b / 1024))} KB`);
+    todo.replaceChildren(
+      el('header', {}, el('div', {}, el('div', { class: 'marca', text: 'Trinchera' }), el('h1', { text: 'Cómo va el juego' })), el('p', { class: 'nota', text: `Hasta hoy, ${fecha(d.hoy)}. Son recuentos anónimos.` })),
+      el('div', { class: 'mandos' },
+        el('div', { class: 'tramos', role: 'group', 'aria-label': 'Periodo' }, ...[7, 30, 90].map((n) => el('button', { type: 'button', 'aria-pressed': String(n === d.dias), text: `${n} días`, onclick: () => pide(n) }))),
+        boton),
+      el('div', { class: 'fichas' },
+        ficha('Dispositivos al día', num(r.media), { nota: 'De media en el periodo' }),
+        ficha('Llega a jugar', pct(r.llega), { meta: '75\u00a0%', bien: r.llega >= 75, n: r.entra }),
+        ficha('Vuelve al día siguiente', pct(r.vuelve), { meta: '12\u00a0%', bien: r.vuelve >= 12, n: r.nuevos }),
+        ficha('Partidas que se dejan a medias', pct(r.abandono), { nota: `De ${num(r.finales)} partidas` }),
+        ficha('Partidas con fallo, de cada 200', num(r.fallosPor200), { meta: 'menos de 1', bien: r.fallosPor200 < 1, n: r.partidas }),
+        ficha('Cuentas', num(d.cuentas.total), { nota: `${cuantos(d.cuentas.nuevas, 'nueva', 'nuevas')}, ${cuantos(d.cuentas.activas, 'activa', 'activas')}` })),
+      el('div', { class: 'dos' },
+        el('section', {}, el('h2', { text: 'Dispositivos por día' }), el('p', { class: 'nota', text: 'Cada uno cuenta una vez al día' }),
+          el('div', { class: 'dias' }, el('span', { class: 'tope', text: num(mayor) }), ...r.porDia.map((x) => {
+            const i = el('i');
+            i.style.height = `${(100 * x.n) / mayor}%`;
+            return conGlobo(el('div', { class: 'dia', role: 'img' }, i), num(x.n), fecha(x.dia));
+          })),
+          el('div', { class: 'pie' }, el('span', { text: fecha(r.porDia[0].dia) }), el('span', { text: 'hoy' }))),
+        el('section', {}, el('h2', { text: 'De abrir la página a acabar una partida' }), el('p', { class: 'nota', text: 'En la misma visita' }),
+          r.entra ? barras(r.embudo.map((x) => ({ nombre: x.nombre, pct: Math.min(100, parte(x.n, r.entra)), cifra: num(x.n), detalle: `${pct(parte(x.n, r.entra))} de quienes abren la página` }))) : vacio('Sin datos todavía.'))),
+      el('div', { class: 'dos' },
+        el('section', {}, el('h2', { text: 'Cuánto tarda la portada' }), el('p', { class: 'nota', text: 'Desde que se abre la página' }), el('div', { class: 'pares' }, ...carga('portada'))),
+        el('section', {}, el('h2', { text: 'Cuánto tarda una partida en cargar' }), el('p', { class: 'nota', text: 'Desde que se pulsa «Jugar», contra la IA' }), el('div', { class: 'pares' }, ...carga('partida')))),
+      el('section', {}, el('h2', { text: 'Fallos' }), el('p', { class: 'nota', text: 'Los más recientes, primero' }),
+        r.fallos.length
+          ? tabla([['Qué ha pasado', 'mensaje'], ['Navegador', ''], ['Versión', 'entero'], ['Veces', 'num'], ['Último', 'num entero']], r.fallos.slice(0, 60).map((f) => [el('td', { class: 'mensaje' }, f.mensaje, el('small', { text: [f.donde, f.sitio].filter(Boolean).join(' · ') })), f.navs.map(navegador).join(', '), f.version, num(f.n), fecha(f.ultimo)]))
+          : vacio('Ninguno en este periodo.')),
+      el('div', { class: 'dos desigual' },
+        el('section', {}, el('h2', { text: 'Cómo acaban las partidas' }), el('p', { class: 'nota', text: '«Sin final»: se salió antes de empezar o la página se cerró de golpe' }),
+          r.modos.length ? tabla([['Modo', 'entero'], ['Partidas', 'num'], ['Victoria', 'num'], ['Derrota', 'num'], ['A medias', 'num'], ['Antes de 2 min', 'num'], ['Sin final', 'num']], r.modos.map((m) => [m.nombre, num(m.total), pct(m.victoria), pct(m.derrota), pct(m.abandono), pct(m.pronto), pct(m.sinFinal)])) : vacio('Sin datos todavía.')),
+        el('section', {}, el('h2', { text: 'Fluidez' }), el('p', { class: 'nota', text: 'Partidas a 45 fps o más' }),
+          r.fps.length ? tabla([['Minuto', ''], ['Móvil y tableta', 'num'], ['Ordenador', 'num']], r.fps.map((f) => [String(f.minuto), pct(f.movil.bien), pct(f.pc.bien)])) : vacio('Sin datos todavía.'))),
+      el('section', {}, el('h2', { text: 'Copias de seguridad' }),
+        !c.activas ? vacio('Esta base de datos no hace copias propias.')
+          : c.fallo || !alDia ? el('div', { class: 'estado mal' }, el('b', { text: '✕ Revisar' }), ultima ? ` La última copia buena es del ${fecha(ultima.dia)}.` : ' Todavía no hay ninguna.')
+            : el('div', { class: 'estado bien' }, el('b', { text: '✓ Al día' }), ` La última es del ${fecha(ultima.dia)} (${mb(ultima.bytes)}). Hay ${cuantos(c.hechas.length, 'guardada', 'guardadas')}.`)));
+    globo.hidden = true;
+  }
+
+  async function pide(n) {
+    dias = n;
+    let token = null;
+    try {
+      token = JSON.parse(localStorage.getItem('trinchera.cuenta') || 'null')?.token;
+    } catch {
+      /* sin almacenamiento: como si no hubiera sesión */
+    }
+    if (!token) return puerta('Entra primero en tu cuenta', 'Esta página usa la cuenta con la que juegas. Abre el juego, entra en tu cuenta y vuelve aquí.', alJuego('Abrir el juego'));
+    todo.classList.add('carga');
+    let res = null;
+    let d = null;
+    try {
+      res = await fetch('api/panel.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, dias }), cache: 'no-store' });
+      d = await res.json();
+    } catch {
+      /* se dice abajo */
+    }
+    todo.classList.remove('carga');
+    if (res?.ok && d) return pinta(d);
+    if (res?.status === 401) return puerta('Tu sesión ha caducado', 'Abre el juego, vuelve a entrar en tu cuenta y prueba otra vez.', alJuego('Abrir el juego'));
+    if (res?.status === 403 && d?.codigo) {
+      const b = el('button', { type: 'button', text: 'Copiar el código' });
+      b.addEventListener('click', () => copiar(b, d.codigo));
+      return puerta('Esta cuenta aún no tiene permiso', 'Si llevas el juego, pasa este código a quien lo programa para que te dé acceso. No es una contraseña: solo sirve con tu cuenta abierta.', el('div', { class: 'codigo', text: d.codigo }), b);
+    }
+    const otra = el('button', { type: 'button', text: 'Reintentar', onclick: () => pide(dias) });
+    puerta('No se ha podido cargar', d?.error || 'No hay conexión con el servidor.', otra);
+  }
+  pide(dias);
+})();
+</script>
+</body>
+</html>
