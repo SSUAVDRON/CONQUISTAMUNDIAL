@@ -106,6 +106,7 @@ function economia(): array {
         'cofres' => cofres_de($d['cofres'] ?? null),
         'origen' => is_array($d['origenCofres'] ?? null) ? $d['origenCofres'] : [],
         'pool' => array_map('strval', is_array($d['pool'] ?? null) ? $d['pool'] : []),
+        'traer' => ['objetos' => max(0, (int) ($d['traer']['objetos'] ?? 0)), 'valor' => array_map('intval', is_array($d['traer']['valor'] ?? null) ? $d['traer']['valor'] : [])],
     ];
 }
 
@@ -393,13 +394,27 @@ switch ($accion) {
         // antes de tener cuenta (o de que hubiera cartera en el servidor)
         $saldo = $cuerpo['saldo'] ?? 0;
         if (!is_int($saldo) && !(is_float($saldo) && is_finite($saldo))) responder(400, ['error' => 'Saldo no válido.']);
-        $saldo = (int) max(0, min($eco['limites']['migracion'] ?? 0, $saldo));
+        // Hasta un tope de monedas y otro de valor en objetos: lo dice el
+        // dispositivo, así que no puede valer la tienda entera
+        $tope = $eco['limites']['migracion'] ?? 0;
+        $recortado = $saldo > $tope;
+        $saldo = (int) max(0, min($tope, $saldo));
         $lista = $cuerpo['objetos'] ?? [];
         if (!is_array($lista)) responder(400, ['error' => 'Lista de objetos no válida.']);
         // Solo lo que se compra o sale en cofres: lo demás (lo que dan los
         // niveles y las gestas) no se «tiene», se gana jugando
         $objetos = [];
-        foreach ($lista as $o) if (is_string($o) && isset($eco['pool'][$o])) $objetos[$o] = true;
+        $cabe = $eco['traer']['objetos'];
+        foreach ($lista as $o) {
+            if (!is_string($o) || !isset($eco['pool'][$o]) || isset($objetos[$o])) continue;
+            $valor = $eco['precios'][$o] ?? $eco['traer']['valor'][$o] ?? 0;
+            if ($valor > $cabe) {
+                $recortado = true;
+                continue;
+            }
+            $cabe -= $valor;
+            $objetos[$o] = true;
+        }
         limite($pdo, "prog:$yo", OPERACIONES_CUENTA_HORA);
         asegurar_cartera($pdo, $yo);
         $ahora = ahora_ms();
@@ -420,7 +435,7 @@ switch ($accion) {
             insertar_si_falta($pdo, 'inventario (cuenta_id, objeto, origen, creado) VALUES (?, ?, ?, ?)', [$yo, $o, 'migracion', $ahora]);
         }
         $pdo->commit();
-        responder(200, cartera($pdo, $yo, $eco));
+        responder(200, cartera($pdo, $yo, $eco) + ($recortado ? ['recortado' => true] : []));
     }
 
     case 'reclamar': {

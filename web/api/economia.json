@@ -1,5 +1,5 @@
 {
-  "version": "d5cac33a2b",
+  "version": "85994d8748",
   "limites": {
     "partida": 70,
     "nivel": 315,
@@ -12,7 +12,7 @@
     "cofre": 290,
     "temporada": 60,
     "liga": 1000,
-    "migracion": 100000
+    "migracion": 15000
   },
   "precios": {
     "emoji:diablillo": 150,
@@ -590,6 +590,16 @@
     "estandarte:caballeria": "epico",
     "estandarte:dragon": "legendario",
     "estandarte:fenix": "legendario"
+  },
+  "traer": {
+    "objetos": 20000,
+    "valor": {
+      "estandarte:asedio": 1500,
+      "estandarte:lobo": 900,
+      "estandarte:caballeria": 900,
+      "estandarte:dragon": 3500,
+      "estandarte:fenix": 3500
+    }
   },
   "tienda": {
     "desfaseMs": 3600000,
