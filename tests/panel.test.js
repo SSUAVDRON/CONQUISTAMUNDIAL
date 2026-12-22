@@ -107,6 +107,15 @@ test('hay una copia de la base de datos al día, comprobada, y se guardan las de
   assert.equal(copias().length, 14);
   assert.ok(existsSync(ruta));
   assert.ok(existsSync(join(dir, 'trinchera-copias', 'nota mía.txt')), 'lo que no es una copia no se toca');
+  // Desde fuera solo se ve si la de hoy está hecha (para comprobar el servidor al publicar)
+  const estado = async () => (await fetch(`${BASE}telemetria.php`, { method: 'POST', body: '{"accion":"contar","eventos":[]}' })).headers.get('x-trinchera-copia');
+  assert.equal(await estado(), 'hecha');
+  rmSync(ruta);
+  writeFileSync(join(dir, 'trinchera-copias', 'trinchera-rangos.fallo'), '');
+  assert.equal(await estado(), 'fallo');
+  rmSync(join(dir, 'trinchera-copias', 'trinchera-rangos.fallo'));
+  assert.equal(await estado(), 'pendiente');
+  for (let i = 0; i < 30 && !existsSync(ruta); i++) await wait(100);
 });
 
 test('restaurar: con la base de datos perdida, poner la copia en su sitio devuelve las cuentas', { skip }, async () => {
