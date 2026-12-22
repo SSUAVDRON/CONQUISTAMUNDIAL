@@ -159,7 +159,94 @@ function conectar(array $c): PDO {
         t BIGINT NOT NULL
     )');
     if (random_int(1, 300) === 1) purgar_limites($pdo);
+    if (!$mysql) programar_copia($c);
     return $pdo;
+}
+
+// Copias de la base de datos: una al día y las dos últimas semanas
+const COPIAS_QUE_QUEDAN = 14;
+// Si una falla, cuánto se espera para volver a intentarlo
+const COPIA_REINTENTO_S = 1800;
+
+/**
+ * Dónde van las copias de esta base de datos: [carpeta, nombre] (una carpeta
+ * «trinchera-copias» junto a ella, fuera de la web), o null si no se copia
+ * (MySQL, la de las salas en directo —se rehace sola— o las pruebas).
+ */
+function lugar_copias(array $c): ?array {
+    if (empty($c['sqlite']) && !getenv('TRINCHERA_COPIAS')) return null;
+    if (!preg_match('~^sqlite:(.+)/(trinchera-rangos(?:-[a-z0-9-]+)?)\.sqlite$~', (string) $c['dsn'], $m)) return null;
+    return [$m[1] . '/trinchera-copias', $m[2]];
+}
+
+/** Las copias que hay de esta base de datos, de la más nueva a la más vieja (rutas). */
+function copias_de(string $carpeta, string $nombre): array {
+    $l = array_filter(glob("$carpeta/$nombre-*.sqlite") ?: [], fn($r) => (bool) preg_match('/^' . preg_quote($nombre, '/') . '-\d{4}-\d\d-\d\d\.sqlite$/', basename($r)));
+    rsort($l);
+    return array_values($l);
+}
+
+/** Para la página del dueño: qué copias hay y si la última falló. */
+function estado_copias(array $c): array {
+    $lugar = lugar_copias($c);
+    if (!$lugar) return ['hechas' => [], 'fallo' => false, 'activas' => false];
+    [$carpeta, $nombre] = $lugar;
+    $hechas = array_map(fn($r) => ['dia' => substr(basename($r, '.sqlite'), -10), 'bytes' => (int) @filesize($r)], copias_de($carpeta, $nombre));
+    return ['hechas' => $hechas, 'fallo' => is_file("$carpeta/$nombre.fallo"), 'activas' => true];
+}
+
+/**
+ * La primera petición del día hace la copia, cuando ya ha contestado (no hace
+ * falta una tarea programada en el servidor). Se copia con VACUUM INTO, que da
+ * un archivo entero aunque otros estén escribiendo, y se comprueba antes de
+ * darla por buena. Cómo se restaura: docs/copias.md.
+ */
+function programar_copia(array $c): void {
+    $lugar = lugar_copias($c);
+    if (!$lugar) return;
+    [$carpeta, $nombre] = $lugar;
+    $destino = "$carpeta/$nombre-" . gmdate('Y-m-d') . '.sqlite';
+    if (is_file($destino)) return;
+    $aviso = "$carpeta/$nombre.fallo";
+    if (is_file($aviso) && time() - (int) @filemtime($aviso) < COPIA_REINTENTO_S) return;
+    register_shutdown_function(function () use ($c, $carpeta, $nombre, $destino, $aviso): void {
+        foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $f) if (function_exists($f)) $f();
+        ignore_user_abort(true);
+        $mascara = umask(0077);
+        $parcial = "$destino.parcial";
+        $cerrojo = null;
+        try {
+            if (!is_dir($carpeta)) @mkdir($carpeta, 0700);
+            $cerrojo = @fopen("$carpeta/.$nombre.cerrojo", 'c');
+            // (otra petición la está haciendo, o la acaba de hacer)
+            if (!$cerrojo || !flock($cerrojo, LOCK_EX | LOCK_NB)) return;
+            clearstatcache();
+            if (is_file($destino)) return;
+            @unlink($parcial);
+            $opciones = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
+            $origen = new PDO((string) $c['dsn'], null, null, $opciones);
+            $origen->exec('PRAGMA busy_timeout = 5000');
+            $origen->exec('VACUUM INTO ' . $origen->quote($parcial));
+            $copia = new PDO("sqlite:$parcial", null, null, $opciones);
+            $bien = una($copia->query('PRAGMA quick_check(1)'));
+            $copia = null;
+            if (!$bien || reset($bien) !== 'ok') throw new RuntimeException('la copia no ha pasado la comprobación');
+            chmod($parcial, 0600);
+            if (!rename($parcial, $destino)) throw new RuntimeException('no se ha podido guardar la copia');
+            // La sal va con las copias: sin ella no valdrían ni las sesiones ni los secretos
+            $sal = dirname($carpeta) . '/trinchera-rangos.sal';
+            if (is_file($sal)) @copy($sal, "$carpeta/trinchera-rangos.sal");
+            foreach (array_slice(copias_de($carpeta, $nombre), COPIAS_QUE_QUEDAN) as $vieja) @unlink($vieja);
+            @unlink($aviso);
+        } catch (Throwable $e) {
+            error_log('[trinchera] copia: ' . $e->getMessage());
+            @unlink($parcial);
+            @touch($aviso);
+        } finally {
+            if ($cerrojo) fclose($cerrojo);
+            umask($mascara);
+        }
+    });
 }
 
 /** Borra los límites que llevan días sin usarse (una petición de cada 300 pasa por aquí). */
