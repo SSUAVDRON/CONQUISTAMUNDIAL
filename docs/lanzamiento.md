@@ -26,6 +26,17 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | Fase 5 | Que se comparta solo | pendiente |
 | Fase 6 | Abrir las puertas | pendiente |
 
+## Fase 0 · cerrada el 22-dic-2026
+
+50 partidas automáticas en el navegador (25 en PC y 25 en un móvil simulado, 14
+mapas), con el jugador llevado por la IA difícil hasta ganar, perder o caer
+eliminado: **0 errores**, y al final las cuentas del territorio, el oro y las
+tropas cuadran en todas. Acabaron 28 (22 ganadas) y en 22 el jugador cayó antes.
+
+La primera tanda no valía: la IA del jugador no llegaba a pensar y se quedaba
+quieto. Se repitió entera. De la segunda, 4 fallaron al quedarse sin memoria el
+equipo de pruebas (corrían a la vez otras mediciones); repetidas aparte, bien.
+
 ## 1.5 · Multijugador mejor sin servidor propio
 
 Añadido el 22-dic-2026 a petición del dueño: el servidor sigue para más
