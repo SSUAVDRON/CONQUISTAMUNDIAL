@@ -24,7 +24,7 @@ import { avisoFallo, insistir, loadMapData } from './mapas-carga.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
-import { Telemetry, deviceKind, privacyRequested, queueWaitBucket } from './telemetria.js';
+import { Telemetry, deviceKind, loadClock, matchMode, privacyRequested, queueWaitBucket } from './telemetria.js';
 import { initPwa } from './pwa.js';
 import { initShortcuts } from './atajos.js';
 import { Social } from './social.js';
@@ -529,7 +529,8 @@ function enterGame(game) {
   // (fase 6) Con el dispositivo, el papel (contra la IA, anfitrión o invitado) y los humanos de la sala, para cruzar el rendimiento
   const humans = game.players.filter((p) => p && p.isHuman).length;
   const role = state.net ? (state.net.isHost ? 'anf' : 'inv') : 'ia';
-  telemetry.start(game, state.net ? 'online' : state.config?.modo === 'ia' && game.rules?.profile === 'clasico' && state.config?.mapSize === 'mundo' && state.config?.bots === 90 ? 'rapida' : state.config?.modo || 'ia', { device: deviceKind(), role, humans });
+  telemetry.start(game, matchMode(state.config, !!state.net), { device: deviceKind(), role, humans, loadSeconds: state.loadSeconds ?? null });
+  state.loadSeconds = null;
   socialUI.hideToast(); // una invitación no saca a nadie de su partida
   // La simulación arranca ahora (ni durante la carga ni durante la presentación)
   state.holdSim = false;
@@ -594,6 +595,7 @@ function askName() {
   if (navigator.webdriver && !window.__pedirNombre) return Promise.resolve();
   const input = document.getElementById('dn-nombre');
   input.value = profile.nombre;
+  document.getElementById('dn-aviso').hidden = !telemetry.enabled();
   return new Promise((resolve) => {
     const otro = () => {
       input.value = commanderName();
@@ -662,6 +664,7 @@ async function startGame(opts) {
   const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : Number.isFinite(fija) ? fija >>> 0 : randomSeed();
   state.lastSeed = opts.guided ? null : seed;
   state.holdSim = true;
+  const reloj = loadClock(performance.now());
   try {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
       mapStep(opts.mapSize, seed),
@@ -674,6 +677,7 @@ async function startGame(opts) {
       },
       { label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
     ], { onReady: hideScreensForGame });
+    state.loadSeconds = reloj();
     // Qué partida es (para repetirla desde el historial)
     if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : opts.daily ? 'diario' : 'ia';
     // Contra la IA se va directo a elegir sitio; solo la clasificatoria
@@ -1773,12 +1777,13 @@ function scheduleCloudSync(delay = 2500) {
 }
 
 // Cuenta (solo en la web, con la API de cuentas): el perfil entero en el servidor
-/** Estadísticas anónimas (telemetria.js): solo en la web, con el ajuste encendido y sin «No rastrear». */
-const telemetry = new Telemetry({ enabled: () => Account.available() && profile.ajustes.estadisticas !== false && !privacyRequested() });
+/** Estadísticas anónimas (telemetria.js): solo en la web, con el ajuste encendido y sin «No rastrear» (y las pruebas automáticas no cuentan). */
+const telemetry = new Telemetry({ enabled: () => Account.available() && profile.ajustes.estadisticas !== false && !privacyRequested() && !navigator.webdriver });
 // Si se cierra la pestaña a media partida, lo medido hasta entonces no se pierde
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') telemetry.flush();
 });
+window.addEventListener('pagehide', (e) => telemetry.leave(e));
 
 /**
  * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se
@@ -4179,7 +4184,8 @@ setErrorContext(() => ({
   device: `${TOUCH ? 'táctil' : 'ratón'} · ${window.innerWidth}×${window.innerHeight} · ${navigator.userAgent.slice(0, 120)}`,
 }));
 let lastErrorHint = -Infinity;
-setErrorNotifier(() => {
+setErrorNotifier((e) => {
+  telemetry.fault(e);
   home.renderLastError?.();
   const now = performance.now();
   if (now - lastErrorHint < 30000 || state.demo) return;
@@ -4201,6 +4207,7 @@ function whenBooted(fn) {
   else afterBoot.push(fn);
 }
 async function boot() {
+  const reloj = loadClock(0); // desde que se abrió la página
   const loader = bootLoader();
   focoSoloConTeclado(); // sin recuadro de foco al tocar: solo con el teclado
   ondasAlPulsar(); // la onda dorada al pulsar los botones
@@ -4298,6 +4305,8 @@ async function boot() {
       home._warmViews(); // sin pantalla de carga: Progreso y Tienda, en ratos libres
     }
     state.booted = true;
+    telemetry.returnVisit();
+    telemetry.visit({ device: deviceKind(), seconds: reloj() });
     for (const fn of afterBoot.splice(0)) {
       try {
         fn();

@@ -18,6 +18,8 @@ Options -Indexes
   RewriteRule ^((mapas-[a-z0-9-]+\.json)|((mini|icono)-[a-z0-9-]+\.png)|(arte-[0-9a-f]+\.js))$ web/$1 [L]
   # La web instalable (fase 6): su trabajador de servicio y su manifiesto, desde la raíz (alcance «/»)
   RewriteRule ^(sw\.js|manifest\.webmanifest)$ web/$1 [L]
+  # La página del dueño (cómo va el juego y qué falla): se abre con su cuenta
+  RewriteRule ^panel\.html$ web/panel.html [L]
   # La API de producción: la copia publicada con el juego (web/api/). Si ahí
   # no está ese archivo (antes de la primera publicación), la de la raíz
   RewriteCond %{DOCUMENT_ROOT}/web/api/$1 -f

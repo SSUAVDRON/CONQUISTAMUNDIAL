@@ -8,9 +8,21 @@
 // saber dónde y cuándo hay lag. Solo se manda el tramo (p. ej. «30-60» s), nunca quién juega: el
 // servidor (api/telemetria.php) suma recuentos por día. Solo en la web, con
 // el ajuste «Estadísticas anónimas» encendido y sin «No rastrear» ni GPC.
+//
+// Plan de lanzamiento 0.4: además, los pasos de cada visita (entra → portada →
+// juega → acaba), lo que tarda en cargar, cuántos días después de la primera
+// vez se vuelve (el primer día se guarda en el dispositivo; solo sale «d1») y
+// los fallos (`fault`): versión, dónde, el mensaje limpio y la familia del
+// navegador. Los lee el dueño en panel.html (api/panel.php).
+import { almacen } from './almacen.js';
 import { TICK_MS } from './config.js';
 
 const API = 'api/telemetria.php';
+/** En el dispositivo: el primer día que se jugó y el último contado (días desde 1970). */
+const KEY_DIAS = 'trinchera.dias';
+/** Fallos distintos que se mandan por visita. */
+const MAX_FALLOS = 6;
+const DIA_MS = 86400000;
 
 /** Tramo de segundos para fundación, reserva y mejora. */
 export function secondsBucket(s) {
@@ -54,6 +66,78 @@ export function queueWaitBucket(s) {
   return s < 15 ? '0-15' : s < 30 ? '15-30' : s < 60 ? '30-60' : s < 120 ? '60-120' : '120+';
 }
 
+/** Tramo de lo que tarda en cargar (segundos). */
+export function loadBucket(s) {
+  return s < 3 ? '0-3' : s < 5 ? '3-5' : s < 10 ? '5-10' : s < 20 ? '10-20' : s < 40 ? '20-40' : '40+';
+}
+
+/**
+ * Reloj de una carga que empezó en `t0` (ms): al llamarlo da los segundos que
+ * ha tardado, o null si la pestaña ha estado oculta en algún momento (el
+ * navegador la frena y la cifra no diría nada).
+ */
+export function loadClock(t0, { doc = typeof document !== 'undefined' ? document : null, now = () => performance.now() } = {}) {
+  let hidden = !doc || doc.visibilityState === 'hidden';
+  const look = () => {
+    if (doc.visibilityState === 'hidden') hidden = true;
+  };
+  doc?.addEventListener('visibilitychange', look);
+  return () => {
+    doc?.removeEventListener('visibilitychange', look);
+    return hidden ? null : (now() - t0) / 1000;
+  };
+}
+
+/** Días desde la primera vez que se entró: «d1» es volver al día siguiente. */
+export function returnBucket(d) {
+  return d <= 0 ? 'd0' : d === 1 ? 'd1' : d < 7 ? 'd2-6' : d === 7 ? 'd7' : d < 30 ? 'd8-29' : 'd30+';
+}
+
+/** Tramo de los minutos de partida al acabar. */
+export function endBucket(min) {
+  return min < 2 ? '0-2' : min < 5 ? '2-5' : min < 10 ? '5-10' : min < 15 ? '10-15' : '15+';
+}
+
+/** Modos, en corto (el valor entero cabe en 24 letras). */
+const MODO_CORTO = { tutorial: 'tuto', clasificatoria: 'clas' };
+
+/** Familia del navegador, sin versión ni modelo: «ios.safari», «android.chrome», «pc.firefox»… */
+export function browserKind(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  const ua = String((nav && nav.userAgent) || '');
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(nav.maxTouchPoints) > 1);
+  const so = ios ? 'ios' : /Android/.test(ua) ? 'android' : 'pc';
+  const app = /SamsungBrowser/.test(ua) ? 'samsung' : /Edg(e|A|iOS)?\//.test(ua) ? 'edge' : /Firefox|FxiOS/.test(ua) ? 'firefox' : /Chrome|CriOS/.test(ua) ? 'chrome' : /Safari/.test(ua) ? 'safari' : 'otro';
+  return `${so}.${app}`;
+}
+
+/**
+ * Un fallo listo para mandar, sin nada de nadie: fuera direcciones, correos,
+ * números de red y claves (también las de una sala). De la pila, solo la
+ * primera línea que es del juego: su función y su posición.
+ */
+export function cleanFault(e, nav = browserKind()) {
+  const limpio = (s, max) =>
+    String(s || '')
+      .replace(/\b(?:https?|wss?|blob|file|data):[^\s'")]*/gi, '(dirección)')
+      .replace(/[^\s@'"]+@[^\s@'"]+/g, '(correo)')
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g, '(ip)')
+      .replace(/\b[0-9a-f]{16,}\b/gi, '(clave)')
+      .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, max);
+  // «at pinta (https://…:7201:33)» en Chrome; «pinta@https://…:7201:33» en Safari y Firefox
+  let sitio = '';
+  for (const l of String((e && e.stack) || '').split('\n')) {
+    const m = /^\s*(?:at\s+)?(?:([\w$.<>\s]*?)\s*[(@])?[^\s(]*?:(\d+):(\d+)\)?\s*$/.exec(l);
+    if (!m) continue;
+    sitio = limpio(`${(m[1] || '').replace(/^(async|new)\s+/, '').trim()} ${m[2]}:${m[3]}`, 60);
+    break;
+  }
+  const version = /^[0-9a-f]{7,12}(-dirty)?/.exec(String((e && e.build) || ''));
+  return { version: version ? version[0] : 'desarrollo', donde: limpio(e && e.where, 32) || 'desconocido', mensaje: limpio(e && e.msg, 160) || 'Error', sitio, nav };
+}
+
 /** Tipo de dispositivo: «movil», «tableta» o «pc» (por el puntero y el tamaño de la pantalla). */
 export function deviceKind(win = typeof window !== 'undefined' ? window : null) {
   if (!win) return 'pc';
@@ -61,6 +145,14 @@ export function deviceKind(win = typeof window !== 'undefined' ? window : null) 
   if (!coarse) return 'pc';
   const side = Math.min(win.screen?.width || win.innerWidth || 0, win.screen?.height || win.innerHeight || 0);
   return side && side < 600 ? 'movil' : 'tableta';
+}
+
+/** Modo de una partida para contarla, de su instantánea (configSnapshot, repeticion.js). */
+export function matchMode(config, online = false) {
+  if (online) return 'online';
+  const c = config || {};
+  const rapida = c.modo === 'ia' && c.perfil === 'clasico' && c.mapa === 'mundo' && c.naciones === 90; // como la lanza la portada (home.js)
+  return rapida ? 'rapida' : c.modo || 'ia';
 }
 
 /** Minutos de partida en que se mide el rendimiento. */
@@ -80,8 +172,12 @@ export function privacyRequested(nav = typeof navigator !== 'undefined' ? naviga
 
 export class Telemetry {
   /** `enabled()`: si se puede mandar ahora (web, ajuste encendido, sin «No rastrear»). */
-  constructor({ enabled = () => false, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '' } = {}) {
+  constructor({ enabled = () => false, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = almacen() } = {}) {
     this.enabled = enabled;
+    this.storage = storage;
+    /** Pasos de esta visita ya contados, y fallos ya mandados. */
+    this.steps = new Set();
+    this.faults = new Set();
     this.fetch = fetchFn;
     this.url = `${base}${API}`;
     this.queue = [];
@@ -105,16 +201,60 @@ export class Telemetry {
     this.flush();
   }
 
+  /** Un paso de la visita («portada», «juega» o «acaba»), una vez. */
+  _step(device, step) {
+    if (this.steps.has(step)) return;
+    this.steps.add(step);
+    this.queue.push({ e: 'visita', v: `${device}.${step}` });
+  }
+
+  /** La portada ya está lista. `seconds`: lo que ha tardado (null si no se ha podido medir). */
+  visit({ device = 'pc', seconds = null } = {}) {
+    if (this.steps.has('portada')) return;
+    this._step(device, 'portada');
+    if (seconds != null) this.queue.push({ e: 'carga_portada', v: `${device}.${loadBucket(seconds)}` });
+    this.flush();
+  }
+
+  /** Cuenta que hoy se ha entrado (una vez al día) y cuántos días van desde la primera vez. */
+  returnVisit(now = Date.now()) {
+    if (!this.enabled() || !this.storage) return;
+    const hoy = Math.floor(now / DIA_MS);
+    try {
+      const [primero, ultimo] = String(this.storage.getItem(KEY_DIAS) || '').split(',').map(Number);
+      const desde = primero > 0 && primero <= hoy ? primero : hoy;
+      if (ultimo === hoy) return;
+      this.storage.setItem(KEY_DIAS, `${desde},${hoy}`);
+      this.count('regreso', returnBucket(hoy - desde));
+    } catch {
+      /* sin sitio para guardarlo no se cuenta (saldría siempre como nuevo) */
+    }
+  }
+
+  /** Un fallo (lo que apunta errores.js): una vez cada uno, y pocos por visita. */
+  fault(e) {
+    if (this.g) this._push('fallo_partida', this.g.device);
+    if (!this.enabled() || !this.fetch || this.faults.size >= MAX_FALLOS) return;
+    const fallo = cleanFault(e);
+    const k = `${fallo.donde}|${fallo.mensaje}|${fallo.sitio}`;
+    if (this.faults.has(k)) return;
+    this.faults.add(k);
+    this._send({ accion: 'fallo', fallo });
+  }
+
   /**
-   * Empieza a seguir una partida (`mode`: rapida, ia, tutorial, reto,
+   * Empieza a seguir una partida (`mode`: rapida, ia, tutorial, reto, diario,
    * clasificatoria u online). `ctx`: { device ('movil', 'tableta', 'pc'),
-   * role ('ia', 'anf', 'inv'), humans (en la sala) }.
+   * role ('ia', 'anf', 'inv'), humans (en la sala), loadSeconds (lo que ha
+   * tardado en cargar, si se ha medido) }.
    */
   start(game, mode, ctx = {}) {
     this.finish(null);
     const role = ctx.role || 'ia';
-    this.g = { game, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals, perf: { tag: `${ctx.device || 'pc'}.${role}`, frames: [], simMs: 0, simTicks: 0 } };
+    const device = ctx.device || 'pc';
+    this.g = { game, mode: MODO_CORTO[mode] || mode, device, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals, perf: { tag: `${device}.${role}`, frames: [], simMs: 0, simTicks: 0 } };
     this._push('partida', mode);
+    if (ctx.loadSeconds != null) this._push('carga_partida', `${device}.${loadBucket(ctx.loadSeconds)}`);
     if (role !== 'ia') this._push('sala', playersBucket(ctx.humans || 1));
   }
 
@@ -160,6 +300,10 @@ export class Telemetry {
     if (g.play0 == null) {
       g.play0 = game.ticks;
       this._push('salida', spawnBucket(g.spawnS));
+      this._step(g.device, 'juega');
+      // Lo primero sale ya: si el móvil cierra la pestaña de golpe (sin
+      // memoria), se ve que la partida empezó y no tuvo final
+      this.flush();
     }
     const s = ((game.ticks - g.play0) * TICK_MS) / 1000;
     if (s >= 60) this._push('expansion60', tilesBucket(human.tiles));
@@ -176,8 +320,18 @@ export class Telemetry {
     const g = this.g;
     if (!g) return;
     if (g.capitals && g.play0 != null) for (const e of ['fundacion', 'reserva', 'mejora']) this._push(e, 'nunca');
-    if (result) this._push('fin', result);
+    if (result) {
+      this._push('fin', result);
+      if (g.play0 != null) this._push('acaba', `${g.mode}.${result}.${endBucket(((g.game.ticks - g.play0) * TICK_MS) / 60000)}`);
+      if (result !== 'abandono' && g.play0 != null) this._step(g.device, 'acaba');
+    }
     this.g = null;
+    this.flush();
+  }
+
+  /** Se cierra la página (`pagehide`). Si el navegador la guarda para volver, la partida sigue. */
+  leave({ persisted = false } = {}) {
+    if (!persisted) this.finish(this.g?.play0 != null && this.g.game.phase === 'playing' ? 'abandono' : null);
     this.flush();
   }
 
@@ -186,11 +340,15 @@ export class Telemetry {
     if (!this.queue.length) return;
     const eventos = this.queue.splice(0, 12);
     if (!this.enabled() || !this.fetch) return;
+    this._send({ accion: 'contar', eventos });
+    if (this.queue.length) this.flush();
+  }
+
+  _send(body) {
     try {
-      this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'contar', eventos }), keepalive: true, cache: 'no-store' }).catch(() => {});
+      this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true, cache: 'no-store' }).catch(() => {});
     } catch {
       /* sin red: nada */
     }
-    if (this.queue.length) this.flush();
   }
 }

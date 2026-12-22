@@ -17,7 +17,7 @@
     "imports": {
       "./src/acceso-externo.js": "./src/acceso-externo.js?v=17347ce555",
       "./src/ajustes-ui.js": "./src/ajustes-ui.js?v=224ef1291e",
-      "./src/ajustes.js": "./src/ajustes.js?v=c984511923",
+      "./src/ajustes.js": "./src/ajustes.js?v=b44e0cb46a",
       "./src/almacen.js": "./src/almacen.js?v=df42137003",
       "./src/arquitectura.js": "./src/arquitectura.js?v=e77b2c9296",
       "./src/arte-emblemas.js": "./src/arte-emblemas.js?v=f53fdf336a",
@@ -82,7 +82,7 @@
       "./src/loading.js": "./src/loading.js?v=0b5a9e57dd",
       "./src/lote.js": "./src/lote.js?v=0ebfb8dd89",
       "./src/lugares.js": "./src/lugares.js?v=77c57a78a1",
-      "./src/main.js": "./src/main.js?v=1004f943ff",
+      "./src/main.js": "./src/main.js?v=37dbb07716",
       "./src/map.js": "./src/map.js?v=0c81604faf",
       "./src/mapas-carga.js": "./src/mapas-carga.js?v=cff721f561",
       "./src/mapas-reales.js": "./src/mapas-reales.js?v=fe06e550c1",
@@ -139,7 +139,7 @@
       "./src/sonido.js": "./src/sonido.js?v=f5a35959fa",
       "./src/suelo.js": "./src/suelo.js?v=924b0f1524",
       "./src/tecnologias.js": "./src/tecnologias.js?v=f21eed58c0",
-      "./src/telemetria.js": "./src/telemetria.js?v=3a8a25643c",
+      "./src/telemetria.js": "./src/telemetria.js?v=3c1abc1748",
       "./src/terreno.js": "./src/terreno.js?v=985bd2722f",
       "./src/tienda.js": "./src/tienda.js?v=b83a372ada",
       "./src/toque.js": "./src/toque.js?v=46a01b2ac7",
@@ -205,6 +205,25 @@
       window.setTimeout(function () {
         if (/arrancando/.test(document.body.className)) document.documentElement.className += ' tarda';
       }, 30000);
+      // Una visita más, antes de descargar el juego: así se sabe cuántas se van
+      // durante la carga. Anónima (solo si es móvil, tableta u ordenador) y con
+      // las mismas condiciones que src/telemetria.js
+      try {
+        var perfil = '';
+        try {
+          perfil = window.localStorage.getItem('dominia.perfil.v1') || '';
+        } catch (e) {
+          perfil = '';
+        }
+        var no = navigator.webdriver || navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true || /"estadisticas":\s*false/.test(perfil);
+        if (!no && /^https?:$/.test(location.protocol) && !/(^|\.)claude(usercontent)?\.(ai|com)$/.test(location.hostname)) {
+          var lado = Math.min(window.screen.width, window.screen.height);
+          var disp = !window.matchMedia('(pointer: coarse)').matches ? 'pc' : lado && lado < 600 ? 'movil' : 'tableta';
+          fetch('api/telemetria.php', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accion: 'contar', eventos: [{ e: 'visita', v: disp + '.entra' }] }), keepalive: true, cache: 'no-store' })['catch'](function () {});
+        }
+      } catch (e) {
+        /* contar nunca puede estropear la carga */
+      }
     })();
   </script>
   <div id="arranque" class="arranque" role="status" aria-live="polite">
@@ -1767,6 +1786,7 @@
       <div class="dialogo-cuerpo">
         <p class="nota">Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.</p>
         <div class="dn-fila"><input id="dn-nombre" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" aria-label="Tu nombre"><button type="button" id="dn-otro" class="btn-sec dn-otro" aria-label="Proponer otro nombre" title="Proponer otro">🎲</button></div>
+        <p class="nota" id="dn-aviso" hidden>Contamos, sin nombres, cómo van las partidas y qué falla para poder arreglarlo. Puedes apagarlo en Ajustes.</p>
       </div>
       <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>Saltar</button><button type="button" id="dn-jugar" class="principal">¡A jugar!</button></div>
     </div>
@@ -1808,6 +1828,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js?v=1004f943ff"></script>
+  <script type="module" src="./src/main.js?v=37dbb07716"></script>
 </body>
 </html>

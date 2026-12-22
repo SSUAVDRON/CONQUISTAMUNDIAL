@@ -48,6 +48,8 @@ if [ "$DESTINO" = prueba ]; then
   cp dist/web/escena-*.webp prueba/
   rm -f prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest
   cp dist/web/index.html dist/web/mapas-*.json dist/web/mini-*.png dist/web/icono-*.png dist/web/arte-*.js dist/web/sw.js dist/web/manifest.webmanifest prueba/
+  # La página del dueño (cómo va el juego; se abre solo con su cuenta)
+  cp panel.html prueba/
   # API en PHP (rangos, cuentas, progreso…): en prueba/api/ crea su propia base
   # de datos (trinchera-rangos-prueba.sqlite, ver api/comun.php)
   rm -rf prueba/api
@@ -65,6 +67,7 @@ else
   cp prueba/escena-*.webp web/
   rm -f web/index.html web/mapas-*.json web/mini-*.png web/icono-*.png web/arte-*.js web/sw.js web/manifest.webmanifest
   cp prueba/index.html prueba/mapas-*.json prueba/mini-*.png prueba/icono-*.png prueba/arte-*.js prueba/sw.js prueba/manifest.webmanifest web/
+  cp prueba/panel.html web/
   # La API que se validó en prueba (la sirve la raíz como /api/: ver .htaccess)
   if [ -d prueba/api ]; then
     rm -rf web/api

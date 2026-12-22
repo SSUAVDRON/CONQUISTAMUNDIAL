@@ -11,6 +11,27 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 0.4: enterarse de los fallos (22-dic-2026).** No cambia
+la simulación.
+
+- **Los errores llegan solos** y sin decir de quién son: día, versión, dónde,
+  mensaje, sitio del código y familia de navegador. El juego quita antes las
+  direcciones y los correos (`cleanFault` en `src/telemetria.js`) y el servidor
+  lo repite. Cada uno se manda una vez por visita; se borran a los 90 días.
+- **La visita, paso a paso:** abre la página (se cuenta en `index.html`, antes
+  de bajar el juego), ve la portada, empieza una partida y la acaba. También
+  cuánto tardan en cargar la portada y la partida, si se vuelve otro día y cómo
+  acaba cada modo. Todo en tramos, con el mismo ajuste, «No rastrear» y aviso
+  antes de la primera partida. Las pruebas automáticas no cuentan.
+- **La página del dueño** (`panel.html` y `api/panel.php`) lo enseña con la
+  sesión del juego. A quien no tiene permiso le sale un código; para dárselo, se
+  añade a `api/duenos.php` y se publica. El resumen público de antes ya no existe.
+- **Copia diaria de la base de datos**, comprobada, con las 14 últimas guardadas
+  fuera de la web (`programar_copia` en `api/comun.php`). Cómo se restaura:
+  `docs/copias.md`; `tests/panel.test.js` lo ensaya.
+- **Arreglado:** «Jugar rápido» se contaba como una partida contra la IA
+  cualquiera, y las del reto diario no se contaban.
+
 **Plan de lanzamiento, 0.3: juego limpio sin servidor propio (22-dic-2026).**
 No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`). El protocolo de
 red pasa a la versión 7: quien tenga una pestaña abierta de antes tiene que
@@ -2076,8 +2097,8 @@ plan:
   fotograma lento (p95, ms) y los ms por turno de la simulación, cada uno con
   el valor `dispositivo.papel.tramo` (`movil|tableta|pc`,
   `ia|anf|inv`): así se ve si el lag es del móvil, del anfitrión o de la
-  partida a partir de cierto minuto. Y los humanos de cada sala. Se ven con
-  `POST api/telemetria.php {"accion":"resumen","dias":7}`.
+  partida a partir de cierto minuto. Y los humanos de cada sala. Se ven en la
+  página del dueño (`panel.html`).
 - **Web instalable (PWA):** manifiesto con el logo
   (`manifest.webmanifest`) y trabajador de servicio (`sw.js`, de la plantilla
   `herramientas/sw.js`): la página va primero por la red (llegan las
@@ -3151,8 +3172,8 @@ por día de (evento, tramo): modo de partida, tiempo hasta elegir la salida,
 casillas al minuto, fundación del ayuntamiento, primera orden de la reserva,
 primera mejora y final. Sin cuenta, nombre, IP ni identificador. El cliente
 (`src/telemetria.js`) solo manda en la web, con el ajuste «Estadísticas
-anónimas» encendido y sin «No rastrear» ni GPC. Resumen:
-`curl -X POST -d '{"accion":"resumen","dias":30}' https://tu-web/api/telemetria.php`.
+anónimas» encendido y sin «No rastrear» ni GPC. Se leen en la página del dueño
+(`panel.html`).
 
 Para comprobar las cuentas:
 `curl -X POST -d '{"accion":"proveedores"}' https://tu-web/api/cuentas.php`
