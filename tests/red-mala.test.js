@@ -2,7 +2,7 @@
 // posible. Las cifras salen de herramientas/red-mala.js, que juega de verdad.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { corte, normal } from '../herramientas/red-mala.js';
+import { corte, normal, segundoPlano } from '../herramientas/red-mala.js';
 import { opening, same, settled, setup } from './arnes-red.js';
 
 test('perder un mensaje de turnos no para a nadie: el siguiente lo trae repetido', () => {
@@ -77,4 +77,47 @@ test('con 2 y 3 jugadores, el anfitrión que vuelve justo al darle por perdido n
     const r = corte('mala', ms, { n });
     assert.deepEqual([r.fuera, r.anfitriones, r.igual], [false, 1, true], `${n} jugadores, ${ms} ms: ${JSON.stringify(r)}`);
   }
+});
+
+test('el móvil del anfitrión pasa a segundo plano: cede el mando al momento y al volver sigue de invitado', () => {
+  for (const red of ['normal', 'movil', 'mala']) {
+    const r = segundoPlano(red, 20000);
+    assert.deepEqual([r.cede, r.fuera, r.anfitriones, r.igual], [true, false, 1, true], `${red}: ${JSON.stringify(r)}`);
+    assert.ok(r.paron <= (red === 'mala' ? 3 : 1.6), `${red}: ${r.paron} s parados`);
+  }
+});
+
+test('un vistazo a otra aplicación (1 s), o sin llegar a congelarse, tampoco parte la partida', () => {
+  for (const o of [{ ms: 1000 }, { ms: 300 }, { ms: 8000, congela: 1e9 }]) {
+    const r = segundoPlano('movil', o.ms, o);
+    assert.deepEqual([r.fuera, r.anfitriones, r.igual], [false, 1, true], JSON.stringify([o, r]));
+    assert.ok(r.paron <= 2.5, `${r.paron} s parados`);
+  }
+});
+
+test('el relevo va a quien mejor puede llevarlo: antes un PC que un móvil, y nunca a un móvil en segundo plano', () => {
+  assert.equal(segundoPlano('buena', 20000, { estados: [{}, { movil: true }, {}, {}] }).nuevo, 2);
+  assert.equal(segundoPlano('buena', 20000, { estados: [{}, { movil: true }, { movil: true }, { movil: true }] }).nuevo, 1);
+  assert.equal(segundoPlano('buena', 20000, { estados: [{}, { movil: true, oculto: true }, { movil: true }, { movil: true, oculto: true }] }).nuevo, 2);
+});
+
+test('con dos jugadores: el invitado mira otra aplicación y el anfitrión no se queda parado', () => {
+  for (const red of ['normal', 'mala']) {
+    const r = segundoPlano(red, 20000, { n: 2, quien: 1 });
+    assert.deepEqual([r.cede, r.nuevo, r.fuera, r.anfitriones, r.igual], [false, 0, false, 1, true], JSON.stringify(r));
+    assert.ok(r.paron < 1, `${red}: ${r.paron} s parados`);
+  }
+});
+
+test('con dos jugadores: el móvil del anfitrión cede y el otro sigue sin pararse', () => {
+  for (const red of ['normal', 'mala']) {
+    const r = segundoPlano(red, 20000, { n: 2 });
+    assert.deepEqual([r.cede, r.nuevo, r.fuera, r.anfitriones, r.igual], [true, 1, false, 1, true], JSON.stringify(r));
+    assert.ok(r.paron < 3, `${red}: ${r.paron} s parados`);
+  }
+});
+
+test('si no hay a quien cederlo, el anfitrión se lo queda; y en un PC no se cede', () => {
+  assert.equal(segundoPlano('buena', 3000, { n: 2, estados: [{}, { movil: true, oculto: true }], congela: 1e9 }).cede, false);
+  assert.equal(segundoPlano('buena', 3000, { estados: [{ movil: false }], congela: 1e9 }).cede, false);
 });

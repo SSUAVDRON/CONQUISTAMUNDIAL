@@ -540,6 +540,8 @@ export class PeerChannel {
     this._closing = null;
     this.heardAt = Date.now();
     this.linkAt = Date.now();
+    this.checkedAt = Date.now();
+    this.awakeAt = 0;
     this.mine = {};
     this.others = new Map(); // peer → { presence, updatedAt, lastSeen }
     this.topics = new Map(); // tema → Set(fn)
@@ -741,10 +743,16 @@ export class PeerChannel {
     // Sin conexión no sabemos nada de los demás: no se les da por ido
     if (!this.bus.connected()) return;
     const now = Date.now();
+    // Hacía mucho que no se repasaba: la página ha estado congelada (un móvil en
+    // segundo plano) y no ha podido oír a nadie. Antes, al despertar, todos
+    // contaban como idos y quien volvía se quedaba con la partida: ahora el
+    // plazo empieza de nuevo
+    if (now - this.checkedAt > STALE_MS) this.awakeAt = now;
+    this.checkedAt = now;
     const left = [];
     const stale = [];
     for (const [peer, info] of this.others) {
-      const quiet = now - info.lastSeen;
+      const quiet = now - Math.max(info.lastSeen, this.awakeAt);
       if (quiet > this.timeout) {
         this.others.delete(peer);
         left.push({ peer, presence: info.presence });

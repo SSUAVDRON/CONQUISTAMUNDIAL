@@ -64,6 +64,11 @@ export const ES = {
   'seguir.hecho': 'Sigues donde lo dejaste',
   'seguir.fallo': 'No se ha podido recuperar la partida.',
 
+  // En línea: el móvil del anfitrión pasa a segundo plano y cede la partida
+  'relevo.cedido': 'Mientras no estabas, {nick} ha pasado a llevar la partida. Tú sigues jugando igual.',
+  'relevo.te-toca': 'El móvil del anfitrión está en segundo plano: ahora llevas tú la partida.',
+  'relevo.cambia': 'El móvil del anfitrión está en segundo plano: ahora lleva la partida {nick}.',
+
   // El nombre, antes de la primera partida
   'nombre.titulo': '¿Cómo te llamamos?',
   'nombre.explica': 'Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.',

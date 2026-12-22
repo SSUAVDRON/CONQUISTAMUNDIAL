@@ -183,6 +183,19 @@ const HOST_SILENT_MS = 10000;
  */
 const HOST_LOST_MS = 5000;
 const LINK_OK_MS = 2500;
+/**
+ * El móvil del anfitrión pasa a segundo plano: el navegador lo congela en
+ * segundos, así que cede el mando al momento (ver segundoPlano). Lo repite
+ * cada CEDE_ASK_MS hasta que alguien lo toma, y si en CEDE_MAX_MS despierto y
+ * con conexión no lo toma nadie, sigue él.
+ */
+const CEDE_ASK_MS = 500;
+const CEDE_MAX_MS = 6000;
+/** Cómo está cada uno para llevar la partida (cuanto menos, mejor; lo dice él mismo en sus huellas). */
+const APTO_MOVIL = 1;
+const APTO_RED_MALA = 2;
+const APTO_OCULTO = 3;
+const BUFFER_BAD = 4;
 const REENTRY_SILENT_MS = 3000;
 const CONTEST_MS = 10000;
 const CUT_MEMORY_MS = 20000;
@@ -1278,8 +1291,10 @@ export class NetSync {
    * `mySlot`: puesto del jugador en la sala (único aunque dos jugadores
    * compartan nación en el modo cooperativo).
    */
-  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, peerToSlot = null, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null, reentry = false }) {
+  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, peerToSlot = null, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null, reentry = false, estado = null }) {
     this.room = room;
+    /** () => { movil, oculto }: cómo está este equipo (ver _apto). */
+    this.estado = estado || (() => ({}));
     /** Ronda de la sala: los mensajes de otra ronda (una revancha, o restos de la anterior) se descartan. */
     this.ronda = ronda;
     this.game = game;
@@ -1333,6 +1348,11 @@ export class NetSync {
     this.quit = new Set();
     /** Quien sigue en la partida pero ha dicho que no puede llevarla (va muy atrás o ha vuelto a entrar): no cuenta para el relevo. */
     this.nohost = new Set();
+    /** Quien tiene el móvil en segundo plano (no se le oye, pero no se ha ido) y cómo está cada uno para llevar la partida. */
+    this.ocultos = new Set();
+    this.aptos = new Map();
+    /** Anfitrión que ha cedido el mando y espera a que lo tomen: { t: tiempo despierto, asked } */
+    this.ceding = null;
     /**
      * He vuelto a entrar tras recargar: empiezo de cero y repito la partida
      * entera con los turnos que me den. Hasta alcanzarla (`recovering`) no se
@@ -1560,9 +1580,69 @@ export class NetSync {
     const peer = String(m.peer);
     if (peer === this.myPeer || !this.peerToPlayer.has(peer)) return;
     this._peerBack(peer);
-    this.nohost.add(peer);
+    // (`bg`: tiene el móvil en segundo plano; al volver, puede otra vez)
+    if (m.data.bg) this.ocultos.add(peer);
+    else this.nohost.add(peer);
     if (this.isHost || this.takeover || peer !== this.hostPeer || this.dropped) return;
-    this._hostLost('conexion');
+    // `top`: quien cede ha dejado de dar turnos ahí; con eso se sigue sin esperar a nadie
+    const top = m.data.top;
+    this._hostLost(why === 'cedo' && Number.isInteger(top) ? 'cedo' : 'conexion', top);
+  }
+
+  /** Cómo estoy yo para llevar la partida. */
+  _apto() {
+    const { movil, oculto } = this.estado() || {};
+    if (movil && oculto) return APTO_OCULTO;
+    return this.buffer >= BUFFER_BAD ? APTO_RED_MALA : movil ? APTO_MOVIL : 0;
+  }
+
+  /**
+   * La página pasa a segundo plano, o vuelve. Solo importa en un móvil, que
+   * la congela: si lleva la partida, la cede al momento a otro que pueda;
+   * si no, avisa para que nadie cuente con él ni le espere. Devuelve si cede.
+   */
+  segundoPlano(oculto) {
+    const me = this.myPeer;
+    if (!oculto) {
+      this.ocultos.delete(me);
+      return false;
+    }
+    if (!this.estado()?.movil || me == null || this.dropped || this.game.phase === 'ended') return false;
+    this.ocultos.add(me);
+    if (this.isHost) {
+      if (this.ceding || this.waiting.size || !this._alt()) return false;
+      this._finishPartial(Infinity);
+      this._flush();
+      this.ceding = { t: 0, asked: this.now() };
+    }
+    // (dos veces: si se pierde, no habrá otra ocasión)
+    for (let i = 0; i < 2; i++) this._tellCede();
+    return this.isHost;
+  }
+
+  _tellCede() {
+    const msg = { r: this.ronda, motivo: 'cedo', bg: 1 };
+    if (this.isHost) msg.top = this.game.ticks;
+    this.room.emit('adios', msg).catch(() => {});
+  }
+
+  /** He cedido y espero a que alguien tome el relevo. Si nadie lo hace, sigo yo (con mandato nuevo: que lo sepan todos). */
+  _waitCede(now, dt, offline) {
+    const c = this.ceding;
+    this.last = now;
+    if (now - c.asked >= CEDE_ASK_MS) {
+      c.asked = now;
+      this._tellCede();
+    }
+    const heard = typeof this.room.quiet !== 'function' || this.room.quiet() < LINK_OK_MS;
+    if (!offline && heard) c.t += Math.min(250, Math.max(0, dt));
+    if (c.t < CEDE_MAX_MS) return;
+    this.ceding = null;
+    this.term++;
+    this.fork = this.game.ticks;
+    this.forks.set(this.term, this.fork);
+    this.hostSince = now;
+    this._announce(true);
   }
 
   /** ¿Sigo repitiendo la partida tras volver a entrar? (no se avisa de nada ni se mandan órdenes hasta alcanzarla) */
@@ -1604,9 +1684,9 @@ export class NetSync {
     if (!this.quit.has(peer)) this.gone.delete(peer);
   }
 
-  /** ¿Queda en la partida algún otro jugador (que no se haya ido)? */
-  _othersHere() {
-    for (const p of this.peerToPlayer.keys()) if (p !== this.myPeer && p !== this.hostPeer && !this.gone.has(p)) return true;
+  /** ¿Queda en la partida algún otro jugador (que no se haya ido)? `awake`: sin contar los móviles en segundo plano. */
+  _othersHere(awake = false) {
+    for (const p of this.peerToPlayer.keys()) if (p !== this.myPeer && p !== this.hostPeer && !this.gone.has(p) && !(awake && this.ocultos.has(p))) return true;
     return false;
   }
 
@@ -1614,12 +1694,19 @@ export class NetSync {
   _successor() {
     const here = (p) => !this.gone.has(p) && p !== this.hostPeer;
     // (si nadie de los que quedan puede llevarla, el primero de ellos; y si no queda nadie, yo)
-    return this.succession.find((p) => here(p) && !this.nohost.has(p)) || this.succession.find(here) || this.myPeer;
+    const can = this.succession.filter((p) => here(p) && !this.nohost.has(p));
+    // Entre los que pueden, quien mejor está (un PC antes que un móvil, y con
+    // buena red); a igualdad, el orden de la sucesión. Lo dice cada uno de sí
+    // mismo en sus huellas, así todos eligen al mismo
+    const awake = can.filter((p) => !this.ocultos.has(p));
+    const apto = (p) => this.aptos.get(p) || 0;
+    if (awake.length) return awake.reduce((a, b) => (apto(b) < apto(a) ? b : a));
+    return can[0] || this.succession.find(here) || this.myPeer;
   }
 
   /** ¿Hay otro jugador, además de mí, que pueda llevar la partida? */
   _alt() {
-    return this.succession.some((p) => p !== this.myPeer && p !== this.hostPeer && !this.gone.has(p) && !this.nohost.has(p));
+    return this.succession.some((p) => p !== this.myPeer && p !== this.hostPeer && !this.gone.has(p) && !this.nohost.has(p) && !this.ocultos.has(p));
   }
 
   /** No puedo llevar la partida: lo digo y dejo de contar para el relevo. */
@@ -1628,7 +1715,7 @@ export class NetSync {
     this.room.emit('adios', { r: this.ronda, motivo: 'cedo' }).catch(() => {});
   }
 
-  _hostLost(reason) {
+  _hostLost(reason, top = null) {
     if (this.game.phase === 'ended' || this.dropped) return;
     const old = this.hostPeer;
     // Me tocaría a mí, pero voy muy atrás y hay otro que puede: lo cedo
@@ -1648,13 +1735,13 @@ export class NetSync {
     }
     this.hostPeer = next;
     this.hostHashes?.clear();
-    this.status = me ? 'El anfitrión se ha ido: tomas el relevo…' : 'El anfitrión se ha ido: otro jugador toma el relevo…';
+    this.status = reason === 'cedo' ? '' : me ? 'El anfitrión se ha ido: tomas el relevo…' : 'El anfitrión se ha ido: otro jugador toma el relevo…';
     this.onHostChange?.({ reason, old, next, me, done: false });
-    if (me) this._beginTakeover(reason, old);
+    if (me) this._beginTakeover(reason, old, top);
     else {
       this.lastAdvance = this.now();
       this.expecting = this.now();
-      this.waitingFor = reason === 'abandono' ? null : { old };
+      this.waitingFor = reason === 'abandono' ? null : { old, cedido: reason === 'cedo' };
       const early = this._early;
       this._early = null;
       if (early && String(early.m.peer) === next && this.now() - early.at < TAKEOVER_MAX_MS) this._onRelevo(early.m);
@@ -1662,11 +1749,11 @@ export class NetSync {
   }
 
   /** Nuevo anfitrión: pide a todos los turnos que le falten y por cuál van. */
-  _beginTakeover(reason, old = null) {
+  _beginTakeover(reason, old = null, top = null) {
     this.waitingFor = null;
     this.expecting = 0;
     this._contig = this.game.ticks;
-    this.takeover = { at: this.now(), moved: this.now(), asked: 0, term: this.term + 1, acks: new Map(), grace: reason !== 'abandono', reason, old };
+    this.takeover = { at: this.now(), moved: this.now(), asked: 0, term: this.term + 1, acks: new Map(), grace: reason === 'conexion', reason, old, top: reason === 'cedo' ? top : null };
     this._askRelevo();
   }
 
@@ -1730,6 +1817,11 @@ export class NetSync {
     if (m.isMe || !d || d.host) return;
     const peer = String(m.peer);
     this.follows.set(peer, Number.isInteger(d.q) ? d.q : 0);
+    if (this.peerToPlayer.has(peer)) {
+      this.aptos.set(peer, Number.isInteger(d.s) ? d.s : 0);
+      if (d.s === APTO_OCULTO) this.ocultos.add(peer);
+      else this.ocultos.delete(peer);
+    }
     // Quien yo creía que mandaba dice que sigue a otro
     if (!this.isHost && !this.takeover && peer === this.hostPeer && this.now() - this.hostSince > 1000) this.hostSign = -Infinity;
   }
@@ -1771,6 +1863,7 @@ export class NetSync {
     // Dos se han proclamado a la vez y se acaban de oír
     if (e === this.term && now - this.hostSince < CONTEST_MS) return true;
     if (this.isHost) {
+      if (this.ceding) return true;
       // (tras un corte breve, si no hay nadie más a quien mirar, se le cree)
       const alone = ![...this.peerToPlayer.keys()].some((p) => p !== this.myPeer && p !== peer && !this.gone.has(p));
       return this._wasCut() || (alone && now - this.briefCutAt < CUT_MEMORY_MS) || this._backed(peer, peer);
@@ -1793,6 +1886,7 @@ export class NetSync {
   /** Paso a seguir a `peer`, que manda con el mandato `e`. */
   _follow(peer, e, { back = false } = {}) {
     const wasHost = this.isHost;
+    const cedido = !!this.ceding;
     const old = this.hostPeer;
     this.takeover = null;
     if (wasHost) this._stepDown();
@@ -1819,7 +1913,7 @@ export class NetSync {
       this.onHostChange?.({ next: peer, me: false, done: true, back: true });
     } else if (old !== peer) {
       this.status = wasHost ? 'Otro jugador lleva ahora la partida: sincronizando…' : 'El anfitrión se ha ido: otro jugador toma el relevo…';
-      this.onHostChange?.({ reason: 'conexion', old, next: peer, me: false, done: false, relieved: wasHost });
+      this.onHostChange?.({ reason: 'conexion', old, next: peer, me: false, done: false, relieved: wasHost, cedido });
     }
   }
 
@@ -1852,6 +1946,7 @@ export class NetSync {
     this._hostUnsubs = [];
     const mine = this.queue.filter((it) => slotOf(it.u) === this.mySlot);
     this.isHost = false;
+    this.ceding = null;
     this.queue = [];
     this.batch = [];
     this.pending = new Map();
@@ -2069,7 +2164,8 @@ export class NetSync {
     this.waitingFor = null;
     clearInterval(this._loadTimer);
     this._initHost(false);
-    this.holdUntil = tk.grace ? this.fork + GRACE_TICKS : 0;
+    // (si quien cedió llegó más lejos de lo que he podido reunir, con las mismas cautelas que tras un corte)
+    this.holdUntil = tk.grace || this.fork < (tk.top || 0) ? this.fork + GRACE_TICKS : 0;
     // Lo ya aplicado no se repite (los demás reenvían lo que no vieron confirmado)
     for (const list of this.history.values()) for (const it of list) if (it && typeof it.u === 'string') this.seen.add(it.u);
     // Mis órdenes sin confirmar, a la cola
@@ -2083,7 +2179,7 @@ export class NetSync {
     this._sealGen++;
     this.status = '';
     this._announce(true);
-    this.onHostChange?.({ next: this.myPeer, me: true, done: true });
+    this.onHostChange?.({ next: this.myPeer, me: true, done: true, reason: tk.reason });
   }
 
   /** Acción del jugador local. */
@@ -2317,6 +2413,16 @@ export class NetSync {
       return;
     }
     const e = Number.isInteger(d.e) ? d.e : 0;
+    // Los últimos turnos de quien ha cedido el mando, que llegan tras su aviso:
+    // valen, pero no se vuelve con él
+    const w0 = this.waitingFor;
+    const tk0 = this.takeover;
+    if ((w0?.cedido && w0.old === peer) || (tk0 && tk0.top !== null && tk0.old === peer)) {
+      if (e <= this.term) {
+        this._store(d.turns);
+        return;
+      }
+    }
     if (e > 0) {
       // Un turno con mandato dice quién manda: si gana a quien sigo, paso a
       // seguirle (y si el anfitrión era yo —volví de un corte y ya había
@@ -2407,10 +2513,17 @@ export class NetSync {
     const kind = hashKind(t);
     if (kind) {
       const h = stateHash(this.game, kind === 'light');
+      const s = this._apto();
+      if (this.myPeer != null) this.aptos.set(this.myPeer, s);
       // (repitiendo una partida larga, los de turnos viejos no se mandan: el
       // anfitrión ya no guarda los suyos y serían cientos de mensajes seguidos)
       // `q`: a quién sigo tras un relevo (ver _backed)
-      if (t > this.hostTop - HASH_LIGHT_EVERY * 200) this.room.emit('hash', this.term ? { r: this.ronda, t, h, q: this.succession.indexOf(this.hostPeer) } : { r: this.ronda, t, h }).catch(() => {});
+      if (t > this.hostTop - HASH_LIGHT_EVERY * 200) {
+        const msg = { r: this.ronda, t, h };
+        if (this.term) msg.q = this.succession.indexOf(this.hostPeer);
+        if (s) msg.s = s; // cómo estoy para llevar la partida (ver _successor)
+        this.room.emit('hash', msg).catch(() => {});
+      }
       this.myHashes.set(t, h);
       if (this.myHashes.size > 240) this.myHashes.delete(t - HASH_LIGHT_EVERY * 240);
       this._compareHash(t);
@@ -2497,11 +2610,20 @@ export class NetSync {
     if (this.game.phase === 'ended' || this.hostGone) return;
     const now = this.now();
     const offline = this._offline();
-    if (offline || now - this.lastUpdate > HOST_SILENT_MS || (typeof this.room.quiet === 'function' && this.room.quiet() > HOST_SILENT_MS)) this.cutAt = now;
-    if (offline || (typeof this.room.quiet === 'function' && this.room.quiet() > PAUSE_QUIET_MS)) this.briefCutAt = now;
+    // Rato sin oír a nadie. Si mando yo, mi conexión va y los que quedan tienen
+    // el móvil en segundo plano, es normal: no es un corte
+    const asleep = this.isHost && typeof this.room.link === 'function' && this.room.link() <= LINK_OK_MS && !this._othersHere(true);
+    const quiet = typeof this.room.quiet === 'function' && !asleep ? this.room.quiet() : 0;
+    if (offline || now - this.lastUpdate > HOST_SILENT_MS || quiet > HOST_SILENT_MS) this.cutAt = now;
+    if (offline || quiet > PAUSE_QUIET_MS) this.briefCutAt = now;
     if (now - this.lastUpdate > 1000) this.linkBad = now; // (la página ha estado congelada)
+    const dt = now - this.lastUpdate;
     this.lastUpdate = now;
     if (this.isHost) {
+      if (this.ceding) {
+        this._waitCede(now, dt, offline);
+        return;
+      }
       if (this.waiting.size && now - this.waitStart < LOAD_WAIT_MS) {
         this.last = now;
         this._pulse(now);
@@ -2518,7 +2640,6 @@ export class NetSync {
       // el anfitrión se para. Antes seguía a solas; si el corte duraba, los
       // demás tomaban el relevo y al volver había dos partidas distintas
       const others = this._othersHere();
-      const quiet = others && typeof this.room.quiet === 'function' ? this.room.quiet() : 0;
       const alone = others && (offline || quiet > PAUSE_QUIET_MS);
       this._hold = others && quiet > HOLD_QUIET_MS;
       if (alone) {
@@ -2570,7 +2691,7 @@ export class NetSync {
         if (!this._playNext(deadline)) return;
       }
       // Por dónde van los que siguen aquí (lo dicen al responder)
-      let top = this.game.ticks;
+      let top = Math.max(this.game.ticks, tk.top || 0);
       for (const [p, v] of tk.acks) if (v > top && !this.gone.has(p)) top = v;
       const behind = top - this.game.ticks;
       // Voy muy por detrás de los demás y hay otro que puede llevarla: se lo cedo
@@ -2581,7 +2702,8 @@ export class NetSync {
         this._hostLost(reason === 'abandono' ? 'abandono' : 'conexion');
         return;
       }
-      const pending = this.succession.some((p) => p !== this.myPeer && !this.gone.has(p) && !tk.acks.has(p));
+      // (si el anfitrión ha cedido, ya se sabe hasta dónde llegó: no hay que esperar a nadie)
+      const pending = tk.top === null && this.succession.some((p) => p !== this.myPeer && !this.gone.has(p) && !tk.acks.has(p));
       // Se sigue como anfitrión con todo lo recibido ya jugado (nunca de golpe
       // al final: en un móvil eran segundos con la pantalla parada) y, salvo
       // que pasen TAKEOVER_MAX_MS sin poder avanzar, no antes de alcanzar a los demás

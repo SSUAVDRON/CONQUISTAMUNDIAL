@@ -63,6 +63,11 @@ export const EN = {
   'seguir.hecho': 'Right where you left off',
   'seguir.fallo': 'The match could not be recovered.',
 
+  // En línea: el móvil del anfitrión pasa a segundo plano y cede la partida
+  'relevo.cedido': 'While you were away, {nick} started running the match. You keep playing as before.',
+  'relevo.te-toca': "The host's phone is in the background: you are now running the match.",
+  'relevo.cambia': "The host's phone is in the background: {nick} is now running the match.",
+
   'nombre.titulo': 'What should we call you?',
   'nombre.explica': 'This is your name on the map, in the rankings and in online matches. You can change it anytime in your profile.',
   'nombre.campo': 'Your name',

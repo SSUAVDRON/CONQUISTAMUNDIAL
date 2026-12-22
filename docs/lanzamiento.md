@@ -18,7 +18,7 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | 1.1 | Colocar naciones deprisa | hecha (22-dic-2026) |
 | 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
 | 0.2 | Seguir la partida tras recargar | hecha (22-dic-2026) |
-| 1.5 | Multijugador mejor sin servidor propio | en marcha: hechos los pasos 1 y 2 y el relevo en 6 s del 3 |
+| 1.5 | Multijugador mejor sin servidor propio | en marcha: hechos los pasos 1, 2 y 3 |
 | 1.3 y 1.4 | Portada ligera y memoria | pendiente |
 | Fase 2 | La primera partida perfecta | pendiente |
 | Fase 3 | Que luzca perfecto | pendiente |
@@ -43,8 +43,8 @@ tres servidores públicos gratuitos y por el repetidor de la web.
 
 Hecho hasta ahora (cifras en `docs/carga-salas.md`, «Con mala red»): el banco
 de pruebas, entrar con el primer servidor que conteste, menos parones y el
-relevo del anfitrión en unos 5-6 s. Del paso 3 falta elegir a quien mejor
-conexión tenga y que el móvil en segundo plano ceda el mando.
+relevo del anfitrión en unos 5-6 s, que va a quien mejor puede llevar la
+partida. El móvil que pasa a segundo plano cede el mando en el acto.
 
 No cambia el equilibrio ni las reglas. Lo que sigue necesitando servidor: que
 el anfitrión no tenga ningún poder, varias partidas públicas a la vez y no

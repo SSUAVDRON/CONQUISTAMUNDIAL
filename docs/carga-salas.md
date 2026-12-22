@@ -25,3 +25,11 @@ Generado por `node herramientas/red-mala.js` (17 s): partidas de 4 jugadores sob
 | Red mala | 17,5 s | 6,1 s |
 
 Qué ha cambiado: cada mensaje de turnos repite los ocho últimos (perder uno ya no obliga a pedirlo), los turnos con órdenes salen al momento, el colchón del invitado crece con su red (hasta 0,6 s) y el anfitrión se da por ido a los 5 s de silencio si la conexión propia va bien. Barrido de 117 cortes de 3,5 a 9,5 s con 2, 3 y 4 jugadores: siempre un solo anfitrión, la misma partida para todos y nadie fuera. Un corte del anfitrión de menos de 5 s no le quita el puesto; si vuelve justo al darle por perdido, el parón puede llegar a unos 8 s con la peor red.
+
+| El móvil del anfitrión pasa a segundo plano 20 s (se congela) | Antes | Ahora |
+|---|---|---|
+| Red normal | como si desapareciera: 16,8 s parados | 0,4 s |
+| Red de móvil | 16,9 s | 0,3 s |
+| Red mala | 17,5 s | 0,4 s |
+
+Cede el mando en el momento de ocultarse. Barrido de 504 casos (2, 3 y 4 jugadores, tres redes, de 0,2 a 45 s fuera, congelándose antes o después) y otros 1.008 mezclando clientes de la versión anterior: siempre un solo anfitrión, la misma partida para todos y nadie fuera. Con clientes viejos en la sala el parón es de hasta 6,6 s. Con tres navegadores de verdad (Chromium, congelando la página del anfitrión 15 s): 0,1 s, y al volver sigue jugando. Sin probar en móviles reales.

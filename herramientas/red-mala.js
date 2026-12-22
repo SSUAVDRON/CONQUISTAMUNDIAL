@@ -35,11 +35,12 @@ function azar(semilla) {
 }
 
 /** Una partida de `n` jugadores sobre la red `R`. */
-function monta(n, R, semilla) {
+function monta(n, R, semilla, estados = []) {
   const T = { t: 1000 };
   const rnd = azar(semilla);
   const cola = []; // { en, a, topic, data, de }
   const mudos = new Set();
+  const helados = new Set(); // el navegador ha congelado la página (y su conexión)
   const ids = Array.from({ length: n }, (_, i) => `p${i}`);
   const canales = ids.map((peer) => {
     const temas = new Map();
@@ -78,7 +79,7 @@ function monta(n, R, semilla) {
   const juegos = ids.map(() => mkGame(n, 9));
   const p2p = new Map(ids.map((p, i) => [p, i + 1]));
   const slots = new Map(ids.map((p, i) => [p, i]));
-  const S = ids.map((p, i) => new NetSync(canales[i], juegos[i], { isHost: i === 0, hostPeer: ids[0], myPlayerId: i + 1, mySlot: i, peerToPlayer: p2p, peerToSlot: slots, myPeer: p, succession: ids, now: () => T.t, smooth: true }));
+  const S = ids.map((p, i) => new NetSync(canales[i], juegos[i], { isHost: i === 0, hostPeer: ids[0], myPlayerId: i + 1, mySlot: i, peerToPlayer: p2p, peerToSlot: slots, myPeer: p, succession: ids, now: () => T.t, smooth: true, estado: () => estados[i] || {} }));
   const calla = () => {
     for (const s of S) {
       s._stopTicker?.();
@@ -105,22 +106,26 @@ function monta(n, R, semilla) {
       if (T.t - latido >= LATIDO) {
         latido = T.t;
         for (const c of canales) {
+          if (helados.has(c.peer)) {
+            c.despierta = T.t + LATIDO; // (como PeerChannel: al despertar, el plazo empieza de nuevo)
+            continue;
+          }
           c.emit('latido', 0);
           const left = [];
           for (const [p, en] of c.otros) {
-            if (T.t - en <= ROOM_TIMEOUT_MS) continue;
+            if (T.t - Math.max(en, c.despierta || 0) <= ROOM_TIMEOUT_MS) continue;
             c.otros.delete(p);
             left.push({ peer: p });
           }
           if (left.length) c.avisa({ left });
         }
       }
-      for (const s of S) s.update();
+      for (const [i, s] of S.entries()) if (!helados.has(ids[i])) s.update();
       calla();
       cada(T.t);
     }
   };
-  return { T, S, juegos, ids, pasa, mudos, rnd, fin: () => S.forEach((s) => s.stop()) };
+  return { T, S, juegos, ids, pasa, mudos, helados, rnd, fin: () => S.forEach((s) => s.stop()) };
 }
 
 const pct = (l, p) => (l.length ? l.slice().sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))] : 0);
@@ -212,6 +217,45 @@ export function corte(red, ms, { n = 4, semilla = 5, quien = 0 } = {}) {
   return out;
 }
 
+/**
+ * El móvil de `quien` (0: el anfitrión) pasa a segundo plano y el navegador lo
+ * congela `congela` ms después, hasta que vuelve a los `ms`. `estados`: cómo
+ * está cada jugador ({ movil, oculto }).
+ */
+export function segundoPlano(red, ms, { n = 4, semilla = 5, quien = 0, congela = 40, estados = [] } = {}) {
+  const como = Array.from({ length: n }, (_, i) => ({ movil: i === quien, oculto: false, ...estados[i] }));
+  const x = monta(n, REDES[red], semilla, como);
+  abre(x);
+  x.pasa(8000);
+  const p = x.ids[quien];
+  como[quien].oculto = true;
+  const cede = x.S[quien].segundoPlano(true);
+  const t0 = x.T.t;
+  const ult = x.juegos.map((g) => [g.ticks, t0]);
+  let peor = 0;
+  let nuevo = -1;
+  x.pasa(Math.min(ms, 60e3) + 15e3, (t) => {
+    if (t - t0 >= congela && t - t0 < ms) {
+      x.mudos.add(p);
+      x.helados.add(p);
+    } else if (t - t0 >= ms && como[quien].oculto) {
+      como[quien].oculto = false;
+      x.mudos.delete(p);
+      x.helados.delete(p);
+      x.S[quien].segundoPlano(false);
+    }
+    for (let i = 0; i < n; i++) {
+      if (i === quien) continue;
+      if (nuevo < 0 && x.S[i].isHost) nuevo = i;
+      if (x.juegos[i].ticks !== ult[i][0]) ult[i] = [x.juegos[i].ticks, t];
+      else peor = Math.max(peor, t - ult[i][1]);
+    }
+  });
+  const out = { cede, nuevo, paron: +(peor / 1000).toFixed(1), fuera: !!x.S[quien].dropped, anfitriones: x.S.filter((s, i) => s.isHost && !x.mudos.has(x.ids[i])).length, igual: mismaPartida(x) };
+  x.fin();
+  return out;
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   const filas = { normal: {}, corte: {} };
   for (const red of Object.keys(REDES)) {
@@ -223,6 +267,10 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
       const r = (filas.corte[`${red} ${ms}`] = corte(red, ms));
       console.log(`red ${red.padEnd(7)} el anfitrión calla ${ms === Infinity ? 'para siempre' : `${ms / 1000} s`}: parón ${r.paron} s · relevo ${r.relevo ? 'sí' : 'no'} · el anfitrión queda fuera: ${r.fuera ? 'SÍ' : 'no'} · anfitriones ${r.anfitriones} · misma partida: ${r.igual ? 'sí' : 'NO'}`);
     }
+  }
+  for (const red of ['normal', 'movil', 'mala']) {
+    const r = (filas.corte[`${red} segundo plano`] = segundoPlano(red, 20000));
+    console.log(`red ${red.padEnd(7)} el móvil del anfitrión pasa a segundo plano 20 s: parón ${r.paron} s · sigue el jugador ${r.nuevo + 1} · al volver, queda fuera: ${r.fuera ? 'SÍ' : 'no'} · anfitriones ${r.anfitriones} · misma partida: ${r.igual ? 'sí' : 'NO'}`);
   }
   if (process.argv.includes('--json')) console.log(JSON.stringify(filas));
 }

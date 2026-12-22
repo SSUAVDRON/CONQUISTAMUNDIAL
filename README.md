@@ -11,6 +11,33 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 1.5: multijugador mejor sin servidor propio (22-dic-2026).**
+
+Las cifras, antes y después, en `docs/carga-salas.md` («Con mala red»); salen de
+`node herramientas/red-mala.js`, que juega partidas de verdad sobre una red de
+mentira con retraso, pérdidas y cortes.
+
+- **Entrar antes** (`connectTransport`, `src/net.js`): con el primer servidor que
+  conteste; los preferidos tienen 0,4 s de margen y los demás se suman después.
+- **Menos parones**: cada mensaje de turnos repite los ocho últimos
+  (`REPEAT_TICKS`), los que llevan órdenes salen al momento y el colchón del
+  invitado crece con su red (`BUFFER_MAX`).
+- **El anfitrión desaparece sin avisar**: se le da por ido a los 5 s de silencio
+  si la conexión propia va bien (`_hostVanished`), no a los 15.
+- **El móvil del anfitrión pasa a segundo plano** (`segundoPlano`): cede el mando
+  en el acto y dice hasta qué turno llegó, así que otro sigue sin esperar a
+  nadie. Al volver es un jugador más. Un invitado con el móvil en segundo plano
+  ya no para la partida de los demás.
+- **A quién le toca** (`_successor`): antes un PC que un móvil, y antes quien
+  tiene buena red. Cada uno dice cómo está en sus huellas (`s`), así todos
+  eligen al mismo. Los empates los decide la sucesión, como siempre.
+- Al despertar un móvil congelado, los demás ya no cuentan como idos
+  (`_expire`): antes podía reclamar una partida que seguía sin él.
+
+El protocolo sigue siendo el 7: quien tenga abierta la versión anterior juega con
+los demás, con los tiempos de antes. Pruebas: `red-mala` y más casos en
+`conexion`.
+
 **Plan de lanzamiento, 0.2: seguir la partida tras recargar (22-dic-2026).**
 
 La partida contra la IA se guarda sola en el navegador (IndexedDB). Si se

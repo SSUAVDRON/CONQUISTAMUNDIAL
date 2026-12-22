@@ -1844,7 +1844,7 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
   const playerOf = (i) => groups.findIndex((g) => g.includes(i)) + 1;
   const peerToPlayer = new Map(payload.players.map((p, i) => [p.peer, playerOf(i)]));
   // De vuelta tras recargar: siempre como invitado (si el anfitrión era yo, ya lo lleva otro) y desde cero
-  state.net = new NetSync(sala.room, game, { isHost: reentry ? false : sala.isHost, hostPeer: reentry && hostPeer === myPeer ? null : hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer), reentry });
+  state.net = new NetSync(sala.room, game, { isHost: reentry ? false : sala.isHost, hostPeer: reentry && hostPeer === myPeer ? null : hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer), reentry, estado: () => ({ movil: TOUCH, oculto: document.hidden }) });
   // Para volver si se recarga la página: se guarda en esta pestaña (reentrada.js).
   // Solo con identidad de clave (en la web): es lo que permite seguir siendo el mismo jugador
   if (!reentry) {
@@ -1880,15 +1880,17 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
     } else ui.hint('Un jugador se ha desincronizado: su partida ya no coincide con la tuya', 'warn');
   };
   // (doc-2.4) Si se va el anfitrión, el siguiente toma el relevo y la partida sigue
-  state.net.onHostChange = ({ next, me, done, relieved, back }) => {
+  state.net.onHostChange = ({ next, me, done, relieved, back, reason, cedido }) => {
     // (repitiendo la partida tras volver a entrar, estos cambios ya pasaron: sin avisos)
     if (state.game !== game || game.phase === 'ended' || state.net?.recovering) return;
     const name = payload.players.find((p) => p.peer === next)?.name || 'otro jugador';
     // Volví de un corte y, mientras, otro tomó el relevo: sigo de invitado (antes seguía a solas con otra partida)
-    if (relieved) ui.hint(`Tu conexión se cortó y ${name} lleva ahora la partida: sigues como invitado`, 'warn');
+    if (cedido) ui.hint(frase('relevo.cedido', { nick: name }));
+    else if (relieved) ui.hint(`Tu conexión se cortó y ${name} lleva ahora la partida: sigues como invitado`, 'warn');
     else if (back) ui.hint('El anfitrión ha vuelto: la partida sigue con él', 'good');
+    else if (!done && reason === 'cedo') ui.hint(me ? frase('relevo.te-toca') : frase('relevo.cambia', { nick: name }));
     else if (!done) ui.hint(me ? 'El anfitrión se ha ido: tomas el relevo y la partida sigue' : `El anfitrión se ha ido: ${name} toma el relevo y la partida sigue`, 'warn');
-    else if (me) ui.hint('Ahora eres el anfitrión: la partida sigue', 'good');
+    else if (me && reason !== 'cedo') ui.hint('Ahora eres el anfitrión: la partida sigue', 'good');
   };
   // La partida siguió sin mí y ya no se puede alcanzar (antes: «Esperando al
   // anfitrión…» para siempre, o una partida distinta sin saberlo). Se dice
@@ -1959,7 +1961,11 @@ window.addEventListener('pagehide', (e) => telemetry.leave(e));
 // La partida contra la IA, guardada tal como está al irse (al recargar, «beforeunload»
 // llega antes de que la página se vaya, y a la base de datos le da tiempo)
 window.addEventListener('beforeunload', () => guardian.guarda());
-document.addEventListener('visibilitychange', () => document.hidden && guardian.guarda());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) guardian.guarda();
+  // En línea: un móvil en segundo plano se congela; si llevaba la partida, cede el mando al momento
+  state.net?.segundoPlano(document.hidden);
+});
 
 /**
  * El enlace del correo para cambiar la contraseña (#/recuperar/<token>): se

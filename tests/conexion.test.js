@@ -389,3 +389,33 @@ test('mi conexión se comprueba con el eco de lo que mando, y se sabe cuánto ll
     broker.close();
   }
 });
+
+test('al despertar de una pestaña congelada no se da a nadie por ido hasta oír (o no) lo de ahora', async (t) => {
+  const broker = await startBroker(0);
+  const tr = async (id) => new MqttTransport(await new MqttClient(broker.url, { clientId: id }).connect(3000), -1, broker.url, id);
+  const [ta, tb] = [await tr('ana'), await tr('beto')];
+  const [a, b] = [await ta.join('DUERME'), await tb.join('DUERME')];
+  const real = Date.now;
+  t.after(() => {
+    Date.now = real;
+    for (const x of [a, b]) x.leave({ now: true });
+    ta.close();
+    tb.close();
+    broker.close();
+  });
+  await until(() => a.peers().length === 2, 3000, 'se ven');
+  const idos = [];
+  a.onPeers((c) => idos.push(...c.left.map((p) => p.peer)));
+  // 40 s congelada: el primer repaso al despertar llega antes que ningún mensaje
+  Date.now = () => real() + 40000;
+  a._expire();
+  assert.deepEqual(idos, []);
+  assert.equal(a.peers().length, 2);
+  // Si de verdad no vuelve a dar señales, sí: pasado el plazo de siempre
+  b._close();
+  for (let s = 41; s <= 58; s++) {
+    Date.now = () => real() + s * 1000;
+    a._expire();
+  }
+  assert.deepEqual(idos, ['beto']);
+});
