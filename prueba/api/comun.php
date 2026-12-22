@@ -206,9 +206,12 @@ function programar_copia(array $c): void {
     if (!$lugar) return;
     [$carpeta, $nombre] = $lugar;
     $destino = "$carpeta/$nombre-" . gmdate('Y-m-d') . '.sqlite';
-    if (is_file($destino)) return;
     $aviso = "$carpeta/$nombre.fallo";
-    if (is_file($aviso) && time() - (int) @filemtime($aviso) < COPIA_REINTENTO_S) return;
+    $hecha = is_file($destino);
+    $fallo = !$hecha && is_file($aviso);
+    // Para comprobar desde fuera, al publicar, que el servidor sabe hacerlas
+    header('X-Trinchera-Copia: ' . ($hecha ? 'hecha' : ($fallo ? 'fallo' : 'pendiente')));
+    if ($hecha || ($fallo && time() - (int) @filemtime($aviso) < COPIA_REINTENTO_S)) return;
     register_shutdown_function(function () use ($c, $carpeta, $nombre, $destino, $aviso): void {
         foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $f) if (function_exists($f)) $f();
         ignore_user_abort(true);
