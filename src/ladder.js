@@ -6,6 +6,7 @@
 //   secreto aleatorios de este navegador.
 //
 // Si no hay ninguno, el rango se queda en el perfil (solo local).
+import { almacen } from './almacen.js';
 import { inPlacement } from './rangos.js';
 import { cleanFlag } from './config.js';
 import { titleName } from './profile.js';
@@ -58,7 +59,7 @@ function randomHex(n) {
 }
 
 /** Id y secreto de este navegador para la API (se crean la primera vez). */
-export function apiIdentity(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function apiIdentity(storage = almacen()) {
   try {
     let id = storage.getItem(ID_KEY);
     let secreto = storage.getItem(SECRET_KEY);
@@ -75,7 +76,7 @@ export function apiIdentity(storage = typeof localStorage !== 'undefined' ? loca
 }
 
 /** Usa este id y secreto (los de tu cuenta, para tener la misma fila en todos tus dispositivos). */
-export function setApiIdentity({ id, secreto }, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function setApiIdentity({ id, secreto }, storage = almacen()) {
   if (!/^[0-9a-f]{32}$/.test(id || '') || !/^[0-9a-f]{64}$/.test(secreto || '')) return false;
   try {
     storage.setItem(ID_KEY, id);

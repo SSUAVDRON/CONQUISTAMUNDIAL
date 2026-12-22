@@ -102,6 +102,19 @@ function landmark(stone, variant) {
   return c;
 }
 
+/**
+ * Cuánto se ve (0-1) un detalle repartido en celdas de `step` casillas: del
+ * todo hasta que en la ventana caben tres cuartos de `max`, y de ahí a cero se
+ * va poco a poco. Depende del zoom y de la ventana, no de las celdas que asoman
+ * justo ahora: contándolas, al mover el mapa cambiaban en una fila y, en
+ * pantallas grandes, los árboles aparecían y desaparecían.
+ */
+function crowd(camera, step, max) {
+  const cell = camera.zoom * step;
+  const n = (camera.viewW * camera.viewH) / (cell * cell);
+  return Math.max(0, Math.min(1, (1 - n / max) * 4));
+}
+
 export function drawLandmarks(ctx, camera, map, cache) {
   const z = camera.zoom;
   const span = Math.min(64, z * 10);
@@ -110,8 +123,9 @@ export function drawLandmarks(ctx, camera, map, cache) {
   const x0 = Math.floor(camera.x / step), y0 = Math.floor(camera.y / step);
   const x1 = Math.ceil((camera.x + camera.viewW/z) / step);
   const y1 = Math.ceil((camera.y + camera.viewH/z) / step);
-  if ((x1-x0)*(y1-y0) > 1024) return;
-  ctx.globalAlpha = Math.min(.69, (span-12) * .065);
+  const alpha = Math.min(.69, (span-12) * .065) * crowd(camera, step, 1024);
+  if (!alpha) return;
+  ctx.globalAlpha = alpha;
   for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
     const hash = Math.imul(Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801), 2654435761) >>> 0;
     if (hash & 0x40000000) continue;
@@ -129,7 +143,7 @@ export function drawLandmarks(ctx, camera, map, cache) {
   ctx.globalAlpha = 1;
 }
 
-// Posiciones fijas en el mundo. Se visitan como máximo 96 celdas, con
+// Posiciones fijas en el mundo. Se visitan como mucho un centenar de celdas, con
 // un único trazo para todas las crestas y motas visibles de este fotograma.
 export function drawBreeze(ctx, camera, map, now) {
   const z = camera.zoom;
@@ -137,8 +151,10 @@ export function drawBreeze(ctx, camera, map, now) {
   const x0 = Math.floor(camera.x / step), y0 = Math.floor(camera.y / step);
   const x1 = Math.ceil((camera.x + camera.viewW/z) / step);
   const y1 = Math.ceil((camera.y + camera.viewH/z) / step);
-  if ((x1-x0)*(y1-y0) > 96) return;
+  const alpha = crowd(camera, step, 72);
+  if (!alpha) return;
   ctx.save();
+  ctx.globalAlpha = alpha;
   ctx.beginPath();
   for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
     const hash = Math.imul(Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801), 2654435761) >>> 0;

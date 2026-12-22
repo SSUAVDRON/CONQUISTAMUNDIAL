@@ -5,6 +5,7 @@
 // identidad que dan se manda a la API, que lo comprueba y abre la sesión.
 //
 // En el enlace de Claude no hay API: ahí sigue la nube de Claude.
+import { almacen } from './almacen.js';
 import { mergeProfiles, saveProfile } from './profile.js';
 import { Ladder, apiIdentity, setApiIdentity } from './ladder.js';
 
@@ -51,7 +52,7 @@ export class AccountError extends Error {
  * pueden cambiar en los tests.
  */
 export class Account {
-  constructor({ onChange = () => {}, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
+  constructor({ onChange = () => {}, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = almacen() } = {}) {
     this.onChange = onChange;
     this.fetch = fetchFn;
     this.url = `${base}${API}`;

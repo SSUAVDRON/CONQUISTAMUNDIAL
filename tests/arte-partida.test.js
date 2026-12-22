@@ -82,3 +82,38 @@ test('las obras y los derrumbes comparten el límite de partículas del motor', 
   assert.ok(fx.parts.some(p => p.chunk && p.g > 0));
   assert.ok(fx.parts.some(p => p.sprite === 'dust'));
 });
+
+/** Lo que dibuja una pasada del paisaje: cuántas piezas y con qué opacidad. */
+function paisaje(cam) {
+  let piezas = 0, alfa = 1;
+  const ctx = { set globalAlpha(v) { alfa = v; }, get globalAlpha() { return alfa; }, drawImage() { piezas++; this.visto = alfa; }, visto: 0 };
+  const suelo = new Proxy({}, { get: () => SOIL.GRASS });
+  drawLandmarks(ctx, cam, { width: 4000, height: 2000, soil: suelo }, [{}, {}, {}, {}]);
+  return { piezas, alfa: ctx.visto };
+}
+
+test('los árboles no parpadean al mover el mapa en pantallas grandes', () => {
+  // El corte se decidía contando celdas a la vista, que cambia en una fila o
+  // una columna al desplazarse: a según qué zoom, aparecían y desaparecían
+  for (const [viewW, viewH] of [[1280, 720], [2560, 1440], [3840, 2160]]) {
+    for (let zoom = 1.2; zoom < 4; zoom += .02) {
+      const vistos = new Set();
+      for (let d = 0; d < 38; d += 9.5) vistos.add(paisaje({ x: 300 + d, y: 300 + d, zoom, viewW, viewH }).piezas > 0);
+      assert.equal(vistos.size, 1, `${viewW}×${viewH} con zoom ${zoom.toFixed(2)}`);
+    }
+  }
+});
+
+test('los árboles entran y salen poco a poco con el zoom, y nunca son demasiados', () => {
+  for (const [viewW, viewH] of [[390, 844], [1280, 720], [2560, 1440], [3840, 2160]]) {
+    let antes = null;
+    for (let zoom = 1; zoom < 6; zoom *= 1.01) {
+      const { piezas, alfa } = paisaje({ x: 300, y: 300, zoom, viewW, viewH });
+      const a = piezas ? alfa : 0;
+      assert.ok(piezas < 1300, `${piezas} piezas`);
+      if (antes !== null) assert.ok(Math.abs(a - antes) < .12, `${viewW}×${viewH}: salto de ${antes.toFixed(2)} a ${a.toFixed(2)} con zoom ${zoom.toFixed(2)}`);
+      antes = a;
+    }
+    assert.ok(antes > .6, 'de cerca se ven del todo');
+  }
+});

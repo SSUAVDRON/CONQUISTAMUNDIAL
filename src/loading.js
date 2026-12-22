@@ -69,6 +69,51 @@ function setBar(bar, tip, pct, f, ms) {
   pct?.style.setProperty('--arr-pct', String(Math.round(f * 100)));
 }
 
+/** El jugador ha cancelado la carga tras un fallo (no es un error del juego). */
+export class CargaCancelada extends Error {
+  constructor() {
+    super('carga cancelada');
+  }
+}
+
+/**
+ * Ejecuta un paso de la carga. Si falla y su `fallo(err)` da un aviso, se
+ * pregunta (`preguntar(aviso)` → true: otra vez) y se repite cuantas veces
+ * haga falta; al decir que no, CargaCancelada. Los demás fallos salen tal cual.
+ */
+export async function ejecutarPaso(paso, anterior, { preguntar = null, decir = () => {} } = {}) {
+  for (;;) {
+    try {
+      return await paso.run(anterior, decir);
+    } catch (err) {
+      const aviso = paso.fallo?.(err);
+      if (!aviso) throw err;
+      if (!(await preguntar(aviso))) throw new CargaCancelada();
+      decir(paso.label);
+    }
+  }
+}
+
+/** Pregunta sobre la propia pantalla de carga: true = Reintentar, false = Cancelar. */
+function preguntarFallo(box, { texto, recargar = false }) {
+  const caja = $('carga-fallo');
+  const otra = $('carga-reintentar');
+  const no = $('carga-cancelar');
+  $('carga-fallo-texto').textContent = texto;
+  otra.textContent = recargar ? 'Recargar' : 'Reintentar';
+  box.classList.add('parada');
+  caja.hidden = false;
+  otra.focus();
+  return new Promise((ok) => {
+    otra.onclick = () => (recargar ? location.reload() : ok(true));
+    no.onclick = () => ok(false);
+  }).finally(() => {
+    otra.onclick = no.onclick = null;
+    caja.hidden = true;
+    box.classList.remove('parada');
+  });
+}
+
 /** Una insignia de paso: icono (de los símbolos #ico-… del HTML), sello de hecho y nombre. */
 function stepBadge(name, icon, key = '') {
   const li = document.createElement('li');
@@ -103,10 +148,11 @@ function paintPreview(box, loaded) {
 }
 
 /**
- * Ejecuta `steps` ([{ label, name, icon, run }]) mostrando la pantalla de
+ * Ejecuta `steps` ([{ label, name, icon, run, fallo }]) mostrando la pantalla de
  * carga: el mapa de la partida en cuanto se lee, un paso por insignia
  * (`name` e `icon`: su nombre corto y su símbolo #ico-…), la barra y un
- * consejo. Devuelve lo que devuelva el último paso. `onReady(result)` se
+ * consejo. `fallo(err)`: el aviso con el que se pregunta si se reintenta (ver
+ * ejecutarPaso). Devuelve lo que devuelva el último paso. `onReady(result)` se
  * llama con la pantalla todavía tapándolo todo, justo antes de desvanecerse:
  * es el momento de quitar lo de debajo (el menú, la sala), para que al irse no
  * reaparezca la pantalla anterior ni un fotograma.
@@ -127,7 +173,8 @@ export async function withLoading(title, steps, { minMs = 1300, onReady = null }
     list.replaceChildren(...steps.map((st, i) => stepBadge(st.name || st.label.replace(/…$/, ''), st.icon || ICONS[i % ICONS.length])));
     markSteps(list, 0);
   }
-  box.classList.remove('saliendo', 'listo', 'con-mapa');
+  box.classList.remove('saliendo', 'listo', 'con-mapa', 'parada');
+  $('carga-fallo').hidden = true;
   $('carga-pines').replaceChildren();
   setBar(bar, tip, pct, 0.02, 0);
   clearTimeout(box._fuera);
@@ -150,7 +197,7 @@ export async function withLoading(title, steps, { minMs = 1300, onReady = null }
       // La barra avanza hacia el final del paso mientras dura (con transform: aunque el paso ocupe el navegador)
       setBar(bar, tip, pct, (i + 0.85) / steps.length, 1400);
       await nextPaint();
-      result = await steps[i].run(result);
+      result = await ejecutarPaso(steps[i], result, { decir: say, preguntar: (aviso) => preguntarFallo(box, aviso) });
       setBar(bar, tip, pct, (i + 1) / steps.length, 250);
       // En cuanto está el mapa: su vista previa (se descubre durante los pasos siguientes)
       if (!painted) {

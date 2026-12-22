@@ -1,5 +1,6 @@
 // Punto de entrada: inicio, partidas (contra la IA y online), bucle, perfil y
 // nube. La simulación vive en game.js; aquí solo se orquesta.
+import { suplir } from './compat.js';
 import { BUILDINGS, BUILDING_KINDS, CONFIG, DEFAULT_RULES, MAP_SIZES, REAL_MAPS, RES, TICK_MS, colonyCount, mapLabel, migrateRules } from './config.js';
 import { generateMap, loadRealMap, prepareRealMap } from './map.js';
 import { Game } from './game.js';
@@ -18,8 +19,8 @@ import { grantAchievement, levelInfo, loadProfile, mergeProfiles, ownedEmojis, s
 import { ajustarReloj, ingresoExterno, registrarPartida, saldoCambiado, usarCarteraRemota } from './economia.js';
 import { CarteraRemota } from './cartera-remota.js';
 import { saldo } from './cartera.js';
-import { bootLoader, withLoading } from './loading.js';
-import { loadMapData } from './mapas-carga.js';
+import { CargaCancelada, bootLoader, withLoading } from './loading.js';
+import { avisoFallo, insistir, loadMapData } from './mapas-carga.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
 import { Account } from './cuenta.js';
 import { AccountUI } from './cuenta-ui.js';
@@ -67,6 +68,8 @@ import { NO_RIVALS_TEXT, matchLabel } from './competitivo-datos.js';
 import { pintarYa } from './estandartes.js';
 import { GamePace, Pacer } from './ritmo.js';
 import { PantallaActiva } from './pantalla-activa.js';
+
+suplir(); // lo que le falte a un navegador de hace unos años
 
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
@@ -279,19 +282,42 @@ function loadMap(mapSize, seed) {
 
 /**
  * Prepara y crea el mapa de una partida: en la web, cada mapa real se baja
- * aparte (ver mapas-carga.js), y si falla la red se reintenta unas veces.
+ * aparte (ver mapas-carga.js), y si falla la red se insiste un poco.
  */
-async function loadMapAsync(mapSize, seed) {
-  for (let i = 0; REAL_MAPS[mapSize]; i++) {
-    try {
-      await loadMapData(mapSize);
-      break;
-    } catch (err) {
-      if (i >= 4) throw err;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 1000 * 2 ** i)));
-    }
-  }
+async function loadMapAsync(mapSize, seed, avisar) {
+  if (REAL_MAPS[mapSize]) await insistir(mapSize, { avisar });
   return loadMap(mapSize, seed);
+}
+
+/** Primer paso de la carga de una partida: su mapa (si no llega, se pregunta si se reintenta). */
+const mapStep = (mapSize, seed) => ({ label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
+
+/**
+ * La partida no ha llegado a empezar: el jugador ha cancelado la carga (el mapa
+ * no llegaba) o ha fallado algo. Se vuelve al menú diciéndolo, y en línea se
+ * sale de la sala para que los demás no le esperen. `volver`: entrar otra vez
+ * en una partida ya empezada (si era clasificatoria, dejarla sí cuenta).
+ */
+function startFailed(err, { volver = false } = {}) {
+  const online = !!state.sala;
+  if (!(err instanceof CargaCancelada)) {
+    reportError(err, volver ? 'volver a la partida' : 'empezar la partida');
+    home.flash?.(volver ? 'No se ha podido volver a la partida.' : 'No se ha podido empezar la partida. Vuelve a intentarlo.');
+  } else if (online) home.flash?.('Has salido de la partida: no se ha podido descargar el mapa.');
+  // Una clasificatoria sin empezar no cuenta como abandono
+  const r = state.ranked ? queueRank(state.ranked) : null;
+  if (r && !volver && r.pendiente?.partida === state.rankedMatch) {
+    r.pendiente = null;
+    saveProfile(profile);
+  }
+  state.ranked = null;
+  state.daily = null;
+  state.challenge = null;
+  if (online) {
+    leaveOnline();
+    home.closeLayer('sala');
+  }
+  backToMenu();
 }
 
 /**
@@ -638,7 +664,7 @@ async function startGame(opts) {
   state.holdSim = true;
   try {
     const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
-      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMapAsync(opts.mapSize, seed) },
+      mapStep(opts.mapSize, seed),
       {
         label: 'Desplegando naciones…',
         name: 'Naciones',
@@ -663,6 +689,8 @@ async function startGame(opts) {
     if (state.game !== game) return;
     enter();
     if (opts.guided) guidedIntro();
+  } catch (err) {
+    startFailed(err);
   } finally {
     state.loading = false;
   }
@@ -1289,7 +1317,7 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
   sala.onStart = (payload, hostPeer) => {
     stopRecruiter();
     home.hideCountdown();
-    beginOnlineGame(sala, payload, hostPeer);
+    beginOnlineGame(sala, payload, hostPeer).catch((err) => state.sala === sala && startFailed(err));
   };
   sala.onCountdown = (ms, motivo) => {
     if (state.sala !== sala) return;
@@ -1569,7 +1597,7 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
     // En un mapa generado, la semilla que reparte el anfitrión (la misma para todos, DEV10)
     `${mapLabel(payload.settings.mapSize)}${REAL_MAPS[payload.settings.mapSize] ? '' : ` · semilla ${payload.seed >>> 0}`} · ${transport && transport.kind === 'local' ? 'prueba local' : 'online'}`,
     [
-      { label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: () => loadMapAsync(payload.settings.mapSize, payload.seed) },
+      mapStep(payload.settings.mapSize, payload.seed),
       {
         label: 'Desplegando naciones…',
         name: 'Naciones',
@@ -4480,10 +4508,8 @@ function offerReentry(t) {
     accepted = true;
     cerrarDialogo(el);
     reenterOnline(saved).catch((err) => {
-      reportError(err, 'volver a la partida');
-      leaveOnline();
-      dropReentry();
-      home.flash?.('No se ha podido volver a la partida.');
+      startFailed(err, { volver: true });
+      settlePendingRanked(); // (dejarla cuenta: ya estaba empezada)
     });
   };
   abrirDialogo(el, { foco: '#dvo-volver', sinFondo: true, alCerrar: () => !accepted && dropReentry() });
@@ -4501,7 +4527,7 @@ async function reenterOnline(saved) {
   const sala = new Sala(transport, { code: saved.code, isHost: false, me: { ...myIdentity(), name: roomName(profile.nombre, RECRUIT_TAG) }, settings: saved.payload.settings, info: null });
   state.sala = sala;
   sala.resume(saved.payload);
-  sala.onStart = (payload, hostPeer) => beginOnlineGame(sala, payload, hostPeer);
+  sala.onStart = (payload, hostPeer) => beginOnlineGame(sala, payload, hostPeer).catch((err) => state.sala === sala && startFailed(err));
   await sala.open();
   if (state.sala !== sala) return;
   await beginOnlineGame(sala, saved.payload, saved.hostPeer, { reentry: { pub: saved.pub ? lobbyFromId(saved.pub, RULES_FINGERPRINT) : null } });

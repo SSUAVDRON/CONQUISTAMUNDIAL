@@ -3135,7 +3135,7 @@ body.sin-animaciones .guia-lista li { animation: none; }
   --tono: 110, 150, 220;
   position: relative;
   width: min(1040px, 100%);
-  height: min(744px, calc(100dvh - 24px));
+  height: min(744px, calc(var(--alto-visible) - 24px));
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -3486,13 +3486,13 @@ button.mo-ver svg { width: 13px; height: 13px; fill: currentColor; stroke: none;
 
 /* ---- Repetición */
 #fin-repeticion { display: flex; flex-direction: column; }
-.repe-marco { position: relative; align-self: center; width: min(100%, calc((min(744px, 100dvh - 24px) - 356px) * var(--ar, 2))); border-radius: 14px; overflow: hidden; border: 1px solid var(--borde-2); background: #16365f; line-height: 0; box-shadow: var(--sombra-2); }
+.repe-marco { position: relative; align-self: center; width: min(100%, calc((min(744px, var(--alto-visible) - 24px) - 356px) * var(--ar, 2))); border-radius: 14px; overflow: hidden; border: 1px solid var(--borde-2); background: #16365f; line-height: 0; box-shadow: var(--sombra-2); }
 .repe-marco .repe-lienzo { width: 100%; height: auto; image-rendering: pixelated; }
 .repe-tiempo, .repe-dato { position: absolute; top: 8px; padding: 3px 10px; border-radius: var(--r-pildora); font: 700 12.5px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--texto-1); background: rgba(6, 10, 20, 0.7); border: 1px solid rgba(255, 255, 255, 0.12); }
 .repe-tiempo { left: 8px; }
 .repe-dato { right: 8px; color: var(--oro-200); }
 .repe-dato:empty { display: none; }
-.repe-controles { align-self: center; width: min(100%, max(420px, calc((min(744px, 100dvh - 24px) - 356px) * var(--ar, 2)))); display: flex; align-items: center; gap: var(--e3); margin-top: var(--e3); }
+.repe-controles { align-self: center; width: min(100%, max(420px, calc((min(744px, var(--alto-visible) - 24px) - 356px) * var(--ar, 2)))); display: flex; align-items: center; gap: var(--e3); margin-top: var(--e3); }
 .repe-controles .repe-play { width: 44px; height: 38px; padding: 0; flex: none; font-size: 15px; }
 .repe-pista { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
 .repe-pista .repe-barra { width: 100%; min-width: 0; margin: 0; }
@@ -3545,7 +3545,7 @@ body.sin-animaciones .fp-barra i { transition: none; }
 }
 @media (max-width: 720px) {
   #fin.pantalla { padding: 0; }
-  #fin .fin-tarjeta { width: 100%; height: 100dvh; border-radius: 0; border-width: 0; }
+  #fin .fin-tarjeta { width: 100%; height: var(--alto-visible); border-radius: 0; border-width: 0; }
   .fin-cab { gap: var(--e3); padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; }
   .fin-medalla { width: 84px; height: 84px; }
   .fm-disco { width: 46px; height: 46px; }
@@ -3593,7 +3593,7 @@ body.sin-animaciones .fp-barra i { transition: none; }
 /* Pantallas bajas (móvil tumbado): cabecera en una línea */
 @media (max-height: 520px) {
   #fin.pantalla { padding: 0; }
-  #fin .fin-tarjeta { height: 100dvh; width: 100%; border-radius: 0; border-width: 0; }
+  #fin .fin-tarjeta { height: var(--alto-visible); width: 100%; border-radius: 0; border-width: 0; }
   .fin-cab { padding: 8px 16px; gap: var(--e3); }
   .fin-medalla { width: 58px; height: 58px; }
   .fm-disco { width: 34px; height: 34px; border-width: 1.5px; }
@@ -3953,6 +3953,16 @@ body.sin-animaciones .despliegue { animation: none; }
   overflow: hidden;
 }
 .arranque[hidden] { display: none; }
+/* Navegador que no puede con el juego (o sin JavaScript): se dice por encima de todo */
+.navegador-viejo { position: fixed; inset: 0; top: 0; right: 0; bottom: 0; left: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: #f1f5ff; background: #0b1120; }
+.navegador-viejo[hidden] { display: none; }
+.navegador-viejo strong { font-size: 22px; color: #f2c14e; }
+.navegador-viejo p { max-width: 440px; margin: 12px 0 0; }
+.navegador-viejo p[lang] { font-size: 14px; color: #a9b6d3; }
+/* A los 30 s sin arrancar (script «comprobar-navegador» de index.html) */
+.arr-tarda { display: none; margin: 0; font-size: 14px; color: #f1f5ff; }
+.tarda .arr-tarda { display: block; }
+.arr-tarda button { min-height: 44px; margin-left: 6px; padding: 0 14px; border-radius: 10px; }
 .arranque.abriendo { pointer-events: none; }
 .arr-puerta {
   position: absolute;
@@ -6477,6 +6487,13 @@ body #hud #barra-superior .btn-emojis { width: 34px; padding: 0; font-size: 17px
 @keyframes logoFlota { 50% { transform: translateY(-7px) rotate(-2.5deg); } }
 .arranque .arr-logo .logo-letras { height: clamp(58px, 15vw, 104px); margin-top: -6px; filter: drop-shadow(0 0 22px rgba(255, 196, 80, 0.18)); }
 .arranque .arr-lema { padding: 5px 14px; border-radius: 999px; background: rgba(4, 8, 18, 0.55); border: 2px solid rgba(255, 211, 107, 0.28); color: #e9eefb; font-size: 10.5px; letter-spacing: 0.18em; }
+/* Un paso de la carga ha fallado: se pregunta en el sitio de la barra */
+.carga-fallo { width: min(100%, 460px); box-sizing: border-box; padding: 16px 18px; border-radius: 14px; text-align: center; background: rgba(36, 14, 18, 0.94); border: 1.5px solid #e2574c; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); }
+.carga-fallo[hidden] { display: none; }
+.carga-fallo p { margin: 0 0 14px; font-size: 16px; line-height: 1.4; font-weight: 700; color: #fff; }
+.carga-fallo-botones { display: flex; gap: 10px; justify-content: center; }
+.carga-fallo-botones button { flex: 1 1 0; max-width: 190px; min-height: 46px; }
+.carga.parada :is(.carga-paso, .arr-progreso, .carga-consejos, .arr-escaner) { display: none; }
 .arr-pie { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 
 /* Tarjeta del consejo: panel grueso con su pestaña dorada */

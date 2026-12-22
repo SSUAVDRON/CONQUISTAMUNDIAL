@@ -12,6 +12,7 @@
 // !migrado → reclamar()/comprar(). Y vaciarCola() al volver la conexión.
 //
 // Sin DOM: `fetchFn`, `base` y `storage` se pueden cambiar en los tests.
+import { almacen } from './almacen.js';
 
 const API = 'api/progreso.php';
 export const CLAVE_COLA = 'trinchera-cartera-cola';
@@ -43,7 +44,7 @@ export class CarteraRemota {
    * `session.token` (y `session.email`, para que la cola de una cuenta no se
    * mande con otra).
    */
-  constructor(account, { fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = typeof localStorage !== 'undefined' ? localStorage : null } = {}) {
+  constructor(account, { fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = almacen() } = {}) {
     this.account = account;
     this.fetch = fetchFn;
     this.url = `${base}${API}`;

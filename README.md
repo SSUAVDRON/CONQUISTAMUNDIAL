@@ -11,6 +11,42 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 0.1: fallos que echaban al jugador (22-dic-2026).**
+Primera entrega del plan para abrir el juego al público (`docs/lanzamiento.md`).
+No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`) ni el servidor.
+
+- **El mapa que no llega.** La descarga no tenía límite y, agotados los
+  intentos, se volvía al menú sin decir nada. Ahora se corta a los 12 s sin
+  recibir NADA (una red lenta pero viva sigue hasta acabar), se insiste solo un
+  poco y, si no hay manera, la propia pantalla de carga pregunta: «Reintentar»
+  o «Cancelar» (`insistir` y `avisoFallo` en `src/mapas-carga.js`,
+  `ejecutarPaso` en `src/loading.js`). Si el archivo ya no está porque se ha
+  publicado otra versión, el botón es «Recargar». En línea, cancelar sale de la
+  sala y los demás no esperan; una clasificatoria que no ha llegado a empezar
+  no cuenta como abandono. El mapa de la primera partida guiada también se
+  guarda para jugar sin red.
+- **Almacenamiento prohibido** (cookies bloqueadas, el juego dentro de otra
+  web): el juego no arrancaba, porque solo nombrar `localStorage` lanza. Todos
+  lo piden ya a `almacen()` (`src/almacen.js`), que devuelve null.
+- **Árboles que parpadeaban** al mover el mapa en pantallas de 2560×1440 o más:
+  el corte contaba las celdas a la vista, que cambian en una fila al
+  desplazarse. Ahora depende del zoom y del tamaño de la ventana y entran y
+  salen poco a poco (`crowd` en `src/paisaje.js`).
+- **Salas mal formadas.** Un anuncio con un nombre que no es texto rompía la
+  lista de salas de todos. El anuncio se limpia campo a campo (`cleanAd` en
+  `src/multiplayer.js`), y los datos de cada jugador, también.
+- **Panel táctil y Mac.** Pellizcar acercaba un 18 %; ahora, unas tres veces.
+  En Safari el pellizco mueve el mapa y no la página. Mayús + rueda baja la
+  fuerza de ataque además de subirla.
+- **Navegadores antiguos.** `src/compat.js` pone lo que falta (`roundRect`,
+  `Object.hasOwn`), el empaquetado añade un respaldo para `color-mix()`
+  (`herramientas/respaldo-css.js`) y, si el navegador no puede con el juego o
+  no tiene JavaScript, se dice en vez de dejar la carga parada. A los 30 s sin
+  arrancar se ofrece recargar.
+
+Pruebas nuevas: `almacen`, `mapas-carga`, `carga-pasos`, `sala-mala`, `rueda`,
+`compat` y dos en `arte-partida`.
+
 **Las monedas se ganan más despacio (10-dic-2026).** Con unas pocas partidas
 sobraban monedas para todo. Medido con el código real de la economía
 (`tests/ritmo-monedas.test.js`): un jugador nuevo que juega 3 partidas al día

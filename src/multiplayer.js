@@ -53,13 +53,13 @@ export function checkStartPayload(d) {
   if (!d || d.v !== 1 || !Number.isFinite(d.seed) || !Array.isArray(d.players) || !d.settings) return { ok: false, reason: 'datos' };
   // Lista completa y sin repetidos (DEV06): ni más plazas de las que hay ni dos veces el mismo
   if (d.players.length < 1 || d.players.length > MAX_HUMANS) return { ok: false, reason: 'datos' };
-  if (new Set(d.players.map((p) => String(p && p.peer))).size !== d.players.length) return { ok: false, reason: 'datos' };
+  if (new Set(d.players.map((p) => texto(p && p.peer))).size !== d.players.length) return { ok: false, reason: 'datos' };
   if (Number.isInteger(d.count) && d.count !== d.players.length) return { ok: false, reason: 'datos' };
   const rules = cleanRules(d.settings.rules);
   const mine = roomRuleset(rules);
-  if (d.ruleset !== mine) return { ok: false, reason: 'version', theirs: String(d.ruleset || 'desconocida'), mine };
+  if (d.ruleset !== mine) return { ok: false, reason: 'version', theirs: texto(d.ruleset) || 'desconocida', mine };
   // Un mapa que esta versión no tiene: no se juega en otro (cada uno simularía uno distinto)
-  if (d.settings.mapSize != null && !MAP_IDS.includes(d.settings.mapSize)) return { ok: false, reason: 'version', theirs: `mapa ${String(d.settings.mapSize).slice(0, 24)}`, mine };
+  if (d.settings.mapSize != null && !MAP_IDS.includes(d.settings.mapSize)) return { ok: false, reason: 'version', theirs: `mapa ${texto(d.settings.mapSize, '?').slice(0, 24)}`, mine };
   return {
     ok: true,
     payload: {
@@ -73,7 +73,7 @@ export function checkStartPayload(d) {
         rules,
         clasificatoria: !!d.settings.clasificatoria,
       },
-      players: d.players.map((p) => ({ peer: String(p.peer), ...cleanPlayer(p) })),
+      players: d.players.map((p) => ({ peer: texto(p.peer), ...cleanPlayer(p) })),
     },
   };
 }
@@ -203,17 +203,25 @@ export const COUNTDOWN_MS = 3000;
 /** Visibilidad: «Solo con enlace» (no sale en el vestíbulo) o «Pública». */
 export const VISIBILITIES = ['enlace', 'publica'];
 
+/**
+ * Texto de algo que manda otro navegador: solo si de verdad es texto (o un
+ * número). `String(x)` lanza con `{"toString": null}`, y con una sala así en el
+ * vestíbulo a los demás se les rompía la lista entera.
+ */
+const texto = (v, d = '') => (typeof v === 'string' ? v : Number.isFinite(v) ? String(v) : d);
+/** Un entero entre `min` y `max` de lo que mande otro navegador (`d` si no es un número). */
+const entero = (v, min, max, d = min) => (Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : d);
+
 /** Nombre, visibilidad y plazas de una sala (no cambian la partida). */
 export function cleanRoomInfo(raw, fallbackName = 'Sala') {
   const r = raw && typeof raw === 'object' ? raw : {};
-  const name = String(r.nombre || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 28);
-  const seats = Math.round(Number(r.plazas));
+  const name = texto(r.nombre).replace(/[\u0000-\u001f]/g, '').trim().slice(0, 28);
   return {
     nombre: name || String(fallbackName).slice(0, 28),
     visibilidad: VISIBILITIES.includes(r.visibilidad) ? r.visibilidad : 'enlace',
-    plazas: Number.isFinite(seats) ? Math.max(MIN_HUMANS, Math.min(MAX_HUMANS, seats)) : 4,
+    plazas: entero(r.plazas, MIN_HUMANS, MAX_HUMANS, 4),
     // Clasificatoria: cuándo empieza sola (ms de reloj; 0 = sin espera en marcha)
-    espera: Number.isFinite(Number(r.espera)) && Number(r.espera) > 0 ? Math.round(Number(r.espera)) : 0,
+    espera: entero(r.espera, 0, Number.MAX_SAFE_INTEGER),
     // Clasificatoria con amigos: el anfitrión la abre para su grupo y luego busca rivales
     grupo: r.grupo === true,
     // Escuadra: quiénes iban juntos al buscar rivales (los demás que entren son rivales)
@@ -241,15 +249,36 @@ export function gameplayKey(settings) {
   return JSON.stringify([s.mapSize, s.bots, s.difficulty, cleanRules(s.rules), !!s.clasificatoria]);
 }
 
+/** El anuncio de una sala en el vestíbulo, campo a campo (lo escribe otro navegador: no es de fiar). */
+function cleanAd(s, peer) {
+  const { nombre, plazas, publica } = cleanRoomInfo(s);
+  return {
+    peer,
+    code: s.code,
+    nombre,
+    visibilidad: 'publica',
+    abierta: true,
+    jugadores: entero(s.jugadores, 1, MAX_HUMANS),
+    plazas,
+    bots: entero(s.bots, 0, MAX_ONLINE_BOTS),
+    mapa: texto(s.mapa),
+    perfil: texto(s.perfil),
+    victoria: texto(s.victoria),
+    clasificatoria: s.clasificatoria === true,
+    publica,
+    otraVersion: s.version !== FINGERPRINT,
+  };
+}
+
 /** Salas públicas que anuncian en el vestíbulo quienes las han creado. Las «Solo con enlace» no aparecen. */
 export function openRooms(transport) {
   if (!transport) return [];
   return transport.lobby
     .peers()
     .filter((p) => !p.sameTab && p.presence && p.presence.sala && p.presence.sala.abierta && p.presence.sala.visibilidad === 'publica')
-    .map((p) => ({ ...p.presence.sala, peer: p.peer, otraVersion: p.presence.sala.version !== FINGERPRINT }))
-    .filter((s) => typeof s.code === 'string' && /^[a-z0-9]{5}$/.test(s.code))
-    .sort((x, y) => (y.jugadores || 0) - (x.jugadores || 0) || (x.code < y.code ? -1 : 1));
+    .filter((p) => typeof p.presence.sala.code === 'string' && /^[a-z0-9]{5}$/.test(p.presence.sala.code))
+    .map((p) => cleanAd(p.presence.sala, p.peer))
+    .sort((x, y) => y.jugadores - x.jugadores || (x.code < y.code ? -1 : 1));
 }
 
 /**
@@ -316,12 +345,12 @@ function cleanPlayer(raw) {
   const word = (v, d) => (typeof v === 'string' && /^[a-z]{2,12}$/.test(v) ? v : d);
   const e = p.emblem && typeof p.emblem === 'object' ? p.emblem : {};
   return {
-    name: String(p.name || 'Jugador').replace(/[\u0000-\u001f]/g, '').slice(0, 18) || 'Jugador',
+    name: texto(p.name).replace(/[\u0000-\u001f]/g, '').slice(0, 18) || 'Jugador',
     color: hex(p.color, '#888888'),
     emblem: { shape: word(e.shape, 'escudo'), symbol: word(e.symbol, 'estrella'), bg: hex(e.bg, '#888888'), fg: hex(e.fg, '#ffffff'), flag: cleanFlag(e.flag) },
     pattern: word(p.pattern, 'liso'),
     level: Number.isFinite(p.level) ? Math.max(1, Math.min(999, Math.floor(p.level))) : 1,
-    title: String(p.title || '').slice(0, 24),
+    title: texto(p.title).slice(0, 24),
     // Aspecto para la presentación de la partida: marco del emblema, estandarte y color del nombre
     frame: word(p.frame, 'ninguno'),
     banner: word(p.banner, 'noche'),
@@ -864,7 +893,7 @@ export class Sala {
     const h = this.host();
     if (!h || msg.peer !== h.peer) return;
     this.countdown = null;
-    this.onCountdown?.(null, String(msg.data.motivo || 'Se ha cancelado el inicio').slice(0, 120));
+    this.onCountdown?.(null, (texto(msg.data.motivo) || 'Se ha cancelado el inicio').slice(0, 120));
     this.onChange?.();
   }
 

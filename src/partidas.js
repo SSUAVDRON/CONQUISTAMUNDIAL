@@ -13,6 +13,7 @@
 // Solo en la web del juego (en el enlace de Claude no hay servidor). Los
 // informes que no se pueden enviar (sin conexión) esperan en este navegador
 // y se reintentan al volver a abrir el juego.
+import { almacen } from './almacen.js';
 import { getIdentity, signClaim } from './identidad.js';
 import { apiIdentity, cleanRankRow, publicId } from './ladder.js';
 
@@ -102,7 +103,7 @@ export class MatchRegistry {
    * ({ estado, oficial, … }). `fetchFn`, `storage`, `identity` y
    * `ladderIdentity` se pueden cambiar en los tests.
    */
-  constructor({ enabled = () => false, card = () => ({}), onResult = null, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = typeof localStorage !== 'undefined' ? localStorage : null, identity = getIdentity, ladderIdentity = apiIdentity, retry = (fn, ms) => setTimeout(fn, ms) } = {}) {
+  constructor({ enabled = () => false, card = () => ({}), onResult = null, fetchFn = typeof fetch !== 'undefined' ? fetch.bind(globalThis) : null, base = '', storage = almacen(), identity = getIdentity, ladderIdentity = apiIdentity, retry = (fn, ms) => setTimeout(fn, ms) } = {}) {
     this.enabled = enabled;
     this.card = card;
     this.onResult = onResult;

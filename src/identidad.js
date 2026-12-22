@@ -4,6 +4,7 @@
 // usar ese MMR en el Elo; si no cuadra (o no hay firma), cuenta el de
 // partida (1000). Así nadie puede hacerse pasar por otro jugador de la tabla
 // ni reutilizar la firma de otra sala.
+import { almacen } from './almacen.js';
 
 const KEY = 'trinchera.identidad';
 const ALG = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -27,7 +28,7 @@ function unb64u(text) {
 let cached = null;
 
 /** Par de claves de este navegador (se crea la primera vez). Devuelve { pub (JWK público), priv (CryptoKey), id } o null. */
-export async function getIdentity(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export async function getIdentity(storage = almacen()) {
   if (cached) return cached;
   const s = subtle();
   if (!s) return null;

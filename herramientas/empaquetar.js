@@ -21,6 +21,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { compactJs } from './compactar.js';
 import { miniPng } from './miniaturas.js';
+import { respaldoColor } from './respaldo-css.js';
 import { RIVERS } from '../src/rios.js';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -192,7 +193,8 @@ const safeForScript = (js) => js.replace(/<\/script/gi, '<\\/script');
 
 async function main() {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
-  const css = await readFile(join(ROOT, 'css', 'estilo.css'), 'utf8');
+  const estilo = await readFile(join(ROOT, 'css', 'estilo.css'), 'utf8');
+  const css = `${estilo}\n${respaldoColor(estilo)}`;
   const js = safeForScript((await bundleModules()).js);
   const web = await bundleModules({ externalMaps: true, externalArt: true });
   const artFile = web.artFile;
@@ -277,7 +279,8 @@ ${bodyHtml}
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
   // (fase 6) Web instalable: el manifiesto (nombre, colores e iconos) y el
   // trabajador de servicio (herramientas/sw.js, con esta compilación y lo que
-  // guarda al instalarse: la página, el mapa del mundo, los iconos y el manifiesto)
+  // guarda al instalarse: la página, los mapas del mundo y de la primera
+  // partida guiada, los iconos y el manifiesto)
   const icon = (k, sizes, purpose) => (icons[k] ? [{ src: icons[k].file, sizes, type: 'image/png', purpose }] : []);
   const manifest = {
     name: 'Trinchera',
@@ -293,7 +296,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file, atlas.file];
+  const precache = ['./', mapFiles.mundo, mapFiles.mediterraneo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), scenes.get('fortaleza').file, atlas.file];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);

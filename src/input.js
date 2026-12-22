@@ -10,6 +10,13 @@ const HOLD_REPEAT_MS = 500; // clic mantenido sobre un objetivo: otra orden cada
 const FLING_WINDOW_MS = 90; // la velocidad al soltar se mide con los últimos movimientos
 /** Píxeles por unidad de `deltaY` según `deltaMode` (píxeles, líneas, páginas). */
 const WHEEL_UNIT = [1, 16, 400];
+/**
+ * Pellizco en el panel táctil: el navegador lo manda como rueda con Ctrl y
+ * pasos de 1 a 10 (una rueda de verdad con Ctrl da 100 o más). Con la misma
+ * cuenta que la rueda, un pellizco entero apenas acercaba un 18 %.
+ */
+const PINCH_MAX_STEP = 50;
+const PINCH_GAIN = 8;
 
 export class Input {
   constructor(canvas, camera, handlers) {
@@ -29,6 +36,11 @@ export class Input {
     canvas.addEventListener('pointercancel', (e) => this._up(e, true));
     canvas.addEventListener('pointerleave', () => this.h.onHover?.(-1, -1));
     canvas.addEventListener('wheel', (e) => this._wheel(e), { passive: false });
+    // Safari (Mac) avisa del pellizco en el panel táctil con sus propios gestos;
+    // en el iPhone también, pero ahí ya lo llevan los dedos (_move)
+    canvas.addEventListener('gesturestart', (e) => this._gesture(e, true));
+    canvas.addEventListener('gesturechange', (e) => this._gesture(e));
+    canvas.addEventListener('gestureend', (e) => e.preventDefault());
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => this._key(e, true));
     window.addEventListener('keyup', (e) => this._key(e, false));
@@ -201,14 +213,27 @@ export class Input {
     e.preventDefault();
     const [x, y] = this._pos(e);
     if (e.shiftKey) {
-      this.h.onRatioStep?.(e.deltaY > 0 ? -0.05 : 0.05);
+      // (en Mac, con Mayús el desplazamiento llega de lado: deltaX)
+      const d = e.deltaY || e.deltaX;
+      if (d) this.h.onRatioStep?.(d > 0 ? -0.05 : 0.05);
       return;
     }
     // Zoom suave: cada golpe de rueda acumula sobre el objetivo. Trackpads y
     // ratones con «líneas» o «páginas» dan lo mismo por la misma distancia
     // Ajustes: sensibilidad (zoomSpeed) y sentido (invertWheel)
-    const dy = e.deltaY * (WHEEL_UNIT[e.deltaMode] || 1) * (this.invertWheel ? -1 : 1);
+    const raw = e.deltaY * (WHEEL_UNIT[e.deltaMode] || 1);
+    const pinch = e.ctrlKey && Math.abs(raw) < PINCH_MAX_STEP;
+    const dy = pinch ? raw * PINCH_GAIN : raw * (this.invertWheel ? -1 : 1);
     this.camera.zoomToward(x, y, Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0018 * (this.zoomSpeed || 1)));
+  }
+
+  _gesture(e, start = false) {
+    e.preventDefault();
+    if (start) this._scale = 1;
+    if (this.pointers.size || !(e.scale > 0)) return;
+    const [x, y] = this._pos(e);
+    this.camera.zoomToward(x, y, e.scale / (this._scale || 1));
+    this._scale = e.scale;
   }
 
   _key(e, down) {
