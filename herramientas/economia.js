@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COFRES, COFRE_SEMANAL, COMPENSACION_REPETIDO, LIMITES_RECLAMO, NIVEL_MAX, TEMPORADA, monedasGesta, premioNivel, premioTemporada } from '../src/catalogo.js';
+import { COFRES, COFRE_SEMANAL, COMPENSACION_REPETIDO, LIMITES_RECLAMO, MIGRACION_OBJETOS, NIVEL_MAX, TEMPORADA, monedasGesta, premioNivel, premioTemporada } from '../src/catalogo.js';
 import { ACHIEVEMENTS } from '../src/profile.js';
 import { objetosConocidos, poolCofres, preciosTienda, reglasTienda } from '../src/tienda.js';
 
@@ -45,6 +45,19 @@ function origenCofres() {
   return { nivel: con(serie(2, NIVEL_MAX), premioNivel), temporada: con(serie(1, TEMPORADA.pasos), premioTemporada), 'semanal-bonus': COFRE_SEMANAL };
 }
 
+/**
+ * Lo que cabe traer de un dispositivo al crear la cuenta: el valor de los
+ * objetos y lo que vale cada uno de los que no se venden (solo salen en
+ * cofres): como el más caro de su rareza.
+ */
+function traer(precios) {
+  const pool = poolCofres();
+  const caro = {};
+  for (const e of pool) caro[e.rareza] = Math.max(caro[e.rareza] || 0, precios[e.key] || 0);
+  const tope = Math.max(...Object.values(caro));
+  return { objetos: MIGRACION_OBJETOS, valor: Object.fromEntries(pool.filter((e) => !precios[e.key]).map((e) => [e.key, caro[e.rareza] || tope])) };
+}
+
 /** Lo que tiene que haber en api/economia.json (con su huella). */
 export function economia() {
   const datos = {
@@ -62,6 +75,7 @@ export function economia() {
     origenCofres: origenCofres(),
     // Lo que puede salir en un cofre, con su rareza
     pool: Object.fromEntries(poolCofres().map((e) => [e.key, e.rareza])),
+    traer: traer(preciosTienda()),
     // Las ofertas del día (el servidor elige lo mismo que src/tienda.js)
     tienda: { desfaseMs: reglasTienda().desfaseMs, ofertas: reglasTienda().ofertas },
   };

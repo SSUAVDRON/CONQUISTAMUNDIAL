@@ -327,7 +327,14 @@ export const LIMITES_RECLAMO = {
   temporada: 60,
   // Premio de la liga al cambiar de temporada de la clasificatoria (rangos.js)
   liga: 1000,
-  // Lo que se trae de un dispositivo al crear la cuenta: más de lo que da
-  // un mes entero jugando el tope de cada día (antes era un millón)
-  migracion: 100000,
+  // Monedas que se traen de un dispositivo al crear la cuenta (una vez): lo que
+  // junta un mes entero quien juega tres partidas al día (14.180; ver
+  // tests/ritmo-monedas.test.js). Con 100.000 bastaba una petición a mano para
+  // tener la tienda entera.
+  migracion: 15000,
 };
+/**
+ * Y los objetos: hasta este valor (a precio de tienda). Lo que no quepa sigue
+ * en el dispositivo, pero no pasa a la cuenta.
+ */
+export const MIGRACION_OBJETOS = 20000;

@@ -12,7 +12,7 @@ Orden: 0.1 → 0.3 → 0.4 → 4.1 → 1.1 → 1.2 → 0.2 → 1.3 y 1.4 → fas
 | Entrega | Qué | Estado |
 |---|---|---|
 | 0.1 | Fallos que echan al jugador | hecha (22-dic-2026) |
-| 0.3 | Integridad que no necesita servidor propio | pendiente |
+| 0.3 | Integridad que no necesita servidor propio | hecha (22-dic-2026) |
 | 0.4 | Recuento de fallos, página del dueño y copias | pendiente |
 | 4.1 | Base de idiomas | pendiente |
 | 1.1 | Colocar naciones deprisa | pendiente |

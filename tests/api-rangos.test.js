@@ -3,10 +3,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyAiResult, ensureSeason, newRank } from '../src/rangos.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hasPhp = spawnSync('php', ['-r', 'echo extension_loaded("pdo_sqlite") ? 1 : 0;']).stdout?.toString() === '1';
@@ -14,6 +15,8 @@ const PORT = 18000 + Math.floor(Math.random() * 1000);
 const URL = `http://127.0.0.1:${PORT}/api/rangos.php`;
 // La temporada de ahora, como la calcula el servidor (dos meses, en UTC)
 const AHORA = new Date();
+/** Con cuánto entra como mucho una fila nueva: lo que da ganar las cinco de la colocación. */
+const ENTRADA = 950;
 const T = `${AHORA.getUTCFullYear()}-${Math.floor(AHORA.getUTCMonth() / 2) + 1}`;
 let server;
 let dir;
@@ -68,31 +71,31 @@ test('crear y leer una fila; la tabla solo enseña a quien terminó la colocaci�
 test('solo quien tiene el secreto cambia su fila, y el cambio tiene que ser plausible', { skip: !hasPhp && 'sin PHP' }, async () => {
   const id = hex(32);
   const secreto = hex(64);
-  assert.equal((await post({ id, secreto, fila: fila({ puntos: 1000, partidas: 10 }) })).status, 200);
+  assert.equal((await post({ id, secreto, fila: fila({ puntos: 900, partidas: 10 }) })).status, 200);
   await wait(2100); // una escritura cada 8 s por jugador (2 s en pruebas)
-  assert.equal((await post({ id, secreto: hex(64), fila: fila({ puntos: 1020, partidas: 11 }) })).status, 403, 'otro secreto');
+  assert.equal((await post({ id, secreto: hex(64), fila: fila({ puntos: 920, partidas: 11 }) })).status, 403, 'otro secreto');
   await wait(2100);
   // Mil PL en una partida, y sin el tiempo de jugarla: se queda en lo que tenía
   const r = await post({ id, secreto, fila: fila({ puntos: 2000, partidas: 11 }) });
   const b = await r.json();
-  assert.deepEqual([r.status, b.puntos, b.recortado], [200, 1000, true]);
-  // Con el tiempo de una partida, lo más que da una: 60
+  assert.deepEqual([r.status, b.puntos, b.recortado], [200, 900, true]);
+  // Con el tiempo de una partida, lo más que da una: 50
   sql(`UPDATE rangos SET actualizado = actualizado - 3600 WHERE id = '${id}'`);
   listo(id);
   const b2 = await (await post({ id, secreto, fila: fila({ puntos: 2000, partidas: 12 }) })).json();
-  assert.deepEqual([b2.puntos, b2.recortado], [1060, true]);
+  assert.deepEqual([b2.puntos, b2.recortado], [950, true]);
   listo(id);
   // Lo que cuadra entra tal cual
   sql(`UPDATE rangos SET actualizado = actualizado - 3600 WHERE id = '${id}'`);
-  const b3 = await (await post({ id, secreto, fila: fila({ puntos: 1085, partidas: 13 }) })).json();
+  const b3 = await (await post({ id, secreto, fila: fila({ puntos: 985, partidas: 13 }) })).json();
   assert.deepEqual([b3.ok, b3.puntos, b3.recortado], [true, undefined, undefined]);
   // Bajar sin haber jugado, o tener menos partidas que antes, no cuadra
   listo(id);
-  assert.equal((await post({ id, secreto, fila: fila({ puntos: 900, partidas: 13 }) })).status, 422);
+  assert.equal((await post({ id, secreto, fila: fila({ puntos: 800, partidas: 13 }) })).status, 422);
   listo(id);
-  assert.equal((await post({ id, secreto, fila: fila({ puntos: 1085, partidas: 5 }) })).status, 422);
+  assert.equal((await post({ id, secreto, fila: fila({ puntos: 985, partidas: 5 }) })).status, 422);
   const g = await (await fetch(`${URL}?temporada=${T}`)).json();
-  assert.ok(g.filas.some((f) => f.puntos === 1085));
+  assert.ok(g.filas.some((f) => f.puntos === 985));
 });
 
 test('límite de escrituras y datos no válidos', { skip: !hasPhp && 'sin PHP' }, async () => {
@@ -103,11 +106,11 @@ test('límite de escrituras y datos no válidos', { skip: !hasPhp && 'sin PHP' }
   assert.equal((await post({ id: 'x', secreto, fila: fila() })).status, 400);
   assert.equal((await post({ id: hex(32), secreto, fila: fila({ temporada: '2026-9' }) })).status, 400);
   assert.equal((await post({ id: hex(32), secreto, fila: fila({ temporada: `${AHORA.getUTCFullYear() - 1}-3` }) })).status, 400, 'una temporada que no es la de ahora');
-  // Una fila nueva con un rango imposible: entra recortada a lo más que se puede traer
+  // Una fila nueva con un rango imposible: entra con lo más que da la colocación, diga las partidas que diga
   const alto = await (await post({ id: hex(32), secreto: hex(64), fila: fila({ puntos: 4999, partidas: 500 }) })).json();
-  assert.deepEqual([alto.puntos, alto.recortado], [2300 + 60 * 10, true], 'decir que llevas 500 partidas no da para tanto');
+  assert.deepEqual([alto.puntos, alto.recortado], [ENTRADA, true], 'decir que llevas 500 partidas no da para más');
   const cero = await (await post({ id: hex(32), secreto: hex(64), fila: fila({ puntos: 4999, partidas: 0 }) })).json();
-  assert.deepEqual([cero.puntos, cero.recortado], [2300, true]);
+  assert.deepEqual([cero.puntos, cero.recortado], [ENTRADA, true]);
   assert.equal((await fetch(`${URL}?temporada=x`)).status, 400);
 });
 
@@ -123,26 +126,56 @@ test('los puntos suben al ritmo de las partidas: ni de golpe ni por colocarse ot
     return b.recortado ? b.puntos : o.puntos;
   };
   const pasaUnaHora = () => sql(`UPDATE rangos SET actualizado = actualizado - 3600 WHERE id = '${id}'`);
-  // Sin colocar y con 2000 puntos; al colocarse no se le SUMAN otros 2300
-  assert.equal(await guardados({ colocado: false, puntos: 2000, partidas: 4 }), 2000);
+  // Sin colocar no se tienen puntos; al colocarse, lo más que da la colocación y una partida
+  assert.equal(await guardados({ colocado: false, puntos: 0, partidas: 4 }), 0);
   pasaUnaHora();
-  assert.equal(await guardados({ puntos: 4300, partidas: 5 }), 2360, 'la colocación no es un ascensor: su tope y una partida');
+  assert.equal(await guardados({ puntos: 4300, partidas: 5 }), ENTRADA + 50, 'la colocación no es un ascensor');
+  // Decir otra vez que no se está colocado, y que ya sí, no vuelve a subir
+  await guardados({ colocado: false, puntos: ENTRADA + 50, partidas: 5 });
+  assert.equal(await guardados({ puntos: 4300, partidas: 5 }), ENTRADA + 50, 'colocarse dos veces en la misma temporada');
   // Cinco partidas de golpe, sin que haya pasado el tiempo de jugarlas: nada
-  assert.equal(await guardados({ puntos: 2660, partidas: 10 }), 2360, 'cinco partidas en un segundo');
+  assert.equal(await guardados({ puntos: ENTRADA + 300, partidas: 10 }), ENTRADA + 50, 'cinco partidas en un segundo');
   // …y con el tiempo pasado, sí (las cinco que faltaban por contar ya no: se contaron arriba)
   pasaUnaHora();
-  assert.equal(await guardados({ puntos: 2660, partidas: 15 }), 2660);
+  assert.equal(await guardados({ puntos: ENTRADA + 300, partidas: 15 }), ENTRADA + 300);
   // Una hora da para seis partidas de diez minutos (en pruebas), no para veinte
   pasaUnaHora();
-  assert.equal(await guardados({ puntos: 4000, partidas: 35 }), 2660 + 6 * 60);
+  assert.equal(await guardados({ puntos: 4000, partidas: 35 }), ENTRADA + 300 + 6 * 50);
+  const antes = ENTRADA + 600;
   // Cambio de temporada: no es la ocasión de ponerse lo que uno quiera…
   sql(`UPDATE rangos SET temporada = '2020-1', actualizado = actualizado - 3600 WHERE id = '${id}'`);
-  assert.equal(await guardados({ puntos: 4999, partidas: 0 }), 3020, 'temporada nueva con 4999: se queda como estaba');
+  assert.equal(await guardados({ puntos: 4999, partidas: 0 }), antes, 'temporada nueva con 4999: se queda como estaba');
   // …sino el reinicio suave del juego: de lo de antes hacia abajo, sin colocar
   sql(`UPDATE rangos SET temporada = '2020-1', actualizado = actualizado - 3600 WHERE id = '${id}'`);
-  assert.equal(await guardados({ colocado: false, puntos: 1700, partidas: 0 }), 1700);
+  assert.equal(await guardados({ colocado: false, puntos: 1100, partidas: 0 }), 1100);
   pasaUnaHora();
-  assert.equal(await guardados({ puntos: 2300, partidas: 2 }), 2300, 'fin de la colocación corta');
+  assert.equal(await guardados({ puntos: 1400, partidas: 2 }), 1400, 'fin de la colocación corta');
+  // Volver a una temporada que ya pasó no vale (era otra forma de colocarse cuantas veces se quisiera)
+  sql(`UPDATE rangos SET temporada = '2999-1' WHERE id = '${id}'`);
+  listo(id);
+  assert.equal((await post({ id, secreto, fila: fila({ puntos: 1400, partidas: 2 }) })).status, 422);
+});
+
+test('los topes del servidor dejan pasar a quien juega de verdad (las mejores rachas posibles)', () => {
+  const php = readFileSync(join(ROOT, 'api', 'rangos.php'), 'utf8');
+  const cte = (n) => Number(php.match(new RegExp(`const ${n} = (\\d+);`))?.[1]);
+  assert.equal(cte('ENTRADA_MAX'), ENTRADA);
+  // Ganar todas desde el principio: lo que da la colocación y lo que da cada partida
+  const r = newRank();
+  let subida = 0;
+  for (let i = 0; i < 250; i++) {
+    const antes = r.puntos;
+    applyAiResult(r, { place: 1, of: 91 }, { partida: `p${i}`, dur: 700, terr: 0.8 });
+    if (i === 4) assert.ok(r.puntos > 0 && r.puntos <= ENTRADA, `la mejor colocación da ${r.puntos}`);
+    else subida = Math.max(subida, r.puntos - antes);
+  }
+  assert.ok(subida > 0 && subida <= cte('PL_MAX_PARTIDA'), `una partida da hasta ${subida}`);
+  // Y la colocación corta de la temporada siguiente, ganando las dos
+  r.temporada = '2020-1';
+  ensureSeason(r);
+  const base = r.puntos;
+  for (let i = 0; i < 2; i++) applyAiResult(r, { place: 1, of: 91 }, { partida: `t${i}`, dur: 700, terr: 0.8 });
+  assert.ok(r.puntos > base && r.puntos - base <= cte('COLOCACION_CORTA_MAX'), `la colocación corta da ${r.puntos - base}`);
 });
 
 test('borrar tu fila de la tabla (al borrar la cuenta)', { skip: !hasPhp && 'sin PHP' }, async () => {

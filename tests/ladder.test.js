@@ -61,3 +61,19 @@ test('fila pública: sin datos privados y con la colocación', () => {
   assert.ok(!('mmr' in row) && !('historial' in row));
   assert.equal(cleanRankRow('x', { puntos: 99999 }).puntos, 5000);
 });
+
+test('si la tabla va por detrás de tu rango, se dice (y deja de decirse al ponerse al día)', async () => {
+  const states = [];
+  let recorta = true;
+  const f = fakeFetch((url, o) => (o.method === 'POST' ? { body: recorta ? { ok: true, recortado: true, puntos: 950 } : { ok: true } } : { body: { filas: [] } }));
+  const L = new Ladder((s) => states.push(s), { fetchFn: f });
+  await L.start(null, '2026-6', { web: true });
+  assert.equal(states.at(-1).source, '');
+  await L.push(defaultProfile());
+  await L.refresh();
+  assert.match(states.at(-1).source, /950 puntos.*al día/);
+  recorta = false;
+  await L.push(defaultProfile());
+  await L.refresh();
+  assert.equal(states.at(-1).source, '');
+});

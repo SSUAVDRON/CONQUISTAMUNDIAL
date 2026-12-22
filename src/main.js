@@ -1850,7 +1850,10 @@ async function syncWallet() {
   try {
     let st = await cartera.estado();
     // La primera vez, las monedas y los objetos de este dispositivo pasan a la cuenta
-    if (!st.migrado) st = await cartera.migrar(saldo(profile), Object.keys(profile.comprados || {}));
+    if (!st.migrado) {
+      st = await cartera.migrar(saldo(profile), Object.keys(profile.comprados || {}));
+      if (st.recortado) home.flash?.('Tu cuenta ya tiene tus monedas y objetos, hasta el máximo que se puede traer de un dispositivo. El resto de objetos sigue en este.', true);
+    }
     ajustarReloj(cartera.desfase);
     // Lo que la cuenta tiene (de otro dispositivo) también es tuyo aquí
     let nuevos = 0;

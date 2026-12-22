@@ -32,7 +32,7 @@ function network() {
       clock: () => 0,
       emit(topic, data) {
         if (!ch.closed) {
-          sent.push({ peer, topic });
+          sent.push({ peer, topic, data });
           queue.push({ from: ch, topic, data: JSON.parse(JSON.stringify(data)) });
         }
         return Promise.resolve();
@@ -143,7 +143,9 @@ test('en línea: todos se paran 30 s en la marca, sin turnos ni reenvíos, y lue
   const desde = x.net.sent.length;
   x.run(HOLD_TURNS - 20);
   const enParon = x.net.sent.slice(desde);
-  assert.equal(enParon.filter((m) => m.topic === 'turn').length, 0, 'el anfitrión no da turnos');
+  const avisos = enParon.filter((m) => m.topic === 'turn');
+  assert.equal(avisos.filter((m) => m.data.turns.length).length, 0, 'el anfitrión no da turnos');
+  assert.ok(avisos.length >= 10 && avisos.length <= 16, `solo dice que sigue ahí, cada 2 s (${avisos.length})`);
   assert.equal(enParon.filter((m) => m.topic === 'resend').length, 0, 'los invitados no piden reenvíos');
   for (const g of x.games) assert.equal(g.ticks, MARCA);
   for (const s of x.S) assert.equal(s.status, '', `${s.myPeer} no avisa de nada`);
@@ -198,5 +200,26 @@ test('en línea: si el anfitrión se va a mitad del parón, el relevo termina el
   assert.ok(espera > CONFIG.breakHoldMs - 2000 && espera < CONFIG.breakHoldMs + 4000, `el parón dura lo suyo (${espera} ms)`);
   x.run(40);
   assert.ok(x.games[2].ticks > MARCA + 10, 'B le sigue');
+  x.end();
+});
+
+test('en línea: en los 30 s del parón, sin turnos, nadie puede quedarse con la partida', () => {
+  const x = setup(['h', 'a', 't', 'b']);
+  const [h, a, t, b] = x.S;
+  hastaLaMarca(x);
+  x.run(5);
+  t.stop();
+  t.stopped = true;
+  for (let k = 0; k < 27; k++) {
+    x.chans[2].emit('anfitrion', { r: 1, t: MARCA, e: 1 });
+    x.chans[2].emit('turn', { r: 1, e: 1, f: MARCA, turns: [[MARCA + 1, []]] });
+    x.run(10);
+  }
+  assert.ok(h.isHost, 'manda el de siempre');
+  assert.equal(a.hostPeer, 'h');
+  assert.equal(b.hostPeer, 'h');
+  for (const i of [0, 1, 3]) assert.equal(x.games[i].ticks, MARCA, 'y nadie se salta el parón');
+  x.run(60);
+  assert.ok(x.games[0].ticks > MARCA);
   x.end();
 });

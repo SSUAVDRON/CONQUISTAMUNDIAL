@@ -11,6 +11,36 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
+**Plan de lanzamiento, 0.3: juego limpio sin servidor propio (22-dic-2026).**
+No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`). El protocolo de
+red pasa a la versión 7: quien tenga una pestaña abierta de antes tiene que
+recargar para jugar con los demás.
+
+- **El mando de la partida** solo cambia de manos si quien lo lleva se ha ido o
+  calla de verdad (`_vacant` en `src/multiplayer.js`). Cada uno dice a quién
+  sigue, y un corte de red que separa a unos de otros se vuelve a unir solo. En
+  los parones (carga y parte de guerra) el anfitrión manda un pulso cada 2 s.
+- **La rendición va firmada** por quien se rinde, para esa sala y esa ronda, y
+  cada navegador la comprueba antes de aplicarla (`_sealed`). En cooperativo
+  nadie rinde la nación que comparte.
+- **La sala de espera** es de quien la abrió mientras siga en ella
+  (`pickHost`). El nombre, el mapa y las reglas de una partida pública los
+  calcula cada uno, y no se empieza con otros.
+- **Crear cuenta** trae del dispositivo hasta 15.000 monedas (lo que se junta en
+  un mes jugando tres partidas al día) y objetos por valor de 20.000. Lo que ya
+  tiene cada cuenta no se toca, y si algo no cabe se dice.
+- **La tabla contra la IA**: una fila nueva entra como mucho con lo que da la
+  colocación (950) y sube hasta 50 puntos por partida, una cada cinco minutos.
+  Son los máximos reales de la fórmula (lo comprueba `tests/api-rangos.test.js`),
+  así que jugando no se notan. Si tu fila va por detrás de tu rango, se dice
+  bajo la tabla.
+- **Lo que queda para cuando haya servidor propio**: el anfitrión sigue
+  repartiendo las órdenes de cada turno, y el resultado contra la IA lo sigue
+  diciendo el navegador. Por eso el multijugador sale como «beta».
+
+Pruebas nuevas: `mando`, `rendicion` y `anfitrion-sala`, y más casos en
+`api-rangos`, `api-progreso`, `parte-red` y `ladder`.
+
 **Plan de lanzamiento, 0.1: fallos que echaban al jugador (22-dic-2026).**
 Primera entrega del plan para abrir el juego al público (`docs/lanzamiento.md`).
 No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`) ni el servidor.

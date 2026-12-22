@@ -16,7 +16,8 @@
 // colores, emblema) y el rango tiene que ser plausible: la temporada es la de
 // ahora (o la de al lado, por si el reloj del jugador va un día distinto), y
 // los puntos solo suben lo que dan las partidas jugadas desde la última vez,
-// a razón de una partida cada dos minutos como mucho. Lo que pase de ahí no
+// a razón de una partida cada cinco minutos como mucho; una fila nueva entra,
+// como mucho, con lo que da la colocación. Lo que pase de ahí no
 // se rechaza: se recorta (rechazarlo dejaba atascado para siempre a quien
 // llegara con un rango alto de verdad a una fila nueva; recortado, se pone al
 // día jugando). Bajar más de lo que cuadra, o tener menos partidas que
@@ -50,11 +51,22 @@ const MAX_FILAS = 100;
 define('ESCRITURA_ID_SEG', max(1, (int) (getenv('TRINCHERA_ESPERA_ID') ?: 8)));
 const ESCRITURAS_IP_HORA = 120;  // y 120 por hora desde una misma IP
 const MAX_PUNTOS = 5000;
-const COLOCACION_MAX = 2300;      // puntos con los que se puede salir de la colocación
-const PL_MAX_PARTIDA = 60;        // lo más que se mueve el rango en una partida
-const PARTIDAS_DE_ENTRADA = 10;   // partidas que cuentan en una fila nueva (o al cambiar de temporada)
-// Lo menos que dura una partida que suma puntos (en pruebas, TRINCHERA_SEG_PARTIDA)
-define('SEG_POR_PARTIDA', max(1, (int) (getenv('TRINCHERA_SEG_PARTIDA') ?: 120)));
+// Los topes, según la fórmula del juego (src/rangos.js; lo comprueba
+// tests/api-rangos.test.js): quien juega de verdad no los nota
+const ENTRADA_MAX = 950;          // lo más que da la colocación: ganar las cinco (923)
+const COLOCACION_CORTA_MAX = 300; // y lo más que sube la de una temporada nueva (dos partidas)
+const PL_MAX_PARTIDA = 50;        // lo más que sube el rango en una partida
+const PL_BAJA_PARTIDA = 60;       // y lo más que baja
+const PARTIDAS_DE_ENTRADA = 10;   // partidas que cuentan al cambiar de temporada
+// Lo menos que dura una partida que suma puntos: van a velocidad normal y
+// ganar una lleva más de diez minutos (en pruebas, TRINCHERA_SEG_PARTIDA)
+define('SEG_POR_PARTIDA', max(1, (int) (getenv('TRINCHERA_SEG_PARTIDA') ?: 300)));
+
+/** Orden de las temporadas («2026-6» → 12161): las hay de dos meses. */
+function orden_temporada(string $t): int {
+    [$a, $n] = array_map('intval', explode('-', $t));
+    return $a * 6 + $n;
+}
 
 /** Tabla de rangos (se crea la primera vez). */
 function preparar_rangos(PDO $pdo): void {
@@ -155,6 +167,14 @@ if ($vieja) {
     $reinicio = $nueva['puntos'] === 0 && $nueva['colocado'] === 0;
     if (!$reinicio) {
         $misma = $vieja['temporada'] === $nueva['temporada'];
+        // Se avanza de temporada, no se vuelve; y en la misma, quien ya está
+        // colocado lo sigue estando: colocarse cuantas veces se quiera era
+        // otra forma de subir sin jugar
+        if (orden_temporada($nueva['temporada']) < orden_temporada($vieja['temporada'])) {
+            $pdo->rollBack();
+            responder(422, ['error' => 'Esa temporada ya pasó.']);
+        }
+        if ($misma && (int) $vieja['colocado']) $nueva['colocado'] = 1;
         // Temporada nueva: las partidas empiezan de cero y los puntos, de los
         // de antes hacia abajo (reinicio suave). Antes no se miraba nada al
         // cambiar de temporada: bastaba mandar otra para ponerse el primero
@@ -162,11 +182,12 @@ if ($vieja) {
         // Para subir, además, hace falta el tiempo de jugarlas: una partida
         // cada SEG_POR_PARTIDA desde la última escritura
         $contables = min(max(0, $jugadas), intdiv(max(0, time() - (int) $vieja['actualizado']), SEG_POR_PARTIDA));
-        // En la colocación, y al terminarla, se puede llegar HASTA COLOCACION_MAX
-        // (no sumarlo a lo que hubiera: colocarse otra vez no es un ascensor).
-        // Es lo que hace el juego al cambiar de temporada (reinicio suave)
-        $base = max((int) $vieja['puntos'], $nueva['colocado'] && (int) $vieja['colocado'] ? 0 : COLOCACION_MAX);
-        $baja = $misma ? PL_MAX_PARTIDA * max(0, $jugadas) : MAX_PUNTOS;
+        // Al terminar la colocación se llega HASTA ENTRADA_MAX (no se suma a lo
+        // que hubiera), y la corta de una temporada nueva sube lo suyo sobre
+        // los puntos del reinicio suave
+        $base = (int) $vieja['puntos'];
+        if ($nueva['colocado'] && !(int) $vieja['colocado']) $base = max(ENTRADA_MAX, $base + COLOCACION_CORTA_MAX);
+        $baja = $misma ? PL_BAJA_PARTIDA * max(0, $jugadas) : MAX_PUNTOS;
         if ($jugadas < 0 || $nueva['puntos'] < (int) $vieja['puntos'] - $baja) {
             $pdo->rollBack();
             responder(422, ['error' => 'El cambio de rango no cuadra con las partidas jugadas.']);
@@ -180,10 +201,11 @@ if ($vieja) {
     $pdo->prepare('UPDATE rangos SET temporada = ?, nombre = ?, titulo = ?, color = ?, emblema = ?, puntos = ?, partidas = ?, victorias = ?, colocado = ?, actualizado = ? WHERE id = ?')
         ->execute([$nueva['temporada'], $nueva['nombre'], $nueva['titulo'], $nueva['color'], $nueva['emblema'], $nueva['puntos'], $nueva['partidas'], $nueva['victorias'], $nueva['colocado'], time(), $id]);
 } else {
-    // Fila nueva: lo más que se puede tener es salir de la colocación y unas cuantas partidas
-    $tope = COLOCACION_MAX + PL_MAX_PARTIDA * min(PARTIDAS_DE_ENTRADA, $nueva['partidas']);
-    if ($nueva['puntos'] > $tope) {
-        $nueva['puntos'] = $tope;
+    // Fila nueva: empieza, como mucho, con lo que da la colocación. Las
+    // partidas que diga llevar no cuentan (el servidor no las ha visto): si
+    // tenía más de verdad, se pone al día jugando
+    if ($nueva['puntos'] > ENTRADA_MAX) {
+        $nueva['puntos'] = ENTRADA_MAX;
         $recortado = true;
     }
     $pdo->prepare('INSERT INTO rangos (id, secreto, temporada, nombre, titulo, color, emblema, puntos, partidas, victorias, colocado, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

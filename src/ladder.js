@@ -106,6 +106,8 @@ export class Ladder {
     this.mode = 'local';
     this.unsub = null;
     this.season = '';
+    /** Lo que se dice bajo la tabla (tu fila va por detrás de tu rango). */
+    this.nota = '';
   }
 
   /** ¿Puede haber API en este sitio? (web servida por http(s), fuera de Claude) */
@@ -152,7 +154,7 @@ export class Ladder {
       if (!res.ok) throw new Error(String(res.status));
       const body = await res.json();
       const rows = (Array.isArray(body.filas) ? body.filas : []).map((f) => cleanRankRow(f.id, { ...f, temporada: f.temporada || this.season }));
-      this.onState({ available: true, rows, error: '', myId: this.myId, source: '' });
+      this.onState({ available: true, rows, error: '', myId: this.myId, source: this.nota });
     } catch {
       // Sin API en este servidor (404) o sin conexión: solo local
       this.mode = 'local';
@@ -172,7 +174,12 @@ export class Ladder {
         const ident = apiIdentity();
         if (!ident) return false;
         const res = await this.fetch(this.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ident, fila: row }) });
-        if (res.ok) setTimeout(() => this.refresh(), 300);
+        if (res.ok) {
+          // (el servidor solo da por buenos los puntos que cuadran con lo que ha visto jugar)
+          const body = await res.json().catch(() => null);
+          this.nota = body && body.recortado ? `En la tabla sales con ${Math.floor(Number(body.puntos)) || 0} puntos: se pone al día con tu rango según juegas.` : '';
+          setTimeout(() => this.refresh(), 300);
+        }
         return res.ok;
       }
     } catch {

@@ -12,6 +12,7 @@ import { MECH, PROFILES, rulesetId } from './mecanicas.js';
 import { selfPeer } from './net.js';
 import { BreakHold } from './parte.js';
 import { cleanSkins } from './skins.js';
+import { importPeerKey, isKeyId, verifySig } from './firma.js';
 
 /**
  * Versión del protocolo de la sala y de la sincronización. 2: cada mensaje de
@@ -22,7 +23,7 @@ import { cleanSkins } from './skins.js';
  * con cantidad y número de orden, mudar el ayuntamiento y activar lugares
  * viajan por la red, y la huella incluye oro, reserva y edificios.
  */
-export const PROTOCOL = 6; // 6: mensajes firmados, relevo con mandato y acuse, y turnos sin órdenes agrupados al reenviar
+export const PROTOCOL = 7; // 6: mensajes firmados, relevo con mandato y acuse, y turnos sin órdenes agrupados al reenviar. 7: rendición con sello de quien se rinde, y nadie releva a un anfitrión que sigue mandando
 
 /**
  * Huella de los parámetros del motor (MECH, perfiles, CONFIG y edificios) y
@@ -151,6 +152,24 @@ const GRACE_TICKS = 45;
 /** Anfitrión sin oír a nadie (quedando otros en la partida): pasado esto guarda las órdenes; pasado lo otro, se para. */
 const HOLD_QUIET_MS = 2500;
 const PAUSE_QUIET_MS = 4000;
+/**
+ * Quién manda (contra trampas): mientras el anfitrión siga dando turnos nadie
+ * le quita el sitio, diga lo que diga. Otro solo vale si el actual lleva
+ * callado HOST_SILENT_MS (el relevo de verdad llega a los 15 s de no oírle),
+ * si dos se han proclamado a la vez (los primeros CONTEST_MS), si quien manda
+ * ha estado cortado hace poco (CUT_MEMORY_MS) o si la mayoría de los demás ya
+ * sigue al otro. Quien vuelve a entrar tras recargar no sabe quién manda:
+ * escucha REENTRY_SILENT_MS por si el de siempre sigue ahí. Cuando no hay
+ * turnos que dar (esperando a que carguen, en el parón del parte), el
+ * anfitrión repite cada PULSE_MS que sigue ahí.
+ */
+const HOST_SILENT_MS = 10000;
+const REENTRY_SILENT_MS = 3000;
+const CONTEST_MS = 10000;
+const CUT_MEMORY_MS = 20000;
+const PULSE_MS = 2000;
+/** Mandatos que se pueden saltar de una vez (quien vuelve a entrar se ha perdido varios relevos). */
+const TERM_JUMP = 64;
 /** Órdenes que se recuerdan de la partida (para quien se quedó atrás o vuelve a entrar); pasado el tope, se olvidan las más viejas. */
 const HISTORY_MAX = 40000;
 /** Turnos sin órdenes que caben en un tramo `[turno, cuántos]`, y hasta dónde por delante se guardan. */
@@ -281,6 +300,26 @@ export function openRooms(transport) {
     .sort((x, y) => y.jugadores - x.jugadores || (x.code < y.code ? -1 : 1));
 }
 
+/** ¿Dice este par que es el anfitrión de la sala? */
+const claimsHost = (p) => !!(p && p.presence && p.presence.anfitrion && p.presence.jugador);
+
+/**
+ * El anfitrión de la sala. Si solo uno dice serlo, ese. Si hay varios (dos la
+ * abren a la vez, o alguien que miente): el que ya seguía (`prefer`); si no, el
+ * que más siguen los demás (presencia `sigo`); a igualdad, el que llegó antes,
+ * y a igual hora el de par menor. La hora la dice cada uno, así que sola no
+ * basta: antes, entrar con «llegué el primero» quitaba la sala a quien la abrió.
+ */
+export function pickHost(peers, { prefer = null } = {}) {
+  const list = peers.filter(claimsHost);
+  if (list.length < 2) return list[0] || null;
+  const known = prefer != null && list.find((p) => p.peer === prefer);
+  if (known) return known;
+  const fans = (p) => peers.reduce((n, o) => n + (o.peer !== p.peer && !claimsHost(o) && o.presence && o.presence.sigo === p.peer ? 1 : 0), 0);
+  const at = (p) => Number(p.presence.desde) || Infinity;
+  return list.map((p) => ({ p, fans: fans(p), at: at(p) })).sort((a, b) => b.fans - a.fans || (a.at === b.at ? 0 : a.at - b.at) || (a.p.peer < b.p.peer ? -1 : 1))[0].p;
+}
+
 /**
  * Estado de la sala a partir de la presencia de cada par (función pura, la
  * usan la interfaz, el inicio y los tests): jugadores sentados por orden de
@@ -288,14 +327,14 @@ export function openRooms(transport) {
  * la configuración, quién se reconecta o tiene otra versión del juego, y qué
  * impide empezar.
  */
-export function roomStatus(peers, { myPeer = null } = {}) {
-  const host = peers.find((p) => p.presence && p.presence.anfitrion && p.presence.jugador) || null;
+export function roomStatus(peers, { myPeer = null, prefer = null } = {}) {
+  const host = pickHost(peers, { prefer });
   const rev = host ? host.presence.rev : null;
   const info = cleanRoomInfo(host && host.presence.info);
   const hostVersion = host ? host.presence.version : null;
-  const all = peers.filter((p) => p.presence && p.presence.jugador).sort(byArrival);
+  const all = peers.filter((p) => p.presence && p.presence.jugador).sort((a, b) => (b === host) - (a === host) || byArrival(a, b));
   const mk = (p) => {
-    const isHost = !!p.presence.anfitrion;
+    const isHost = p === host;
     return {
       peer: p.peer,
       isMe: p.peer === myPeer || !!p.sameTab,
@@ -461,9 +500,9 @@ export class StartAssembler {
   }
 }
 
-/** Orden de llegada a la sala (el anfitrión primero). */
+/** Orden de llegada a la sala. */
 function byArrival(a, b) {
-  return (b.presence.anfitrion ? 1 : 0) - (a.presence.anfitrion ? 1 : 0) || (Number(a.presence.desde) || 0) - (Number(b.presence.desde) || 0) || (a.peer < b.peer ? -1 : 1);
+  return (Number(a.presence.desde) || 0) - (Number(b.presence.desde) || 0) || (a.peer < b.peer ? -1 : 1);
 }
 
 /**
@@ -508,6 +547,11 @@ export class Sala {
     this.playedRonda = 0; // la que jugó este cliente (para saber si ya hay revancha)
     this.minRonda = 1; // un invitado no acepta inicios de rondas anteriores
     this._key = gameplayKey(settings);
+    /**
+     * Partida pública: su nombre, su mapa y sus reglas salen de la hora (los
+     * calcula cada uno), no de quien la lleva. Con otras no se juega.
+     */
+    this.fixed = this.info.publica && settings ? this._key : null;
     this.ready = false;
     this.observer = false;
     this.room = null;
@@ -564,6 +608,11 @@ export class Sala {
     const h = this.host();
     if (h) {
       this._lastHost = { at: Date.now(), peer: h.peer, ajustes: h.presence.ajustes, info: h.presence.info, rev: h.presence.rev, ronda: h.presence.ronda };
+      // Que se sepa a quién sigo (quien entre después, o quien dude, lo mira)
+      if (!this.isHost && !this.observer && this._sigo !== h.peer) {
+        this._sigo = h.peer;
+        this.room.presence({ sigo: h.peer });
+      }
       return;
     }
     if (this.isHost || this.observer || !this._lastHost || Date.now() - this._lastHost.at < 3000) return;
@@ -576,16 +625,17 @@ export class Sala {
   _promote() {
     const L = this._lastHost || {};
     this.isHost = true;
-    if (L.ajustes) {
+    this._sigo = null;
+    if (L.ajustes && !this.fixed) {
       this.settings = L.ajustes;
       this._key = gameplayKey(this.settings);
     }
-    this.info = cleanRoomInfo(L.info || this.info, this.info.nombre);
+    if (!this.fixed) this.info = cleanRoomInfo(L.info || this.info, this.info.nombre);
     this.rev = (Number(L.rev) || this.rev) + 1;
     this.ronda = Math.max(this.ronda, Number(L.ronda) || 1);
     this.admitted = [];
     this.ready = false;
-    this.room.presence({ anfitrion: true, listo: null, ajustes: this.settings, rev: this.rev, ronda: this.ronda, info: this.info, estado: 'vestibulo' });
+    this.room.presence({ anfitrion: true, sigo: null, listo: null, ajustes: this.settings, rev: this.rev, ronda: this.ronda, info: this.info, estado: 'vestibulo' });
     this._admit();
     this._advertise();
     this.onHostChange?.(true);
@@ -593,19 +643,14 @@ export class Sala {
   }
 
   /**
-   * ¿Hay otro anfitrión que llegó antes? (las partidas públicas tienen un
-   * código fijo: si dos la abren a la vez, se queda el primero; a igual hora,
-   * el de par menor. Todos comparan lo mismo, así que solo cede uno.)
+   * ¿Hay otro anfitrión con más derecho? (las partidas públicas tienen un
+   * código fijo: si dos la abren a la vez, se queda el que más sigan o, a
+   * igualdad, el que llegó antes. Todos comparan lo mismo, así que solo cede uno.)
    */
   _rivalHost() {
     const me = this.myPeer();
-    const mine = this.room.peers().find((p) => p.peer === me);
-    const myAt = Number(mine && mine.presence && mine.presence.desde) || Infinity;
-    return this.room.peers().some((p) => {
-      if (p.peer === me || p.stale || !p.presence || !p.presence.anfitrion || !p.presence.jugador) return false;
-      const at = Number(p.presence.desde) || Infinity;
-      return at < myAt || (at === myAt && p.peer < me);
-    });
+    const best = pickHost(this.room.peers().filter((p) => p.peer === me || !p.stale || !claimsHost(p)));
+    return !!best && best.peer !== me;
   }
 
   /** Deja de ser anfitrión (había otro antes) y se sienta como invitado. */
@@ -667,11 +712,16 @@ export class Sala {
 
   host() {
     if (!this.room) return null;
-    return this.room.peers().find((p) => p.presence && p.presence.anfitrion && p.presence.jugador) || null;
+    return pickHost(this.room.peers(), { prefer: this._hostPeer() });
+  }
+
+  /** Par que vale como anfitrión mientras siga ahí: yo, si lo soy, o el último al que he seguido. */
+  _hostPeer() {
+    return this.isHost ? this.myPeer() : (this._lastHost && this._lastHost.peer) || null;
   }
 
   status() {
-    return roomStatus(this.room ? this.room.peers() : [], { myPeer: this.myPeer() });
+    return roomStatus(this.room ? this.room.peers() : [], { myPeer: this.myPeer(), prefer: this._hostPeer() });
   }
 
   /** Jugadores sentados (el anfitrión primero, luego por orden de llegada). */
@@ -686,7 +736,7 @@ export class Sala {
 
   /** Nombre, visibilidad y plazas actuales (las del anfitrión). */
   roomInfo() {
-    if (this.isHost) return this.info;
+    if (this.isHost || this.fixed) return this.info;
     const h = this.host();
     return cleanRoomInfo(h && h.presence.info);
   }
@@ -1008,6 +1058,8 @@ export class Sala {
       }
       return false;
     }
+    // Una partida pública con otro mapa u otras reglas que las suyas: quien la lleva las ha cambiado
+    if (this.fixed && gameplayKey(check.payload.settings) !== this.fixed) return false;
     // Un inicio repetido de una ronda anterior (se reenvía unos segundos) no vale tras volver a la sala
     if (!isMe && check.payload.ronda < this.minRonda) return false;
     this._startHandled = true;
@@ -1137,6 +1189,11 @@ export function cleanIntent(raw) {
   // (también «capital»: cada jugador funda la suya)
   if (typeof raw.kind === 'string' && (BUILDING_KINDS.includes(raw.kind) || raw.kind === 'capital')) out.kind = raw.kind;
   if (raw.resource === 'troops' || raw.resource === 'gold') out.resource = raw.resource;
+  // Sello de quien se rinde: su clave pública y su firma (ver NetSync._sealed)
+  if (raw.type === 'surrender' && typeof raw.pk === 'string' && raw.pk.length <= 100 && typeof raw.s === 'string' && raw.s.length <= 100) {
+    out.pk = raw.pk;
+    out.s = raw.s;
+  }
   if (typeof raw.emoji === 'string' && raw.emoji.length <= 8) out.emoji = raw.emoji;
   // Lotes: solo edificios de lote, una lista de 1 a BATCH_MAX casillas (todas
   // válidas, o la orden entera se descarta) o cuántos se mejoran. Una lista
@@ -1221,6 +1278,7 @@ export class NetSync {
     // la clave de las de antes y el anfitrión las tire por repetidas
     this.counter = 0;
     this.sid = Date.now().toString(36);
+    this._initSeal();
     this.unsubs = [];
     this._hostUnsubs = [];
     this.status = ''; // texto para la interfaz cuando hay problemas
@@ -1281,6 +1339,20 @@ export class NetSync {
     this.term = 0;
     this.fork = 0;
     this.holdUntil = 0;
+    /** Última vez que se oyó mandar al anfitrión que sigo (y si se le ha oído alguna vez), y desde cuándo le sigo (o mando yo). */
+    this.hostSign = now();
+    this.hostSeen = false;
+    this.hostSince = now();
+    /** Último momento en que estuve cortado (sin conexión, sin oír a nadie o congelado). */
+    this.cutAt = -Infinity;
+    this.lastUpdate = now();
+    /** A quién dice seguir cada uno (Map par → puesto de su anfitrión en la sucesión). */
+    this.follows = new Map();
+    this._pulsed = -Infinity;
+    /** Desde qué turno mandó cada relevo de mi partida (Map mandato → turno). */
+    this.forks = new Map();
+    /** Petición de relevo que llegó antes de saber que el anfitrión se iba: { m, at }. */
+    this._early = null;
     /** Acabo de pasar a seguir a otro anfitrión: { e, at } (su mandato y mi turno entonces). */
     this.adopted = null;
     /** Di por perdido al anfitrión y espero a que otro tome el relevo: { old } (si reaparece antes, sigo con él). */
@@ -1321,8 +1393,72 @@ export class NetSync {
     // anfitrión, la noticia de que otro ha tomado el relevo mientras no estaba
     this.unsubs.push(room.on('turn', (m) => this._mine(m) && this._onTurn(m)));
     // Hashes del anfitrión, para que el invitado sepa si se ha desincronizado
-    this.unsubs.push(room.on('hash', (m) => this._mine(m) && this._onHostHash(m)));
+    this.unsubs.push(room.on('hash', (m) => this._mine(m) && (this._noteFollow(m), this._onHostHash(m))));
     this.unsubs.push(room.on('tarde', (m) => this._mine(m) && this._onTooLate(m)));
+  }
+
+  /**
+   * Sello de la rendición: no tiene vuelta atrás, así que va firmada por quien
+   * se rinde y cada uno la comprueba antes de aplicarla (antes, un anfitrión
+   * manipulado podía rendir a los demás). La mía se firma ya, para poder
+   * mandarla en el mismo instante en que se sale de la partida.
+   */
+  _initSeal() {
+    /** Lo comprobado: Map «puesto.n|clave|firma» → true | false (sin poner: por comprobar). */
+    this.seals = new Map();
+    /** Sube al cambiar de anfitrión: lo que se estuviera comprobando de antes ya no cuenta. */
+    this._sealGen = 0;
+    this._mySeal = null;
+    this._sealWait = null;
+    this._sealReady = Promise.resolve();
+    /** Puesto → par. Con el canal firmado, el nombre de cada par sale de su clave. */
+    this.slotPeer = new Map([...(this.peerToSlot || [])].map(([peer, slot]) => [slot, String(peer)]));
+    this.sealedRoom = this.slotPeer.size > 0 && [...this.slotPeer.values()].every(isKeyId);
+    const id = this.room.identity;
+    if (!this.sealedRoom || !id || id.id !== this.slotPeer.get(this.mySlot)) return;
+    const u = `${this.mySlot}.${this.sid}.0`;
+    this._sealReady = id.sign(this._sealText(u)).then(
+      (s) => {
+        this._mySeal = { u, pk: id.pk, s };
+      },
+      () => {},
+    );
+  }
+
+  /** Lo que firma quien se rinde: esta sala, esta ronda y la clave de su orden (no vale en otra partida). */
+  _sealText(u) {
+    return JSON.stringify(['rendicion', this.room.name || '', this.ronda, u]);
+  }
+
+  /**
+   * ¿Vale esta rendición? true, false o undefined (falta comprobar la firma).
+   * Con la misma orden, todos llegan a lo mismo (la partida no se separa).
+   */
+  _sealed(it) {
+    if (!it || it.type !== 'surrender' || !this.sealedRoom) return true;
+    const peer = this.slotPeer.get(slotOf(it.u));
+    if (!peer || this.peerToPlayer.get(peer) !== it.playerId || typeof it.pk !== 'string' || typeof it.s !== 'string') return false;
+    // En cooperativo la nación es de varios: nadie la rinde por los demás
+    let owners = 0;
+    for (const p of this.peerToPlayer.values()) if (p === it.playerId) owners++;
+    if (owners > 1) return false;
+    return this.seals.get(`${it.u}|${it.pk}|${it.s}`);
+  }
+
+  /** Comprueba las firmas que falten de `list` y llama a `then` (si no ha cambiado el anfitrión mientras tanto). */
+  _checkSeals(list, then) {
+    const gen = this._sealGen;
+    const jobs = list.filter((it) => this._sealed(it) === undefined).slice(0, 64).map(async (it) => {
+      const key = `${it.u}|${it.pk}|${it.s}`;
+      const pub = await importPeerKey(this.slotPeer.get(slotOf(it.u)), it.pk);
+      const ok = !!pub && (await verifySig(pub, this._sealText(it.u), it.s));
+      // (las que no valen se olvidan si son muchas: por comprobar o falsas, no se aplican)
+      if (this.seals.size > 500) for (const [k, v] of this.seals) if (!v) this.seals.delete(k);
+      this.seals.set(key, ok);
+    });
+    Promise.all(jobs).then(() => {
+      if (gen === this._sealGen && !this.dropped) then();
+    }, () => {});
   }
 
   /** Estructuras y escuchas del anfitrión (al empezar o al tomar el relevo). */
@@ -1489,20 +1625,23 @@ export class NetSync {
     this.hostHashes?.clear();
     this.status = me ? 'El anfitrión se ha ido: tomas el relevo…' : 'El anfitrión se ha ido: otro jugador toma el relevo…';
     this.onHostChange?.({ reason, old, next, me, done: false });
-    if (me) this._beginTakeover(reason);
+    if (me) this._beginTakeover(reason, old);
     else {
       this.lastAdvance = this.now();
       this.expecting = this.now();
       this.waitingFor = reason === 'abandono' ? null : { old };
+      const early = this._early;
+      this._early = null;
+      if (early && String(early.m.peer) === next && this.now() - early.at < TAKEOVER_MAX_MS) this._onRelevo(early.m);
     }
   }
 
   /** Nuevo anfitrión: pide a todos los turnos que le falten y por cuál van. */
-  _beginTakeover(reason) {
+  _beginTakeover(reason, old = null) {
     this.waitingFor = null;
     this.expecting = 0;
     this._contig = this.game.ticks;
-    this.takeover = { at: this.now(), moved: this.now(), asked: 0, term: this.term + 1, acks: new Map(), grace: reason !== 'abandono', reason };
+    this.takeover = { at: this.now(), moved: this.now(), asked: 0, term: this.term + 1, acks: new Map(), grace: reason !== 'abandono', reason, old };
     this._askRelevo();
   }
 
@@ -1518,18 +1657,30 @@ export class NetSync {
   /**
    * `peer` dice mandar con el mandato `e` (lo dice al pedir el relevo, al
    * anunciarse y en cada turno). Si gana a quien sigo —o a mí, si mando o
-   * estaba tomando el relevo—, paso a seguirle. Devuelve si es a quien sigo.
+   * estaba tomando el relevo— y el puesto está libre (`_vacant`), paso a
+   * seguirle. Devuelve si es a quien sigo.
    */
   _claim(peer, e) {
-    if (!Number.isInteger(e) || e < 1 || peer === this.myPeer || !this.peerToPlayer.has(peer) || this.dropped) return false;
+    // (sin mandato solo manda el primer anfitrión)
+    if (!Number.isInteger(e) || e < (peer === this.succession[0] ? 0 : 1) || peer === this.myPeer || !this.peerToPlayer.has(peer) || this.dropped) return false;
     const mine = this.isHost || !!this.takeover;
     const e0 = this.takeover ? this.takeover.term : this.term;
     const p0 = mine ? this.myPeer : this.hostPeer;
     if (!mine && peer === p0 && e === e0) {
       this.expecting = 0;
+      this._heardHost();
       return true;
     }
-    if (e < e0) return false;
+    if (e > e0 + TERM_JUMP) return false;
+    if (e < e0) {
+      // Un mandato anterior solo vale si a quien sigo ya no se le oye mandar:
+      // pidió el relevo y luego cedió (y yo me quedé esperándole)
+      if (mine || peer === p0 || this.now() - this.hostSign <= HOST_SILENT_MS) return false;
+      const from = this._shared(e);
+      this._follow(peer, e);
+      this._forkCheck(e, from);
+      return true;
+    }
     if (e === e0) {
       // Mismo mandato: quien va antes en la sucesión (salvo que a quien sigo ya lo dé por ido)
       const a = this.succession.indexOf(peer);
@@ -1537,27 +1688,121 @@ export class NetSync {
       const holderGone = !mine && (p0 == null || this.gone.has(p0));
       if (!holderGone && !((a < 0 ? Infinity : a) < (b < 0 ? Infinity : b))) return false;
     }
+    if ((mine || peer !== p0) && !this._vacant(peer, e)) return false;
+    this._follow(peer, e);
+    return true;
+  }
+
+  /** Quien sigo ha dado señales de mandar ahora mismo. */
+  _heardHost() {
+    this.hostSign = this.now();
+    this.hostSeen = true;
+  }
+
+  /** Un invitado dice a quién sigue (`q`, con sus huellas; sin él, al primer anfitrión): así se sabe a quién sigue la mayoría. */
+  _noteFollow(m) {
+    const d = m.data;
+    if (m.isMe || !d || d.host) return;
+    const peer = String(m.peer);
+    this.follows.set(peer, Number.isInteger(d.q) ? d.q : 0);
+    // Quien yo creía que mandaba dice que sigue a otro
+    if (!this.isHost && !this.takeover && peer === this.hostPeer && this.now() - this.hostSince > 1000) this.hostSign = -Infinity;
+  }
+
+  /** Último turno que seguro comparto con quien manda con el mandato `e` (desde ahí, lo que jugué fue con otros). */
+  _shared(e) {
+    let t = this.game.ticks;
+    for (const [term, f] of this.forks) if (term >= e) t = Math.min(t, f);
+    return t;
+  }
+
+  /** ¿Sigue a `host` la mayoría de los demás? (sin contarme a mí ni a `peer`, el que lo discute) */
+  _backed(host, peer) {
+    const q = this.succession.indexOf(host);
+    let all = 0;
+    let n = 0;
+    for (const p of this.peerToPlayer.keys()) {
+      if (p === this.myPeer || p === peer || this.gone.has(p)) continue;
+      all++;
+      if (this.follows.get(p) === q) n++;
+    }
+    return n * 2 > all;
+  }
+
+  /** ¿He estado cortado hace poco? (entonces los demás han podido seguir con otro) */
+  _wasCut() {
+    const now = this.now();
+    return now - this.cutAt < CUT_MEMORY_MS || now - this.lastUpdate > HOST_SILENT_MS;
+  }
+
+  /**
+   * ¿Puede `peer` pasar a mandar con el mandato `e`? Solo si no hay nadie
+   * mandando de verdad: antes bastaba con decirlo, y un invitado con el juego
+   * manipulado se quedaba la partida y decidía las órdenes de todos.
+   */
+  _vacant(peer, e) {
+    if (this.takeover) return true;
+    const now = this.now();
+    // Dos se han proclamado a la vez y se acaban de oír
+    if (e === this.term && now - this.hostSince < CONTEST_MS) return true;
+    if (this.isHost) return this._wasCut() || this._backed(peer, peer);
+    const h = this.hostPeer;
+    if (h == null || h === this.myPeer || this.gone.has(h) || this.expecting || this.waitingFor) return true;
+    const silent = now - this.hostSign;
+    if (this.hostSeen ? silent > HOST_SILENT_MS : this.reentry && silent > REENTRY_SILENT_MS) return true;
+    return this._backed(peer, peer);
+  }
+
+  /** Paso a seguir a `peer`, que manda con el mandato `e`. */
+  _follow(peer, e, { back = false } = {}) {
     const wasHost = this.isHost;
     const old = this.hostPeer;
     this.takeover = null;
     if (wasHost) this._stepDown();
     if (old && old !== peer && old !== this.myPeer) this.gone.add(old);
     this.hostPeer = peer;
+    this.gone.delete(peer);
+    for (const term of [...this.forks.keys()]) if (term >= e) this.forks.delete(term);
     this.term = e;
+    this.hostSince = this.now();
+    this._heardHost();
     this.adopted = { e, at: this.game.ticks };
     this.waitingFor = null;
     this.expecting = 0;
     this.verify = null;
     // Lo recibido del anterior sin jugar se suelta: lo que valga lo reenvía el nuevo
     this.turns.clear();
+    this._sealGen++;
     this._contig = this.game.ticks;
     this.hostTop = 0;
     this.hostHashes.clear();
     this.lastAdvance = this.now();
-    if (old !== peer) {
+    if (back) {
+      this.status = 'El anfitrión sigue en la partida: sincronizando…';
+      this.onHostChange?.({ next: peer, me: false, done: true, back: true });
+    } else if (old !== peer) {
       this.status = wasHost ? 'Otro jugador lleva ahora la partida: sincronizando…' : 'El anfitrión se ha ido: otro jugador toma el relevo…';
       this.onHostChange?.({ reason: 'conexion', old, next: peer, me: false, done: false, relieved: wasHost });
     }
+  }
+
+  /**
+   * `peer` contesta a mi mandato (`no`) que no: que sigue mandando él. Le doy
+   * la razón, y vuelvo de invitado, si di por perdido al anfitrión y es él
+   * mismo quien contesta, o si ya mando pero estuve cortado o los demás no me
+   * siguen. A un anfitrión con la partida detrás no le hace ceder nadie.
+   */
+  _refused(peer, { e, no, t }) {
+    const tk = this.takeover;
+    if ((!tk && !this.isHost) || !this.peerToPlayer.has(peer) || this.quit.has(peer)) return false;
+    const term = tk ? tk.term : this.term;
+    if (!term || no !== term || !Number.isInteger(e) || e < 0 || e > term) return false;
+    if (tk ? peer !== tk.old : !this._wasCut() && this._backed(this.myPeer, peer)) return false;
+    // Lo que jugué mandando yo puede no ser lo suyo: se compara desde ahí
+    let from = this._shared(e);
+    if (e > 0 && Number.isInteger(t)) from = Math.min(from, t);
+    this._follow(peer, e, { back: true });
+    this._forkCheck(e, from);
     return true;
   }
 
@@ -1589,6 +1834,7 @@ export class NetSync {
     const a = this.adopted;
     if (!a || a.e !== e || !Number.isInteger(f)) return;
     this.adopted = null;
+    if (e > 0) this.forks.set(e, f);
     if (a.at <= f) return;
     this.suspect = true;
     this.verify = { next: f + 1, to: a.at };
@@ -1690,7 +1936,9 @@ export class NetSync {
     const buffered = this.isHost ? [] : [...this.turns].filter(([t]) => t > this.game.ticks && t >= from).sort((a, b) => a[0] - b[0]);
     if (!this._claim(peer, d.e)) {
       // No le sigo (mando yo, o sigo a otro que va antes): que lo sepa
-      if (this.isHost && this.term > 0) this._announce();
+      if (this.isHost) this._announce(false, d.e);
+      // (o su petición ha llegado antes que la despedida del anfitrión: se le contesta en cuanto llegue)
+      else this._early = { m, at: this.now() };
       return;
     }
     // (si mi partida puede no ser ya la de todos, no se la doy a nadie)
@@ -1730,7 +1978,7 @@ export class NetSync {
     const peer = String(m.peer);
     const d = m.data || {};
     if (!this._claim(peer, d.e)) {
-      if (this.isHost && this.term > 0) this._announce();
+      if (!this._refused(peer, d) && this.isHost) this._announce(false, d.e);
       return;
     }
     this._forkCheck(d.e, d.t);
@@ -1743,12 +1991,26 @@ export class NetSync {
     }
   }
 
-  /** Soy el anfitrión por relevo: lo anuncio (y lo repito a quien no se haya enterado). */
-  _announce(force = false) {
+  /**
+   * Soy el anfitrión: lo anuncio (al tomar el relevo, y a quien no se haya
+   * enterado). `no`: el mandato de otro que rechazo porque sigo aquí.
+   */
+  _announce(force = false, no = null) {
     const now = this.now();
     if (!force && now - this._announced < 500) return;
     this._announced = now;
-    this.room.emit('anfitrion', { r: this.ronda, t: this.fork, e: this.term }).catch(() => {});
+    const msg = { r: this.ronda, t: this.fork, e: this.term };
+    if (Number.isInteger(no) && no > 0) msg.no = no;
+    this.room.emit('anfitrion', msg).catch(() => {});
+  }
+
+  /** Sin turnos que dar (esperando a que carguen, o en el parón del parte): que se sepa que sigo aquí. */
+  _pulse(now) {
+    if (now - this._pulsed < PULSE_MS) return;
+    this._pulsed = now;
+    const head = this._turnHead({ top: this._doneTicks() });
+    if (typeof document !== 'undefined' && document.hidden) head.bg = 1;
+    this.room.emit('turn', head).catch(() => {});
   }
 
   /** Fin del relevo: juega lo recogido y sigue como anfitrión. */
@@ -1762,6 +2024,10 @@ export class NetSync {
     this.isHost = true;
     this.term = tk.term;
     this.fork = this.game.ticks;
+    this.forks.set(this.term, this.fork);
+    this.hostSince = this.now();
+    // Quien me ha dado sus turnos me sigue
+    for (const p of tk.acks.keys()) this.follows.set(p, this.succession.indexOf(this.myPeer));
     this.adopted = null;
     this.waitingFor = null;
     clearInterval(this._loadTimer);
@@ -1777,6 +2043,7 @@ export class NetSync {
     }
     this.outbox.clear();
     this.turns.clear();
+    this._sealGen++;
     this.status = '';
     this._announce(true);
     this.onHostChange?.({ next: this.myPeer, me: true, done: true });
@@ -1787,7 +2054,19 @@ export class NetSync {
     const clean = cleanIntent(intent);
     // (repitiendo la partida tras volver a entrar, lo que se ve es el pasado: aún no se manda nada)
     if (!clean || this.recovering) return;
-    const u = `${this.mySlot}.${this.sid}.${++this.counter}`;
+    let u = `${this.mySlot}.${this.sid}.${++this.counter}`;
+    if (clean.type === 'surrender' && this.sealedRoom) {
+      const seal = this._mySeal;
+      if (!seal) {
+        // (recién entrado: el sello tarda un instante)
+        if (!this._sealWait) this._sealWait = this._sealReady.then(() => this._mySeal && this.localIntent(intent));
+        return;
+      }
+      u = seal.u;
+      clean.pk = seal.pk;
+      clean.s = seal.s;
+      this.seals.set(`${u}|${seal.pk}|${seal.s}`, true);
+    }
     if (this.isHost) {
       this.queue.push({ ...clean, playerId: this.myPlayerId, u });
     } else {
@@ -1826,6 +2105,12 @@ export class NetSync {
     // La clave lleva el puesto de quien manda: con la de otro puesto no vale
     // (antes, mandando órdenes con las claves de un rival se anulaban las suyas)
     if (this.peerToSlot && this.peerToSlot.get(m.peer) !== sender) return;
+    const seal = this._sealed({ ...intent, playerId: pid, u: d.u });
+    if (seal === false) return;
+    if (seal === undefined) {
+      this._checkSeals([{ ...intent, playerId: pid, u: d.u }], () => this.isHost && this._onIntent(m));
+      return;
+    }
     const pending = this.pending.get(sender) || 0;
     if (pending >= MAX_SENDER_QUEUE) return;
     this.pending.set(sender, pending + 1);
@@ -1938,7 +2223,7 @@ export class NetSync {
   /** Un turno del anfitrión (o su principio, si no cabe antes de `deadline`). Devuelve si ha terminado. */
   _hostStep(deadline = Infinity) {
     const intents = this._takeIntents();
-    for (const it of intents) this.game.queueIntent({ ...it, by: slotOf(it.u) });
+    for (const it of intents) this._play(it);
     if (!this.game.tickPart(deadline)) {
       this._partial = { intents };
       return false;
@@ -1995,14 +2280,15 @@ export class NetSync {
       // seguirle (y si el anfitrión era yo —volví de un corte y ya había
       // relevo—, cedo: antes seguía con mi partida a solas)
       if (!this._claim(peer, e)) {
-        if (this.isHost && this.term > 0) this._announce();
+        if (this.isHost) this._announce(false, e);
         return;
       }
       this._forkCheck(e, d.f);
     } else if (this.isHost || this.takeover || this.term !== 0) {
       // Turnos del primer anfitrión cuando ya ha habido relevo: que se entere
+      // (o le sigo, si ya no se oye mandar a nadie más)
       if (this.isHost && this.term > 0 && this.peerToPlayer.has(peer)) this._announce();
-      return;
+      if (!this._claim(peer, 0)) return;
     } else if (peer !== this.hostPeer) {
       // ¿Di por perdido al anfitrión y sigue ahí? Si nadie ha tomado el relevo aún, sigo con él
       const w = this.waitingFor;
@@ -2014,6 +2300,7 @@ export class NetSync {
       if (this.status.startsWith('El anfitrión se ha ido')) this.status = '';
       this.onHostChange?.({ next: peer, me: false, done: true, back: true });
     }
+    this._heardHost();
     this.hostBackground = !!d.bg;
     if (Number.isInteger(d.top) && d.top > this.hostTop) this.hostTop = d.top;
     if (this.verify) this._verifyTurns(d.turns);
@@ -2027,8 +2314,12 @@ export class NetSync {
       if (!Array.isArray(entry) || !Number.isInteger(entry[0])) continue;
       const t0 = entry[0];
       if (Array.isArray(entry[1])) {
-        if (t0 > ticks && t0 <= ticks + MAX_AHEAD && !this.turns.has(t0)) this.turns.set(t0, entry[1]);
         if (t0 > this.hostTop) this.hostTop = t0;
+        // (un turno de verdad nunca lleva más de MAX_TICK_INTENTS órdenes)
+        if (t0 <= ticks || t0 > ticks + MAX_AHEAD || this.turns.has(t0) || entry[1].length > MAX_TICK_INTENTS) continue;
+        // Lleva una rendición por comprobar: el turno espera un instante a su firma
+        if (entry[1].some((it) => this._sealed(it) === undefined)) this._checkSeals(entry[1], () => this._store([entry]));
+        else this.turns.set(t0, entry[1]);
       } else if (Number.isInteger(entry[1]) && entry[1] > 0 && entry[1] <= MAX_RUN) {
         const end = Math.min(t0 + entry[1] - 1, ticks + MAX_AHEAD);
         for (let t = Math.max(t0, ticks + 1); t <= end; t++) if (!this.turns.has(t)) this.turns.set(t, NO_INTENTS);
@@ -2043,11 +2334,19 @@ export class NetSync {
     this._dropOut('tarde');
   }
 
+  /** Una orden del turno, a la partida (sin su sello; una rendición sin sello válido no se aplica). */
+  _play(raw) {
+    const clean = cleanIntent(raw);
+    if (!clean || !Number.isInteger(raw.playerId) || this._sealed(raw) !== true) return;
+    delete clean.pk;
+    delete clean.s;
+    this.game.queueIntent({ ...clean, playerId: raw.playerId, by: slotOf(raw.u) });
+  }
+
   _guestStep(intents, deadline = Infinity) {
     this._lastIntents = intents;
     for (const raw of intents) {
-      const clean = cleanIntent(raw);
-      if (clean && Number.isInteger(raw.playerId)) this.game.queueIntent({ ...clean, playerId: raw.playerId, by: slotOf(raw.u) });
+      this._play(raw);
       if (raw && typeof raw.u === 'string') this.outbox.delete(raw.u);
     }
     if (!this.game.tickPart(deadline)) {
@@ -2068,7 +2367,8 @@ export class NetSync {
       const h = stateHash(this.game, kind === 'light');
       // (repitiendo una partida larga, los de turnos viejos no se mandan: el
       // anfitrión ya no guarda los suyos y serían cientos de mensajes seguidos)
-      if (t > this.hostTop - HASH_LIGHT_EVERY * 200) this.room.emit('hash', { r: this.ronda, t, h }).catch(() => {});
+      // `q`: a quién sigo tras un relevo (ver _backed)
+      if (t > this.hostTop - HASH_LIGHT_EVERY * 200) this.room.emit('hash', this.term ? { r: this.ronda, t, h, q: this.succession.indexOf(this.hostPeer) } : { r: this.ronda, t, h }).catch(() => {});
       this.myHashes.set(t, h);
       if (this.myHashes.size > 240) this.myHashes.delete(t - HASH_LIGHT_EVERY * 240);
       this._compareHash(t);
@@ -2079,6 +2379,7 @@ export class NetSync {
   _onHostHash(m) {
     const d = m.data;
     if (this.isHost || m.peer !== this.hostPeer || !d || !d.host || !Number.isInteger(d.t)) return;
+    this._heardHost();
     this.hostHashes.set(d.t, d.h);
     if (this.hostHashes.size > 240) this.hostHashes.delete(d.t - HASH_LIGHT_EVERY * 240);
     this._compareHash(d.t);
@@ -2154,9 +2455,12 @@ export class NetSync {
     if (this.game.phase === 'ended' || this.hostGone) return;
     const now = this.now();
     const offline = this._offline();
+    if (offline || now - this.lastUpdate > HOST_SILENT_MS || (typeof this.room.quiet === 'function' && this.room.quiet() > HOST_SILENT_MS)) this.cutAt = now;
+    this.lastUpdate = now;
     if (this.isHost) {
       if (this.waiting.size && now - this.waitStart < LOAD_WAIT_MS) {
         this.last = now;
+        this._pulse(now);
         const total = this.peerToPlayer.size - 1;
         this.status = `Sincronizando jugadores (${total - this.waiting.size}/${total})…`;
         return;
@@ -2187,6 +2491,7 @@ export class NetSync {
         this.last = now;
         this.acc = 0;
         this._flush();
+        this._pulse(now);
         return;
       }
       this.acc += Math.min(1000, now - this.last);
@@ -2332,6 +2637,7 @@ export class NetSync {
   }
 
   stop() {
+    this._sealGen++;
     this._stopTicker?.();
     clearInterval(this._loadTimer);
     for (const u of this.unsubs) u();

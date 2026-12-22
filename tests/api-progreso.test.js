@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COFRES, COMPENSACION_REPETIDO, LIMITES_RECLAMO, NIVEL_MAX, TEMPORADA, monedasGesta, premioNivel, premioTemporada, temporadaEn, xpParaNivel } from '../src/catalogo.js';
+import { COFRES, COMPENSACION_REPETIDO, LIMITES_RECLAMO, MIGRACION_OBJETOS, NIVEL_MAX, TEMPORADA, monedasGesta, premioNivel, premioTemporada, temporadaEn, xpParaNivel } from '../src/catalogo.js';
 import { ACHIEVEMENTS, defaultProfile } from '../src/profile.js';
 import { contenidoCofre, todasLasRecompensas } from '../src/economia.js';
 import { diaTienda, inicioDiaTienda, objetosConocidos, poolCofres, preciosTienda, tiendaDelDia } from '../src/tienda.js';
@@ -132,9 +132,37 @@ test('migrar recorta el saldo: nunca negativo ni por encima del límite', { skip
   assert.equal((await mucho.p('migrar', { saldo: 5e12 })).body.saldo, LIMITES_RECLAMO.migracion);
   const negativo = await jugador();
   assert.equal((await negativo.p('migrar', { saldo: -50 })).body.saldo, 0);
+  // El tope es lo que da un mes jugando de verdad, no una fortuna: no se puede comprar media tienda sin jugar
+  const tienda = Object.values(preciosTienda()).reduce((a, b) => a + b, 0);
+  assert.ok(LIMITES_RECLAMO.migracion <= tienda / 2, `${LIMITES_RECLAMO.migracion} de ${tienda}`);
   const raro = await jugador();
   assert.equal((await raro.p('migrar', { saldo: 'mil' })).status, 400);
   assert.equal((await raro.p('migrar', { saldo: 10, objetos: 'marco:x' })).status, 400);
+});
+
+test('migrar no regala la tienda entera: los objetos caben hasta un valor, por su orden', { skip }, async () => {
+  const precios = preciosTienda();
+  const valor = (l) => l.reduce((n, k) => n + (precios[k] ?? 0), 0);
+  const j = await jugador();
+  const m = await j.p('migrar', { saldo: 0, objetos: pool.map((e) => e.key) });
+  assert.equal(m.status, 200, m.text);
+  const inv = m.body.inventario;
+  assert.ok(inv.length > 5 && inv.length < pool.length, `${inv.length} de ${pool.length}`);
+  assert.ok(valor(inv) <= MIGRACION_OBJETOS, `${valor(inv)}`);
+  assert.equal(m.body.recortado, true, 'se dice que no ha entrado todo');
+  // Los que solo salen en cofres también cuentan
+  const soloCofre = pool.filter((e) => !precios[e.key]).map((e) => e.key);
+  const caros = pool.filter((e) => precios[e.key]).sort((a, b) => b.precio - a.precio).map((e) => e.key);
+  const k = await jugador();
+  const todo = (await k.p('migrar', { saldo: 0, objetos: [...soloCofre, ...caros] })).body.inventario;
+  assert.ok(valor(todo) < MIGRACION_OBJETOS - soloCofre.length * 500, 'lo que solo sale en cofres ocupa sitio');
+  // Una colección normal entra entera, y no se dice nada
+  const n = await jugador();
+  const pocos = pool.slice(0, 12).map((e) => e.key);
+  const normal = await n.p('migrar', { saldo: 3000, objetos: pocos });
+  assert.equal(normal.body.inventario.length, 12);
+  assert.equal(normal.body.saldo, 3000);
+  assert.equal(normal.body.recortado, undefined);
 });
 
 test('reclamar suma una sola vez por ref (y lo apunta con su objeto)', { skip }, async () => {
