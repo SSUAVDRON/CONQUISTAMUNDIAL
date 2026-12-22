@@ -3,8 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta charset="utf-8">
+<script>(function () {
+  try {
+    if (!window.Worker || !window.MessageChannel || !window.fetch) return;
+    var a = { mapa: 'mundo', obreros: [], cola: [], mal: false };
+    var url = "mapas-mundo-0f4583bcacce.json";
+    var pide = function (pedido, puertos) {
+      var n = a.obreros.length, w = new Worker("taller-7f17f6cb30a2.js");
+      w.onmessage = function (e) { a.cola.push([n, e.data]); };
+      w.onerror = function (e) { a.mal = true; e.preventDefault(); };
+      w.postMessage(pedido, puertos);
+      a.obreros.push(w);
+    };
+    if (navigator.hardwareConcurrency >= 4) {
+      var c = new MessageChannel();
+      pide({ real: 'mundo', parte: 'mapa', url: new URL(url, location.href).href, pasa: c.port1 }, [c.port1]);
+      pide({ real: 'mundo', parte: 'dibujo', espera: c.port2 }, [c.port2]);
+    } else pide({ real: 'mundo', url: new URL(url, location.href).href }, []);
+    window.__TRINCHERA_ADELANTO = a;
+  } catch (e) { /* lo hará el juego */ }
+})();</script>
 <title>Trinchera</title>
-<meta name="trinchera-build" content="7bc5b5c 2026-12-22 17:29 UTC">
+<meta name="trinchera-build" content="c8226a0 2026-12-22 18:34 UTC">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%226%209%20116%20116%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22lm-oro%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220.4%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fff6cf%22%2F%3E%3Cstop%20offset%3D%220.35%22%20stop-color%3D%22%23ffd055%22%2F%3E%3Cstop%20offset%3D%220.7%22%20stop-color%3D%22%23d98d1a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%238c4f08%22%2F%3E%3C%2FlinearGradient%3E%3CradialGradient%20id%3D%22lm-campo%22%20cx%3D%220.42%22%20cy%3D%220.28%22%20r%3D%220.85%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234a74c4%22%2F%3E%3Cstop%20offset%3D%220.45%22%20stop-color%3D%22%231f3670%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230a1230%22%2F%3E%3C%2FradialGradient%3E%3ClinearGradient%20id%3D%22lm-piedra%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fbf2dc%22%2F%3E%3Cstop%20offset%3D%220.45%22%20stop-color%3D%22%23dcc6a0%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%238f7652%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22lm-saco%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23efd9a6%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%239a7038%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22lm-rojo%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ff6b52%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a3170f%22%2F%3E%3C%2FlinearGradient%3E%3CclipPath%20id%3D%22lm-cc%22%3E%3Cpath%20d%3D%22M33.5%2032.5%20Q64%2022.5%2094.5%2032.5%20L94.5%2062%20C94.5%2085.5%2081%2099%2064%20109.5%20C47%2099%2033.5%2085.5%2033.5%2062%20Z%22%2F%3E%3C%2FclipPath%3E%3CclipPath%20id%3D%22lm-ce%22%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%2F%3E%3C%2FclipPath%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%20fill%3D%22%23000%22%20fill-opacity%3D%220.45%22%20transform%3D%22translate(0%204)%22%2F%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%20fill%3D%22%23140a02%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%227%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%20fill%3D%22url(%23lm-oro)%22%2F%3E%3Cg%20clip-path%3D%22url(%23lm-ce)%22%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23fffbe6%22%20stroke-opacity%3D%220.75%22%20stroke-width%3D%223.4%22%20transform%3D%22translate(0%202.2)%22%2F%3E%3Cpath%20d%3D%22M26%2026%20Q64%2014%20102%2026%20L102%2062%20C102%2090%2086%20106%2064%20118%20C42%20106%2026%2090%2026%2062%20Z%22%20fill%3D%22none%22%20stroke%3D%22%235c2f03%22%20stroke-opacity%3D%220.6%22%20stroke-width%3D%224%22%20transform%3D%22translate(0%20-2.6)%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M33.5%2032.5%20Q64%2022.5%2094.5%2032.5%20L94.5%2062%20C94.5%2085.5%2081%2099%2064%20109.5%20C47%2099%2033.5%2085.5%2033.5%2062%20Z%22%20fill%3D%22%23140a02%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M33.5%2032.5%20Q64%2022.5%2094.5%2032.5%20L94.5%2062%20C94.5%2085.5%2081%2099%2064%20109.5%20C47%2099%2033.5%2085.5%2033.5%2062%20Z%22%20fill%3D%22url(%23lm-campo)%22%2F%3E%3Cg%20clip-path%3D%22url(%23lm-cc)%22%3E%3Cpath%20d%3D%22M20%2020%20L60%2020%20L30%20120%20L20%20120%20Z%22%20fill%3D%22%23fff%22%20fill-opacity%3D%220.07%22%2F%3E%3Cpath%20d%3D%22M64%2026%20L64%2046%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%223.6%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M64%2026%20L64%2046%22%20stroke%3D%22%23e9edf4%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M65.2%2027%20C70%2024.4%2074%2029%2079.5%2027%20C82%2026.1%2084%2025.2%2086%2025%20L86%2036.5%20C84%2036.7%2082%2037.6%2079.5%2038.5%20C74%2040.5%2070%2035.9%2065.2%2038.5%20Z%22%20fill%3D%22url(%23lm-rojo)%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M66%2032.6%20C70.5%2030.2%2074%2034.6%2079.5%2032.6%20C82%2031.7%2084%2030.8%2085.6%2030.6%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%220.35%22%20stroke-width%3D%221.4%22%2F%3E%3Ccircle%20cx%3D%2264%22%20cy%3D%2225%22%20r%3D%222.3%22%20fill%3D%22url(%23lm-oro)%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.2%22%2F%3E%3Cg%20fill%3D%22%23e8d6ae%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.8%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%2246.5%22%20y%3D%2240%22%20width%3D%226.6%22%20height%3D%227%22%2F%3E%3Crect%20x%3D%2255.3%22%20y%3D%2240%22%20width%3D%226.6%22%20height%3D%227%22%2F%3E%3Crect%20x%3D%2264.1%22%20y%3D%2240%22%20width%3D%226.6%22%20height%3D%227%22%2F%3E%3Crect%20x%3D%2272.9%22%20y%3D%2240%22%20width%3D%226.6%22%20height%3D%227%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%2245%22%20y%3D%2246.5%22%20width%3D%2238%22%20height%3D%228%22%20fill%3D%22url(%23lm-piedra)%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.8%22%2F%3E%3Crect%20x%3D%2249%22%20y%3D%2254%22%20width%3D%2230%22%20height%3D%2234%22%20fill%3D%22url(%23lm-piedra)%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.8%22%2F%3E%3Cpath%20d%3D%22M49%2061%20H79%20M49%2068%20H79%20M49%2075%20H79%20M49%2082%20H79%20M57%2054%20V61%20M71%2054%20V61%20M64%2061%20V68%20M53%2068%20V75%20M75%2068%20V75%20M60%2075%20V82%20M68%2075%20V82%22%20stroke%3D%22%236e5634%22%20stroke-opacity%3D%220.45%22%20stroke-width%3D%221%22%2F%3E%3Cpath%20d%3D%22M58%2088%20V77%20A6%206%200%200%201%2070%2077%20V88%20Z%22%20fill%3D%22%232a1606%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.6%22%2F%3E%3Cpath%20d%3D%22M62%2064%20h4%20v6%20h-4%20Z%22%20fill%3D%22%232a1606%22%2F%3E%3Crect%20x%3D%2262.8%22%20y%3D%2265%22%20width%3D%222.4%22%20height%3D%223.6%22%20fill%3D%22%23ffc45a%22%2F%3E%3Cg%20fill%3D%22url(%23lm-saco)%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%221.6%22%3E%3Crect%20x%3D%2230%22%20y%3D%2292%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2243%22%20y%3D%2292%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2256%22%20y%3D%2292%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2269%22%20y%3D%2292%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2282%22%20y%3D%2292%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2236.5%22%20y%3D%2284.5%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2249.5%22%20y%3D%2284.5%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2262.5%22%20y%3D%2284.5%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3Crect%20x%3D%2275.5%22%20y%3D%2284.5%22%20width%3D%2213.4%22%20height%3D%228.4%22%20rx%3D%224.2%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M28%20100.5%20H100%22%20stroke%3D%22%233a2710%22%20stroke-width%3D%223%22%20opacity%3D%220.6%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M33.5%2032.5%20Q64%2022.5%2094.5%2032.5%20L94.5%2062%20C94.5%2085.5%2081%2099%2064%20109.5%20C47%2099%2033.5%2085.5%2033.5%2062%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23140a02%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2229%22%20r%3D%222.2%22%20fill%3D%22%23ffefb0%22%20stroke%3D%22%235c2f03%22%20stroke-width%3D%221%22%2F%3E%3Ccircle%20cx%3D%2295%22%20cy%3D%2229%22%20r%3D%222.2%22%20fill%3D%22%23ffefb0%22%20stroke%3D%22%235c2f03%22%20stroke-width%3D%221%22%2F%3E%3Ccircle%20cx%3D%2229.5%22%20cy%3D%2262%22%20r%3D%222.2%22%20fill%3D%22%23ffefb0%22%20stroke%3D%22%235c2f03%22%20stroke-width%3D%221%22%2F%3E%3Ccircle%20cx%3D%2298.5%22%20cy%3D%2262%22%20r%3D%222.2%22%20fill%3D%22%23ffefb0%22%20stroke%3D%22%235c2f03%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E">
 <meta name="theme-color" content="#0b1120">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4526,11 +4547,6 @@ body.sin-animaciones .arranque * { animation: none !important; }
   #inicio.en-pagina .ini-marco { padding-bottom: 16px; }
 }
 
-/* Pantalla de carga esperando un toque (el navegador aún no deja sonar) */
-.arranque.esperando { cursor: pointer; }
-.arranque.esperando .arr-paso { color: var(--oro-claro); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; animation: arrToca 1.7s ease-in-out infinite; }
-@keyframes arrToca { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.97); } }
-@media (prefers-reduced-motion: reduce) { .arranque.esperando .arr-paso { animation: none; } }
 
 /* =====================================================================
    Presentación de la partida (presentacion.js): los participantes en
@@ -5919,7 +5935,7 @@ label.aj-fila { cursor: pointer; }
 /* Texto del paso: con un pequeño anillo que gira delante */
 .arr-paso { display: inline-flex; align-items: center; justify-content: center; gap: 9px; font-size: 15px; font-weight: 600; color: var(--texto-1); letter-spacing: 0.01em; }
 .arr-paso::before { content: ""; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255, 211, 107, 0.25); border-top-color: #ffd36b; animation: insGira 0.8s linear infinite; }
-:is(.arranque, .carga).listo .arr-paso::before, .arranque.esperando .arr-paso::before { border-color: #5fd38d; border-top-color: #5fd38d; animation: none; }
+:is(.arranque, .carga).listo .arr-paso::before { border-color: #5fd38d; border-top-color: #5fd38d; animation: none; }
 
 /* Barra dorada con la punta que brilla (va en una capa del ancho de la barra
    que se desplaza: transform, igual que el relleno) */
@@ -11179,7 +11195,11 @@ body.en-parte #tregua, body.en-parte #tregua-borde { visibility: hidden; }
 .heroe .na-texto small { color: #c9d5e8; font-size: 12px; }
 #inicio .heroe .na-jugar { grid-column: auto; border: 1px solid #bc9657; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 13px; color: #ffdc92; background: #ffc96610; }
 .heroe .na-no { top: calc(50% - 13px); }
-.heroe-texto:has(.nuevo-aqui:not([hidden])) #btn-tutorial { display: none; }
+.heroe-texto:has(#nuevo-aqui:not([hidden])):not(:has(#seguir:not([hidden]))) #btn-tutorial { display: none; }
+/* La partida a medias, si la hay, va delante de todo: con ella no se ofrece la guiada (queda «Tutorial» abajo) */
+.heroe-texto:has(#seguir:not([hidden])) #nuevo-aqui { display: none; }
+.heroe .seguir { border-color: #e3b85e; background: #1b2540eb; }
+#inicio .heroe .seguir .na-jugar { color: #2a1a02; background: linear-gradient(180deg, #ffd77e, #f0ae38); border-color: #ffe2a0; }
 .heroe .heroe-mapa {
   display: grid; isolation: isolate; align-items: center; position: absolute;
   inset: auto var(--margen) 34px auto; width: 41%; height: auto; margin: 0;
@@ -11550,7 +11570,6 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
 </style>
 <link rel="apple-touch-icon" href="icono-180-5455b0830c.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="preload" href="mapas-mundo-c9d36ef6b5f3.json" as="fetch" crossorigin="anonymous">
 <link rel="preload" href="arte-e7fdf0cf9e11.js" as="script">
 </head>
 <body class="arrancando">
@@ -11650,16 +11669,16 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
       <div class="logo logo-grande arr-logo" role="img" aria-label="Trinchera">
         <svg class="logo-marca" viewBox="0 0 128 128" aria-hidden="true"><use href="#logo-trinchera"/></svg>
         <svg class="logo-letras" viewBox="0 0 742.6 124.23" aria-hidden="true"><use href="#logo-letras"/></svg>
-        <span class="arr-lema">Conquista el mundo, casilla a casilla</span>
+        <span class="arr-lema" data-t="carga.lema">Conquista el mundo, casilla a casilla</span>
       </div>
       <div class="arr-pie">
         <div class="arr-consejos" id="arr-consejos">
-          <span class="arr-consejos-titulo">Consejo</span>
-          <div class="arr-tips" id="arr-tips"><p class="arr-tip arr-tip-fijo">Expándete rápido al principio: la tierra libre es más barata que la de tus vecinos.</p></div>
+          <span class="arr-consejos-titulo" data-t="carga.consejo">Consejo</span>
+          <div class="arr-tips" id="arr-tips"><p class="arr-tip arr-tip-fijo" data-t="carga.primerConsejo">Expándete rápido al principio: la tierra libre es más barata que la de tus vecinos.</p></div>
           <div class="arr-puntos" id="arr-puntos" aria-hidden="true"></div>
         </div>
-        <p id="arr-paso" class="arr-paso">Preparando el cuartel…</p>
-        <p class="arr-tarda">Está tardando más de lo normal. <button type="button" onclick="location.reload()">Recargar</button></p>
+        <p id="arr-paso" class="arr-paso" data-t="carga.cuartel">Preparando el cuartel…</p>
+        <p class="arr-tarda"><span data-t="carga.tarda">Está tardando más de lo normal.</span> <button type="button" onclick="location.reload()" data-t="boton.recargar">Recargar</button></p>
         <div class="arr-progreso">
           <div class="barra-oro barra-gruesa" aria-hidden="true">
             <div class="arr-barra"><span id="arr-progreso"></span></div>
@@ -11743,6 +11762,12 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
             <h1 class="portada-titulo">Conquista el mundo</h1>
             <p class="heroe-sub">Elige dónde empezar, expande tus fronteras y protege tu capital.</p>
             <div class="portada-datos" id="portada-datos"></div>
+            <!-- Una partida contra la IA que se quedó a medias (src/seguir.js) -->
+            <div class="nuevo-aqui seguir" id="seguir" hidden>
+              <span class="na-texto"><strong data-t="seguir.titulo">Partida a medias</strong><small id="seguir-datos"></small></span>
+              <button type="button" class="na-jugar principal" id="seguir-ir" data-t="seguir.ir">Continuar</button>
+              <button type="button" class="na-no" id="seguir-no" data-t-aria-label="seguir.no" data-t-title="seguir.no" aria-label="Dejar esta partida" title="Dejar esta partida">×</button>
+            </div>
             <!-- Primera vez (A5): la partida guiada, en lugar del tutorial -->
             <div class="nuevo-aqui" id="nuevo-aqui" hidden>
               <span class="na-texto"><strong>Primera partida</strong><small>Mediterráneo · 5 pasos guiados</small></span>
@@ -12355,7 +12380,7 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
       <header class="carga-cab">
         <svg class="carga-escudo" viewBox="0 0 128 128" aria-hidden="true"><use href="#logo-trinchera"/></svg>
         <div class="carga-titulos">
-          <p class="carga-kicker">Preparando la batalla</p>
+          <p class="carga-kicker" data-t="carga.preparando">Preparando la batalla</p>
           <h2 id="carga-mapa" class="carga-mapa"></h2>
         </div>
       </header>
@@ -12368,15 +12393,15 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
       </div>
       <div class="arr-pie">
         <div class="arr-consejos carga-consejos">
-          <span class="arr-consejos-titulo">Consejo</span>
+          <span class="arr-consejos-titulo" data-t="carga.consejo">Consejo</span>
           <p id="carga-consejo" class="carga-tip"></p>
         </div>
         <p id="carga-paso" class="arr-paso carga-paso"></p>
         <div id="carga-fallo" class="carga-fallo" role="alertdialog" aria-labelledby="carga-fallo-texto" hidden>
           <p id="carga-fallo-texto"></p>
           <div class="carga-fallo-botones">
-            <button type="button" id="carga-cancelar" class="secundario">Cancelar</button>
-            <button type="button" id="carga-reintentar" class="principal">Reintentar</button>
+            <button type="button" id="carga-cancelar" class="secundario" data-t="boton.cancelar">Cancelar</button>
+            <button type="button" id="carga-reintentar" class="principal" data-t="boton.reintentar">Reintentar</button>
           </div>
         </div>
         <div class="arr-progreso">
@@ -13183,13 +13208,13 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
   <!-- Tu nombre, una sola vez antes de la primera partida (ya viene uno propuesto) -->
   <div id="dialogo-nombre" class="pantalla dialogo" aria-labelledby="dno-titulo" hidden>
     <div class="dialogo-caja dialogo-pequeno">
-      <header class="dialogo-cab"><h2 id="dno-titulo">¿Cómo te llamamos?</h2></header>
+      <header class="dialogo-cab"><h2 id="dno-titulo" data-t="nombre.titulo">¿Cómo te llamamos?</h2></header>
       <div class="dialogo-cuerpo">
-        <p class="nota">Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.</p>
-        <div class="dn-fila"><input id="dn-nombre" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" aria-label="Tu nombre"><button type="button" id="dn-otro" class="btn-sec dn-otro" aria-label="Proponer otro nombre" title="Proponer otro">🎲</button></div>
-        <p class="nota" id="dn-aviso" hidden>Contamos, sin nombres, cómo van las partidas y qué falla para poder arreglarlo. Puedes apagarlo en Ajustes.</p>
+        <p class="nota" data-t="nombre.explica">Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.</p>
+        <div class="dn-fila"><input id="dn-nombre" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" aria-label="Tu nombre" data-t-aria-label="nombre.campo"><button type="button" id="dn-otro" class="btn-sec dn-otro" aria-label="Proponer otro nombre" data-t-aria-label="nombre.otro" title="Proponer otro nombre" data-t-title="nombre.otro">🎲</button></div>
+        <p class="nota" id="dn-aviso" data-t="nombre.aviso" hidden>Contamos, sin nombres, cómo van las partidas y qué falla para poder arreglarlo. Puedes apagarlo en Ajustes.</p>
       </div>
-      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar>Saltar</button><button type="button" id="dn-jugar" class="principal">¡A jugar!</button></div>
+      <div class="dialogo-pie"><button type="button" class="btn-sec" data-cerrar data-t="nombre.saltar">Saltar</button><button type="button" id="dn-jugar" class="principal" data-t="nombre.jugar">¡A jugar!</button></div>
     </div>
   </div>
 
@@ -13228,8 +13253,8 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
       </div>
     </div>
   </div>
-<script>window.__TRINCHERA_BUILD = "7bc5b5c 2026-12-22 17:29 UTC";</script>
-<script>window.__TRINCHERA_MAPAS = {"mundo":"mapas-mundo-c9d36ef6b5f3.json","europa":"mapas-europa-ebbe2ddf9fe4.json","norteamerica":"mapas-norteamerica-c9f1d457cb52.json","sudamerica":"mapas-sudamerica-c8ed3e3fa0d8.json","africa":"mapas-africa-cfa13cfb915c.json","asia":"mapas-asia-2f86ef6f1d27.json","mediterraneo":"mapas-mediterraneo-3513bc167b87.json","orientemedio":"mapas-orientemedio-b9a0e19f62ca.json","caribe":"mapas-caribe-2f5f2c8a7caa.json","sudesteasiatico":"mapas-sudesteasiatico-b9a4d4cae670.json","extremooriente":"mapas-extremooriente-2fa89ca02c64.json","asiasur":"mapas-asiasur-bc950490c0b4.json"};</script>
+<script>window.__TRINCHERA_BUILD = "c8226a0 2026-12-22 18:34 UTC";</script>
+<script>window.__TRINCHERA_MAPAS = {"mundo":"mapas-mundo-0f4583bcacce.json","europa":"mapas-europa-e21608698f20.json","norteamerica":"mapas-norteamerica-145e27274e45.json","sudamerica":"mapas-sudamerica-8faba08990be.json","africa":"mapas-africa-ed7428fbf1ad.json","asia":"mapas-asia-895c1d2765b2.json","mediterraneo":"mapas-mediterraneo-150b80b204e3.json","orientemedio":"mapas-orientemedio-74da5211a020.json","caribe":"mapas-caribe-85deddfd1ff7.json","sudesteasiatico":"mapas-sudesteasiatico-5eeeae21ee5b.json","extremooriente":"mapas-extremooriente-b41cabab6ab2.json","asiasur":"mapas-asiasur-422820ccbba4.json"};window.__TRINCHERA_TALLER = "taller-7f17f6cb30a2.js";</script>
 <script src="arte-e7fdf0cf9e11.js"></script>
 <script>
 (function () {
@@ -16540,6 +16565,69 @@ onEmoji() {}
 
 return { BotBrain, ColonyBrain };
 });
+__define('cajon', function () {
+function abre(db, almacen) {
+return new Promise((resolve) => {
+try {
+const idb = globalThis.indexedDB;
+if (!idb) return resolve(null);
+const req = idb.open(db, 1);
+req.onupgradeneeded = () => {
+if (!req.result.objectStoreNames.contains(almacen)) req.result.createObjectStore(almacen, { keyPath: 'id' });
+};
+req.onsuccess = () => resolve(req.result);
+req.onerror = () => resolve(null);
+req.onblocked = () => resolve(null);
+} catch {
+resolve(null);
+}
+});
+}
+function cajon(db, almacen, { sigueAbierto = false } = {}) {
+let puesta = null;
+const dame = () => {
+if (!sigueAbierto) return abre(db, almacen);
+puesta ??= abre(db, almacen).then((abierta) => {
+const olvida = () => (puesta = null);
+if (!abierta) olvida();
+else {
+abierta.onclose = olvida;
+abierta.onversionchange = () => (abierta.close(), olvida());
+}
+return abierta;
+});
+return puesta;
+};
+return (modo, fn) =>
+dame().then(
+(abierta) =>
+new Promise((resolve) => {
+if (!abierta) return resolve(null);
+let out = null;
+const acaba = (v) => {
+try {
+if (!sigueAbierto) abierta.close();
+} catch {
+}
+resolve(v);
+};
+try {
+const tx = abierta.transaction(almacen, modo);
+tx.oncomplete = () => acaba(out);
+tx.onerror = () => acaba(null);
+tx.onabort = () => acaba(null);
+fn(tx.objectStore(almacen), (v) => (out = v));
+if (modo === 'readwrite') tx.commit?.();
+} catch {
+puesta = null;
+acaba(null);
+}
+}),
+);
+}
+
+return { cajon };
+});
 __define('camera', function () {
 const ZOOM_RATE = 16;
 const FRICTION = 5.5;
@@ -19177,6 +19265,50 @@ if (valid(local)) profile.apiRango = { id: local.id, secreto: local.secreto };
 }
 
 return { realEmail, accountLabel, accessText, AccountError, Account };
+});
+__define('descarga', function () {
+const SILENCIO_MS = 12000;
+class FalloMapa extends Error {
+constructor(motivo, id, causa = '') {
+super(`mapa ${id}: ${causa || motivo}`);
+this.motivo = motivo;
+}
+}
+async function bajar(id, url, silencio = SILENCIO_MS) {
+const corte = new AbortController();
+let reloj;
+let callada = false;
+const oido = () => {
+clearTimeout(reloj);
+reloj = setTimeout(() => {
+callada = true;
+corte.abort();
+}, silencio);
+};
+oido();
+try {
+const res = await fetch(url, { signal: corte.signal });
+if (!res.ok) throw new FalloMapa(res.status === 404 || res.status === 410 ? 'version' : 'red', id, `HTTP ${res.status}`);
+if (!res.body?.getReader) return await res.json();
+const lector = res.body.getReader();
+const texto = new TextDecoder();
+let json = '';
+for (;;) {
+oido();
+const { done, value } = await lector.read();
+if (done) break;
+json += texto.decode(value, { stream: true });
+}
+return JSON.parse(json + texto.decode());
+} catch (err) {
+if (callada) throw new FalloMapa('lento', id, `silencio ${silencio} ms`);
+throw err instanceof FalloMapa ? err : new FalloMapa('red', id, String(err?.message || err));
+} finally {
+clearTimeout(reloj);
+}
+}
+
+return { SILENCIO_MS, FalloMapa, bajar };
 });
 __define('diagnostico', function () {
 const { TROOP_SCALE } = __require('format');
@@ -23611,7 +23743,7 @@ ctx.restore();
 return { resetFxSprites, Fx, drawMissileSprite };
 });
 __define('game', function () {
-const { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TICK_MS, cleanRules, unlockLevel } = __require('config');
+const { AREA, BUILDINGS, CONFIG, GRID, GRID2, RES, STRUCTURE_KINDS, TERRAIN, TICK_MS, cleanRules, unlockLevel } = __require('config');
 const { EMOJI_CHARS } = __require('emojis');
 const { fmtTroops, formatNumber } = __require('format');
 const { BATCH_MAX, batchCount, batchable, planBatch } = __require('lote');
@@ -23629,6 +23761,8 @@ const { valueNoise } = __require('noise');
 const { SPECS, TECHS, addMods, emptyMods, techAvailable } = __require('tecnologias');
 const { bankShare, bigEmpireBonus, capitalPerks, capitalPrice, MECH, neutralTimeCost, priceFor, profileOf, pvpTile, regenPerTick, startOffsets, tradeGold, tradeSpawnChance } = __require('mecanicas');
 const START_OFFSETS = startOffsets(MECH.startingRadius * GRID);
+const START_RIM = [...START_OFFSETS].sort((a, b) => b[0] * b[0] + b[1] * b[1] - a[0] * a[0] - a[1] * a[1]);
+const START_REACH = Math.max(...START_OFFSETS.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
 const NB_SET = new Int32Array(4);
 const NB_BORDER = new Int32Array(4);
 const NB_COUNT = new Int32Array(4);
@@ -23832,32 +23966,48 @@ const colors = assignNationColors(nations, fixed, radius);
 for (const [id, c] of colors) this.players[id].color = c;
 }
 startFits(t) {
-return this._startZone(t).length;
+const map = this.map;
+const W = map.width;
+const x = t % W;
+const y = (t / W) | 0;
+if (x < START_REACH || y < START_REACH || x + START_REACH >= W || y + START_REACH >= map.height) {
+for (const [dx, dy] of START_OFFSETS) if (!map.inBounds(x + dx, y + dy)) return false;
+}
+const rim = (this._zoneRim ??= Int32Array.from(START_RIM, ([dx, dy]) => dy * W + dx));
+const { owner } = this;
+const { landBody, terrain } = map;
+const body = landBody[t];
+for (let k = 0; k < rim.length; k++) {
+const i = t + rim[k];
+if (terrain[i] === TERRAIN.WATER || owner[i] !== 0 || landBody[i] !== body) return false;
+}
+return true;
 }
 _startZone(t, self = 0) {
 const map = this.map;
 const cx = map.x(t);
 const cy = map.y(t);
 const body = map.landBody[t];
-const cand = (this._zoneSet ??= new Set());
-cand.clear();
+const libre = this._nextStamp();
+const dentro = this._nextStamp();
+const seen = this._stampArr;
 for (const [dx, dy] of START_OFFSETS) {
 const x = cx + dx;
 const y = cy + dy;
 if (!map.inBounds(x, y)) continue;
 const i = map.index(x, y);
 const o = this.owner[i];
-if (map.isLand(i) && (o === 0 || (self && o === self)) && map.landBody[i] === body) cand.add(i);
+if (map.isLand(i) && (o === 0 || (self && o === self)) && map.landBody[i] === body) seen[i] = libre;
 }
-if (!cand.has(t)) return [];
+if (seen[t] !== libre) return [];
 const out = [t];
-cand.delete(t);
+seen[t] = dentro;
 const nb = (this._zoneNb ??= new Int32Array(4));
 for (let q = 0; q < out.length; q++) {
 const c = map.neighbors(out[q], nb);
 for (let k = 0; k < c; k++) {
-if (!cand.has(nb[k])) continue;
-cand.delete(nb[k]);
+if (seen[nb[k]] !== libre) continue;
+seen[nb[k]] = dentro;
 out.push(nb[k]);
 }
 }
@@ -23884,7 +24034,7 @@ const y = ay + dy;
 if (!map.inBounds(x, y)) continue;
 const t = map.index(x, y);
 if (!map.isLand(t) || this.owner[t] !== 0 || map.landBodySizes[map.landBody[t]] < minBody) continue;
-if (this.startFits(t) < full) continue;
+if (!this.startFits(t)) continue;
 let cost = 0;
 for (const [ox, oy] of START_OFFSETS) cost += MECH.terrain[this.soil[map.index(x + ox, y + oy)] || 1].tileCost;
 let score = Math.sqrt(d2) / radius + (cost / full / plain - 1) * 2;
@@ -23915,7 +24065,6 @@ const spawns = [];
 for (const p of this.players) if (p && p.spawned) spawns.push(p.spawnTile, p.weak ? 1 : 0);
 let minDist = Math.sqrt(map.landCount / Math.max(1, this.players.length - 1)) * 0.9;
 const rows = map.rowWeight || null;
-const full = START_OFFSETS.length;
 for (let attempt = 0; attempt < 3000; attempt++) {
 if (attempt % 250 === 249) minDist *= 0.8;
 const t = map.landTiles[this.rng.int(0, map.landTiles.length - 1)];
@@ -23924,7 +24073,7 @@ if (map.landBodySizes[map.landBody[t]] < CONFIG.minSpawnBodySize) continue;
 const tx = map.x(t);
 const ty = map.y(t);
 if (rows && this.rng.float() > rows[ty]) continue;
-if (attempt < 1500 && this.startFits(t) < full) continue;
+if (attempt < 1500 && !this.startFits(t)) continue;
 const nationDist = colony ? Math.min(minDist, 8 * RES) : minDist;
 let ok = true;
 for (let k = 0; k < spawns.length; k += 2) {
@@ -28700,6 +28849,9 @@ const { errorReport } = __require('errores');
 const { drawChart, drawSparkline } = __require('resumen');
 const { VideoBoton, crearReproductor } = __require('repeticion-ui');
 const { REPLAY_KEEP, clearReplays, loadReplay } = __require('repeticion-guardada');
+const { olvidaPartida } = __require('partida-guardada');
+const { frase } = __require('idioma');
+const { mmss } = __require('resumen');
 const { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } = __require('rangos');
 const { ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText } = __require('profile');
 const { ahora: ahoraEco, comprar: comprarEco, monedas: monedasDe, recompensasDiarias, reclamar: reclamarEco } = __require('economia');
@@ -29694,7 +29846,7 @@ if (k && /^(trinchera|dominia)[.\-]/.test(k)) keys.push(k);
 for (const k of keys) localStorage.removeItem(k);
 } catch {
 }
-Promise.race([clearReplays(), new Promise((r) => setTimeout(r, 800))]).then(() => location.reload());
+Promise.race([Promise.all([clearReplays(), olvidaPartida()]), new Promise((r) => setTimeout(r, 800))]).then(() => location.reload());
 });
 $('aj-error-copiar').addEventListener('click', async () => {
 try {
@@ -29789,6 +29941,8 @@ $('bp-cancelar').addEventListener('click', () => (this._pillMode === 'publica' ?
 $('btn-repetir').addEventListener('click', () => this._replay());
 $('btn-diario').addEventListener('click', () => this.h.onDaily?.());
 $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
+$('seguir-ir').addEventListener('click', () => this.h.onSeguir?.());
+$('seguir-no').addEventListener('click', () => this.h.onSeguirNo?.());
 $('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
 $('na-no').addEventListener('click', () => {
 this.profile.ajustes.nuevoAquiNo = Date.now();
@@ -30184,6 +30338,14 @@ $('btn-repetir').hidden = !last;
 $('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0 || !!p.ajustes.nuevoAquiNo;
 this.renderMissions();
 this.renderLastGame();
+}
+renderSeguir(ficha) {
+const caja = $('seguir');
+caja.hidden = !ficha;
+if (caja.hidden) return;
+const { segundos, puesto, extra } = ficha;
+const datos = { sitio: mapLabel(ficha.mapa), tiempo: mmss(segundos), puesto: puesto.place, total: puesto.of };
+$('seguir-datos').textContent = extra.clas ? frase('seguir.clasificatoria', datos) : frase('seguir.datos', datos);
 }
 renderMissions() {
 const lista = recompensasDiarias(this.profile).filter((x) => x.enCurso);
@@ -34545,6 +34707,66 @@ return ok ? { mmr: Math.round(mmr), puntos: Math.floor(puntos), id: await keyId(
 
 return { getIdentity, keyId, claimText, signClaim, verifyClaim, verifiedRank };
 });
+__define('idioma', function () {
+const { almacen } = __require('almacen');
+const { ES } = __require('textos-es');
+const { EN } = __require('textos-en');
+const TABLAS = { es: ES, en: EN };
+const REGION = { es: 'es-ES', en: 'en-US' };
+const KEY = 'trinchera.idioma';
+const hay = (id) => Object.hasOwn(TABLAS, id);
+let actual = 'es';
+let plural = new Intl.PluralRules('es');
+function idioma() {
+return actual;
+}
+function ponIdioma(id) {
+if (hay(id)) {
+actual = id;
+plural = new Intl.PluralRules(id);
+if (typeof document !== 'undefined') document.documentElement.lang = id;
+}
+return actual;
+}
+function idiomaInicial({ busca = typeof location !== 'undefined' ? location.search : '', storage = almacen() } = {}) {
+const pedido = new URLSearchParams(busca).get('idioma');
+if (hay(pedido)) return pedido;
+try {
+const guardado = storage?.getItem(KEY);
+if (hay(guardado)) return guardado;
+} catch {
+}
+return 'es';
+}
+const busca = (clave, tablas) => tablas[actual]?.[clave] ?? tablas.es[clave];
+function frase(clave, datos = null, tablas = TABLAS) {
+let s = busca(clave, tablas);
+if (s && typeof s === 'object') s = s[plural.select(Number(datos?.n))] ?? s.other;
+if (typeof s !== 'string') return clave;
+return datos ? s.replace(/\{(\w+)\}/g, (hueco, k) => (Object.hasOwn(datos, k) ? String(datos[k]) : hueco)) : s;
+}
+function frases(clave, tablas = TABLAS) {
+const l = busca(clave, tablas);
+return Array.isArray(l) ? l : [];
+}
+function numero(v, opciones) {
+return Number(v).toLocaleString(REGION[actual], { useGrouping: 'always', ...opciones });
+}
+function fecha(v, opciones) {
+return new Date(v).toLocaleString(REGION[actual], opciones);
+}
+function traduceDom(raiz) {
+for (const el of raiz.querySelectorAll('*')) {
+for (const a of el.getAttributeNames()) {
+if (a === 'data-t') el.textContent = frase(el.getAttribute(a));
+else if (a.startsWith('data-t-')) el.setAttribute(a.slice(7), frase(el.getAttribute(a)));
+}
+}
+}
+if (typeof document !== 'undefined') ponIdioma(idiomaInicial());
+
+return { idioma, ponIdioma, idiomaInicial, frase, frases, numero, fecha, traduceDom };
+});
 __define('ilustraciones', function () {
 const { paintMapPreview } = __require('terreno');
 const TAU = Math.PI * 2;
@@ -36203,36 +36425,10 @@ return false;
 return { rankRow, cleanRankRow, apiIdentity, setApiIdentity, publicId, Ladder };
 });
 __define('loading', function () {
+const { frase, frases } = __require('idioma');
 const { mostrar } = __require('movimiento');
 const { paintMapPreview } = __require('terreno');
 const $ = (id) => document.getElementById(id);
-const TIPS = [
-'Las montañas y mesetas cuestan más tropas y tiempo: rodéalas.',
-'Tus tropas crecen más rápido cerca del 40 % del máximo: ataca antes de llenarte.',
-'Con la regla de trabajadores: más trabajadores, más oro; más soldados, más fuerza.',
-'La fuerza de ataque es un porcentaje de tus soldados, no de toda la población.',
-'Un puerto lanza mercantes a los puertos de otros jugadores: al llegar, cobráis los dos.',
-'Tus buques de guerra capturan los mercantes enemigos y hunden sus transportes.',
-'Dos misiles a la vez saturan una batería antimisiles.',
-'Aliarte con los vecinos del líder es la mejor defensa.',
-'Romper una alianza te marca como traidor: conquistarte será más barato.',
-'Las fábricas tienden vías: cada tren que llega a una estación te da oro.',
-'Clic derecho (o mantener pulsado) sobre una nación abre su ficha.',
-'Mayús + clic construye varios edificios seguidos.',
-'Si el borde de la pantalla se pone rojo, alguien te está atacando: mira las tarjetas de combate.',
-'Si pierdes de vista tu nación, sigue la flecha del borde o pulsa C.',
-'Cerca de un puesto defensivo, conquistarte cuesta el triple de tiempo y de bajas.',
-'Las colonias son débiles y guardan oro: conquístalas pronto.',
-'Si eliminas a una nación, te quedas con todo su oro.',
-'Haz clic sobre un edificio tuyo con su tipo seleccionado para subirlo de nivel.',
-'Cada compra encarece el resto: elige bien qué construyes primero.',
-'Los antimisiles tardan en construirse: no esperes a ver el misil.',
-'Pulsa V para minimizar el panel de abajo y ver más mapa.',
-'Para un puerto basta con hacer clic cerca de tu costa.',
-'Los ríos son fronteras: no se cruzan por tierra. Si llegan al mar, se navegan y admiten puertos en sus orillas.',
-'Al otro lado de un río solo se llega en barco: necesitas un puerto.',
-'Los edificios están en tres grupos: Economía, Defensa y Ataque.',
-];
 const nextPaint = () =>
 new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 const twoPaints = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))));
@@ -36276,7 +36472,7 @@ const caja = $('carga-fallo');
 const otra = $('carga-reintentar');
 const no = $('carga-cancelar');
 $('carga-fallo-texto').textContent = texto;
-otra.textContent = recargar ? 'Recargar' : 'Reintentar';
+otra.textContent = recargar ? frase('boton.recargar') : frase('boton.reintentar');
 box.classList.add('parada');
 caja.hidden = false;
 otra.focus();
@@ -36321,7 +36517,8 @@ const pct = $('carga-pct');
 const list = $('carga-pasos');
 const text = $('carga-paso');
 $('carga-mapa').textContent = title;
-$('carga-consejo').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+const consejos = frases('carga.consejos');
+$('carga-consejo').textContent = consejos[Math.floor(Math.random() * consejos.length)];
 if (list) {
 const ICONS = ['terreno', 'banderas', 'frente', 'revista'];
 list.style.setProperty('--n', String(steps.length));
@@ -36360,7 +36557,7 @@ painted = true;
 }
 }
 }
-say('¡A las trincheras!');
+say(frase('carga.lista'));
 markSteps(list, steps.length);
 setBar(bar, tip, pct, 1, 250);
 box.classList.add('listo');
@@ -36399,7 +36596,7 @@ el.style.transitionDuration = '0ms';
 if (now && now !== 'none') el.style.transform = now;
 }
 box.classList.add('js');
-const pool = [...TIPS];
+const pool = [...frases('carga.consejos')];
 const tips = [];
 while (tips.length < 5 && pool.length) tips.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
 const cycle = tips.length * 5;
@@ -36434,8 +36631,8 @@ const i = marks.findIndex((li) => li.dataset.paso === key);
 if (i >= 0) markSteps(list, i);
 }
 },
-async done({ minMs = 500, onOpen = () => {}, ready = null, tap = null } = {}) {
-this.step('¡A las trincheras!', 1, 300);
+async done({ minMs = 500, onOpen = () => {}, ready = null } = {}) {
+this.step(frase('carga.lista'), 1, 300);
 markSteps(list, marks.length);
 box.classList.add('listo');
 const listo = performance.now();
@@ -36448,13 +36645,6 @@ await ready();
 }
 }
 await wait(Math.max(0, 200 - (performance.now() - listo), minMs - (performance.now() - started)));
-if (tap) {
-const touch = !!window.matchMedia?.('(pointer: coarse)').matches;
-text.textContent = touch ? 'Toca para entrar' : 'Pulsa en cualquier sitio para entrar';
-box.classList.add('esperando');
-await tap();
-box.classList.remove('esperando');
-}
 const still = document.body.classList.contains('sin-animaciones') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 if (still) {
 box.hidden = true;
@@ -36471,7 +36661,7 @@ box.hidden = true;
 };
 }
 
-return { TIPS, CargaCancelada, ejecutarPaso, withLoading, bootLoader };
+return { CargaCancelada, ejecutarPaso, withLoading, bootLoader };
 });
 __define('lote', function () {
 const { BUILDINGS, CONFIG, RES } = __require('config');
@@ -36681,8 +36871,10 @@ const { saldo } = __require('cartera');
 const { CargaCancelada, bootLoader, withLoading } = __require('loading');
 const { avisoFallo, insistir, loadMapData } = __require('mapas-carga');
 const { paintTerrain, prepareTerrain } = __require('terreno');
+const { encargaMapa, encargoEnMarcha, setTallerFallo } = __require('taller');
 const { Account } = __require('cuenta');
 const { AccountUI } = __require('cuenta-ui');
+const { frase, idioma, traduceDom } = __require('idioma');
 const { Telemetry, deviceKind, loadClock, matchMode, privacyRequested, queueWaitBucket } = __require('telemetria');
 const { initPwa } = __require('pwa');
 const { initShortcuts } = __require('atajos');
@@ -36715,6 +36907,8 @@ const { claimText, getIdentity, signClaim, verifiedRank } = __require('identidad
 const { challengeBeaten, challengeLink, parseChallenge } = __require('reto');
 const { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } = __require('reto-diario');
 const { packReplay, replayIds, saveReplay } = __require('repeticion-guardada');
+const { leeFoto, olvidaPartida, revive, reviveGrabacion } = __require('partida-guardada');
+const { Guardian } = __require('seguir');
 const { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, canVoidDesync, ensureSeason, inPlacement, pendingRivals, rankOf, rivalsAtWithdrawal, seasonName, voidResult } = __require('rangos');
 const { renderRankChange } = __require('rango-fin');
 const { cleanSkins } = __require('skins');
@@ -36729,6 +36923,9 @@ suplir();
 const canvas = document.getElementById('lienzo');
 const camera = new Camera();
 const breakHold = new BreakHold();
+const guardian = new Guardian({ reglas: `${MECH_VERSION}.${RULES_FINGERPRINT}`, alFallar: (err) => reportError(err, 'guardar'), quieto: () => performance.now() - ultimoToque > 700 });
+let ultimoToque = -1e9;
+for (const tipo of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(tipo, () => (ultimoToque = performance.now()), { passive: true, capture: true });
 let parte = null;
 const ui = new UI();
 const profile = loadProfile();
@@ -36740,6 +36937,7 @@ saveProfile(profile);
 }
 let cloud = null;
 let transport = null;
+if (idioma() !== 'es') traduceDom(document);
 const state = {
 game: null,
 renderer: null,
@@ -36876,11 +37074,43 @@ if (REAL_MAPS[mapSize]) return loadRealMap(mapSize);
 const size = MAP_SIZES[mapSize] || MAP_SIZES.mediano;
 return { map: generateMap(size.w, size.h, seed), countries: null };
 }
+const respiro = () => new Promise((ok) => setTimeout(ok, 0));
+const RATO_MS = 24;
 async function loadMapAsync(mapSize, seed, avisar) {
-if (REAL_MAPS[mapSize]) await insistir(mapSize, { avisar });
-return loadMap(mapSize, seed);
+const real = !!REAL_MAPS[mapSize];
+let encargo = encargoEnMarcha(mapSize);
+let hecho = encargo && (await encargo.mapa);
+if (!hecho) {
+if (real) await insistir(mapSize, { avisar });
+encargo = encargaMapa(mapSize, seed);
+hecho = await encargo.mapa;
 }
-const mapStep = (mapSize, seed) => ({ label: 'Levantando el relieve…', name: 'Relieve', icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
+if (!hecho) {
+if (real) await prepareRealMap(mapSize, respiro, RATO_MS);
+hecho = loadMap(mapSize, seed);
+}
+const { map } = hecho;
+const pintado = async () => {
+await encargo.listo;
+await prepareTerrain(map, respiro, RATO_MS);
+};
+return { ...hecho, pintado, suelo: async () => (await encargo.suelo) || pintado() };
+}
+const mapStep = (mapSize, seed) => ({ label: frase('carga.relieve'), name: frase('carga.relieve.corto'), icon: 'terreno', run: (_, avisar) => loadMapAsync(mapSize, seed, avisar), fallo: avisoFallo });
+const nationsStep = (opciones) => ({
+label: frase('carga.naciones'),
+name: frase('carga.naciones.corto'),
+icon: 'banderas',
+run: async (loaded) => {
+releaseGame();
+await loaded.suelo();
+await respiro();
+const game = createGame({ ...opciones, loaded });
+await loaded.pintado();
+await respiro();
+return mountGame(game, opciones.mapSize);
+},
+});
 function startFailed(err, { volver = false } = {}) {
 const online = !!state.sala;
 if (!(err instanceof CargaCancelada)) {
@@ -36902,6 +37132,7 @@ home.closeLayer('sala');
 backToMenu();
 }
 function releaseGame() {
+guardian.acaba();
 if (state.game) state.game.onEvent = null;
 try {
 state.renderer?.dispose();
@@ -36918,9 +37149,8 @@ minimap.release();
 ui.releaseGame();
 sound.releaseGame();
 }
-function newGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = DEFAULT_RULES, loaded = null }) {
-releaseGame();
-const { map, countries } = loaded || loadMap(mapSize, seed);
+function createGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules = DEFAULT_RULES, loaded }) {
+const { map, countries } = loaded;
 const game = new Game({ map, seed, rules });
 const used = new Set();
 const groups = coopGroups(humans.length, game.rules.coop);
@@ -36964,6 +37194,10 @@ difficulty,
 rules: game.rules,
 seed,
 });
+return game;
+}
+function mountGame(game, mapSize) {
+const { map } = game;
 state.game = game;
 state.human = game.human;
 state.mapSize = mapSize;
@@ -37050,7 +37284,7 @@ if (lowMemoryTold || !TOUCH || !gb || gb > 2 || game.map.size < 4500000) return;
 lowMemoryTold = true;
 setTimeout(() => state.game === game && ui.hint(`Este dispositivo tiene poca memoria (${gb} GB) para un mapa tan grande. Si el navegador se cierra, prueba uno regional: Mediterráneo, Caribe…`, 'warn'), 3000);
 }
-function enterGame(game) {
+function enterGame(game, { retomada = null } = {}) {
 warnLowMemory(game);
 ui.lookHint = TOUCH && lookHintCount() < LOOK_TIMES;
 const small = TOUCH || window.innerWidth <= 720 || window.innerHeight <= 500;
@@ -37061,14 +37295,14 @@ setMinimapFolded(small ? profile.ajustes.minimapaMovil !== true : profile.ajuste
 state.demo = false;
 const humans = game.players.filter((p) => p && p.isHuman).length;
 const role = state.net ? (state.net.isHost ? 'anf' : 'inv') : 'ia';
-telemetry.start(game, matchMode(state.config, !!state.net), { device: deviceKind(), role, humans, loadSeconds: state.loadSeconds ?? null });
+telemetry.start(game, matchMode(state.config, !!state.net), { device: deviceKind(), role, humans, loadSeconds: state.loadSeconds ?? null, retomada: retomada && { desde: CONFIG.spawnTicks } });
 state.loadSeconds = null;
 socialUI.hideToast();
 state.holdSim = false;
 state.acc = 0;
 parte?.reset();
 home.pushLayer('partida');
-state.rec = game.human ? new Grabador(game, game.human) : null;
+state.rec = !game.human ? null : retomada ? reviveGrabacion(retomada.rec, game) : new Grabador(game, game.human);
 game.onEvent = (evt) => {
 try {
 if (state.rec && state.rec.game === game) state.rec.onEvent(evt);
@@ -37085,7 +37319,7 @@ else ui.pushEvent(evt);
 reportError(err, 'avisos de la partida');
 }
 };
-for (const evt of game.eventLog) game.onEvent(evt);
+if (!retomada) for (const evt of game.eventLog) game.onEvent(evt);
 state.speed = 1;
 ui.setRatio(state.ratio);
 ui.setNetNote('');
@@ -37093,6 +37327,109 @@ home.hide();
 home.hideLobby();
 ui.objectiveOrder = state.guided ? 'guiada' : 'normal';
 ui.showHud();
+if (retomada) ui.objectiveIndex = retomada.objetivo;
+if (!state.net && !state.guided && game.human) guardian.empieza(game, state.soloId, datosPartida);
+}
+function datosPartida() {
+const { game, lastOpts } = state;
+const punto = camera.screenToWorld(camera.viewW / 2, camera.viewH / 2);
+return {
+mapa: state.mapSize,
+semilla: game.seed,
+rec: state.rec && state.rec.game === game ? state.rec : null,
+extra: {
+id: state.soloId,
+titulo: state.soloTitulo,
+opts: lastOpts,
+config: state.config,
+reto: state.challenge,
+diario: state.daily,
+clas: state.ranked ? { cola: state.ranked, partida: state.rankedMatch, dificultad: state.rankedDifficulty } : null,
+camara: { x: punto[0], y: punto[1], zoom: camera.zoom },
+objetivo: ui.objectiveIndex,
+},
+};
+}
+function buscaGuardada() {
+const busca = guardian.encuentra().catch(() => null);
+state.buscando = busca;
+return busca.then((ficha) => {
+if (state.buscando !== busca) return;
+state.buscando = null;
+state.guardada = ficha;
+home.renderSeguir(ficha);
+settlePendingRanked({ keep: esperanVuelta() });
+});
+}
+function olvidaGuardada() {
+const { guardada, buscando } = state;
+if (!guardada && !buscando) return;
+state.guardada = null;
+state.buscando = null;
+home.renderSeguir(null);
+if (guardada) olvidaPartida();
+settlePendingRanked({ keep: esperanVuelta() });
+}
+function esperanVuelta() {
+const { reentry, guardada, buscando, game, demo, ranked, rankedMatch } = state;
+return [
+reentry && `${reentry.code}.${reentry.payload.ronda}.${reentry.payload.seed >>> 0}`,
+guardada?.extra.clas?.partida,
+buscando && profile.rango.pendiente?.partida,
+game && !demo && ranked && rankedMatch,
+].filter(Boolean);
+}
+async function seguirPartida() {
+const ficha = state.guardada;
+if (state.loading || !ficha) return;
+state.loading = true;
+const { extra } = ficha;
+if (state.mm) stopMatchmaking();
+state.match = null;
+leaveOnline();
+state.holdSim = true;
+const reloj = loadClock(performance.now());
+try {
+const foto = await leeFoto(ficha);
+if (!foto) throw new Error('sin-foto');
+const game = await withLoading(extra.titulo || mapLabel(ficha.mapa), [
+mapStep(ficha.mapa, ficha.semilla),
+{
+...nationsStep({}),
+run: async (loaded) => {
+releaseGame();
+await loaded.suelo();
+await respiro();
+const vuelta = revive(foto, loaded.map);
+await loaded.pintado();
+await respiro();
+return mountGame(vuelta, ficha.mapa);
+},
+},
+], { onReady: hideScreensForGame });
+state.guardada = null;
+home.renderSeguir(null);
+Object.assign(state, {
+guided: false, soloId: extra.id, soloTitulo: extra.titulo, lastOpts: extra.opts, lastSeed: ficha.semilla, config: extra.config,
+challenge: extra.reto, daily: extra.diario, dailyOut: null, pubPlaying: null, coop: null,
+ranked: extra.clas?.cola || null, rankedMatch: extra.clas?.partida || '', rankedDifficulty: extra.clas?.dificultad,
+rankedDone: false, rankedVoid: false, rankedVoidDesync: false, rankedFrozen: false, rankOut: null, loadSeconds: reloj(),
+});
+camera.zoom = extra.camara.zoom;
+camera.centerOn(extra.camara.x, extra.camara.y);
+enterGame(game, { retomada: { rec: foto.rec, objetivo: extra.objetivo } });
+ui.hint(frase('seguir.hecho'));
+} catch (err) {
+if (err instanceof CargaCancelada) backToMenu();
+else {
+reportError(err, 'seguir');
+olvidaGuardada();
+backToMenu();
+home.flash?.(frase('seguir.fallo'));
+}
+} finally {
+state.loading = false;
+}
 }
 function hideScreensForGame() {
 home.hide();
@@ -37165,19 +37502,15 @@ leaveOnline();
 const fija = opts.ranked ? NaN : Number(new URLSearchParams(location.search).get('semilla') ?? NaN);
 const seed = Number.isFinite(opts.seedNum) ? opts.seedNum >>> 0 : opts.seed ? hashString(opts.seed) : Number.isFinite(fija) ? fija >>> 0 : randomSeed();
 state.lastSeed = opts.guided ? null : seed;
+state.soloId = opts.ranked ? state.rankedMatch : `solo.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 8)}`;
+state.soloTitulo = opts.title || '';
 state.holdSim = true;
 const reloj = loadClock(performance.now());
 try {
 const game = await withLoading(opts.title || mapLabel(opts.mapSize), [
 mapStep(opts.mapSize, seed),
-{
-label: 'Desplegando naciones…',
-name: 'Naciones',
-icon: 'banderas',
-run: (loaded) =>
-newGame({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficulty, rules: opts.rules, humans: [myIdentity()], localIndex: 0, loaded }),
-},
-{ label: 'Cavando trincheras…', name: 'Trincheras', icon: 'frente', run: (game) => game },
+nationsStep({ seed, mapSize: opts.mapSize, bots: opts.bots, difficulty: opts.difficulty, rules: opts.rules, humans: [myIdentity()], localIndex: 0 }),
+{ label: frase('carga.trincheras'), name: frase('carga.trincheras.corto'), icon: 'frente', run: (game) => game },
 ], { onReady: hideScreensForGame });
 state.loadSeconds = reloj();
 if (state.config) state.config.modo = opts.guided ? 'tutorial' : opts.ranked ? 'clasificatoria' : opts.challenge ? 'reto' : opts.daily ? 'diario' : 'ia';
@@ -37185,6 +37518,7 @@ let entered = false;
 const enter = () => {
 if (entered || state.game !== game) return;
 entered = true;
+if (!opts.guided) olvidaGuardada();
 enterGame(game);
 };
 if (opts.ranked && !opts.guided) await presentMatch({ ...soloPresentation(game, opts), ms: 3000, onEnd: enter });
@@ -37909,12 +38243,7 @@ const game = await withLoading(
 `${mapLabel(payload.settings.mapSize)}${REAL_MAPS[payload.settings.mapSize] ? '' : ` · semilla ${payload.seed >>> 0}`} · ${transport && transport.kind === 'local' ? 'prueba local' : 'online'}`,
 [
 mapStep(payload.settings.mapSize, payload.seed),
-{
-label: 'Desplegando naciones…',
-name: 'Naciones',
-icon: 'banderas',
-run: (loaded) =>
-newGame({
+nationsStep({
 seed: payload.seed,
 mapSize: payload.settings.mapSize,
 bots: payload.settings.bots,
@@ -37922,9 +38251,7 @@ difficulty: payload.settings.difficulty,
 rules: payload.settings.rules,
 humans: payload.players,
 localIndex: index,
-loaded,
 }),
-},
 { label: 'Pasando revista…', name: 'Revista', icon: 'revista', run: async (game) => (await Promise.race([ranksReady, new Promise((r) => setTimeout(r, 900))]), game) },
 ],
 { minMs: 500, onReady: hideScreensForGame },
@@ -38054,6 +38381,8 @@ document.addEventListener('visibilitychange', () => {
 if (document.visibilityState === 'hidden') telemetry.flush();
 });
 window.addEventListener('pagehide', (e) => telemetry.leave(e));
+window.addEventListener('beforeunload', () => guardian.guarda());
+document.addEventListener('visibilitychange', () => document.hidden && guardian.guarda());
 let resetToken = null;
 {
 const m = /^#\/recuperar\/([0-9a-f]{64})$/.exec(typeof location !== 'undefined' ? location.hash || '' : '');
@@ -38262,6 +38591,7 @@ function finishGame({ interrupted = false } = {}) {
 const { game, human } = state;
 if (state.recorded || state.demo || !game || !human) return null;
 state.recorded = true;
+guardian.acaba();
 if (state.online) forgetSession();
 if (state.rec && state.rec.game === game) state.rec.finish();
 const result = gameResult();
@@ -38340,6 +38670,7 @@ ladder.push(profile);
 scheduleCloudSync(0);
 }
 function startRanked() {
+if (state.buscando || state.guardada?.extra.clas) olvidaGuardada();
 const r = profile.rango;
 const reward = ensureSeason(r);
 if (reward) grantSeasonReward(reward, r);
@@ -38405,13 +38736,13 @@ pushRankRow();
 home.renderRanked?.();
 home.renderChip();
 }
-function settlePendingRanked({ keep = null } = {}) {
+function settlePendingRanked({ keep = [] } = {}) {
 for (const r of [profile.rango, profile.rangoOnline]) {
 const reward = ensureSeason(r);
 if (reward) grantSeasonReward(reward, r);
 if (!r.pendiente) continue;
 const { tipo, partida, puesto, de } = r.pendiente;
-if (keep && tipo === 'sala' && partida === keep) continue;
+if (keep.includes(partida)) continue;
 const place = puesto > 0 && de >= puesto ? { place: puesto, of: de } : null;
 const out = alreadyApplied(r, partida) ? null : tipo === 'sala' ? applyRoomResult(r, place, pendingRivals(r.pendiente), { abandon: true, partida }) : applyAiResult(r, place, { abandon: true, partida });
 if (out && tipo === 'sala') reportRanked({ partida, reglas: r.pendiente.reglas || '', tipo: 'retirada', puesto: place ? place.place : 0, naciones: de, seen: (r.pendiente.rivales || []).map((h) => ({ id: h.id, place: h.place, alive: !!h.vivo })) });
@@ -38632,6 +38963,8 @@ onQuickPlay: startGame,
 onDaily() {
 offerDaily();
 },
+onSeguir: () => seguirPartida(),
+onSeguirNo: () => olvidaGuardada(),
 onTutorial() {
 startGuided();
 },
@@ -40005,15 +40338,17 @@ return Promise.all(sheets)
 .then(() => document.fonts?.ready)
 .catch(() => {});
 };
-loadMapData().catch(() => {});
+setTallerFallo((motivo) => telemetry.fault({ where: 'taller', msg: motivo }));
+if (!encargoEnMarcha('mundo')) loadMapData().then(() => encargaMapa('mundo')).catch(() => {});
+else loadMapData().catch(() => {});
 try {
-loader?.step('Preparando el cuartel…', 0.45, 600, 'cuartel');
-await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500)]);
-loader?.step('Abriendo el cuartel general…', 0.85, 400, 'perfil');
+loader?.step(frase('carga.cuartel'), 0.45, 600, 'cuartel');
+await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500), atMost(buscaGuardada(), 1200)]);
+loader?.step(frase('carga.abriendo'), 0.85, 400, 'perfil');
 await paint();
 home.renderChip();
 home.renderHero();
-settlePendingRanked({ keep: state.reentry ? `${state.reentry.code}.${state.reentry.payload.ronda}.${state.reentry.payload.seed >>> 0}` : null });
+settlePendingRanked({ keep: esperanVuelta() });
 if (profile.rangoMigrado && !profile.ajustes.avisoColas) {
 profile.ajustes.avisoColas = Date.now();
 saveProfile(profile);
@@ -40093,10 +40428,16 @@ go();
 loadMapData().then(
 async () => {
 try {
+const { mapa, listo } = encargaMapa('mundo');
+let hecho = await mapa;
+await listo;
+await pausa();
+if (!hecho) {
 await prepareRealMap('mundo', pausa);
 await pausa();
-const { map } = loadRealMap('mundo');
-await prepareTerrain(map, pausa);
+hecho = loadRealMap('mundo');
+}
+await prepareTerrain(hecho.map, pausa);
 } catch (err) {
 if (err !== STOP) reportError(err, 'preparar el mundo');
 }
@@ -40202,7 +40543,7 @@ function dropReentry() {
 if (!state.reentry) return;
 state.reentry = null;
 clearSession();
-settlePendingRanked();
+settlePendingRanked({ keep: esperanVuelta() });
 }
 function offerReentry(t) {
 const saved = state.reentry;
@@ -40217,7 +40558,7 @@ accepted = true;
 cerrarDialogo(el);
 reenterOnline(saved).catch((err) => {
 startFailed(err, { volver: true });
-settlePendingRanked();
+settlePendingRanked({ keep: esperanVuelta() });
 });
 };
 abrirDialogo(el, { foco: '#dvo-volver', sinFondo: true, alCerrar: () => !accepted && dropReentry() });
@@ -40320,6 +40661,9 @@ this.shade = shade;
 this.river = river || new Uint8Array(width * height);
 if (derive) this._computeDerived();
 }
+static from({ width, height, terrain, shade, river, ...rest }) {
+return Object.assign(new GameMap(width, height, terrain, shade, river, false), rest);
+}
 isLand(i) {
 return this.terrain[i] !== WATER;
 }
@@ -40349,18 +40693,17 @@ if (i < this.size - w) out[c++] = i + w;
 return c;
 }
 _computeDerived() {
-const queue = new Int32Array(this.size);
-this._deriveLand(queue);
-this._deriveWater(queue);
+this._deriveLand();
+this._deriveWater();
 this._deriveCoast();
 }
-_deriveLand(queue) {
-const land = labelComponents(this, true, queue);
+_deriveLand() {
+const land = labelComponents(this, true);
 this.landBody = compactLabels(land.labels, land.sizes.length);
 this.landBodySizes = land.sizes;
 }
-_deriveWater(queue) {
-const water = labelComponents(this, false, queue);
+_deriveWater() {
+const water = labelComponents(this, false);
 this.waterBody = compactLabels(water.labels, water.sizes.length);
 this.waterBodySizes = water.sizes;
 }
@@ -40416,86 +40759,67 @@ this.coastTiles = coastTiles;
 function compactLabels(labels, count) {
 return count <= 0x7fff ? new Int16Array(labels) : labels;
 }
-function labelComponents(map, wantLand, queue = new Int32Array(map.size)) {
-const st = labelBegin(map, wantLand, queue);
+function labelComponents(map, wantLand) {
+const st = labelBegin(map, wantLand);
 while (!labelSome(st, 0x7fffffff));
 return { labels: st.labels, sizes: st.sizes };
 }
-function labelBegin(map, wantLand, queue = new Int32Array(map.size)) {
+function labelBegin(map, wantLand) {
 const { size, terrain, width: w } = map;
-return { size, w, terrain, want: wantLand ? 1 : 0, labels: new Int32Array(size), sizes: [], kind: new Uint8Array(size), queue, p: 0, s: 0, head: 0, tail: 0, id: -1 };
+return { size, w, terrain, want: wantLand, labels: new Int32Array(size), sizes: [], padre: [], final: null, i: 0, j: 0 };
 }
 function labelSome(st, tope) {
-const { size, w, labels, sizes, kind, queue } = st;
-if (st.p < size) {
-const { terrain, want } = st;
-const end = Math.min(size, st.p + tope * 2);
-labels.fill(-1, st.p, end);
-for (let i = st.p; i < end; i++) kind[i] = (terrain[i] !== WATER ? 1 : 0) === want ? 1 : 0;
-st.p = end;
+const { size, w, terrain, want, labels, sizes, padre } = st;
+const raiz = (n) => {
+while (padre[n] !== n) n = padre[n] = padre[padre[n]];
+return n;
+};
+if (st.i < size) {
+const end = Math.min(size, st.i + tope);
+let x = st.i % w;
+for (let i = st.i; i < end; i++) {
+if ((terrain[i] !== WATER) !== want) labels[i] = -1;
+else {
+const izq = x > 0 ? labels[i - 1] : -1;
+const arr = i >= w ? labels[i - w] : -1;
+if (izq >= 0) {
+labels[i] = izq;
+if (arr >= 0 && arr !== izq) {
+const a = raiz(izq);
+const b = raiz(arr);
+if (a < b) padre[b] = a;
+else padre[a] = b;
+}
+} else if (arr >= 0) labels[i] = arr;
+else {
+labels[i] = padre.length;
+padre.push(padre.length);
+}
+}
+if (++x === w) x = 0;
+}
+st.i = end;
 return false;
 }
-let { s, head, tail, id } = st;
-let left = tope;
-for (;;) {
-if (id < 0) {
-const s0 = s;
-const stop = Math.min(size, s + (left > 1 ? left : 1) * 4);
-while (s < stop && (labels[s] !== -1 || !kind[s])) s++;
-left -= (s - s0) >> 2;
-if (s >= size) {
-st.s = s;
-st.id = -1;
-return true;
-}
-if (s >= stop) {
-st.s = s;
-st.id = -1;
-return false;
-}
-id = sizes.length;
-head = 0;
-tail = 0;
-queue[tail++] = s;
-labels[s] = id;
-s++;
-}
-while (head < tail) {
-if (left-- <= 0) {
-st.s = s;
-st.head = head;
-st.tail = tail;
-st.id = id;
-return false;
-}
-const t = queue[head++];
-const x = t % w;
-let n = t - 1;
-if (x > 0 && kind[n] && labels[n] === -1) {
-labels[n] = id;
-queue[tail++] = n;
-}
-n = t + 1;
-if (x < w - 1 && kind[n] && labels[n] === -1) {
-labels[n] = id;
-queue[tail++] = n;
-}
-n = t - w;
-if (n >= 0 && kind[n] && labels[n] === -1) {
-labels[n] = id;
-queue[tail++] = n;
-}
-n = t + w;
-if (n < size && kind[n] && labels[n] === -1) {
-labels[n] = id;
-queue[tail++] = n;
+if (!st.final) {
+st.final = new Int32Array(padre.length);
+for (let n = 0; n < padre.length; n++) {
+const r = raiz(n);
+st.final[n] = r === n ? sizes.push(0) - 1 : st.final[r];
 }
 }
-sizes.push(tail);
-id = -1;
+const { final } = st;
+const end = Math.min(size, st.j + tope);
+for (let i = st.j; i < end; i++) {
+if (labels[i] < 0) continue;
+const id = final[labels[i]];
+labels[i] = id;
+sizes[id]++;
 }
+st.j = end;
+return end >= size;
 }
-function generateMap(width, height, seed) {
+function generateMap(width, height, seed, avisa = null) {
 const rng = new Rng(seed >>> 0);
 const base = createNoise2D(rng.int(0, 0x7fffffff));
 const warp = createNoise2D(rng.int(0, 0x7fffffff));
@@ -40504,6 +40828,7 @@ const size = width * height;
 const elev = new Float32Array(size);
 const scale = Math.min(width, height) / 3.2;
 for (let y = 0; y < height; y++) {
+avisa?.((y / height) * 0.6);
 for (let x = 0; x < width; x++) {
 const nx = x / scale;
 const ny = y / scale;
@@ -40532,6 +40857,7 @@ for (let i = 0; i < size; i++) {
 const e = elev[i];
 const x = i % width;
 const y = (i / width) | 0;
+if (x === 0) avisa?.(0.65 + (y / height) * 0.2);
 const grain = (fbm(rough, x / (5 * RES), y / (5 * RES), 2) - 0.5) * 50;
 if (e < sea) {
 terrain[i] = WATER;
@@ -40719,7 +41045,7 @@ if (!linked) break;
 }
 for (const i of list) {
 terrain[i] = WATER;
-shade[i] = 0;
+if (shade) shade[i] = 0;
 }
 yield;
 hecho = 0;
@@ -40756,7 +41082,7 @@ hecho += region.length * 4;
 if (!big) {
 for (const t of region) {
 terrain[t] = WATER;
-shade[t] = 0;
+if (shade) shade[t] = 0;
 river[t] = 1;
 }
 }
@@ -40924,6 +41250,20 @@ const plan = medio ? medio.plan : realMapPlan(id, 0x7fffffff);
 for (let i = medio ? medio.i : 0; i < plan.pasos.length; i++) while (plan.pasos[i]() === false);
 return plan.fin();
 }
+function realMapCached(id) {
+return lastReal && lastReal.id === id ? loadRealMap(id) : null;
+}
+function adoptRealMap(id, map, countries) {
+lastReal = { id, map, countries };
+enCurso = null;
+return loadRealMap(id);
+}
+function* realMapSteps(id, { trozo = 1 << 18, soloDibujo = false } = {}) {
+const plan = realMapPlan(id, trozo, soloDibujo);
+const n = plan.pasos.length;
+for (let i = 0; i < n; i++) while (plan.pasos[i]() === false) yield i / n;
+return plan.hecho();
+}
 async function prepareRealMap(id, pausa, ms = 6, trozo = TROZO) {
 if (lastReal && lastReal.id === id) return;
 const mio = { id, plan: realMapPlan(id, trozo), i: 0 };
@@ -40946,12 +41286,12 @@ if (enCurso === mio) enCurso = null;
 }
 }
 const TROZO = 1 << 13;
-function realMapPlan(id, tope) {
+function realMapPlan(id, tope, soloDibujo = false) {
 const data = REAL_MAP_DATA[id];
 if (!data) throw new Error(`Mapa desconocido: ${id}`);
 const { w, h } = data;
 const size = w * h;
-const c = { terrain: null, bin: null, k: 0, i: 0, st: null, shade: null, river: null, lineas: null, li: 0, rios: null, map: null, queue: null, lab: null, costa: null, relieve: null, countries: null };
+const c = { terrain: null, bin: null, k: 0, i: 0, st: null, shade: null, river: null, lineas: null, li: 0, rios: null, map: null, lab: null, costa: null, relieve: null, countries: null };
 const sigue = (clave, crea, listo) => () => {
 if (!c[clave]) {
 c[clave] = crea();
@@ -40963,6 +41303,7 @@ c[clave] = null;
 listo?.(r.value);
 return true;
 };
+const paraJugar = (...ps) => (soloDibujo ? [] : ps);
 const pasos = [
 () => {
 if (!c.terrain) {
@@ -40985,6 +41326,7 @@ c.bin = null;
 carveStraits(data, terrain);
 return true;
 },
+...paraJugar(
 () => {
 if (!c.st) {
 c.st = shadeBegin(w, h, c.terrain);
@@ -40999,6 +41341,7 @@ c.shade = c.st.shade;
 c.st = null;
 return true;
 },
+),
 () => {
 if (!c.lineas) {
 c.lineas = [...(RIVERS[id] || []), ...mouthLines(data)];
@@ -41014,13 +41357,12 @@ return true;
 },
 sigue('rios', () => riversToWaterSteps(w, h, c.terrain, c.river, c.shade, tope)),
 () => {
-if (!c.map) {
 c.map = new GameMap(w, h, c.terrain, c.shade, c.river, false);
-c.queue = new Int32Array(size);
-return false;
-}
+},
+...paraJugar(
+() => {
 if (!c.lab) {
-c.lab = labelBegin(c.map, true, c.queue);
+c.lab = labelBegin(c.map, true);
 return false;
 }
 if (!labelSome(c.lab, tope)) return false;
@@ -41031,17 +41373,17 @@ return true;
 },
 () => {
 if (!c.lab) {
-c.lab = labelBegin(c.map, false, c.queue);
+c.lab = labelBegin(c.map, false);
 return false;
 }
 if (!labelSome(c.lab, tope)) return false;
 c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
 c.map.waterBodySizes = c.lab.sizes;
 c.lab = null;
-c.queue = null;
 return true;
 },
 sigue('costa', () => c.map._coastSteps(tope * 2)),
+),
 () => {
 c.map.lat = data.lat || null;
 c.map.relief = null;
@@ -41055,15 +41397,17 @@ if (data.lon && data.lat) {
 const mid = (((data.lat[0] + data.lat[1]) / 2) * Math.PI) / 180;
 map.tileKm = ((data.lon[1] - data.lon[0]) * 111 * Math.max(0.3, Math.cos(mid))) / w;
 }
+if (soloDibujo) return;
 map.rowWeight = data.lat ? rowWeights(data.lat, h) : null;
 c.countries = data.countries.map(([name, tile, area, iso]) => ({ name, tile: map.isLand(tile) ? tile : nearestLand(map, tile), area, iso: iso || '' }));
 },
 ];
+const hecho = () => ({ map: c.map, countries: c.countries });
 const fin = () => {
 lastReal = { id, map: c.map, countries: c.countries };
 return { map: c.map, countries: c.countries.map((x) => ({ ...x })) };
 };
-return { pasos, fin };
+return { pasos, fin, hecho };
 }
 function nearestLand(map, tile) {
 const nb = new Int32Array(4);
@@ -41208,65 +41552,50 @@ return { w, h, step, data: out };
 }
 function shadeBegin(w, h, terrain) {
 const size = w * h;
-return {
-w,
-size,
-terrain,
-dist: new Uint8Array(size),
-queue: new Int32Array(size),
-nb: new Int32Array(4),
-tmp: { width: w, size, neighbors: GameMap.prototype.neighbors },
-t: 0,
-head: 0,
-tail: 0,
-shade: null,
-rough: null,
-};
+return { w, size, terrain, dist: new Uint8Array(size), t: 0, shade: null, rough: null };
 }
 function shadeSeed(st, tope = 0x7fffffff) {
-const { size, terrain, dist, queue, nb, tmp } = st;
-let tail = st.tail;
+const { w, size, terrain, dist } = st;
 const end = Math.min(size, st.t + tope);
-dist.fill(255, st.t, end);
+let x = st.t % w;
 for (let t = st.t; t < end; t++) {
-const c = tmp.neighbors(t, nb);
-for (let k = 0; k < c; k++) {
-if (terrain[nb[k]] !== terrain[t] && (terrain[t] === WATER || terrain[t] === MOUNTAIN)) {
-dist[t] = 1;
-queue[tail++] = t;
-break;
+const k = terrain[t];
+let d = 255;
+if (k === WATER || k === MOUNTAIN) {
+if (x > 0) d = terrain[t - 1] === k ? dist[t - 1] + 1 : 1;
+if (t >= w) {
+const a = terrain[t - w] === k ? dist[t - w] + 1 : 1;
+if (a < d) d = a;
 }
 }
+dist[t] = d < 255 ? d : 255;
+if (++x === w) x = 0;
 }
-st.tail = tail;
 st.t = end;
 return end >= size;
 }
 function shadeSpread(st, tope = 0x7fffffff) {
-const { terrain, dist, queue, nb, tmp } = st;
-let head = st.head;
-let tail = st.tail;
-let left = tope;
-while (head < tail) {
-if (left-- <= 0) {
-st.head = head;
-st.tail = tail;
-return false;
+const { w, size, terrain, dist } = st;
+const end = Math.max(0, st.t - tope);
+let x = (st.t - 1) % w;
+for (let t = st.t - 1; t >= end; t--) {
+const k = terrain[t];
+if (k === WATER || k === MOUNTAIN) {
+let d = dist[t];
+if (x < w - 1) {
+const a = terrain[t + 1] === k ? dist[t + 1] + 1 : 1;
+if (a < d) d = a;
 }
-const t = queue[head++];
-const c = tmp.neighbors(t, nb);
-for (let k = 0; k < c; k++) {
-const n = nb[k];
-if (terrain[n] === terrain[t] && dist[n] === 255 && dist[t] < 254) {
-dist[n] = dist[t] + 1;
-queue[tail++] = n;
+if (t + w < size) {
+const a = terrain[t + w] === k ? dist[t + w] + 1 : 1;
+if (a < d) d = a;
 }
+dist[t] = d;
 }
+if (--x < 0) x = w - 1;
 }
-st.head = head;
-st.tail = tail;
-st.t = 0;
-return true;
+st.t = end;
+return end === 0;
 }
 function shadeFill(st, id, tope = 0x7fffffff) {
 const { w, size, terrain, dist } = st;
@@ -41288,19 +41617,14 @@ st.t = end;
 return end >= size;
 }
 
-return { GameMap, generateMap, riversToWater, riversToWaterSteps, markRivers, loadRealMap, prepareRealMap, decodeRelief };
+return { GameMap, generateMap, riversToWater, riversToWaterSteps, markRivers, loadRealMap, realMapCached, adoptRealMap, realMapSteps, prepareRealMap, decodeRelief };
 });
 __define('mapas-carga', function () {
+const { FalloMapa, SILENCIO_MS, bajar } = __require('descarga');
+const { frase } = __require('idioma');
 const { REAL_MAP_DATA } = __require('mapas-reales');
 const { RIVERS } = __require('rios');
 const loading = new Map();
-const SILENCIO_MS = 12000;
-class FalloMapa extends Error {
-constructor(motivo, id, causa = '') {
-super(`mapa ${id}: ${causa || motivo}`);
-this.motivo = motivo;
-}
-}
 function motivoFallo(err) {
 return err instanceof FalloMapa ? err.motivo : '';
 }
@@ -41308,44 +41632,11 @@ function mapReady(id = 'mundo') {
 const files = typeof window !== 'undefined' ? window.__TRINCHERA_MAPAS : null;
 return !files || !files[id] || !!REAL_MAP_DATA[id]?.rle;
 }
-async function bajar(id, silencio) {
-const corte = new AbortController();
-let reloj;
-let callada = false;
-const oido = () => {
-clearTimeout(reloj);
-reloj = setTimeout(() => {
-callada = true;
-corte.abort();
-}, silencio);
-};
-oido();
-try {
-const res = await fetch(window.__TRINCHERA_MAPAS[id], { signal: corte.signal });
-if (!res.ok) throw new FalloMapa(res.status === 404 || res.status === 410 ? 'version' : 'red', id, `HTTP ${res.status}`);
-if (!res.body?.getReader) return await res.json();
-const lector = res.body.getReader();
-const texto = new TextDecoder();
-let json = '';
-for (;;) {
-oido();
-const { done, value } = await lector.read();
-if (done) break;
-json += texto.decode(value, { stream: true });
-}
-return JSON.parse(json + texto.decode());
-} catch (err) {
-if (callada) throw new FalloMapa('lento', id, `${silencio} ms sin respuesta`);
-throw err instanceof FalloMapa ? err : new FalloMapa('red', id, String(err?.message || err));
-} finally {
-clearTimeout(reloj);
-}
-}
 function loadMapData(id = 'mundo', { silencio = SILENCIO_MS } = {}) {
 if (mapReady(id)) return Promise.resolve();
 let p = loading.get(id);
 if (!p) {
-p = bajar(id, silencio)
+p = bajar(id, window.__TRINCHERA_MAPAS[id], silencio)
 .then(({ rivers, ...heavy }) => {
 Object.assign(REAL_MAP_DATA[id], heavy);
 if (rivers) RIVERS[id] = rivers;
@@ -41359,9 +41650,9 @@ function avisoFallo(err) {
 const motivo = motivoFallo(err);
 if (!motivo) return null;
 const texto = {
-lento: 'El mapa no llega: tu conexión no responde.',
-red: 'No se ha podido descargar el mapa. Comprueba tu conexión a internet.',
-version: 'Hay una versión nueva de Trinchera. Recarga la página para jugar.',
+lento: frase('mapa.fallo.lento'),
+red: frase('mapa.fallo.red'),
+version: frase('mapa.fallo.version'),
 }[motivo];
 return { texto, recargar: motivo === 'version' };
 }
@@ -41372,7 +41663,7 @@ return await loadMapData(id, { silencio });
 } catch (err) {
 const motivo = motivoFallo(err);
 if (motivo === 'version' || intento >= (motivo === 'lento' ? 2 : 3)) throw err;
-avisar('La conexión falla: volviendo a pedir el mapa…');
+avisar(frase('mapa.insistiendo'));
 await new Promise((ok) => setTimeout(ok, pausa * intento));
 }
 }
@@ -48159,6 +48450,235 @@ if (this.tick === game.ticks) this.over = true;
 }
 
 return { REPORT_TOP, REPORT_TOP_NARROW, REPORT_TOP_TALL, REPORT_THREATS, THREAT_HIGH, THREAT_MID, PREY_RATIO, borderContacts, reportRanking, reportThreats, reportSituation, reportGoal, buildReport, deltaText, incomeText, BreakHold };
+});
+__define('partida-guardada', function () {
+const { Attack } = __require('attack');
+const { BotBrain, ColonyBrain } = __require('bot');
+const { cajon } = __require('cajon');
+const { CONFIG, MAP_IDS } = __require('config');
+const { Game } = __require('game');
+const { MinHeap } = __require('heap');
+const { Player } = __require('player');
+const { decodeSnap, encodeSnap } = __require('repeticion-guardada');
+const { Grabador, placement } = __require('resumen');
+const { Rng } = __require('rng');
+const VERSION_FOTO = 1;
+const CADUCA_MS = 3 * 24 * 3600e3;
+const TURNOS = 10;
+const NO_SE_GUARDA = new Set([
+'map', 'soil',
+'_stampArr', '_stamp', '_parent', '_queue', '_gcost', '_pathHeap', '_cg', '_heldTmp', '_annexFail', '_annexBig', '_annexRound', '_annexBudget',
+'trackDirty', 'dirty', 'dirtyOverflow', 'onEvent', 'trace', '_traceSeq',
+]);
+const POR_CASILLA = ['owner', 'scorched', 'garrison'];
+const CLASES = {
+Player: [Player, () => new Player(0, '', [0, 0, 0], false)],
+Attack: [Attack, () => new Attack(null, 0, 0)],
+MinHeap: [MinHeap, () => new MinHeap(1)],
+BotBrain: [BotBrain, (juego) => new BotBrain(juego, new Player(0, '', [0, 0, 0], false))],
+ColonyBrain: [ColonyBrain, (juego) => new ColonyBrain(juego, new Player(0, '', [0, 0, 0], false))],
+};
+const NOMBRE = new Map(Object.entries(CLASES).map(([n, [C]]) => [C.prototype, n]));
+const esEntero = (v) => typeof v === 'number' && (v | 0) === v && !Object.is(v, -0);
+const elDoble = (tabla) => {
+const mayor = new tabla.constructor(tabla.length * 2);
+mayor.set(tabla);
+return mayor;
+};
+function porTramos(tabla) {
+const n = tabla.length;
+const porPalabra = 4 / tabla.BYTES_PER_ELEMENT;
+const palabras = new Uint32Array(tabla.buffer, tabla.byteOffset, Math.floor(n / porPalabra));
+const repetida = porPalabra === 2 ? 0x10001 : 0x1010101;
+let out = new Uint32Array(4096);
+let k = 0;
+let i = 0;
+while (i < n) {
+const v = tabla[i];
+let j = i + 1;
+while (j < n && j % porPalabra !== 0 && tabla[j] === v) j++;
+if (j < n && j % porPalabra === 0) {
+const w = Math.imul(v, repetida) >>> 0;
+let p = j / porPalabra;
+while (p < palabras.length && palabras[p] === w) p++;
+j = p * porPalabra;
+while (j < n && tabla[j] === v) j++;
+}
+if (k + 2 > out.length) out = elDoble(out);
+out[k++] = v;
+out[k++] = j - i;
+i = j;
+}
+return out.slice(0, k);
+}
+function deTramos(tramos, tabla) {
+let p = 0;
+for (let k = 0; k + 1 < tramos.length; k += 2) {
+tabla.fill(tramos[k], p, p + tramos[k + 1]);
+p += tramos[k + 1];
+}
+if (p !== tabla.length) throw new Error('foto-incompleta');
+}
+function fotografia(game) {
+if (game.midTick) throw new Error('turno-a-medias');
+const vistos = new Map([[game, { $: 'Game' }]]);
+let enteros = new Int32Array(1 << 15);
+let usados = 0;
+const alaTabla = (conjunto) => {
+while (usados + conjunto.size > enteros.length) enteros = elDoble(enteros);
+let k = usados;
+for (const x of conjunto) {
+if (!esEntero(x)) return false;
+enteros[k++] = x;
+}
+usados = k;
+return true;
+};
+const copia = (v, donde) => {
+if (typeof v === 'function') throw new Error(`sin-guardar:${donde}`);
+if (v === null || typeof v !== 'object') return v;
+const ya = vistos.get(v);
+if (ya) return ya;
+let out;
+if (Array.isArray(v)) {
+vistos.set(v, (out = new Array(v.length)));
+for (let i = 0; i < v.length; i++) out[i] = copia(v[i], donde);
+} else if (ArrayBuffer.isView(v)) vistos.set(v, (out = v.slice()));
+else if (v instanceof Set) {
+const desde = usados;
+vistos.set(v, (out = alaTabla(v) ? { $: 'Enteros', d: desde, h: usados } : { $: 'Set', v: [] }));
+if (out.v) for (const x of v) out.v.push(copia(x, donde));
+} else if (v instanceof Map) {
+vistos.set(v, (out = new Map()));
+for (const [k, x] of v) out.set(copia(k, donde), copia(x, donde));
+} else if (v instanceof MinHeap) vistos.set(v, (out = { $: 'MinHeap', k: v.keys.slice(0, v.size), v: v.vals.slice(0, v.size) }));
+else {
+const proto = Object.getPrototypeOf(v);
+const clase = NOMBRE.get(proto);
+if (!clase && proto !== Object.prototype && proto !== null) throw new Error(`sin-guardar:${donde}:${v.constructor?.name}`);
+const campos = {};
+vistos.set(v, (out = clase ? { $: clase, c: campos } : campos));
+for (const k of Object.keys(v)) campos[k] = copia(v[k], `${donde}.${k}`);
+}
+return out;
+};
+const casillas = {};
+for (const k of POR_CASILLA) casillas[k] = porTramos(game[k]);
+const juego = {};
+for (const k of Object.keys(game)) {
+if (NO_SE_GUARDA.has(k)) continue;
+juego[k] = k === 'rng' || POR_CASILLA.includes(k) ? null : copia(game[k], k);
+}
+return { v: VERSION_FOTO, w: game.map.width, h: game.map.height, rng: game.rng.peek(), casillas, enteros: enteros.slice(0, usados), juego };
+}
+function revive(foto, map) {
+if (!foto || foto.v !== VERSION_FOTO || !foto.juego || !foto.casillas || !foto.enteros || foto.w !== map.width || foto.h !== map.height) throw new Error('foto-de-otro-mapa');
+const game = new Game({ map, seed: foto.juego.seed, rules: foto.juego.rules });
+const vistos = new Map();
+const vuelve = (v) => {
+if (v === null || typeof v !== 'object') return v;
+const ya = vistos.get(v);
+if (ya) return ya;
+let out;
+if (Array.isArray(v)) {
+vistos.set(v, (out = []));
+for (let i = 0; i < v.length; i++) out.push(vuelve(v[i]));
+} else if (ArrayBuffer.isView(v)) vistos.set(v, (out = v));
+else if (v instanceof Map) {
+vistos.set(v, (out = new Map()));
+for (const [k, x] of v) out.set(vuelve(k), vuelve(x));
+} else if (v.$ === 'Game') out = game;
+else if (v.$ === 'Enteros') vistos.set(v, (out = new Set(foto.enteros.subarray(v.d, v.h))));
+else if (v.$ === 'Set') {
+vistos.set(v, (out = new Set()));
+for (const x of v.v) out.add(vuelve(x));
+} else if (v.$ === 'MinHeap') {
+vistos.set(v, (out = new MinHeap(Math.max(64, v.v.length))));
+out.keys.set(v.k);
+out.vals.set(v.v);
+out.size = v.v.length;
+} else {
+const clase = CLASES[v.$];
+vistos.set(v, (out = clase ? clase[1](game) : {}));
+const campos = clase ? v.c : v;
+for (const k of Object.keys(campos)) out[k] = vuelve(campos[k]);
+}
+return out;
+};
+const campos = {};
+for (const k of Object.keys(foto.juego)) if (k !== 'rng' && !POR_CASILLA.includes(k)) campos[k] = vuelve(foto.juego[k]);
+for (const k of POR_CASILLA) deTramos(foto.casillas[k], game[k]);
+Object.assign(game, campos);
+game.rng = new Rng(foto.rng);
+return game;
+}
+const comprimidas = new WeakMap();
+const comprimida = (data) => {
+let c = comprimidas.get(data);
+if (!c) comprimidas.set(data, (c = encodeSnap(data)));
+return c;
+};
+function guardaGrabacion(rec) {
+if (!rec) return null;
+return {
+samples: rec.samples.slice(),
+names: [...rec.names],
+moments: rec.moments.slice(),
+keys: [...rec._keys],
+snaps: rec.snaps.map((s) => ({ t: s.t, c: comprimida(s.data) })),
+snapEvery: rec.snapEvery,
+nextSample: rec.nextSample,
+nextSnap: rec.nextSnap,
+};
+}
+function reviveGrabacion(g, game) {
+const rec = new Grabador(game, game.human);
+try {
+const size = rec.sw * rec.sh;
+const snaps = g.snaps.map((s) => ({ t: s.t, data: decodeSnap(s.c, size) }));
+if (snaps.some((s) => !s.data)) throw new Error('grabacion-rota');
+snaps.forEach((s, i) => comprimidas.set(s.data, g.snaps[i].c));
+Object.assign(rec, { samples: g.samples, names: new Map(g.names), moments: g.moments, _keys: new Set(g.keys), snaps, snapEvery: g.snapEvery, nextSample: g.nextSample, nextSnap: g.nextSnap });
+return rec;
+} catch {
+return new Grabador(game, game.human);
+}
+}
+function hazGuardada(game, { mapa, semilla, extra = {}, rec = null }, { reglas, ahora = Date.now() }) {
+while (game.midTick) game.tickPart(Infinity);
+return {
+ficha: { id: 'ficha', reglas, en: ahora, mapa, semilla: semilla >>> 0, segundos: Math.max(0, Math.round((game.ticks - CONFIG.spawnTicks) / TURNOS)), puesto: placement(game, game.human), extra },
+foto: { id: 'foto', en: ahora, ...fotografia(game), rec: guardaGrabacion(rec) },
+};
+}
+function abreFicha(f, { reglas, ahora = Date.now() }) {
+if (!f || typeof f !== 'object' || f.reglas !== reglas || !MAP_IDS.includes(f.mapa) || !f.extra) return null;
+if (!Number.isFinite(f.en) || f.en > ahora + 60e3 || ahora - f.en > CADUCA_MS) return null;
+return f;
+}
+const caja = cajon('trinchera-partida', 'partida', { sigueAbierto: true });
+let turno = Promise.resolve();
+const enOrden = (fn) => (turno = turno.then(fn, fn));
+const guardaPartida = ({ ficha, foto }) =>
+enOrden(() =>
+caja('readwrite', (a, da) => {
+a.put(ficha);
+a.put(foto);
+da(true);
+}),
+).then(Boolean);
+const lee = (id) => enOrden(() => caja('readonly', (a, da) => (a.get(id).onsuccess = (e) => da(e.target.result || null))));
+const leeFicha = () => lee('ficha');
+const leeFoto = (ficha) => lee('foto').then((foto) => (foto && foto.en === ficha.en ? foto : null));
+const olvidaPartida = () =>
+enOrden(() =>
+caja('readwrite', (a, da) => {
+a.clear();
+da(true);
+}),
+).then(Boolean);
+
+return { VERSION_FOTO, CADUCA_MS, NO_SE_GUARDA, fotografia, revive, guardaGrabacion, reviveGrabacion, hazGuardada, abreFicha, guardaPartida, leeFicha, leeFoto, olvidaPartida };
 });
 __define('partidas', function () {
 const { almacen } = __require('almacen');
@@ -58920,6 +59440,7 @@ ctx.restore();
 return { Renderer };
 });
 __define('repeticion-guardada', function () {
+const { cajon } = __require('cajon');
 const { WATER } = __require('resumen');
 const REPLAY_VERSION = 1;
 const REPLAY_KEEP = 5;
@@ -59055,52 +59576,7 @@ return n;
 function replaysToDrop(ids, keep = REPLAY_KEEP) {
 return [...new Set(ids.filter((x) => Number.isFinite(x)))].sort((a, b) => b - a).slice(Math.max(0, keep));
 }
-function openDb() {
-return new Promise((resolve) => {
-try {
-const idb = globalThis.indexedDB;
-if (!idb) return resolve(null);
-const req = idb.open(DB, 1);
-req.onupgradeneeded = () => {
-if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' });
-};
-req.onsuccess = () => resolve(req.result);
-req.onerror = () => resolve(null);
-req.onblocked = () => resolve(null);
-} catch {
-resolve(null);
-}
-});
-}
-function run(mode, fn) {
-return openDb().then(
-(db) =>
-new Promise((resolve) => {
-if (!db) return resolve(null);
-let out = null;
-try {
-const tx = db.transaction(STORE, mode);
-const done = (v) => {
-try {
-db.close();
-} catch {
-}
-resolve(v);
-};
-tx.oncomplete = () => done(out);
-tx.onerror = () => done(null);
-tx.onabort = () => done(null);
-fn(tx.objectStore(STORE), (v) => (out = v));
-} catch {
-try {
-db.close();
-} catch {
-}
-resolve(null);
-}
-}),
-);
-}
+const run = cajon(DB, STORE);
 function replayIds() {
 return run('readonly', (store, set) => {
 const req = store.getAllKeys();
@@ -60968,6 +61444,106 @@ line: [have >= info.full ? `${have}/${info.full} casillas` : `${have}/${info.ful
 }
 
 return { freeLabel, describeSpawn };
+});
+__define('seguir', function () {
+const { almacen: almacenLocal } = __require('almacen');
+const { abreFicha, guardaPartida, hazGuardada, leeFicha, olvidaPartida } = __require('partida-guardada');
+const CADA_MS = 30e3;
+const ESPERA_MS = 15e3;
+const DESCANSO = 600;
+const CERROJO = 'trinchera-partida';
+const KEY_ACABADA = 'trinchera.acabada';
+class Guardian {
+constructor({ reglas, alFallar = () => {}, quieto = () => true, cada = CADA_MS, descanso = DESCANSO, reloj = () => performance.now(), haz = hazGuardada, guarda = guardaPartida, olvida = olvidaPartida, lee = leeFicha, almacen = almacenLocal(), cerrojos = typeof navigator !== 'undefined' ? navigator.locks : null }) {
+Object.assign(this, { reglas, alFallar, quieto, cada, descanso, _ahora: reloj, _haz: haz, _guarda: guarda, _olvida: olvida, _lee: lee, _almacen: almacen, _cerrojos: cerrojos });
+this.game = null;
+this._suelta = null;
+}
+async empieza(game, id, datos) {
+this._para();
+this.game = game;
+this.id = id;
+this._datos = datos;
+this._ticks = -1;
+this._mia = !this._cerrojos;
+this._toca = this._ahora() + this.cada;
+this._reloj = setInterval(() => this.mira(), Math.min(1000, this.cada));
+if (this._cerrojos) await this._coge(game);
+}
+_coge(game) {
+return new Promise((ya) => {
+this._cerrojos
+.request(CERROJO, { ifAvailable: true }, (cerrojo) => {
+if (this.game === game) this._mia = !!cerrojo;
+ya();
+return cerrojo && this.game === game ? new Promise((suelta) => (this._suelta = suelta)) : undefined;
+})
+.catch(() => {
+if (this.game === game) this._mia = true;
+ya();
+});
+});
+}
+async enOtraPestana() {
+try {
+const { held } = await this._cerrojos.query();
+return held.some((c) => c.name === CERROJO);
+} catch {
+return false;
+}
+}
+async encuentra() {
+while (await this.enOtraPestana()) await this._cerrojos.request(CERROJO, () => {});
+const ficha = abreFicha(await this._lee(), { reglas: this.reglas });
+return ficha && !this.acabada(ficha.extra.id) ? ficha : null;
+}
+mira() {
+const tarde = this._ahora() - this._toca;
+if (tarde >= 0 && (tarde >= ESPERA_MS || this.quieto())) this.guarda();
+}
+guarda() {
+if (!this.game || !this._mia || this.game.ticks === this._ticks) return false;
+if (this.game.phase === 'ended' || !this.game.human?.alive) return false;
+const t0 = this._ahora();
+try {
+const g = this._haz(this.game, this._datos(), { reglas: this.reglas });
+this._ticks = this.game.ticks;
+this._guarda(g);
+const t = this._ahora();
+this._toca = t + Math.max(this.cada, (t - t0) * this.descanso);
+return true;
+} catch (err) {
+this._mia = false;
+this.alFallar(err);
+return false;
+}
+}
+acaba() {
+if (!this.game) return;
+const mia = this._mia;
+try {
+this._almacen?.setItem(KEY_ACABADA, this.id);
+} catch {
+}
+this._para();
+if (mia) this._olvida();
+}
+acabada(id) {
+try {
+return this._almacen?.getItem(KEY_ACABADA) === id;
+} catch {
+return false;
+}
+}
+_para() {
+clearInterval(this._reloj);
+this.game = null;
+this._suelta?.();
+this._suelta = null;
+}
+}
+
+return { CADA_MS, Guardian };
 });
 __define('skins', function () {
 const RARITIES = {
@@ -63171,7 +63747,7 @@ return { Mesa, softClipCurve, Sound, SFX };
 });
 __define('suelo', function () {
 const { RES, TERRAIN } = __require('config');
-const { hash2, valueNoise } = __require('noise');
+const { hash2 } = __require('noise');
 const { WATER } = TERRAIN;
 const SOIL = { WATER: 0, GRASS: 1, DRY: 2, DESERT: 3, SAND: 4, ROCK: 5, SNOW: 6 };
 const KIND_OF = [0, 1, 1, 2, 2, 3, 4];
@@ -63210,17 +63786,66 @@ const coldBand = (lat) => smooth(56, 76, lat);
 const chillAt = (cold, e) => cold * smooth(150, 1000, e);
 const DRY_M = 650;
 const COLD_M = 1100;
-function scanSoil(map, sink = null) {
-const cls = new Uint8Array(map.size);
-scanSoilRows(map, cls, sink, 0, map.height);
-return cls;
+class RuidoPorFilas {
+constructor(W, cell, seed) {
+this.cell = cell;
+this.seed = seed;
+this.x0 = new Int32Array(W);
+this.sx = new Float64Array(W);
+for (let x = 0; x < W; x++) {
+const fx = x / cell;
+const x0 = Math.floor(fx);
+const tx = fx - x0;
+this.x0[x] = x0;
+this.sx[x] = tx * tx * (3 - 2 * tx);
 }
-function scanSoilRows(map, cls, sink, yA, yB) {
+const n = this.x0[W - 1] + 2;
+this.y0 = -9;
+this.sy = 0;
+this.arriba = new Float64Array(n);
+this.abajo = new Float64Array(n);
+}
+fila(y) {
+const fy = y / this.cell;
+const y0 = Math.floor(fy);
+const ty = fy - y0;
+this.sy = ty * ty * (3 - 2 * ty);
+if (y0 === this.y0) return;
+const { arriba, abajo, seed } = this;
+if (y0 === this.y0 + 1) {
+this.arriba = abajo;
+this.abajo = arriba;
+} else for (let k = 0; k < arriba.length; k++) arriba[k] = hash2(k, y0, seed);
+const nueva = this.abajo;
+for (let k = 0; k < nueva.length; k++) nueva[k] = hash2(k, y0 + 1, seed);
+this.y0 = y0;
+}
+en(x) {
+const k = this.x0[x];
+const sx = this.sx[x];
+const { sy } = this;
+const a = this.arriba[k];
+const b = this.arriba[k + 1];
+const c = this.abajo[k];
+const d = this.abajo[k + 1];
+return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+}
+function soilScanner(map, sink = null) {
 const { width: W, terrain } = map;
 const seed = terrainSeed(map);
 const latOf = latitudes(map);
 const rel = map.relief;
+const cresta1 = new RuidoPorFilas(W, 2.4 * RES, seed + 21);
+const cresta2 = new RuidoPorFilas(W, 1 * RES, seed + 22);
+const humedad1 = new RuidoPorFilas(W, 30 * RES, seed);
+const humedad2 = new RuidoPorFilas(W, 6 * RES, seed + 3);
+const manchas = new RuidoPorFilas(W, 1.5 * RES, seed + 5);
+const cuencas = new RuidoPorFilas(W, 4 * RES, seed + 7);
+const ruidos = [cresta1, cresta2, humedad1, humedad2, manchas, cuencas];
+return (cls, yA, yB) => {
 for (let y = yA; y < yB; y++) {
+for (const r of ruidos) r.fila(y);
 const lat = latOf ? Math.abs(latOf[y]) : -1;
 const sub = lat >= 0 ? dryBand(lat) : 0;
 const cold = lat >= 0 ? coldBand(lat) : 0;
@@ -63249,25 +63874,30 @@ span = Math.max(a, b, c, dd) - Math.min(a, b, c, dd);
 const rough = Math.max(smooth(500, 2800, e) * 0.6, smooth(80, 650, span));
 let ridge = 0;
 if (rough > 0) {
-const r1 = 1 - Math.abs(valueNoise(x, y, 2.4 * RES, seed + 21) * 2 - 1);
-const r2 = 1 - Math.abs(valueNoise(x, y, 1 * RES, seed + 22) * 2 - 1);
+const r1 = 1 - Math.abs(cresta1.en(x) * 2 - 1);
+const r2 = 1 - Math.abs(cresta2.en(x) * 2 - 1);
 ridge = (r1 * 0.65 + r2 * 0.35) * rough;
 }
-const moist = valueNoise(x, y, 30 * RES, seed) * 0.72 + valueNoise(x, y, 6 * RES, seed + 3) * 0.28;
+const moist = humedad1.en(x) * 0.72 + humedad2.en(x) * 0.28;
 const dry = lat >= 0 ? clamp(sub * (1.3 - moist * 0.8), 0, 1) : smooth(0.34, 0.16, moist);
 const speck = hash2(x, y, seed + 17);
-const patch = valueNoise(x, y, 1.5 * RES, seed + 5);
+const patch = manchas.en(x);
 const chill = chillAt(cold, e);
 const v = e + ridge * 300 + dry * DRY_M + chill * COLD_M + (patch - 0.5) * 110 + (speck - 0.5) * 70;
-const sandy = dry > 0.4 && e + (valueNoise(x, y, 4 * RES, seed + 7) - 0.5) * 260 + (speck - 0.5) * 90 < 330;
+const sandy = dry > 0.4 && e + (cuencas.en(x) - 0.5) * 260 + (speck - 0.5) * 90 < 330;
 const c = soilClass(v, sandy);
 cls[i] = c;
 if (sink) sink(i, c, e, v, dry, cold, chill, speck);
 }
 }
+};
 }
 function soilOf(map) {
-if (!map.soil) map.soil = scanSoil(map);
+if (!map.soil) {
+const cls = new Uint8Array(map.size);
+soilScanner(map)(cls, 0, map.height);
+map.soil = cls;
+}
 return map.soil;
 }
 function soilKinds(map) {
@@ -63280,7 +63910,192 @@ map.soilKind = k;
 return map.soilKind;
 }
 
-return { SOIL, terrainSeed, SOIL_FROM, soilClass, dryBand, coldBand, chillAt, DRY_M, COLD_M, scanSoil, scanSoilRows, soilOf, soilKinds };
+return { SOIL, terrainSeed, SOIL_FROM, soilClass, dryBand, coldBand, chillAt, DRY_M, COLD_M, soilScanner, soilOf, soilKinds };
+});
+__define('taller', function () {
+const { MAP_SIZES, REAL_MAPS } = __require('config');
+const { GameMap, adoptRealMap, realMapCached } = __require('map');
+const { REAL_MAP_DATA } = __require('mapas-reales');
+const { RIVERS } = __require('rios');
+const { adoptPixels, terrainReady } = __require('terreno');
+const SILENCIO_MS = 8000;
+let actual = null;
+let impedido = false;
+let alFallar = () => {};
+function setTallerFallo(fn) {
+alFallar = fn;
+}
+function creaObrero() {
+if (impedido || typeof Worker === 'undefined' || typeof document === 'undefined') return null;
+if (window.__TRINCHERA_TALLER) return new Worker(window.__TRINCHERA_TALLER);
+const codigo = document.getElementById('codigo-taller');
+if (!codigo) return new Worker('./src/taller-fondo.js', { type: 'module' });
+const url = URL.createObjectURL(new Blob([codigo.textContent], { type: 'text/javascript' }));
+setTimeout(() => URL.revokeObjectURL(url), 20000);
+return new Worker(url);
+}
+const marca = (que) => {
+try {
+performance.mark(`taller:${que}`);
+} catch {
+}
+};
+const cabenDos = () => typeof navigator !== 'undefined' && navigator.hardwareConcurrency >= 4;
+const si = Promise.resolve(true);
+const yaHecho = (hecho) => ({ mapa: Promise.resolve(hecho), suelo: si, listo: si, alAvanzar: (fn) => fn(1) });
+function olvidaEncargos() {
+actual?.suelta();
+}
+function recogeAdelanto() {
+const a = typeof window !== 'undefined' ? window.__TRINCHERA_ADELANTO : null;
+if (a) window.__TRINCHERA_ADELANTO = null;
+return a || null;
+}
+function pedidos(mapSize, seed, tengo, dos) {
+if (tengo) {
+const { width, height, terrain, shade, river, lat, tileKm, relief, depth } = tengo.map;
+return [{ campos: { width, height, terrain, shade, river, lat, tileKm, relief, depth } }];
+}
+if (!REAL_MAPS[mapSize]) {
+const { w, h } = MAP_SIZES[mapSize] || MAP_SIZES.mediano;
+return [{ al_azar: { w, h, seed } }];
+}
+const pedido = { real: mapSize, datos: REAL_MAP_DATA[mapSize], rios: RIVERS[mapSize] || [] };
+return dos ? [{ ...pedido, parte: 'mapa' }, { ...pedido, parte: 'dibujo' }] : [pedido];
+}
+function encargoEnMarcha(mapSize) {
+if (typeof window !== 'undefined' && window.__TRINCHERA_ADELANTO?.mapa === mapSize) return encargaMapa(mapSize);
+return actual && actual.clave === mapSize ? actual : null;
+}
+function encargaMapa(mapSize, seed = 0, { crea = creaObrero, dos = cabenDos(), silencio = SILENCIO_MS } = {}) {
+const real = !!REAL_MAPS[mapSize];
+const clave = real ? mapSize : `${mapSize}:${seed >>> 0}`;
+const adelanto = recogeAdelanto();
+const sueltaAdelanto = () => adelanto?.obreros.forEach((w) => w.terminate());
+const tengo = real ? realMapCached(mapSize) : null;
+if (tengo && terrainReady(tengo.map)) {
+sueltaAdelanto();
+return yaHecho(tengo);
+}
+if (actual && actual.clave === clave) return actual;
+actual?.suelta();
+let obreros = [];
+let hecho = tengo;
+let suelo = null;
+let dibujo = null;
+let reloj = 0;
+const avances = [];
+let avance = 0;
+const oyentes = [];
+const di = (f) => {
+avance = Math.max(avance, f);
+for (const fn of oyentes) fn(avance);
+};
+let daMapa;
+let daSuelo;
+let daListo;
+const encargo = {
+clave,
+mapa: new Promise((ok) => (daMapa = ok)),
+suelo: new Promise((ok) => (daSuelo = ok)),
+listo: new Promise((ok) => (daListo = ok)),
+alAvanzar: (fn) => {
+oyentes.push(fn);
+fn(avance);
+},
+suelta: () => acaba(false),
+};
+const acaba = (bien) => {
+clearTimeout(reloj);
+for (const w of obreros) {
+w.onmessage = w.onerror = null;
+w.terminate();
+}
+obreros = [];
+if (actual === encargo) actual = null;
+if (bien) di(1);
+daMapa(hecho);
+daSuelo(bien);
+daListo(bien);
+};
+actual = encargo;
+const fallo = (motivo, red = false) => {
+acaba(false);
+if (!red) alFallar(motivo);
+};
+const noDeja = () => {
+impedido = true;
+acaba(false);
+};
+const vigila = () => {
+clearTimeout(reloj);
+reloj = setTimeout(() => (reloj = setTimeout(() => fallo('no-contesta'), Math.min(1000, silencio))), silencio);
+};
+const junta = () => {
+if (!hecho) return;
+const { map } = hecho;
+if (suelo) {
+map.soil ??= suelo.soil;
+map.soilKind ??= suelo.soilKind;
+suelo = null;
+daSuelo(true);
+}
+if (dibujo) {
+adoptPixels(map, dibujo);
+acaba(true);
+}
+};
+const recibe = (n, m) => {
+vigila();
+if (m.tipo === 'fallo') return fallo(m.motivo, m.red);
+if (m.tipo === 'late') avances[n] = m.f;
+else if (m.tipo === 'mapa') {
+if (obreros.length > 1) avances[n] = 1;
+if (!hecho) {
+hecho = { map: GameMap.from(m.campos), countries: m.countries };
+if (real) hecho = adoptRealMap(mapSize, hecho.map, hecho.countries);
+daMapa(hecho);
+}
+} else if (m.tipo === 'suelo') suelo = m;
+else if (m.tipo === 'dibujo') dibujo = { pixels: m.pixels, scale: m.scale };
+if (m.tipo !== 'late') marca(m.tipo);
+di(avances.reduce((a, f) => a + f, 0) / avances.length);
+junta();
+};
+const escucha = (w, n) => {
+avances[n] = 0;
+w.onmessage = (e) => recibe(n, e.data);
+w.onerror = (e) => {
+e.preventDefault?.();
+noDeja();
+};
+};
+if (tengo) daMapa(tengo);
+vigila();
+if (adelanto && adelanto.mapa === mapSize) {
+obreros = adelanto.obreros;
+obreros.forEach(escucha);
+if (adelanto.mal) noDeja();
+for (const [n, m] of adelanto.cola) if (actual === encargo) recibe(n, m);
+return encargo;
+}
+sueltaAdelanto();
+try {
+pedidos(mapSize, seed, tengo, dos).forEach((pedido, n) => {
+const w = crea();
+if (!w) throw new Error('sin-trabajadores');
+obreros.push(w);
+escucha(w, n);
+w.postMessage(pedido);
+});
+marca('encargo');
+} catch {
+noDeja();
+}
+return encargo;
+}
+
+return { setTallerFallo, olvidaEncargos, encargoEnMarcha, encargaMapa };
 });
 __define('tecnologias', function () {
 function emptyMods() {
@@ -63350,6 +64165,7 @@ const { almacen } = __require('almacen');
 const { TICK_MS } = __require('config');
 const API = 'api/telemetria.php';
 const KEY_DIAS = 'trinchera.dias';
+const KEY_DEJADA = 'trinchera.dejada';
 const MAX_FALLOS = 6;
 const DIA_MS = 86400000;
 function secondsBucket(s) {
@@ -63506,9 +64322,24 @@ this.finish(null);
 const role = ctx.role || 'ia';
 const device = ctx.device || 'pc';
 this.g = { game, mode: MODO_CORTO[mode] || mode, device, sent: new Set(), spawnS: null, play0: null, capitals: !!game?.rules?.capitals, perf: { tag: `${device}.${role}`, frames: [], simMs: 0, simTicks: 0 } };
+if (this._retoma(ctx.retomada)) return;
 this._push('partida', mode);
 if (ctx.loadSeconds != null) this._push('carga_partida', `${device}.${loadBucket(ctx.loadSeconds)}`);
 if (role !== 'ia') this._push('sala', playersBucket(ctx.humans || 1));
+}
+_retoma(retomada) {
+let dejada = null;
+try {
+dejada = this.storage?.getItem(KEY_DEJADA);
+if (dejada) this.storage.removeItem(KEY_DEJADA);
+} catch {
+}
+if (!retomada) return false;
+if (dejada) this.count('retoma', dejada);
+for (const e of ['partida', 'salida', 'expansion60', 'fundacion', 'reserva', 'mejora']) this.g.sent.add(e);
+for (const m of PERF_MINUTES) if (((this.g.game.ticks - retomada.desde) * TICK_MS) / 60000 >= m) this.g.sent.add(`fps_m${m}`).add(`lento_m${m}`).add(`turno_m${m}`);
+if (this.g.game.phase === 'playing') this.g.play0 = retomada.desde;
+return true;
 }
 frame(ms) {
 const P = this.g?.perf;
@@ -63570,7 +64401,15 @@ this.g = null;
 this.flush();
 }
 leave({ persisted = false } = {}) {
-if (!persisted) this.finish(this.g?.play0 != null && this.g.game.phase === 'playing' ? 'abandono' : null);
+const g = this.g;
+if (!persisted && g) {
+const aMedias = g.play0 != null && g.game.phase === 'playing';
+this.finish(aMedias ? 'abandono' : null);
+try {
+if (aMedias) this.storage?.setItem(KEY_DEJADA, `${g.mode}.${endBucket(((g.game.ticks - g.play0) * TICK_MS) / 60000)}`);
+} catch {
+}
+}
 this.flush();
 }
 flush() {
@@ -63594,7 +64433,7 @@ __define('terreno', function () {
 const { RES, TERRAIN } = __require('config');
 const { hash2 } = __require('noise');
 const { landscape } = __require('paisaje');
-const { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, scanSoilRows, soilClass, terrainSeed } = __require('suelo');
+const { COLD_M, DRY_M, SOIL, SOIL_FROM, chillAt, coldBand, dryBand, soilClass, soilScanner, terrainSeed } = __require('suelo');
 const { WATER } = TERRAIN;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -63616,9 +64455,19 @@ if (y % cada === cada - 1) yield;
 const o = y * W;
 let sum = 0;
 for (let x = -r; x <= r; x++) sum += a[o + clamp(x, 0, W - 1)];
-for (let x = 0; x < W; x++) {
+const medio = Math.max(r, W - 1 - r);
+let x = 0;
+for (; x < W && x < r; x++) {
 line[x] = sum / n;
-sum += a[o + Math.min(W - 1, x + r + 1)] - a[o + Math.max(0, x - r)];
+sum += a[o + Math.min(W - 1, x + r + 1)] - a[o];
+}
+for (; x < medio; x++) {
+line[x] = sum / n;
+sum += a[o + x + r + 1] - a[o + x - r];
+}
+for (; x < W; x++) {
+line[x] = sum / n;
+sum += a[o + W - 1] - a[o + x - r];
 }
 a.set(line, o);
 }
@@ -63636,11 +64485,13 @@ const o = y * W;
 const mine = (y % keep) * W;
 old.set(a.subarray(o, o + W), mine);
 const add = Math.min(H - 1, y + r + 1);
-const addO = add === y ? -1 : add * W;
+const de = add === y ? old : a;
+const addO = add === y ? mine : add * W;
 const sub = (Math.max(0, y - r) % keep) * W;
 for (let x = 0; x < W; x++) {
-a[o + x] = sum[x] / n;
-sum[x] += (addO < 0 ? old[mine + x] : a[addO + x]) - old[sub + x];
+const v = sum[x];
+a[o + x] = v / n;
+sum[x] = v + (de[addO + x] - old[sub + x]);
 }
 }
 }
@@ -63692,6 +64543,13 @@ return clamp(Math.floor(Math.sqrt(3.2e6 / map.size)), 1, 4);
 }
 let lastPaint = null;
 let enCurso = null;
+let enPixeles = null;
+function adoptPixels(map, hecho) {
+enPixeles = { map, hecho };
+}
+function terrainReady(map) {
+return lastPaint?.map === map || enPixeles?.map === map;
+}
 function paintTerrain(map) {
 if (lastPaint && lastPaint.map === map) return lastPaint.result;
 const pasos = enCurso && enCurso.map === map ? enCurso.pasos : paintTerrainSteps(map);
@@ -63727,6 +64585,29 @@ lastPaint = null;
 enCurso = null;
 }
 function* paintTerrainSteps(map) {
+const { pixels, scale } = enPixeles?.map === map ? enPixeles.hecho : yield* terrainPixelSteps(map);
+const LW = map.width * scale;
+const LH = map.height * scale;
+const base = makeCanvas(LW, LH);
+const ctx = base.getContext('2d');
+yield;
+for (let y = 0; y < LH; y += 64) {
+const h = Math.min(64, LH - y);
+ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset + y * LW * 4, h * LW * 4), LW, h), 0, y);
+yield;
+}
+enPixeles = null;
+return { base, scale };
+}
+function terrainPixels(map) {
+const pasos = terrainPixelSteps(map);
+for (;;) {
+const paso = pasos.next();
+if (paso.done) return paso.value;
+}
+}
+const pixel = (r, g, b) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
+function* terrainPixelSteps(map) {
 const { width: W, height: H, size, terrain } = map;
 const S = terrainScale(map);
 const seed = terrainSeed(map);
@@ -63734,9 +64615,7 @@ const { land: atlas, sea: waves } = landscape(seed);
 const kz = 30 / (Math.max(0.5, map.tileKm || 4) * 1000);
 const relief = new Float32Array(size);
 yield;
-const R = new Uint8ClampedArray(size);
-const G = new Uint8ClampedArray(size);
-const B = new Uint8ClampedArray(size);
+const color = new Uint8ClampedArray(size * 4);
 yield;
 const rgb = [0, 0, 0];
 const alPintar = (i, c, e, v, dry, cold, chill, speck) => {
@@ -63744,20 +64623,21 @@ relief[i] = e * kz;
 const fine = v - dry * DRY_M - chill * COLD_M - e;
 soilColor(c, v, cold, rgb);
 const b = 1 + (speck - 0.5) * 0.05 + clamp(fine / 300, -0.3, 1.1) * 0.09;
-R[i] = rgb[0] * b;
-G[i] = rgb[1] * b;
-B[i] = rgb[2] * b;
+const o = i * 4;
+color[o] = rgb[0] * b;
+color[o + 1] = rgb[1] * b;
+color[o + 2] = rgb[2] * b;
 };
 const soil = new Uint8Array(size);
+const filas = soilScanner(map, alPintar);
 for (let y = 0; y < H; y += 6) {
-scanSoilRows(map, soil, alPintar, y, Math.min(H, y + 6));
-yield;
+filas(soil, y, Math.min(H, y + 6));
+yield (y / H) * 0.35;
 }
 if (!map.soil) map.soil = soil;
 yield* boxBlurSteps(relief, W, H, 1);
 yield;
-for (let y = 1; y < H - 1; y++) {
-if ((y & 15) === 0) yield;
+const sombrea = (y) => {
 for (let x = 1; x < W - 1; x++) {
 const i = y * W + x;
 if (terrain[i] === WATER) continue;
@@ -63772,40 +64652,70 @@ const lit = (dx + dy + 1) / Math.sqrt(1 + dx * dx + dy * dy);
 const m = clamp(1 + (lit - 1) * 0.5, 0.66, 1.21);
 const reliefInk = atlas[soil[i]][((y & 255) << 8) | (x & 255)];
 const trees = soil[i] === SOIL.GRASS;
-R[i] = R[i] * m + (m - 1) * 15 + reliefInk * (trees ? 1.24 : 1);
-G[i] = G[i] * m + reliefInk * (trees ? .74 : 1);
-B[i] = B[i] * m - (m - 1) * 26 + reliefInk * (trees ? .36 : .9);
+const o = i * 4;
+color[o] = color[o] * m + (m - 1) * 15 + reliefInk * (trees ? 1.24 : 1);
+color[o + 1] = color[o + 1] * m + reliefInk * (trees ? .74 : 1);
+color[o + 2] = color[o + 2] * m - (m - 1) * 26 + reliefInk * (trees ? .36 : .9);
 }
+};
+for (let y = 1; y < H - 1; y++) {
+if ((y & 15) === 0) yield 0.4 + (y / H) * 0.1;
+sombrea(y);
 }
 const river = map.river && map.river.some((v) => v) ? map.river : null;
-const edge = new Uint8Array(size);
 const isW = new Uint8Array(size);
 for (let i = 0; i < size; i++) {
 if ((i & 0x3ffff) === 0x3ffff) yield;
 isW[i] = terrain[i] === WATER && !(river && river[i]) ? 1 : 0;
 }
 yield;
+const reach = 60 * RES;
+const sd = relief;
+const ida = (y) => {
+for (let x = 0, i = y * W; x < W; x++, i++) {
+let d = 0;
+if (isW[i]) {
+d = reach;
+if (x > 0 && sd[i - 1] + 1 < d) d = sd[i - 1] + 1;
+if (y > 0 && sd[i - W] + 1 < d) d = sd[i - W] + 1;
+}
+sd[i] = d;
+}
+};
+const vuelta = (y) => {
+for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) {
+let d = sd[i];
+if (x < W - 1 && sd[i + 1] + 1 < d) d = sd[i + 1] + 1;
+if (y < H - 1 && sd[i + W] + 1 < d) d = sd[i + W] + 1;
+sd[i] = d;
+}
+};
 for (let y = 0; y < H; y++) {
 if ((y & 31) === 31) yield;
-const up = y > 0;
-const down = y < H - 1;
-for (let x = 0; x < W; x++) {
-const i = y * W + x;
+ida(y);
+}
+for (let y = H - 1; y >= 0; y--) {
+if ((y & 31) === 31) yield;
+vuelta(y);
+}
+const sr = Math.max(2, 2 * RES);
+yield;
+yield* boxBlurSteps(sd, W, H, sr);
+yield;
+yield* boxBlurSteps(sd, W, H, sr);
+yield;
+const tile = new Uint32Array(color.buffer);
+const pixels = S === 1 ? tile : new Uint32Array(size * S * S);
+yield;
+const orilla = (i, x, y) => {
 const w = isW[i];
-const left = x > 0;
-const right = x < W - 1;
-let m = 0;
-if (left && isW[i - 1] !== w) m |= 1;
-if (right && isW[i + 1] !== w) m |= 2;
-if (up && isW[i - W] !== w) m |= 4;
-if (down && isW[i + W] !== w) m |= 8;
-if (up && left && isW[i - W - 1] !== w) m |= 16;
-if (up && right && isW[i - W + 1] !== w) m |= 32;
-if (down && left && isW[i + W - 1] !== w) m |= 64;
-if (down && right && isW[i + W + 1] !== w) m |= 128;
-edge[i] = m;
-}
-}
+return (x > 0 && isW[i - 1] !== w ? 1 : 0) | (x < W - 1 && isW[i + 1] !== w ? 2 : 0) | (y > 0 && isW[i - W] !== w ? 4 : 0) | (y < H - 1 && isW[i + W] !== w ? 8 : 0);
+};
+const esquinas = (i, x, y) => {
+const w = isW[i];
+const [o, e, n, s] = [x > 0, x < W - 1, y > 0, y < H - 1];
+return (n && o && isW[i - W - 1] !== w ? 16 : 0) | (n && e && isW[i - W + 1] !== w ? 32 : 0) | (s && o && isW[i + W - 1] !== w ? 64 : 0) | (s && e && isW[i + W + 1] !== w ? 128 : 0);
+};
 const edgeDist = (m, fx, fy) => {
 let d = 9;
 if (m & 1) d = Math.min(d, fx);
@@ -63818,116 +64728,43 @@ if (m & 64) d = Math.min(d, Math.hypot(fx, 1 - fy));
 if (m & 128) d = Math.min(d, Math.hypot(1 - fx, 1 - fy));
 return d;
 };
-const LW = W * S;
-const LH = H * S;
-const land = makeCanvas(LW, LH);
-const lctx = land.getContext('2d');
-yield;
-const BH = Math.min(64, LH);
-const img = lctx.createImageData(LW, BH);
-const px = new Uint32Array(img.data.buffer);
-yield;
-for (let py = 0; py < LH; py++) {
-const by = py % BH;
-if (by === 0 && py) px.fill(0);
-else if ((py & 7) === 0) yield;
-const ty = (py + 0.5) / S;
-const cy = Math.floor(ty);
-const fy = ty - cy;
-for (let pxl = 0; pxl < LW; pxl++) {
-const tx = (pxl + 0.5) / S;
-const cx = Math.floor(tx);
-const fx = tx - cx;
-const i = cy * W + cx;
-const o = by * LW + pxl;
-const m = edge[i];
-const rv = river ? river[i] : 0;
-if (terrain[i] === WATER && !rv) continue;
-if (rv) {
-const bank = (riverEdge(i, W, H, river) ? 0.86 : 1) + (hash2(pxl, py, seed + 41) - 0.5) * 0.05;
-const c = rv === 2 ? RIVER_BIG : RIVER;
-px[o] = ((255 << 24) | ((clamp(c[2] * bank, 0, 255) | 0) << 16) | ((clamp(c[1] * bank, 0, 255) | 0) << 8) | (clamp(c[0] * bank, 0, 255) | 0)) >>> 0;
-continue;
-}
-let r = R[i];
-let g = G[i];
-let b = B[i];
-if (m & 15) {
-if (S === 1 || edgeDist(m, fx, fy) < 0.5) {
-r *= 0.56;
-g *= 0.58;
-b *= 0.6;
-}
-}
-px[o] = ((255 << 24) | ((b | 0) << 16) | ((g | 0) << 8) | (r | 0)) >>> 0;
-}
-if (by === BH - 1 || py === LH - 1) {
-yield;
-lctx.putImageData(img, 0, py - by, 0, 0, LW, by + 1);
-yield;
-}
-}
-const dist = new Uint8Array(size).fill(255);
-const queue = new Int32Array(size);
-const nb = new Int32Array(4);
-let head = 0;
-let tail = 0;
-yield;
-for (let i = 0; i < size; i++) {
-if ((i & 0x3ffff) === 0x3ffff) yield;
-if (!isW[i]) {
-dist[i] = 0;
-queue[tail++] = i;
-}
-}
-const reach = 60 * RES;
-yield;
-while (head < tail) {
-if ((head & 0x3fff) === 0x3fff) yield;
-const t = queue[head++];
-if (dist[t] >= reach) continue;
-const c = map.neighbors(t, nb);
-for (let k = 0; k < c; k++) {
-const n = nb[k];
-if (dist[n] === 255) {
-dist[n] = dist[t] + 1;
-queue[tail++] = n;
-}
-}
-}
-const sd = new Float32Array(size);
-yield;
-for (let i = 0; i < size; i++) {
-if ((i & 0x3ffff) === 0x3ffff) yield;
-sd[i] = dist[i] === 255 ? reach : dist[i];
-}
-const sr = Math.max(2, 2 * RES);
-yield;
-yield* boxBlurSteps(sd, W, H, sr);
-yield;
-yield* boxBlurSteps(sd, W, H, sr);
-yield;
-const water = makeCanvas(W, H);
-const wctx = water.getContext('2d');
-yield;
-const WB = Math.min(96, H);
-const wimg = wctx.createImageData(W, WB);
-yield;
-const wd = wimg.data;
 const far = 26 * RES;
 const dep = map.depth;
-for (let y = 0; y < H; y++) {
-if ((y & 15) === 15) yield;
+const mar = new Uint8ClampedArray(4);
+const marPx = new Uint32Array(mar.buffer);
+mar[3] = 255;
+const pinta = (y) => {
 const gy = dep ? y / dep.step : 0;
 const y0 = dep ? Math.min(dep.h - 2, gy | 0) : 0;
 const ty = gy - y0;
-const wy = y % WB;
 for (let x = 0; x < W; x++) {
 const i = y * W + x;
-const o = (wy * W + x) * 4;
-wd[o + 3] = 255;
 if (!isW[i]) {
-wd[o] = wd[o + 1] = wd[o + 2] = 0;
+const rv = river ? river[i] : 0;
+if (rv) {
+const c = rv === 2 ? RIVER_BIG : RIVER;
+const orillaRio = riverEdge(i, W, H, river) ? 0.86 : 1;
+for (let py = y * S; py < (y + 1) * S; py++) {
+for (let px = x * S; px < (x + 1) * S; px++) {
+const bank = orillaRio + (hash2(px, py, seed + 41) - 0.5) * 0.05;
+pixels[py * W * S + px] = pixel(clamp(c[0] * bank, 0, 255) | 0, clamp(c[1] * bank, 0, 255) | 0, clamp(c[2] * bank, 0, 255) | 0);
+}
+}
+continue;
+}
+const o = i * 4;
+const r = color[o];
+const g = color[o + 1];
+const b = color[o + 2];
+const m = orilla(i, x, y);
+const claro = pixel(r, g, b);
+if (S === 1) {
+pixels[i] = m ? pixel((r * 0.56) | 0, (g * 0.58) | 0, (b * 0.6) | 0) : claro;
+continue;
+}
+const oscuro = pixel((r * 0.56) | 0, (g * 0.58) | 0, (b * 0.6) | 0);
+const todas = m ? m | esquinas(i, x, y) : 0;
+for (let a = 0; a < S; a++) for (let k = 0; k < S; k++) pixels[(y * S + a) * W * S + x * S + k] = m && edgeDist(todas, (x * S + k + 0.5) / S - x, (y * S + a + 0.5) / S - y) < 0.5 ? oscuro : claro;
 continue;
 }
 const near = 1 - smooth(0, far, sd[i]);
@@ -63958,32 +64795,23 @@ const wave = waves[((y & 255) << 8) | (x & 255)];
 r += wave * .6;
 g += 49 * shelf * shelf + wave;
 b += 26 * shelf * shelf + wave;
-if (edge[i] & 15) {
+if (orilla(i, x, y)) {
 r += 66;
 g += 39;
 b += 31;
 }
-wd[o] = r;
-wd[o + 1] = g;
-wd[o + 2] = b;
+mar[0] = r;
+mar[1] = g;
+mar[2] = b;
+if (S === 1) pixels[i] = marPx[0];
+else for (let a = 0; a < S; a++) pixels.fill(marPx[0], (y * S + a) * W * S + x * S, (y * S + a) * W * S + (x + 1) * S);
 }
-if (wy === WB - 1 || y === H - 1) {
-yield;
-wctx.putImageData(wimg, 0, y - wy, 0, 0, W, wy + 1);
-yield;
+};
+for (let y = 0; y < H; y++) {
+if ((y & 7) === 7) yield 0.7 + (y / H) * 0.3;
+pinta(y);
 }
-}
-const base = makeCanvas(W * S, H * S);
-const bctx = base.getContext('2d');
-bctx.imageSmoothingEnabled = false;
-yield;
-for (let y = 0; y < H; y += 128) {
-const h = Math.min(128, H - y);
-bctx.drawImage(water, 0, y, W, h, 0, y * S, W * S, h * S);
-bctx.drawImage(land, 0, y * S, W * S, h * S, 0, y * S, W * S, h * S);
-yield;
-}
-return { base, scale: S };
+return { pixels, scale: S };
 }
 function paintMapPreview(canvas, data, crop = null) {
 const it = paintMapPreviewSteps(canvas, data, crop, 1 << 30);
@@ -64072,7 +64900,143 @@ if ((py + 1) % filas === 0 && py + 1 < H) yield;
 ctx.putImageData(img, 0, 0);
 }
 
-return { boxBlurSteps, boxBlur, SEA, terrainScale, paintTerrain, prepareTerrain, forgetTerrain, paintMapPreview, paintMapPreviewSteps };
+return { boxBlurSteps, boxBlur, SEA, terrainScale, adoptPixels, terrainReady, paintTerrain, prepareTerrain, forgetTerrain, terrainPixels, terrainPixelSteps, paintMapPreview, paintMapPreviewSteps };
+});
+__define('textos-en', function () {
+const EN = {
+'boton.cancelar': 'Cancel',
+'boton.recargar': 'Reload',
+'boton.reintentar': 'Try again',
+'carga.lema': 'Conquer the world, tile by tile',
+'carga.consejo': 'Tip',
+'carga.preparando': 'Preparing the battle',
+'carga.tarda': 'This is taking longer than usual.',
+'carga.cuartel': 'Getting headquarters ready…',
+'carga.abriendo': 'Opening headquarters…',
+'carga.relieve': 'Raising the terrain…',
+'carga.relieve.corto': 'Terrain',
+'carga.naciones': 'Deploying nations…',
+'carga.naciones.corto': 'Nations',
+'carga.trincheras': 'Digging trenches…',
+'carga.trincheras.corto': 'Trenches',
+'carga.lista': 'To the trenches!',
+'carga.primerConsejo': "Expand fast at the start: free land is cheaper than your neighbors' land.",
+'carga.consejos': [
+'Mountains and plateaus cost more troops and time: go around them.',
+'Your troops grow fastest at around 40% of the maximum: attack before you fill up.',
+'With the workers rule on: more workers, more gold; more soldiers, more strength.',
+'Attack strength is a share of your soldiers, not of your whole population.',
+"Ports send trade ships to other players' ports: when one arrives, you both get paid.",
+'Your warships capture enemy trade ships and sink their transports.',
+'Two missiles at once overwhelm an anti-missile battery.',
+"Allying with the leader's neighbors is the best defense.",
+'Breaking an alliance marks you as a traitor: you become cheaper to conquer.',
+'Factories lay tracks: every train that reaches a station earns you gold.',
+'Right-click a nation (or press and hold) to open its profile.',
+'Shift + click builds several buildings in a row.',
+'If the edge of the screen turns red, someone is attacking you: check the combat cards.',
+'Lost sight of your nation? Follow the arrow at the edge or press C.',
+'Near a defense post, conquering you takes three times the time and the losses.',
+'Colonies are weak and hold gold: conquer them early.',
+'Eliminate a nation and you keep all of its gold.',
+'Click one of your buildings with its type selected to level it up.',
+'Every purchase makes the rest more expensive: choose what to build first.',
+"Anti-missile batteries take time to build: don't wait until you see the missile.",
+'Press V to minimize the bottom panel and see more of the map.',
+'To build a port, just click near your coast.',
+'Rivers are borders: you cannot cross them by land. Those that reach the sea can be sailed and allow ports on their banks.',
+'You can only reach the other side of a river by boat: you need a port.',
+'Buildings come in three groups: Economy, Defense and Attack.',
+],
+'mapa.fallo.lento': 'The map is not arriving: your connection is not responding.',
+'mapa.fallo.red': 'The map could not be downloaded. Check your internet connection.',
+'mapa.fallo.version': 'There is a new version of Trinchera. Reload the page to play.',
+'mapa.insistiendo': 'Connection trouble: requesting the map again…',
+'seguir.titulo': 'Unfinished match',
+'seguir.ir': 'Continue',
+'seguir.no': 'Leave this match',
+'seguir.datos': '{sitio} · {tiempo} · you are #{puesto} of {total}',
+'seguir.clasificatoria': 'Ranked · {tiempo} · you are #{puesto} of {total}. Leaving counts as a retreat.',
+'seguir.hecho': 'Right where you left off',
+'seguir.fallo': 'The match could not be recovered.',
+'nombre.titulo': 'What should we call you?',
+'nombre.explica': 'This is your name on the map, in the rankings and in online matches. You can change it anytime in your profile.',
+'nombre.campo': 'Your name',
+'nombre.otro': 'Suggest another name',
+'nombre.saltar': 'Skip',
+'nombre.jugar': "Let's play!",
+'nombre.aviso': 'We count, without names, how matches go and what breaks so we can fix it. You can turn this off in Settings.',
+};
+
+return { EN };
+});
+__define('textos-es', function () {
+const ES = {
+'boton.cancelar': 'Cancelar',
+'boton.recargar': 'Recargar',
+'boton.reintentar': 'Reintentar',
+'carga.lema': 'Conquista el mundo, casilla a casilla',
+'carga.consejo': 'Consejo',
+'carga.preparando': 'Preparando la batalla',
+'carga.tarda': 'Está tardando más de lo normal.',
+'carga.cuartel': 'Preparando el cuartel…',
+'carga.abriendo': 'Abriendo el cuartel general…',
+'carga.relieve': 'Levantando el relieve…',
+'carga.relieve.corto': 'Relieve',
+'carga.naciones': 'Desplegando naciones…',
+'carga.naciones.corto': 'Naciones',
+'carga.trincheras': 'Cavando trincheras…',
+'carga.trincheras.corto': 'Trincheras',
+'carga.lista': '¡A las trincheras!',
+'carga.primerConsejo': 'Expándete rápido al principio: la tierra libre es más barata que la de tus vecinos.',
+'carga.consejos': [
+'Las montañas y mesetas cuestan más tropas y tiempo: rodéalas.',
+'Tus tropas crecen más rápido cerca del 40 % del máximo: ataca antes de llenarte.',
+'Con la regla de trabajadores: más trabajadores, más oro; más soldados, más fuerza.',
+'La fuerza de ataque es un porcentaje de tus soldados, no de toda la población.',
+'Un puerto lanza mercantes a los puertos de otros jugadores: al llegar, cobráis los dos.',
+'Tus buques de guerra capturan los mercantes enemigos y hunden sus transportes.',
+'Dos misiles a la vez saturan una batería antimisiles.',
+'Aliarte con los vecinos del líder es la mejor defensa.',
+'Romper una alianza te marca como traidor: conquistarte será más barato.',
+'Las fábricas tienden vías: cada tren que llega a una estación te da oro.',
+'Clic derecho (o mantener pulsado) sobre una nación abre su ficha.',
+'Mayús + clic construye varios edificios seguidos.',
+'Si el borde de la pantalla se pone rojo, alguien te está atacando: mira las tarjetas de combate.',
+'Si pierdes de vista tu nación, sigue la flecha del borde o pulsa C.',
+'Cerca de un puesto defensivo, conquistarte cuesta el triple de tiempo y de bajas.',
+'Las colonias son débiles y guardan oro: conquístalas pronto.',
+'Si eliminas a una nación, te quedas con todo su oro.',
+'Haz clic sobre un edificio tuyo con su tipo seleccionado para subirlo de nivel.',
+'Cada compra encarece el resto: elige bien qué construyes primero.',
+'Los antimisiles tardan en construirse: no esperes a ver el misil.',
+'Pulsa V para minimizar el panel de abajo y ver más mapa.',
+'Para un puerto basta con hacer clic cerca de tu costa.',
+'Los ríos son fronteras: no se cruzan por tierra. Si llegan al mar, se navegan y admiten puertos en sus orillas.',
+'Al otro lado de un río solo se llega en barco: necesitas un puerto.',
+'Los edificios están en tres grupos: Economía, Defensa y Ataque.',
+],
+'mapa.fallo.lento': 'El mapa no llega: tu conexión no responde.',
+'mapa.fallo.red': 'No se ha podido descargar el mapa. Comprueba tu conexión a internet.',
+'mapa.fallo.version': 'Hay una versión nueva de Trinchera. Recarga la página para jugar.',
+'mapa.insistiendo': 'La conexión falla: volviendo a pedir el mapa…',
+'seguir.titulo': 'Partida a medias',
+'seguir.ir': 'Continuar',
+'seguir.no': 'Dejar esta partida',
+'seguir.datos': '{sitio} · {tiempo} · vas {puesto}.º de {total}',
+'seguir.clasificatoria': 'Clasificatoria · {tiempo} · vas {puesto}.º de {total}. Si la dejas, cuenta como retirada.',
+'seguir.hecho': 'Sigues donde lo dejaste',
+'seguir.fallo': 'No se ha podido recuperar la partida.',
+'nombre.titulo': '¿Cómo te llamamos?',
+'nombre.explica': 'Es tu nombre en el mapa, en la clasificación y en las partidas en línea. Puedes cambiarlo cuando quieras en tu perfil.',
+'nombre.campo': 'Tu nombre',
+'nombre.otro': 'Proponer otro nombre',
+'nombre.saltar': 'Saltar',
+'nombre.jugar': '¡A jugar!',
+'nombre.aviso': 'Contamos, sin nombres, cómo van las partidas y qué falla para poder arreglarlo. Puedes apagarlo en Ajustes.',
+};
+
+return { ES };
 });
 __define('tienda', function () {
 const { BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES, itemKey } = __require('profile');
@@ -65099,6 +66063,12 @@ box.dataset.red = '1';
 delete box.dataset.red;
 box.hidden = true;
 }
+}
+get objectiveIndex() {
+return this._obj ? this._obj.index : 0;
+}
+set objectiveIndex(n) {
+if (this._obj) this._obj.index = Math.max(0, Math.min(this._obj.order.length, n | 0));
 }
 showHud() {
 this._advice?.reset();

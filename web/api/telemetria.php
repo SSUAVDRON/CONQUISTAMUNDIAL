@@ -82,6 +82,8 @@ $EVENTOS = [
     'regreso' => ['d0', 'd1', 'd2-6', 'd7', 'd8-29', 'd30+'],
     'acaba' => cruzar(MODOS, ['victoria', 'derrota', 'abandono', 'tiempo'], TRAMOS_MIN),
     'fallo_partida' => DISPOSITIVOS,
+    // Plan 0.2: se sigue una partida que al cerrar la página se contó como abandono
+    'retoma' => cruzar(MODOS, TRAMOS_MIN),
 ];
 foreach ([1, 5, 10, 15] as $m) {
     $EVENTOS["fps_m$m"] = combinar(TRAMOS_FPS);
