@@ -47,3 +47,5 @@ Tres navegadores de verdad (Chromium; el que recarga, un móvil simulado) con un
 Ya no depende de lo larga que sea la partida. La foto se comprueba con la primera huella del anfitrión; si no coincide, se repite entera como antes.
 
 Barrido con la red de mentira (`tests/arnes-red.js`): 352 partidas de 2 a 4 jugadores con hasta un 10 % de pérdidas y tres recargas en cada una, en momentos al azar y también del anfitrión, y otras 135 mezclando clientes de la versión anterior. Siempre un solo anfitrión y la misma partida para todos. Sin probar en móviles reales ni con los servidores públicos.
+
+Por internet, en la web de prueba y solo con el repetidor de la web (el camino más lento: 450-850 ms de ida y vuelta desde aquí): el invitado está al día 3,5 s después de pulsar y el anfitrión que recarga, 4,9 s; las huellas de los tres, iguales.

@@ -71,13 +71,13 @@ test('cada uno mide la suya y los demás la ven con su presencia', async (t) => 
 });
 
 test('si la página se atasca (al cargar el mapa), no es culpa de la conexión', async (t) => {
-  const { s, chs: [a] } = await sala(t, 1);
+  const { s, chs: [a] } = await sala(t);
   await wait(250);
   assert.equal(a.senal(), 3);
   // Cinco veces: sale un latido, la página se atasca y el eco espera en la cola a que respire
   let k = 0;
   s.red.pierde = (m) => {
-    const hasta = Date.now() + (m.t === 'p' && k++ < 5 ? 350 : 0);
+    const hasta = Date.now() + (m.t === 'p' && m.peer === a.peerId && k++ < 5 ? 350 : 0);
     while (Date.now() < hasta);
     return false;
   };
@@ -88,6 +88,17 @@ test('si la página se atasca (al cargar el mapa), no es culpa de la conexión',
   s.red.pierde = () => true;
   await wait(300);
   assert.equal(a.senal(), 1, 'lo que se pierde sin atascos sí cuenta');
+});
+
+test('a solas en la sala no se mide: el repetidor pregunta despacio a propósito', async (t) => {
+  const { s, chs: [a] } = await sala(t, 1);
+  await wait(200);
+  assert.equal(a.senal(), null);
+  const id = await createIdentity();
+  const b = new PeerChannel(s.bus(), id.id, { identity: id, name: 'sala-x', senal: true, latido: 20 });
+  t.after(() => b.leave({ now: true }));
+  await wait(250);
+  assert.equal(a.senal(), 3, 'al entrar otro, sí');
 });
 
 test('el vestíbulo no mide ni lo cuenta (lo ven todos los que están en la web)', async (t) => {

@@ -47,7 +47,8 @@ mentira con retraso, pérdidas y cortes.
   clasificación solo se marca a quien tiene problemas. Se mide con lo que tarda
   en volver el eco de los propios latidos y viaja con la presencia (`red`): ni
   un mensaje más. No cuenta lo que tarde una página atascada (cargando el mapa):
-  eso no es la red. No decide nada, es para saber por qué va lento.
+  eso no es la red. A solas en la sala tampoco se mide. No decide nada, es para
+  saber por qué va lento.
 - **Cada jugador, su color** (`coloresDeJugadores`, `src/colors.js`): si dos se
   confunden, uno toma otro, igual en todas las pantallas. Conserva el suyo quien
   lo eligió; cede el de fábrica. Solo es dibujo.

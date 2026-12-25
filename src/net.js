@@ -617,7 +617,8 @@ export class PeerChannel {
       .then(
         (s) => {
           if (!this.open) return;
-          if (this._mide && m.t === 'p') this._salen.set(out.n, Date.now());
+          // (a solas no se mide: el repetidor pregunta entonces despacio a propósito)
+          if (this._mide && m.t === 'p' && this.others.size) this._salen.set(out.n, Date.now());
           this.bus.send({ ...out, s });
         },
         () => {},
