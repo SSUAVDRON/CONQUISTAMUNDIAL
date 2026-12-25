@@ -103,13 +103,19 @@ partidas.
   (sin sonido hasta tocar la pantalla).
 
 Medido en la web de prueba, con un móvil simulado (procesador cuatro veces más
-lento y 9 Mb/s) y pulsando «Jugar» en cuanto sale la portada:
+lento y 9 Mb/s) y pulsando «Jugar» 2,5 s después de salir la portada:
 
 | | Antes | Ahora | Tope |
 |---|---|---|---|
 | Portada | 6,4-7,5 s | 3,8 s (mediana de 5; de 3,7 a 4,7) | 4 s |
 | De pulsar «Jugar» a la partida | 2,1-2,6 s | 2,6 s | 5 s |
 | Memoria al empezar | 280 MB | 240 MB | 300 MB |
+
+**Corrección (25-dic, noche).** Esta tabla decía «en cuanto sale la portada», y
+no era así. Repetido más tarde, con la máquina de pruebas más lenta: 4,4 s
+esperando esos 2,5 s y **6,9 s pulsando al instante, por encima del tope de
+5 s**. La versión anterior da lo mismo en las mismas condiciones (4,3 y
+6,6-6,9 s). Queda pendiente bajar ese caso (`carga.cjs --movil --ya`).
 
 En PC, la portada pasa de 3,6 a 2,2 s. **Sin comprobar:** móviles de verdad
 (sobre todo un iPhone y uno barato), Safari y Firefox.
