@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,4 +115,13 @@ test('cada copia de la API dice cuál es, y la de web/ escribe enlaces a la raí
     srv.kill();
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test('.htaccess: la raíz entrega todos los archivos que se publican (25-dic-2026: la letra de los títulos daba 404)', () => {
+  // La web real vive en web/ pero se pide desde la raíz: lo que no tenga regla no llega
+  const reglas = [...readFileSync(join(ROOT, '.htaccess'), 'utf8').matchAll(/^\s*RewriteRule (\^\S+) web\/\S+ \[L\]/gm)].map((m) => new RegExp(m[1]));
+  const sin = (dir) => readdirSync(join(ROOT, dir)).filter((f) => f !== 'index.html' && f !== 'api' && !reglas.some((r) => r.test(f)));
+  assert.deepEqual(sin('web'), []);
+  // …y lo que está en prueba, que es lo siguiente que se publica
+  assert.deepEqual(sin('prueba'), []);
 });
