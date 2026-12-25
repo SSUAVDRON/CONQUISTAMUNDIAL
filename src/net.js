@@ -14,6 +14,7 @@
 import { MqttClient } from './mqtt.js';
 import { RelayClient, relayUrl } from './relay.js';
 import { createIdentity, importPeerKey, verifySig, isKeyId } from './firma.js';
+import { mediana, nivelDe } from './senal.js';
 
 /** Servidores MQTT públicos por WebSocket seguro, en orden de preferencia. */
 /** Índice del repetidor propio (api/relay.php) entre los servidores del transporte. */
@@ -33,6 +34,12 @@ export const TOPIC_PREFIX = 'trinchera-ssuav/v1';
 const MARGEN_MS = 400;
 const MARGEN_REPETIDOR_MS = 2000;
 const HEARTBEAT_MS = 1500;
+/** Latidos con los que se mide la señal, y lo que se espera al eco de cada uno (pasado eso, se ha perdido). */
+const MEDIDAS = 6;
+const ECO_MAX_MS = 3000;
+/** Cada cuánto se mira si la página responde, y el retraso a partir del cual está atascada (cargando, o congelada). */
+const PULSO_MS = 200;
+const ATASCO_MS = 100;
 /** Tras este silencio, un par se marca «reconectando» (sigue en la lista). */
 export const STALE_MS = 4000;
 /** Vestíbulo: se olvida a quien lleva este tiempo sin dar señales. */
@@ -479,7 +486,7 @@ export class MqttTransport {
   }
 
   async join(name) {
-    return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS, identity: this.identity, name: `sala-${name}` });
+    return new PeerChannel(new MqttBus(this, `sala-${name}`), this.peerId, { timeout: ROOM_TIMEOUT_MS, identity: this.identity, name: `sala-${name}`, senal: true });
   }
 
   close() {
@@ -521,7 +528,8 @@ function bodyOf(m) {
  * `name` es el canal: una firma hecha para una sala no vale en otra.
  */
 export class PeerChannel {
-  constructor(bus, peerId, { timeout = LOBBY_TIMEOUT_MS, identity = null, name = '' } = {}) {
+  /** `senal`: medir mi conexión y contarla con la presencia (en las salas; ver senal.js). `latido`: para las pruebas. */
+  constructor(bus, peerId, { timeout = LOBBY_TIMEOUT_MS, identity = null, name = '', senal = false, latido = HEARTBEAT_MS } = {}) {
     this.bus = bus;
     this.peerId = peerId;
     this.timeout = timeout;
@@ -543,6 +551,13 @@ export class PeerChannel {
     this.checkedAt = Date.now();
     this.awakeAt = 0;
     this.mine = {};
+    // Mi señal: cuándo salió cada latido (n → ms) y lo que tardó en volver el eco de los últimos
+    this._mide = senal && !!this.identity;
+    this._salen = new Map();
+    this._medidas = [];
+    this._ecoMax = (ECO_MAX_MS * latido) / HEARTBEAT_MS;
+    this._pulsoAt = Date.now();
+    this._pulso = this._mide ? setInterval(() => this._sinAtasco(), PULSO_MS) : 0;
     this.others = new Map(); // peer → { presence, updatedAt, lastSeen }
     this.topics = new Map(); // tema → Set(fn)
     this.peerFns = new Set();
@@ -560,9 +575,10 @@ export class PeerChannel {
     bus.known = (peer) => this.others.has(peer);
     bus.onMessage((m) => this._recv(m));
     this._hb = setInterval(() => {
+      if (this._mide) this._mira();
       this._send({ t: 'p', presence: this.mine });
       this._expire();
-    }, HEARTBEAT_MS);
+    }, latido);
     // Al volver la conexión, se anuncia de nuevo (los demás responden con la suya).
     // Si el corte era nuestro, los demás no se han ido: se les da margen para
     // volver a dar señales antes de quitarlos de la lista.
@@ -600,7 +616,9 @@ export class PeerChannel {
       .then(() => id.sign(text))
       .then(
         (s) => {
-          if (this.open) this.bus.send({ ...out, s });
+          if (!this.open) return;
+          if (this._mide && m.t === 'p') this._salen.set(out.n, Date.now());
+          this.bus.send({ ...out, s });
         },
         () => {},
       );
@@ -610,7 +628,10 @@ export class PeerChannel {
     if (!m || typeof m !== 'object' || typeof m.peer !== 'string') return;
     // Lo mío que vuelve del servidor, o lo de otros: mi conexión va bien
     this.linkAt = Date.now();
-    if (m.peer === this.peerId) return;
+    if (m.peer === this.peerId) {
+      if (m.ep === this.ep) this._vuelve(m.n);
+      return;
+    }
     if (!this.identity) {
       this._handle(m);
       return;
@@ -733,6 +754,54 @@ export class PeerChannel {
     return Date.now() - this.linkAt;
   }
 
+  /** Si la página ha estado atascada, lo que esté esperando su eco no dice nada de la red: no cuenta. */
+  _sinAtasco() {
+    const now = Date.now();
+    if (now - this._pulsoAt > PULSO_MS + ATASCO_MS) this._salen.clear();
+    this._pulsoAt = now;
+  }
+
+  /** Ha vuelto mi latido `n`. */
+  _vuelve(n) {
+    this._sinAtasco();
+    const salio = this._salen.get(n);
+    if (salio === undefined) return;
+    this._salen.delete(n);
+    this._apunta(Date.now() - salio);
+  }
+
+  _apunta(ms) {
+    this._medidas.push(ms);
+    if (this._medidas.length > MEDIDAS) this._medidas.shift();
+  }
+
+  /** Antes de cada latido: los que no han vuelto se dan por perdidos, y mi señal va con la presencia. */
+  _mira() {
+    const now = Date.now();
+    this._sinAtasco();
+    if (!this.bus.connected()) this._salen.clear();
+    for (const [n, salio] of this._salen) {
+      if (now - salio <= this._ecoMax) break;
+      this._salen.delete(n);
+      this._apunta(Infinity);
+    }
+    const red = this.senal();
+    if (!red || red === this.mine.red) return;
+    this.mine = Object.freeze({ ...this.mine, red });
+    this._notify({ updated: [this._peer(this.peerId)] });
+  }
+
+  /** Mi señal ahora: 3 buena, 2 justa, 1 mala, o null si no se sabe. */
+  senal() {
+    return nivelDe(this._medidas);
+  }
+
+  /** Lo que tarda en ir y volver un mensaje mío (ms), o null si no se sabe. */
+  ping() {
+    const ms = this._medidas.length ? mediana(this._medidas) : null;
+    return Number.isFinite(ms) ? ms : null;
+  }
+
   /** Milisegundos sin oír nada de `peer` (Infinity si no está). */
   silence(peer) {
     const info = this.others.get(peer);
@@ -834,6 +903,7 @@ export class PeerChannel {
   _close() {
     this.open = false;
     clearInterval(this._hb);
+    clearInterval(this._pulso);
     this._unConn?.();
     if (hasWindow) window.removeEventListener('pagehide', this._onHide);
     this.bus.close();
@@ -861,6 +931,7 @@ export class PeerChannel {
     }
     if (this._closing) return this._closing;
     clearInterval(this._hb);
+    clearInterval(this._pulso);
     this.topics.clear();
     this.peerFns.clear();
     this._closing = this._tx

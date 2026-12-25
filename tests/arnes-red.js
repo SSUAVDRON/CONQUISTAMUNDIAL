@@ -4,6 +4,7 @@ import { RES, TICK_MS } from '../src/config.js';
 import { generateMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 import { NetSync, stateHash } from '../src/multiplayer.js';
+import { fotografia, revive } from '../src/partida-guardada.js';
 
 /**
  * Red de mentira con cola: lo emitido se reparte al llamar a deliver().
@@ -105,10 +106,25 @@ export function setup(ids, seed = 9) {
     quiet();
     return S[i];
   };
+  /** Lo que el jugador `i` guarda de su partida (como lo deja IndexedDB). */
+  const foto = (i) => {
+    const red = S[i].paraFoto();
+    return structuredClone({ red, partida: fotografia(games[i]) });
+  };
+  /** El jugador `i` recarga la página y vuelve desde lo que guardó. */
+  const reloadFoto = (i, f, extra = {}) => {
+    S[i].stop();
+    S[i].stopped = true;
+    games[i] = revive(structuredClone(f.partida), mkGame(ids.length, seed).map);
+    const host = f.red.hostPeer === ids[i] ? null : f.red.hostPeer;
+    S[i] = fresh(i, { reentry: true, hostPeer: host, foto: structuredClone(f.red), ...extra });
+    quiet();
+    return S[i];
+  };
   const end = () => {
     for (const s of S) s.stop();
   };
-  return { net, games, S, T, run, quiet, chans, end, fresh, reload, p2p, slots, now };
+  return { foto, reloadFoto, net, games, S, T, run, quiet, chans, end, fresh, reload, p2p, slots, now };
 }
 
 export function freeTile(g, frac, pid) {

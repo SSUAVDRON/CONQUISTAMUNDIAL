@@ -18,7 +18,7 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | 1.1 | Colocar naciones deprisa | hecha (22-dic-2026) |
 | 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
 | 0.2 | Seguir la partida tras recargar | hecha (22-dic-2026) |
-| 1.5 | Multijugador mejor sin servidor propio | en marcha: hechos los pasos 1, 2 y 3 |
+| 1.5 | Multijugador mejor sin servidor propio | hecha (25-dic-2026) |
 | 1.3 y 1.4 | Portada ligera y memoria | pendiente |
 | Fase 2 | La primera partida perfecta | pendiente |
 | Fase 3 | Que luzca perfecto | pendiente |
@@ -50,12 +50,15 @@ tres servidores públicos gratuitos y por el repetidor de la web.
 | 3. Que se note menos si se va el anfitrión | Si se corta sin avisar, el relevo llega a los 15 s | Detectarlo antes y dar el mando a quien mejor conexión tenga; un móvil que pasa a segundo plano lo cede | Relevo en 6 s o menos, sin partidas partidas ni relevos falsos con mala red |
 | 4. Volver tras un corte | Al recargar se repite la partida entera desde el principio | Partir de la foto guardada (0.2) y pedir solo los turnos que faltan | Volver a una partida de 10 min en menos de 5 s, con la misma huella |
 | 5. Ver la conexión | Un aviso cuando ya se ha cortado | Señal de cada jugador en la sala y en la partida | Capturas en PC y móvil |
-| 6. Conexión directa entre jugadores | No hay | Por decidir: es más rápida, pero cada jugador podría averiguar la dirección IP de los demás. Si se hace, solo en salas con amigos | Decisión del dueño |
+| 6. Conexión directa entre jugadores | No hay | **No se hace** (decisión del dueño, 25-dic-2026): cada jugador podría averiguar la dirección IP de los demás | – |
 
-Hecho hasta ahora (cifras en `docs/carga-salas.md`, «Con mala red»): el banco
-de pruebas, entrar con el primer servidor que conteste, menos parones y el
-relevo del anfitrión en unos 5-6 s, que va a quien mejor puede llevar la
-partida. El móvil que pasa a segundo plano cede el mando en el acto.
+Hechos los pasos del 1 al 5 (cifras en `docs/carga-salas.md`, «Con mala red»):
+el banco de pruebas; entrar con el primer servidor que conteste; menos parones;
+el relevo del anfitrión en unos 5-6 s, que va a quien mejor puede llevar la
+partida; el móvil que pasa a segundo plano cede el mando en el acto; tras
+recargar se vuelve desde la foto guardada, y la conexión de cada jugador se ve
+en la sala y en la partida. Además, dos jugadores ya no salen del mismo color
+(todos los nuevos entraban con el azul de fábrica).
 
 No cambia el equilibrio ni las reglas. Lo que sigue necesitando servidor: que
 el anfitrión no tenga ningún poder, varias partidas públicas a la vez y no

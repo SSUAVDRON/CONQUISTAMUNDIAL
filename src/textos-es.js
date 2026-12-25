@@ -63,6 +63,26 @@ export const ES = {
   'seguir.clasificatoria': 'Clasificatoria · {tiempo} · vas {puesto}.º de {total}. Si la dejas, cuenta como retirada.',
   'seguir.hecho': 'Sigues donde lo dejaste',
   'seguir.fallo': 'No se ha podido recuperar la partida.',
+  'volver.titulo': 'Estabas en una partida',
+  'volver.texto': 'La página se recargó a media partida. Puedes volver a tu sitio y seguir jugando.',
+  'volver.texto-con': 'La página se recargó a media partida con {nicks}. Puedes volver a tu sitio y seguir jugando.',
+  'volver.nicks': '{nicks} y {n} más',
+  'volver.nota': 'Si no vuelves, cuenta como haberla dejado.',
+  'volver.no': 'No volver',
+  'volver.ir': 'Volver a la partida',
+
+  // En línea: la señal de cada jugador
+  'senal.pie': 'Lo que tardan tus órdenes depende de tu conexión y de la de quien lleva la partida.',
+  'senal.manda': 'Lleva la partida',
+  'senal.tu': '{nick} (tú)',
+  'senal.ms': '{ms} ms',
+  'senal.titulo': 'Conexión',
+  'senal.cortada': 'Sin señal: reconectando',
+  'senal.fondo': 'Con el juego en segundo plano',
+  'senal.mala': 'Conexión mala',
+  'senal.justa': 'Conexión justa',
+  'senal.buena': 'Buena conexión',
+  'senal.fuera': 'Se ha ido',
 
   // En línea: el móvil del anfitrión pasa a segundo plano y cede la partida
   'relevo.cedido': 'Mientras no estabas, {nick} ha pasado a llevar la partida. Tú sigues jugando igual.',

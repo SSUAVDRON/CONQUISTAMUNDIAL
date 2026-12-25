@@ -9,7 +9,7 @@ import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Home } from './home.js';
-import { hexToRgb } from './colors.js';
+import { coloresDeJugadores, hexToRgb, rgbToCss, rgbToHex } from './colors.js';
 import { installFlagSprite, loadFlags } from './icons.js';
 import { hashString } from './rng.js';
 import { fmtTroops, formatNumber, formatPercent, formatTime } from './format.js';
@@ -61,7 +61,10 @@ import { challengeBeaten, challengeLink, parseChallenge } from './reto.js';
 import { applyDaily, cleanDaily, dailyChallenge, dailyDate, dailyKey, dailyResultText, dailyShareText, dailySummary, liveStreak, todayBest } from './reto-diario.js';
 import { packReplay, replayIds, saveReplay } from './repeticion-guardada.js';
 import { leeFoto, olvidaPartida, revive, reviveGrabacion } from './partida-guardada.js';
+import { guardaEnLinea, hazEnLinea, idEnLinea, leeEnLinea, limpiaEnLinea, olvidaEnLinea } from './foto-enlinea.js';
 import { Guardian } from './seguir.js';
+import { peorSenal } from './senal.js';
+import { ConexionUI } from './senal-ui.js';
 import { RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, aiDifficultyFor, alreadyApplied, applyAiResult, applyRoomResult, canVoidDesync, ensureSeason, inPlacement, pendingRivals, rankOf, rivalsAtWithdrawal, seasonName, voidResult } from './rangos.js';
 import { renderRankChange } from './rango-fin.js';
 import { cleanSkins } from './skins.js';
@@ -80,11 +83,16 @@ const camera = new Camera();
 // Parte de guerra (regla `breaks`): el reloj del parón en solitario y su pantalla (se crea con la entrada del mapa)
 const breakHold = new BreakHold();
 /** Guarda la partida contra la IA cada poco, para seguirla tras recargar (seguir.js). */
-const guardian = new Guardian({ reglas: `${MECH_VERSION}.${RULES_FINGERPRINT}`, alFallar: (err) => reportError(err, 'guardar'), quieto: () => performance.now() - ultimoToque > 700 });
+const REGLAS_FOTO = `${MECH_VERSION}.${RULES_FINGERPRINT}`;
+const alGuardar = { reglas: REGLAS_FOTO, alFallar: (err) => reportError(err, 'guardar'), quieto: () => performance.now() - ultimoToque > 700 };
+const guardian = new Guardian(alGuardar);
+/** Lo mismo con la partida en línea: al volver a ella tras recargar solo hay que jugar los turnos que faltan (foto-enlinea.js). */
+const guardianRed = new Guardian({ ...alGuardar, haz: hazEnLinea, guarda: guardaEnLinea, olvida: olvidaEnLinea, almacen: null, cerrojos: null });
 let ultimoToque = -1e9;
 for (const tipo of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(tipo, () => (ultimoToque = performance.now()), { passive: true, capture: true });
 let parte = null;
 const ui = new UI();
+const conexionUI = new ConexionUI();
 const profile = loadProfile();
 // Tu estandarte, pintado ya (los demás, en ratos libres al verlos)
 pintarYa(profile.estandarte);
@@ -346,6 +354,20 @@ const nationsStep = (opciones) => ({
   },
 });
 
+/** El segundo paso cuando se sigue una partida guardada: revivirla (`partida`: su foto) en vez de colocar naciones. */
+const reviveStep = (partida, mapSize) => ({
+  ...nationsStep({}),
+  run: async (loaded) => {
+    releaseGame();
+    await loaded.suelo();
+    await respiro();
+    const game = revive(partida, loaded.map);
+    await loaded.pintado();
+    await respiro();
+    return mountGame(game, mapSize);
+  },
+});
+
 /**
  * La partida no ha llegado a empezar: el jugador ha cancelado la carga (el mapa
  * no llegaba) o ha fallado algo. Se vuelve al menú diciéndolo, y en línea se
@@ -382,6 +404,7 @@ function startFailed(err, { volver = false } = {}) {
  */
 function releaseGame() {
   guardian.acaba();
+  guardianRed.acaba();
   if (state.game) state.game.onEvent = null;
   try {
     state.renderer?.dispose();
@@ -406,13 +429,15 @@ function createGame({ seed, mapSize, bots, difficulty, humans, localIndex, rules
   const used = new Set();
   // Cooperativo: cada dos jugadores (en el orden de la sala) llevan una nación
   const groups = coopGroups(humans.length, game.rules.coop);
-  const players = groups.map((members) => {
+  // (todos los nuevos entran con el mismo color: que se distingan en el mapa)
+  const colores = coloresDeJugadores(groups.map(([i]) => hexToRgb(humans[i].color)));
+  const players = groups.map((members, k) => {
     const h = humans[members[0]];
     const base = members.map((i) => humans[i].name).join(' y ');
     let name = base;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`;
     used.add(name.toLowerCase());
-    const p = game.addPlayer(name, hexToRgb(h.color), true);
+    const p = game.addPlayer(name, colores[k], true);
     p.emblem = h.emblem;
     p.pattern = h.pattern;
     p.skins = cleanSkins(h.skins);
@@ -626,6 +651,8 @@ function enterGame(game, { retomada = null } = {}) {
   state.speed = 1; // la partida va siempre a velocidad normal
   ui.setRatio(state.ratio);
   ui.setNetNote('');
+  conexionUI.vacia();
+  ui.senales = null;
   home.hide();
   home.hideLobby();
   // Objetivos (A6): la partida guiada lleva los suyos, fijos
@@ -640,7 +667,6 @@ function enterGame(game, { retomada = null } = {}) {
 /** Lo que se guarda con la partida contra la IA para volver a montarla igual (ver seguirPartida). */
 function datosPartida() {
   const { game, lastOpts } = state;
-  const punto = camera.screenToWorld(camera.viewW / 2, camera.viewH / 2);
   return {
     mapa: state.mapSize,
     semilla: game.seed,
@@ -653,10 +679,28 @@ function datosPartida() {
       reto: state.challenge,
       diario: state.daily,
       clas: state.ranked ? { cola: state.ranked, partida: state.rankedMatch, dificultad: state.rankedDifficulty } : null,
-      camara: { x: punto[0], y: punto[1], zoom: camera.zoom },
+      camara: dondeMira(),
       objetivo: ui.objectiveIndex,
     },
   };
+}
+
+/** Lo que se guarda con la partida en línea (ver startOnlineGame y beginOnlineGame). */
+const datosEnLinea = () => ({
+  id: guardianRed.id,
+  red: state.net ? state.net.paraFoto() : null,
+  rec: state.rec && state.rec.game === state.game ? state.rec : null,
+  extra: { config: state.config, coop: state.coop, camara: dondeMira(), objetivo: ui.objectiveIndex },
+});
+
+/** El punto del mapa que se está mirando, y de cerca que está. */
+function dondeMira() {
+  const [x, y] = camera.screenToWorld(camera.viewW / 2, camera.viewH / 2);
+  return { x, y, zoom: camera.zoom };
+}
+function vuelveAMirar({ x, y, zoom }) {
+  camera.zoom = zoom;
+  camera.centerOn(x, y);
 }
 
 /** Al abrir la página: ¿hay una partida que seguir? Hasta saberlo, una clasificatoria a medias ni se ofrece ni se da por dejada. */
@@ -714,18 +758,7 @@ async function seguirPartida() {
     if (!foto) throw new Error('sin-foto');
     const game = await withLoading(extra.titulo || mapLabel(ficha.mapa), [
       mapStep(ficha.mapa, ficha.semilla),
-      {
-        ...nationsStep({}),
-        run: async (loaded) => {
-          releaseGame();
-          await loaded.suelo();
-          await respiro();
-          const vuelta = revive(foto, loaded.map);
-          await loaded.pintado();
-          await respiro();
-          return mountGame(vuelta, ficha.mapa);
-        },
-      },
+      reviveStep(foto, ficha.mapa),
     ], { onReady: hideScreensForGame });
     // Desde aquí es la partida de siempre: lo que startGame deja dicho
     state.guardada = null;
@@ -736,8 +769,7 @@ async function seguirPartida() {
       ranked: extra.clas?.cola || null, rankedMatch: extra.clas?.partida || '', rankedDifficulty: extra.clas?.dificultad,
       rankedDone: false, rankedVoid: false, rankedVoidDesync: false, rankedFrozen: false, rankOut: null, loadSeconds: reloj(),
     });
-    camera.zoom = extra.camara.zoom;
-    camera.centerOn(extra.camara.x, extra.camara.y);
+    vuelveAMirar(extra.camara);
     enterGame(game, { retomada: { rec: foto.rec, objetivo: extra.objetivo } });
     ui.hint(frase('seguir.hecho'));
   } catch (err) {
@@ -1065,6 +1097,7 @@ function forgetSession() {
   clearInterval(state.sessionTimer);
   state.sessionTimer = 0;
   clearSession();
+  guardianRed.acaba();
 }
 
 function leaveOnline() {
@@ -1703,7 +1736,11 @@ function copyText(text, ok, fail) {
   else fail();
 }
 
-/** `reentry`: se vuelve a una partida ya empezada tras recargar ({ pub }: su partida pública, si lo era). */
+/**
+ * `reentry`: se vuelve a una partida ya empezada tras recargar ({ pub: su
+ * partida pública, si lo era; foto: la que se guardó en este dispositivo, si
+ * la hay; sin ella se repite desde el primer turno }).
+ */
 async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {}) {
   if (state.sala !== sala) return;
   // La sala del emparejamiento ya ha empezado (y la escuadra, con ella)
@@ -1776,12 +1813,13 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
   }
   // La simulación espera a la sincronización (si no, cada uno avanzaría por su cuenta)
   state.holdSim = true;
+  const foto = reentry?.foto || null;
   const game = await withLoading(
     // En un mapa generado, la semilla que reparte el anfitrión (la misma para todos, DEV10)
     `${mapLabel(payload.settings.mapSize)}${REAL_MAPS[payload.settings.mapSize] ? '' : ` · semilla ${payload.seed >>> 0}`} · ${transport && transport.kind === 'local' ? 'prueba local' : 'online'}`,
     [
       mapStep(payload.settings.mapSize, payload.seed),
-      nationsStep({
+      foto ? reviveStep(foto.partida, payload.settings.mapSize) : nationsStep({
         seed: payload.seed,
         mapSize: payload.settings.mapSize,
         bots: payload.settings.bots,
@@ -1802,7 +1840,7 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
   const enter = () => {
     if (entered || state.sala !== sala || state.game !== game) return;
     entered = true;
-    startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry: !!reentry });
+    startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry });
   };
   // De vuelta a una partida en marcha: sin presentación, directo a alcanzarla
   if (reentry) {
@@ -1815,13 +1853,15 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
     const nations = nationsOf(game);
     const prof = PROFILES[game.rules.profile]?.name || 'Clásico';
     const ranked = !!state.ranked;
+    const grupos = coopGroups(payload.players.length, game.rules.coop);
+    const colorDe = (i) => rgbToHex(game.players[grupos.findIndex((g) => g.includes(i)) + 1].color);
     await presentMatch({
       kicker: ranked ? `Sala clasificatoria · en línea · ${seasonName(profile.rangoOnline.temporada)}` : `Multijugador · sala ${sala.code.toUpperCase()}`,
       title: mapLabel(payload.settings.mapSize),
       details: `${plural(payload.players.length, 'jugador', 'jugadores')} · ${plural(nations.length, 'nación de la IA', 'naciones de la IA')} · perfil ${prof}`,
-      players: payload.players.map((p) => ({
+      players: payload.players.map((p, i) => ({
         ...p,
-        nameColor: nameColorOf({ colorNombre: p.nameColor, color: p.color }),
+        nameColor: nameColorOf({ colorNombre: p.nameColor, color: colorDe(i) }),
         me: p.peer === myPeer,
         rank: ranked ? (p.peer === myPeer ? { points: profile.rangoOnline.puntos, placing: inPlacement(profile.rangoOnline) } : rankPoints.has(p.peer) ? { points: rankPoints.get(p.peer), placing: false } : { points: 0, placing: true }) : null,
       })),
@@ -1836,15 +1876,48 @@ async function beginOnlineGame(sala, payload, hostPeer, { reentry = null } = {})
   enter();
 }
 
+/** Cada segundo, cómo está la conexión de cada jugador: la lista (senal-ui.js) y la marca en la clasificación de quien la tiene mal. */
+function pintaConexiones(now) {
+  if (now - (state.redAt || 0) < 1000) return;
+  state.redAt = now;
+  const { net, game, nicks } = state;
+  const lista = net.conexiones().map((c) => ({ ...c, nick: nicks.get(c.peer), color: rgbToCss(game.players[c.playerId].color) }));
+  conexionUI.pinta(lista);
+  const senales = new Map();
+  for (const c of lista) senales.set(c.playerId, peorSenal([senales.get(c.playerId), c.senal]));
+  ui.senales = senales;
+}
+
 /** La red de la partida en línea (lockstep), sus avisos y la entrada en partida. */
-function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry = false }) {
+function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry = null }) {
+  const foto = reentry?.foto || null;
+  if (foto) {
+    // Lo que deja dicho createGame, y a mirar donde se estaba mirando
+    state.config = foto.extra.config;
+    state.coop = foto.extra.coop;
+    vuelveAMirar(foto.extra.camara);
+  }
   // Los humanos se añaden primero: el jugador i tiene id i + 1 (en cooperativo,
   // cada pareja comparte el id de su nación)
   const groups = coopGroups(payload.players.length, game.rules.coop);
   const playerOf = (i) => groups.findIndex((g) => g.includes(i)) + 1;
   const peerToPlayer = new Map(payload.players.map((p, i) => [p.peer, playerOf(i)]));
-  // De vuelta tras recargar: siempre como invitado (si el anfitrión era yo, ya lo lleva otro) y desde cero
-  state.net = new NetSync(sala.room, game, { isHost: reentry ? false : sala.isHost, hostPeer: reentry && hostPeer === myPeer ? null : hostPeer, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer), reentry, estado: () => ({ movil: TOUCH, oculto: document.hidden }) });
+  state.nicks = new Map(payload.players.map((p) => [p.peer, p.name]));
+  // De vuelta tras recargar: siempre como invitado (si el anfitrión era yo, ya lo lleva otro), desde la foto o desde cero
+  const llevaba = foto ? foto.red.hostPeer : hostPeer;
+  state.net = new NetSync(sala.room, game, { isHost: reentry ? false : sala.isHost, hostPeer: reentry && llevaba === myPeer ? null : llevaba, myPlayerId: playerOf(index), peerToPlayer, mySlot: index, peerToSlot: new Map(payload.players.map((p, i) => [p.peer, i])), myPeer, smooth: true, ronda: payload.ronda || 1, slice: NET_SLICE, succession: payload.players.map((p) => p.peer), reentry: !!reentry, foto: foto?.red, estado: () => ({ movil: TOUCH, oculto: document.hidden }) });
+  // Y la foto de cómo va, para volver a ella sin repetirla entera
+  const guardaFotos = () => {
+    guardianRed.empieza(game, idEnLinea({ code: sala.code, payload, peer: myPeer }), datosEnLinea);
+    limpiaEnLinea();
+  };
+  if (reentry) guardaFotos();
+  // La foto no era la partida de los demás (muy raro): se vuelve sin ella
+  state.net.onFotoMala = () => {
+    if (state.game !== game || state.sala !== sala) return;
+    state.net = null;
+    beginOnlineGame(sala, payload, hostPeer, { reentry: { pub: reentry.pub } }).catch((err) => state.sala === sala && startFailed(err, { volver: true }));
+  };
   // Para volver si se recarga la página: se guarda en esta pestaña (reentrada.js).
   // Solo con identidad de clave (en la web): es lo que permite seguir siendo el mismo jugador
   if (!reentry) {
@@ -1852,7 +1925,10 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
     const pub = state.pubPlaying;
     if (ident && typeof ident.save === 'function') {
       ident.save().then(
-        (key) => state.net && state.game === game && game.phase !== 'ended' && saveSession({ version: RULES_FINGERPRINT, code: sala.code, peer: myPeer, key, payload, hostPeer, pub: pub ? pub.id || null : null }),
+        (key) => {
+          if (!state.net || state.game !== game || game.phase === 'ended') return;
+          if (saveSession({ version: RULES_FINGERPRINT, code: sala.code, peer: myPeer, key, payload, hostPeer, pub: pub ? pub.id || null : null })) guardaFotos();
+        },
         () => {},
       );
     }
@@ -1934,7 +2010,7 @@ function startOnlineGame(sala, game, payload, { index, hostPeer, myPeer, reentry
     extra.actions = { nueva: { hidden: true }, seguir: { hidden: true }, menu: { label: state.pubPlaying ? 'Volver al inicio' : 'Volver a Multijugador' } };
     ui.showEnd('Partida interrumpida', `Se interrumpió a los ${formatTime(extra.stats.seconds)} de partida.`, progress, extra);
   };
-  enterGame(game);
+  enterGame(game, { retomada: foto && { rec: foto.rec, objetivo: foto.extra.objetivo } });
 }
 
 // --------------------------------------------------------------- perfil
@@ -1958,13 +2034,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') telemetry.flush();
 });
 window.addEventListener('pagehide', (e) => telemetry.leave(e));
-// La partida contra la IA, guardada tal como está al irse (al recargar, «beforeunload»
+// La partida, guardada tal como está al irse (al recargar, «beforeunload»
 // llega antes de que la página se vaya, y a la base de datos le da tiempo)
-window.addEventListener('beforeunload', () => guardian.guarda());
+const guardaYa = () => (guardian.guarda(), guardianRed.guarda());
+window.addEventListener('beforeunload', guardaYa);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) guardian.guarda();
   // En línea: un móvil en segundo plano se congela; si llevaba la partida, cede el mando al momento
   state.net?.segundoPlano(document.hidden);
+  if (document.hidden) guardaYa();
 });
 
 /**
@@ -4191,7 +4268,10 @@ function frame(now) {
       updateSpawnPreview();
       ui.update(state.game, state.human, state.ratio, state.buildMode);
       if (state.hover.tile >= 0 && !TOUCH) ui.updateTooltip(state.game, state.hover.tile, state.hover.x, state.hover.y, camera.zoom);
-      if (state.net) ui.setNetNote(state.net.status);
+      if (state.net) {
+        ui.setNetNote(state.net.status);
+        pintaConexiones(now);
+      }
     } catch (err) {
       reportError(err, 'paneles');
     }
@@ -4683,7 +4763,10 @@ function watchServers(t) {
   const invited = normalizeCode(startParams.get('sala'));
   // (si la dirección aún lleva la invitación de esa misma sala, vale; si es de otra, se va a la otra)
   state.reentry = saved && (!invited || invited === normalizeCode(saved.code)) ? saved : null;
-  if (saved && !state.reentry) clearSession();
+  if (saved && !state.reentry) {
+    clearSession();
+    olvidaEnLinea(idEnLinea(saved));
+  }
 }
 
 /** Para volver a la partida hay que ser el mismo jugador: la red se abre con la identidad guardada. */
@@ -4698,6 +4781,7 @@ async function restoreIdentity() {
 /** No se vuelve a la partida guardada: se olvida y, si era clasificatoria, cuenta como dejarla. */
 function dropReentry() {
   if (!state.reentry) return;
+  olvidaEnLinea(idEnLinea(state.reentry));
   state.reentry = null;
   clearSession();
   settlePendingRanked({ keep: esperanVuelta() });
@@ -4711,7 +4795,9 @@ function offerReentry(t) {
   if (!t || !t.identity || t.identity.id !== saved.peer || state.sala || (state.game && !state.demo)) return dropReentry();
   const el = document.getElementById('dialogo-volver');
   const names = saved.payload.players.filter((p) => p.peer !== saved.peer).map((p) => p.name).filter(Boolean);
-  document.getElementById('dvo-texto').textContent = `Se recargó la página a media partida${names.length ? ` (con ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` y ${names.length - 3} más` : ''})` : ''}. Puedes volver: el juego la repite deprisa hasta alcanzar a los demás.`;
+  let nicks = names.slice(0, 3).join(', ');
+  if (names.length > 3) nicks = frase('volver.nicks', { nicks, n: names.length - 3 });
+  document.getElementById('dvo-texto').textContent = nicks ? frase('volver.texto-con', { nicks }) : frase('volver.texto');
   let accepted = false;
   document.getElementById('dvo-volver').onclick = () => {
     accepted = true;
@@ -4724,7 +4810,7 @@ function offerReentry(t) {
   abrirDialogo(el, { foco: '#dvo-volver', sinFondo: true, alCerrar: () => !accepted && dropReentry() });
 }
 
-/** Vuelve a la partida guardada: misma sala, mismo inicio, y a repetirla desde el primer turno. */
+/** Vuelve a la partida guardada: misma sala, mismo inicio, y a jugar los turnos que faltan desde la foto (o desde el primero, si no hay). */
 async function reenterOnline(saved) {
   state.reentry = null;
   if (!transport) throw new Error('sin red');
@@ -4737,9 +4823,18 @@ async function reenterOnline(saved) {
   state.sala = sala;
   sala.resume(saved.payload);
   sala.onStart = (payload, hostPeer) => beginOnlineGame(sala, payload, hostPeer).catch((err) => state.sala === sala && startFailed(err));
-  await sala.open();
+  const [foto] = await Promise.all([leeEnLinea(idEnLinea(saved), { reglas: REGLAS_FOTO }), sala.open()]);
   if (state.sala !== sala) return;
-  await beginOnlineGame(sala, saved.payload, saved.hostPeer, { reentry: { pub: saved.pub ? lobbyFromId(saved.pub, RULES_FINGERPRINT) : null } });
+  const pub = saved.pub ? lobbyFromId(saved.pub, RULES_FINGERPRINT) : null;
+  const entra = (con) => beginOnlineGame(sala, saved.payload, saved.hostPeer, { reentry: { pub, foto: con } });
+  if (!foto) return entra(null);
+  try {
+    await entra(foto);
+  } catch (err) {
+    if (err instanceof CargaCancelada || state.sala !== sala) throw err;
+    reportError(err, 'volver desde la foto');
+    await entra(null);
+  }
 }
 
 let connecting = null;

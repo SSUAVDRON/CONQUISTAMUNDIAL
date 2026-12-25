@@ -9,10 +9,11 @@
 import { BUILDINGS, BUILDING_KINDS, CONFIG, MAP_IDS, TICK_MS, cleanFlag, cleanRules } from './config.js';
 import { BATCH_MAX, batchable } from './lote.js';
 import { MECH, PROFILES, rulesetId } from './mecanicas.js';
-import { selfPeer } from './net.js';
+import { STALE_MS, selfPeer } from './net.js';
 import { BreakHold } from './parte.js';
 import { cleanSkins } from './skins.js';
 import { importPeerKey, isKeyId, verifySig } from './firma.js';
+import { SENAL_DE_NIVEL, nivelValido } from './senal.js';
 
 /**
  * Versión del protocolo de la sala y de la sincronización. 2: cada mensaje de
@@ -196,6 +197,7 @@ const APTO_MOVIL = 1;
 const APTO_RED_MALA = 2;
 const APTO_OCULTO = 3;
 const BUFFER_BAD = 4;
+const AVISO_DESFASE = 'Aviso: un jugador se ha desincronizado';
 const REENTRY_SILENT_MS = 3000;
 const CONTEST_MS = 10000;
 const CUT_MEMORY_MS = 20000;
@@ -374,6 +376,7 @@ export function roomStatus(peers, { myPeer = null, prefer = null } = {}) {
       ...cleanPlayer(p.presence.jugador),
       ready: isHost || (rev != null && p.presence.listo === rev),
       stale: !!p.stale,
+      red: nivelValido(p.presence.red),
       versionOk: !host || p.presence.version === hostVersion,
     };
   };
@@ -1291,7 +1294,7 @@ export class NetSync {
    * `mySlot`: puesto del jugador en la sala (único aunque dos jugadores
    * compartan nación en el modo cooperativo).
    */
-  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, peerToSlot = null, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null, reentry = false, estado = null }) {
+  constructor(room, game, { isHost, hostPeer, myPlayerId, peerToPlayer, mySlot = myPlayerId, peerToSlot = null, myPeer = null, smooth = false, ronda = 1, now = () => performance.now(), slice = null, succession = null, reentry = false, estado = null, foto = null }) {
     this.room = room;
     /** () => { movil, oculto }: cómo está este equipo (ver _apto). */
     this.estado = estado || (() => ({}));
@@ -1412,6 +1415,21 @@ export class NetSync {
     /** La partida siguió sin mí y ya no puedo alcanzarla. */
     this.dropped = false;
     this.onDropped = null;
+    /**
+     * Vuelvo desde una foto de la partida (ver paraFoto): el turno en que se
+     * sacó, hasta comprobar con una huella del anfitrión que es la de todos.
+     * Si no lo es, `onFotoMala`: se vuelve repitiéndola entera.
+     */
+    this.deFoto = null;
+    this.onFotoMala = null;
+    if (foto) {
+      this.deFoto = game.ticks;
+      this.term = foto.term;
+      this.forks = new Map(foto.forks);
+      this.history = new Map(foto.historia);
+      this.histFrom = foto.histFrom;
+      for (const list of this.history.values()) this.histN += list.length;
+    }
     this._announced = -Infinity;
     this._hostTold = '';
     /** Hasta qué turno ha dicho el anfitrión que va, y hasta cuál tengo turnos seguidos. */
@@ -1550,7 +1568,7 @@ export class NetSync {
     // Avisa de que ya ha cargado (y repite hasta que llegue el primer turno)
     clearInterval(this._loadTimer);
     const announce = () => {
-      if (this.game.ticks > 0 || this.turns.size || this.hostGone || this.isHost) {
+      if (this.game.ticks > (this.deFoto ?? 0) || this.turns.size || this.hostGone || this.isHost) {
         clearInterval(this._loadTimer);
         return;
       }
@@ -1561,6 +1579,27 @@ export class NetSync {
     };
     this._loadTimer = setInterval(announce, 1000);
     announce();
+  }
+
+  /**
+   * Lo que la red necesita para seguir desde una foto de la partida (que se
+   * saca justo después): a quién sigo y las órdenes jugadas. null si no vale
+   * la pena: aún me pongo al día, o mi partida puede no ser la de los demás.
+   */
+  paraFoto() {
+    if (this.recovering || this.takeover || this.dropped || this.desynced || this.suspect || this.deFoto !== null) return null;
+    this._finishPartial(Infinity);
+    if (this.isHost) this._flush();
+    return { term: this.term, forks: [...this.forks], hostPeer: this.isHost ? this.myPeer : this.hostPeer, histFrom: this.histFrom, historia: [...this.history] };
+  }
+
+  /** La foto desde la que volví no es la partida de los demás. Devuelve si alguien se encarga de repetirla entera. */
+  _fotoMala() {
+    if (this.deFoto === null || !this.onFotoMala) return false;
+    this.stop();
+    this.hostGone = true; // (esta ya no sigue)
+    this.onFotoMala();
+    return true;
   }
 
   /** He vuelto a entrar: que nadie cuente conmigo como anfitrión ni para el relevo. */
@@ -1594,6 +1633,31 @@ export class NetSync {
     const { movil, oculto } = this.estado() || {};
     if (movil && oculto) return APTO_OCULTO;
     return this.buffer >= BUFFER_BAD ? APTO_RED_MALA : movil ? APTO_MOVIL : 0;
+  }
+
+  /**
+   * Cómo está la conexión de cada jugador de la partida, en el orden de la
+   * sala: { peer, playerId, senal ('' si no se sabe, ver senal.js) } y en el
+   * mío, `ms`. Solo para enseñarlo: no decide nada.
+   */
+  conexiones() {
+    const { room } = this;
+    const offline = this._offline();
+    const dicen = new Map((room.peers?.() || []).map((p) => [p.peer, nivelValido(p.presence?.red)]));
+    const senalDe = (peer) => {
+      if (peer === this.myPeer) return offline ? 'cortada' : SENAL_DE_NIVEL[room.senal?.()] || '';
+      if (this.gone.has(peer)) return 'fuera';
+      if (offline) return '';
+      if (this.ocultos.has(peer)) return 'fondo';
+      if (room.silence?.(peer) > STALE_MS) return 'cortada';
+      return SENAL_DE_NIVEL[dicen.get(peer)] || '';
+    };
+    return [...this.peerToPlayer].map(([peer, playerId]) => {
+      const c = { peer, playerId, senal: senalDe(peer) };
+      if (peer === this.myPeer) Object.assign(c, { ms: offline ? null : room.ping?.() ?? null, yo: true });
+      if (peer === (this.isHost ? this.myPeer : this.hostPeer)) c.manda = true;
+      return c;
+    });
   }
 
   /**
@@ -2002,7 +2066,7 @@ export class NetSync {
 
   /** La partida siguió sin mí y ya no puedo alcanzarla: se dice claro y se sale. */
   _dropOut(why) {
-    if (this.dropped) return;
+    if (this.dropped || this._fotoMala()) return;
     this.dropped = true;
     this.takeover = null;
     if (this.isHost) this._stepDown();
@@ -2317,8 +2381,13 @@ export class NetSync {
     const d = m.data;
     if (m.isMe || !d || d.host || !Number.isInteger(d.t)) return;
     const mine = this.hashes.get(d.t);
-    if (mine !== undefined && mine !== d.h) {
-      this.status = 'Aviso: un jugador se ha desincronizado';
+    if (mine === undefined) return;
+    if (mine === d.h) {
+      // (ha vuelto repitiendo la partida: ya va como todos)
+      if (this._desfasado === m.peer && this.status === AVISO_DESFASE) this.status = '';
+    } else {
+      this.status = AVISO_DESFASE;
+      this._desfasado = m.peer;
       if (!this._desyncTold) {
         this._desyncTold = true;
         this.onDesync?.('invitado');
@@ -2544,7 +2613,11 @@ export class NetSync {
     const mine = this.myHashes.get(t);
     const host = this.hostHashes.get(t);
     if (mine === undefined || host === undefined || this.desynced || this.dropped) return;
-    if (mine === host) return;
+    if (mine === host) {
+      this.deFoto = null; // (la foto era buena)
+      return;
+    }
+    if (this._fotoMala()) return;
     if (this.suspect) {
       // Volví de un corte y el relevo siguió desde antes de donde yo iba: no hay forma de reengancharse
       this._dropOut('relevo');

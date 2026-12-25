@@ -343,7 +343,9 @@ test('con cuenta: el servidor cobra primero y se le avisa de cada reclamación',
   }
 });
 
-test('unir perfiles: misiones, cofres, temporada y monedas de los dos dispositivos', () => {
+test('unir perfiles: misiones, cofres, temporada y monedas de los dos dispositivos', (t) => {
+  // (solo se unen los movimientos de las últimas semanas: con la fecha de verdad, esta prueba caducaba)
+  t.mock.timers.enable({ apis: ['Date'], now: T0 });
   const base = defaultProfile();
   base.xp = xpParaNivel(5);
   const a = structuredClone(base);

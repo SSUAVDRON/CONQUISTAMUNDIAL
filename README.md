@@ -11,7 +11,7 @@ controladas por el ordenador por dominar el mundo, casilla a casilla.
 
 Sin dependencias ni paso de compilación: HTML + CSS + JavaScript (módulos ES).
 
-**Plan de lanzamiento, 1.5: multijugador mejor sin servidor propio (22-dic-2026).**
+**Plan de lanzamiento, 1.5: multijugador mejor sin servidor propio (25-dic-2026).**
 
 Las cifras, antes y después, en `docs/carga-salas.md` («Con mala red»); salen de
 `node herramientas/red-mala.js`, que juega partidas de verdad sobre una red de
@@ -34,9 +34,27 @@ mentira con retraso, pérdidas y cortes.
 - Al despertar un móvil congelado, los demás ya no cuentan como idos
   (`_expire`): antes podía reclamar una partida que seguía sin él.
 
+- **Volver tras recargar** (`src/foto-enlinea.js`): la partida en línea se guarda
+  como la de la IA (`Guardian`), con lo que la red necesita (`NetSync.paraFoto`:
+  a quién se sigue y las órdenes jugadas, para poder dárselas a otro). Al volver
+  se revive y solo se piden los turnos que faltan. Solo se guarda lo que se sabe
+  que es la partida de todos, y al volver se comprueba con la primera huella del
+  anfitrión: si no coincide (`onFotoMala`) o falla algo, se repite entera, como
+  antes. Va en su propio cajón: no pisa la partida contra la IA. Se olvida al
+  salir o al acabar, y caduca con la vuelta (20 min).
+- **La conexión de cada uno** (`src/senal.js`): tres barras en la sala, junto al
+  reloj de la partida y, al tocarlas, la lista de todos (`src/senal-ui.js`). En la
+  clasificación solo se marca a quien tiene problemas. Se mide con lo que tarda
+  en volver el eco de los propios latidos y viaja con la presencia (`red`): ni
+  un mensaje más. No cuenta lo que tarde una página atascada (cargando el mapa):
+  eso no es la red. No decide nada, es para saber por qué va lento.
+- **Cada jugador, su color** (`coloresDeJugadores`, `src/colors.js`): si dos se
+  confunden, uno toma otro, igual en todas las pantallas. Conserva el suyo quien
+  lo eligió; cede el de fábrica. Solo es dibujo.
+
 El protocolo sigue siendo el 7: quien tenga abierta la versión anterior juega con
-los demás, con los tiempos de antes. Pruebas: `red-mala` y más casos en
-`conexion`.
+los demás, con los tiempos de antes. Pruebas: `red-mala`, `volver-foto`,
+`foto-enlinea`, `senal`, `colores` y más casos en `conexion`.
 
 **Plan de lanzamiento, 0.2: seguir la partida tras recargar (22-dic-2026).**
 
@@ -56,7 +74,7 @@ recarga la página o el móvil cierra la pestaña, la portada ofrece «Continuar
   Dejarla, o empezar otra, cuenta como retirada. Mientras no se sabe si se
   puede seguir, no se resuelve.
 - Recuento anónimo: `retoma` descuenta el abandono que se contó al salir.
-- No vale para partidas en línea (tienen su propia vuelta) ni para la guiada.
+- Las partidas en línea llevan su propia foto (1.5). La guiada no se guarda.
 
 **Plan de lanzamiento, 1.1 y 1.2: entrar a jugar en segundos (22-dic-2026).**
 No cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`): con la misma

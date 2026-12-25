@@ -3,6 +3,7 @@
 // navegador y, si la plataforma lo permite, también en la nube (cloud.js).
 
 import { SETTINGS_DEFAULTS, normalizeSettingsExtra } from './ajustes.js';
+import { COLOR_DE_FABRICA } from './colors.js';
 import { DEFAULT_RULES, cleanFlag, migrateRules } from './config.js';
 import { normalizeConfig } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS } from './skins.js';
@@ -343,7 +344,7 @@ export function defaultProfile() {
   return {
     version: 1,
     nombre: '',
-    color: '#2f7dff',
+    color: COLOR_DE_FABRICA,
     emblema: { shape: 'escudo', symbol: 'estrella', bg: '#2f7dff', fg: '#ffffff' },
     patron: 'liso',
     titulo: '',

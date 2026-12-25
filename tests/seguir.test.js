@@ -165,9 +165,33 @@ test('mientras se juega en otra pestaña no se sabe si se podrá seguir: se espe
 test('la página: guarda también al ocultarse o cerrarse, y solo contra la IA', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /if \(!state\.net && !state\.guided && game\.human\) guardian\.empieza\(/);
-  assert.match(main, /addEventListener\('beforeunload', \(\) => guardian\.guarda\(\)\)/);
+  assert.match(main, /const guardaYa = \(\) => \(guardian\.guarda\(\), guardianRed\.guarda\(\)\);/);
+  assert.match(main, /addEventListener\('beforeunload', guardaYa\)/);
+  assert.match(main, /if \(document\.hidden\) guardaYa\(\)/);
   const seguir = readFileSync(new URL('../src/seguir.js', import.meta.url), 'utf8');
   assert.match(seguir, /this\.game\.phase === 'ended'/);
   // Sin saber aún si la clasificatoria a medias se puede seguir, no se da por abandonada
   assert.match(main, /buscando && profile\.rango\.pendiente\?\.partida/);
+});
+
+test('si ahora no hay nada fiable que guardar (en línea, poniéndose al día), lo intenta más tarde', async () => {
+  let lista = false;
+  const { g, hechos } = banco({ haz: (p) => (lista ? { ficha: { en: p.ticks }, foto: {} } : null) });
+  await g.empieza(partida(), 'p1', datos);
+  assert.equal(g.guarda(), false);
+  await espera(60);
+  assert.deepEqual(hechos, []);
+  lista = true;
+  await espera(60);
+  assert.deepEqual(hechos, ['guarda 1']);
+  g.acaba();
+});
+
+test('al olvidar dice qué partida es (en línea, cada una tiene su foto)', async () => {
+  const { g } = banco();
+  const ids = [];
+  g._olvida = (id) => ids.push(id);
+  await g.empieza(partida(), 'p7', datos);
+  g.acaba();
+  assert.deepEqual(ids, ['p7']);
 });

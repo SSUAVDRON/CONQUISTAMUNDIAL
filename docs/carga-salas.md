@@ -33,3 +33,17 @@ Qué ha cambiado: cada mensaje de turnos repite los ocho últimos (perder uno ya
 | Red mala | 17,5 s | 0,4 s |
 
 Cede el mando en el momento de ocultarse. Barrido de 504 casos (2, 3 y 4 jugadores, tres redes, de 0,2 a 45 s fuera, congelándose antes o después) y otros 1.008 mezclando clientes de la versión anterior: siempre un solo anfitrión, la misma partida para todos y nadie fuera. Con clientes viejos en la sala el parón es de hasta 6,6 s. Con tres navegadores de verdad (Chromium, congelando la página del anfitrión 15 s): 0,1 s, y al volver sigue jugando. Sin probar en móviles reales.
+
+### Volver tras recargar
+
+Tres navegadores de verdad (Chromium; el que recarga, un móvil simulado) con un servidor de salas en el mismo equipo. Antes se repetía la partida entera desde el primer turno; ahora se revive la foto guardada y se juegan los turnos que faltan.
+
+| Duración de la partida | De recargar a poder pulsar «Volver» | De pulsar a ver la partida | De pulsar a estar al día |
+|---|---|---|---|
+| 10 s | 2,9-3,3 s | 1,9-2,0 s | 2,0-2,1 s |
+| 40 s | 2,9-3,4 s | 1,5-1,9 s | 2,1-3,0 s |
+| 9 min y medio (5.722 turnos) | 2,9 s | 1,8 s | 2,5 s |
+
+Ya no depende de lo larga que sea la partida. La foto se comprueba con la primera huella del anfitrión; si no coincide, se repite entera como antes.
+
+Barrido con la red de mentira (`tests/arnes-red.js`): 352 partidas de 2 a 4 jugadores con hasta un 10 % de pérdidas y tres recargas en cada una, en momentos al azar y también del anfitrión, y otras 135 mezclando clientes de la versión anterior. Siempre un solo anfitrión y la misma partida para todos. Sin probar en móviles reales ni con los servidores públicos.

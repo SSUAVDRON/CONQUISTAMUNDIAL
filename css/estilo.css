@@ -11465,3 +11465,43 @@ html body #hud.hud3:not(.economia-fija) #panel-jugador #ratio-resto { display: n
   }
 }
 @keyframes revelarEscenaFin { from { transform: scale(1.09); } to { transform: scale(1); } }
+
+/* ============================================ Señal de conexión (senal.js): tres barras, en la sala y en la partida */
+.senal { width: 16px; height: 14px; flex: none; display: block; --senal: #7ddc9a; }
+.senal path { fill: rgba(255, 255, 255, 0.2); }
+.senal .si { fill: var(--senal); }
+.senal .aspa { fill: none; stroke: var(--senal); stroke-width: 1.7; stroke-linecap: round; }
+.senal.s-justa { --senal: #f7c65b; }
+.senal.s-mala, .senal.s-cortada { --senal: #ff8a7a; }
+.senal.s-fondo { --senal: #f7c65b; }
+.senal.s-fuera { --senal: #97a1b5; }
+.sala-bajo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sala-senal .senal { width: 14px; height: 12px; }
+#sala #sala-jugadores.muchos .sala-nombre { flex-direction: row; align-items: center; gap: 8px; }
+.lb-red:empty { display: none; }
+.lb-red { flex: none; margin-left: 5px; }
+.lb-red .senal { width: 13px; height: 11px; }
+#lista-clasificacion .nom .lb-red { display: inline-block; vertical-align: -1px; }
+#lista-clasificacion .nom .lb-red:empty { display: none; }
+
+html body #hud.hud3 #barra-superior .btn-red { position: relative; width: 36px; padding: 0; display: inline-grid; place-items: center; flex: none; }
+html body #hud.hud3 #barra-superior .btn-red[hidden] { display: none; }
+html body #hud.hud3.escritorio #barra-superior .btn-red { width: 40px; }
+html body #hud.hud3.escritorio #barra-superior .btn-red .senal { width: 19px; height: 17px; }
+.btn-red.sin-saber .senal { --senal: rgba(255, 255, 255, 0.35); }
+.btn-red[aria-expanded="true"] { background: rgba(233, 185, 85, 0.22); box-shadow: inset 0 0 0 1px rgba(233, 185, 85, 0.55); }
+.red-panel { width: min(320px, calc(100vw - 16px)); background: #0b0f1a; }
+.red-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: min(300px, 50vh); overflow-y: auto; }
+.red-lista li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.05); }
+.red-lista li[data-s="fuera"] { opacity: 0.6; }
+.red-color { width: 10px; height: 10px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.red-quien { display: grid; min-width: 0; line-height: 1.25; }
+.red-quien strong { font-size: 13.5px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.red-quien small { font-size: 11.5px; color: #b9c2d3; }
+.red-ms { font-size: 12px; color: #b9c2d3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 720px) {
+  /* En el móvil, sin caja y pegada al reloj: la barra va justa de ancho */
+  html body #hud.hud3 #barra-superior .btn-red { width: 20px; height: 28px; border: 0; background: none; box-shadow: none; }
+  html body #hud.hud3 #barra-superior .btn-red::after { content: ''; position: absolute; inset: -6px -3px -6px -28px; }
+  html body #hud.hud3 #barra-superior .btn-red .senal { width: 14px; height: 12px; }
+}

@@ -30,6 +30,7 @@ import { describeSpawn } from './salida.js';
 import { hasSpawn, onlineRivals, rivalSpawnCount, rivalSpawnText } from './rivales.js';
 import { abrirDialogo, actualizarHtml, alternar, cerrarDialogo, cerrarDialogos, mostrar, ocultar, sinMovimiento } from './movimiento.js';
 import { PantallaFin, abrirFin } from './fin.js';
+import { SENALES, barrasDe } from './senal.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_EVENTS = 5;
@@ -3251,7 +3252,7 @@ export class UI {
       if (!li) {
         li = document.createElement('li');
         li.dataset.id = p.id;
-        li.innerHTML = '<span class="pos"></span><span class="marca-pais"></span><span class="nom"><span class="nom-txt"></span><span class="marcas"></span></span><span class="pct"></span><span class="oro"></span><span class="tro"></span><span class="lb-barra"><span></span></span>';
+        li.innerHTML = '<span class="pos"></span><span class="marca-pais"></span><span class="nom"><span class="nom-txt"></span><span class="lb-red"></span><span class="marcas"></span></span><span class="pct"></span><span class="oro"></span><span class="tro"></span><span class="lb-barra"><span></span></span>';
         const mark = li.querySelector('.marca-pais');
         if (hasFlag(p.flag)) {
           mark.className = 'marca-pais bandera';
@@ -3267,7 +3268,7 @@ export class UI {
           lv.className = 'lb-nivel';
           lv.title = `Nivel ${p.level}`;
           lv.textContent = `Nv ${p.level}`;
-          li.querySelector('.nom').insertBefore(lv, li.querySelector('.marcas'));
+          li.querySelector('.nom').insertBefore(lv, li.querySelector('.lb-red'));
         }
         this._lbRows.set(p.id, li);
       }
@@ -3289,6 +3290,13 @@ export class UI {
       this._tweenText(li.querySelector('.oro'), p.gold, formatNumber);
       this._tweenText(li.querySelector('.tro'), p.troops, fmtTroops);
       set('.marcas', `${human.allies.has(p.id) ? ' 🤝' : ''}${game.isTraitor(p) ? ' ⚠' : ''}`);
+      // En línea: un jugador que tiene problemas de conexión (las buenas no se marcan; todas, en senal-ui.js)
+      const senal = this.senales?.get(p.id) || '';
+      const mal = SENALES[senal]?.ojo ? senal : '';
+      if ((li.dataset.red || '') !== mal) {
+        li.dataset.red = mal;
+        li.querySelector('.lb-red').innerHTML = barrasDe(mal);
+      }
       li.querySelector('.lb-barra span').style.width = `${Math.round((Math.max(0, score.get(p.id)) / leaderTiles) * 100)}%`;
       li.classList.toggle('yo', p === human);
       li.classList.toggle('aliado', human.allies.has(p.id));

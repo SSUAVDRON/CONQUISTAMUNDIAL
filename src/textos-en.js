@@ -62,6 +62,26 @@ export const EN = {
   'seguir.clasificatoria': 'Ranked · {tiempo} · you are #{puesto} of {total}. Leaving counts as a retreat.',
   'seguir.hecho': 'Right where you left off',
   'seguir.fallo': 'The match could not be recovered.',
+  'volver.titulo': 'You were in a match',
+  'volver.texto': 'The page reloaded in the middle of a match. You can go back to your place and keep playing.',
+  'volver.texto-con': 'The page reloaded in the middle of a match with {nicks}. You can go back to your place and keep playing.',
+  'volver.nicks': '{nicks} and {n} more',
+  'volver.nota': 'If you do not go back, it counts as leaving it.',
+  'volver.no': 'Do not go back',
+  'volver.ir': 'Back to the match',
+
+  // En línea: la señal de cada jugador
+  'senal.pie': 'How fast your orders go through depends on your connection and on the one of whoever runs the match.',
+  'senal.manda': 'Runs the match',
+  'senal.tu': '{nick} (you)',
+  'senal.ms': '{ms} ms',
+  'senal.titulo': 'Connection',
+  'senal.cortada': 'No signal: reconnecting',
+  'senal.fondo': 'Game in the background',
+  'senal.mala': 'Poor connection',
+  'senal.justa': 'Fair connection',
+  'senal.buena': 'Good connection',
+  'senal.fuera': 'Left the match',
 
   // En línea: el móvil del anfitrión pasa a segundo plano y cede la partida
   'relevo.cedido': 'While you were away, {nick} started running the match. You keep playing as before.',

@@ -36,6 +36,8 @@ export function hexToRgb(hex) {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
+export const rgbToHex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
 export function rgbToCss([r, g, b], a = 1) {
   return a === 1 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a})`;
 }
@@ -125,6 +127,46 @@ export const NATION_PALETTE = (() => {
   }
   return out;
 })();
+
+/** El color de quien no ha elegido ninguno. */
+export const COLOR_DE_FABRICA = '#2f7dff';
+/** Dos jugadores con menos diferencia (ΔE, tal como se pintan) se confunden en el mapa. */
+const JUGADORES_DISTINTOS = 20;
+
+/**
+ * Los colores de los jugadores de una partida ([r, g, b] en el orden de la
+ * sala), sin que dos se confundan: cada uno conserva el suyo salvo que ya lo
+ * lleve otro; entonces toma el que más se distingue de los demás. El de
+ * fábrica cede ante los elegidos. Sin azar: igual en todas las pantallas.
+ */
+export function coloresDeJugadores(colores) {
+  const deFabrica = String(hexToRgb(COLOR_DE_FABRICA));
+  const visto = (c) => rgbToLab(territoryRgb(c));
+  const out = new Array(colores.length).fill(null);
+  const labs = [];
+  const pone = (i, c) => {
+    out[i] = c;
+    labs.push(visto(c));
+  };
+  const lejos = (lab) => labs.reduce((min, l) => Math.min(min, deltaE(lab, l)), Infinity);
+  const elegido = (c) => String(c) !== deFabrica;
+  for (const turno of [true, false]) {
+    colores.forEach((c, i) => {
+      if (elegido(c) === turno && lejos(visto(c)) >= JUGADORES_DISTINTOS) pone(i, c);
+    });
+  }
+  colores.forEach((_, i) => {
+    if (out[i]) return;
+    let mejor = NATION_PALETTE[0];
+    let max = -1;
+    for (const c of NATION_PALETTE) {
+      const d = lejos(visto(c));
+      if (d > max) [mejor, max] = [c, d];
+    }
+    pone(i, mejor);
+  });
+  return out;
+}
 
 /**
  * Colores de las naciones según quién tienen al lado: cada una elige de la

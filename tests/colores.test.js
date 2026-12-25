@@ -2,7 +2,7 @@
 // naciones pegadas no salen casi iguales), sin azar y sin tocar la simulación.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NATION_PALETTE, assignNationColors, deltaE, rgbToLab, territoryRgb } from '../src/colors.js';
+import { COLOR_DE_FABRICA, NATION_PALETTE, assignNationColors, coloresDeJugadores, deltaE, hexToRgb, rgbToHex, rgbToLab, territoryRgb } from '../src/colors.js';
 import { loadRealMap } from '../src/map.js';
 import { Game } from '../src/game.js';
 
@@ -73,4 +73,37 @@ test('colores: en Europa, las naciones toman colores de la paleta que se disting
   again.addBots(40, 'normal', countries);
   again.start();
   assert.deepEqual(again.players.map((p) => p && p.color), game.players.map((p) => p && p.color));
+});
+
+const seVen = (a, b) => deltaE(rgbToLab(territoryRgb(a)), rgbToLab(territoryRgb(b)));
+const peorPar = (cs) => Math.min(...cs.flatMap((a, i) => cs.slice(i + 1).map((b) => seVen(a, b))));
+
+test('los jugadores de una partida se distinguen aunque todos entren con el color de fábrica', () => {
+  const azul = hexToRgb(COLOR_DE_FABRICA);
+  for (const [n, min] of [[2, 40], [4, 35], [8, 25], [32, 9]]) {
+    const cs = coloresDeJugadores(Array(n).fill(azul));
+    assert.equal(cs.length, n);
+    assert.deepEqual(cs[0], azul, 'el primero se queda con el suyo');
+    assert.ok(peorPar(cs) >= min, `${n} jugadores: ΔE ${peorPar(cs).toFixed(1)}`);
+    assert.deepEqual(cs, coloresDeJugadores(Array(n).fill(azul)), 'y sale igual en todas las pantallas');
+  }
+});
+
+test('quien eligió su color lo conserva, y solo cambia quien se confunde con otro', () => {
+  const [azul, rojo, verde] = [COLOR_DE_FABRICA, '#e0483f', '#3ddc84'].map(hexToRgb);
+  assert.deepEqual(coloresDeJugadores([azul, rojo, verde]), [azul, rojo, verde], 'si ya se distinguen, nadie cambia');
+  assert.deepEqual(coloresDeJugadores([rojo]), [rojo]);
+  // El de fábrica cede ante quien eligió un azul casi igual, aunque entrara después
+  const celeste = hexToRgb('#2b78f5');
+  const [a, b] = coloresDeJugadores([azul, celeste]);
+  assert.deepEqual(b, celeste);
+  assert.ok(seVen(a, b) >= 35);
+  // Dos que eligieron el mismo: se lo queda el primero de la sala
+  const [c, d] = coloresDeJugadores([rojo, rojo]);
+  assert.deepEqual(c, rojo);
+  assert.notDeepEqual(d, rojo);
+});
+
+test('de número a texto y vuelta, el mismo color', () => {
+  for (const c of [COLOR_DE_FABRICA, '#000000', '#0a0b0c', '#ffffff']) assert.equal(rgbToHex(hexToRgb(c)), c);
 });

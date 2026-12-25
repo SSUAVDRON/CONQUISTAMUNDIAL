@@ -58,6 +58,7 @@ import { estClass } from './estandartes.js';
 import { revestir } from './estandarte-rango.js';
 import { PublicasUI } from './publicas-ui.js';
 import { publicCounts, publicNow } from './publicas.js';
+import { SENALES, SENAL_DE_NIVEL, barrasDe } from './senal.js';
 
 /** Todo lo coleccionable, por catálogo (para contar la colección y buscar recompensas). */
 const COLLECTION = [
@@ -1014,6 +1015,14 @@ export function playerFromHash(hash = typeof location !== 'undefined' ? location
   if (slug !== 'jugador' || !code) return '';
   const c = code.toUpperCase().replace(/[^0-9A-Z]/g, '');
   return /^[A-Z0-9]{8}$/.test(c) ? c : '';
+}
+
+/** La conexión de un jugador de la sala (nada si no se sabe). */
+function senalSala(senal) {
+  if (!senal) return null;
+  const caja = el('span', { class: 'sala-senal' });
+  caja.innerHTML = barrasDe(senal);
+  return caja;
 }
 
 /** Entrada del historial del navegador; si no se puede cambiar la dirección (marcos aislados), sin ella. */
@@ -5193,6 +5202,7 @@ export class Home {
       const claim = claims.get(p.peer);
       const card = () => this.openPlayerCard({ ...p, rank: claim && Number.isFinite(claim.puntos) ? rankOf(claim.puntos).label : '' }, 'sala');
       const tag = p.host ? ['Anfitrión', 'anfitrion'] : !p.versionOk ? ['Otra versión', 'error'] : p.stale ? ['Reconectando…', 'aviso'] : p.ready ? ['Listo', 'listo'] : ['Preparando', 'preparando'];
+      const senal = p.stale ? 'cortada' : SENAL_DE_NIVEL[p.red] || '';
       const fresh = seen && !seen.has(p.peer);
       const pop = wasReady && p.ready && !wasReady.has(p.peer);
       // Lo justo a la vista (emblema, nombre, rango y si está listo); nivel,
@@ -5210,12 +5220,12 @@ export class Home {
           onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), card()),
         },
         el('span', { class: 'sala-escudo' }, emblemCanvas(p.emblem, rankedRoom ? 56 : 34)),
-        el('span', { class: 'sala-nombre' }, el('strong', { text: `${p.name}${p.isMe ? ' (tú)' : ''}` }), slots[i] ? el('small', { text: slots[i].solo ? 'Nación en solitario' : `Pareja ${slots[i].pair}` }) : el('small', { class: 'sala-nivel', text: `Nv ${p.level}` })),
+        el('span', { class: 'sala-nombre' }, el('strong', { text: `${p.name}${p.isMe ? ' (tú)' : ''}` }), el('span', { class: 'sala-bajo' }, slots[i] ? el('small', { text: slots[i].solo ? 'Nación en solitario' : `Pareja ${slots[i].pair}` }) : el('small', { class: 'sala-nivel', text: `Nv ${p.level}` }), senalSala(senal))),
         hasRank ? el('span', { class: 'sala-rango', style: `--liga: ${rk.league.color.join(', ')}` }, badgeCanvas(claim.puntos, rankedRoom ? 46 : 22), rankedRoom ? el('small', { text: rk.label }) : null) : rankedRoom ? el('span', { class: 'sala-rango sin', text: 'Sin rango' }) : null,
         el('span', { class: `tag-sala ${tag[1]}`, text: tag[0] }),
         el('span', { class: `check-sala${p.ready ? ' si' : ''}`, 'aria-label': p.ready ? 'Preparado' : 'Sin preparar', text: p.ready ? '✓' : '' }),
       );
-      attachTip(li, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#fff">${esc(p.name)}</strong><div class="rt-fila"><span style="color:${hasRank ? `rgb(${rk.league.color.join(',')})` : '#c9cdd3'}">${esc(hasRank ? rk.label : 'Sin rango')}</span><span class="rt-tipo">Nivel ${p.level}</span></div></div>${p.title ? `<p class="rt-desc">${esc(p.title)}</p>` : ''}<p class="rt-linea">${esc(tag[0])} · clic para ver su ficha</p>`);
+      attachTip(li, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:#fff">${esc(p.name)}</strong><div class="rt-fila"><span style="color:${hasRank ? `rgb(${rk.league.color.join(',')})` : '#c9cdd3'}">${esc(hasRank ? rk.label : 'Sin rango')}</span><span class="rt-tipo">Nivel ${p.level}</span></div></div>${p.title ? `<p class="rt-desc">${esc(p.title)}</p>` : ''}${senal ? `<p class="rt-desc">${esc(SENALES[senal].texto())}</p>` : ''}<p class="rt-linea">${esc(tag[0])} · clic para ver su ficha</p>`);
       return li;
     });
     // Las plazas libres, en una sola fila (con 32 plazas, la lista no se alarga)

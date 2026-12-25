@@ -1,5 +1,5 @@
-// Cuándo se guarda la partida contra la IA para poder seguirla tras recargar
-// (qué se guarda: partida-guardada.js). Cada poco mientras avanza, y además al
+// Cuándo se guarda la partida para poder seguirla tras recargar (qué se guarda:
+// partida-guardada.js contra la IA y foto-enlinea.js en línea). Cada poco mientras avanza, y además al
 // ocultarse o cerrarse la página; al acabar, al rendirse o al salir de ella,
 // se olvida. Si algo falla, la partida sigue igual: solo no se podrá retomar.
 import { almacen as almacenLocal } from './almacen.js';
@@ -93,6 +93,7 @@ export class Guardian {
     const t0 = this._ahora();
     try {
       const g = this._haz(this.game, this._datos(), { reglas: this.reglas });
+      if (!g) return false; // (en línea, poniéndose al día: se intenta otra vez enseguida)
       this._ticks = this.game.ticks;
       this._guarda(g);
       const t = this._ahora();
@@ -116,7 +117,7 @@ export class Guardian {
       /* sin sitio: queda el cajón */
     }
     this._para();
-    if (mia) this._olvida();
+    if (mia) this._olvida(this.id);
   }
 
   /** ¿Es la última que se acabó? (aunque siga en el cajón, no se ofrece) */
