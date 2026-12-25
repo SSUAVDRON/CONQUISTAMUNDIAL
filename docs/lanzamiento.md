@@ -19,7 +19,7 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
 | 0.2 | Seguir la partida tras recargar | hecha (22-dic-2026) |
 | 1.5 | Multijugador mejor sin servidor propio | hecha (25-dic-2026) |
-| 1.3 y 1.4 | Portada ligera y memoria | en marcha: hechas la conexión solo al usarla y la memoria del motor; falta el arranque |
+| 1.3 y 1.4 | Portada ligera y memoria | hecha (25-dic-2026) |
 | Fase 2 | La primera partida perfecta | pendiente |
 | Fase 3 | Que luzca perfecto | pendiente |
 | 4.2 y 4.3 | Traducir y cambiar de idioma | pendiente |
@@ -101,3 +101,15 @@ partidas.
   y la letra de los títulos, con el juego (`fuentes/`): no se pide nada a
   Google. `herramientas/carga.cjs` mide ahora como una primera visita de verdad
   (sin sonido hasta tocar la pantalla).
+
+Medido en la web de prueba, con un móvil simulado (procesador cuatro veces más
+lento y 9 Mb/s) y pulsando «Jugar» en cuanto sale la portada:
+
+| | Antes | Ahora | Tope |
+|---|---|---|---|
+| Portada | 6,4-7,5 s | 3,8 s (mediana de 5; de 3,7 a 4,7) | 4 s |
+| De pulsar «Jugar» a la partida | 2,1-2,6 s | 2,6 s | 5 s |
+| Memoria al empezar | 280 MB | 240 MB | 300 MB |
+
+En PC, la portada pasa de 3,6 a 2,2 s. **Sin comprobar:** móviles de verdad
+(sobre todo un iPhone y uno barato), Safari y Firefox.
