@@ -53,6 +53,8 @@ const DOC_AREA = DOC_LEN * DOC_LEN;
 const ANNEX_MAX_TILES = Math.round(MECH.annexMaxTiles * DOC_AREA);
 // Las colonias cercan bolsas más pequeñas (doc-1.9): no saltan cientos de casillas de golpe
 const ANNEX_MAX_COLONY = Math.round(ANNEX_MAX_TILES * MECH.colonyAnnexShare);
+/** Marca de _annexFail: bolsa demasiado grande para la colonia que la comprueba. */
+const ANNEX_BIG = 255;
 const ANNEX_VISITS_PER_TICK = Math.round(MECH.annexVisitsPerTick * DOC_AREA);
 // Casillas recorridas antes de probar la sonda del cerco (ver _annexProbe)
 const ANNEX_PROBE_AT = MECH.annexProbeAt;
@@ -182,26 +184,30 @@ export class Game {
     }
 
     // Memoria reutilizable para búsquedas en anchura
-    this._stampArr = new Uint32Array(map.size);
+    // (2 bytes por casilla: al agotarse los sellos se vacía y se empieza otra
+    // vez, ver _nextStamp. En el mundo, cada byte por casilla son 8 MB)
+    this._stampArr = new Uint16Array(map.size);
     this._stamp = 0;
     // De qué vecina se llegó a cada casilla (1 izquierda, 2 derecha, 3 arriba,
     // 4 abajo; 0: es el origen): 1 byte por casilla en vez de guardar la
     // casilla entera (4 bytes; en el mundo, 24 MB menos). Ver _from y _back
     this._parent = new Uint8Array(map.size);
+    // La cola de las búsquedas en anchura. A* por el mar no usa cola: guarda
+    // aquí lo andado hasta cada casilla (las cerradas van en _stampArr con un
+    // segundo sello), en vez de tener otras dos tablas de 32 bits
     this._queue = new Int32Array(map.size);
-    // Para A* por el mar (las casillas cerradas van en _stampArr con un
-    // segundo sello: antes había otra tabla de 32 bits solo para eso)
-    this._gcost = new Int32Array(map.size);
     this._pathHeap = new MinHeap(4096);
     /** Rutas marítimas ya calculadas (el terreno no cambia): from·size+to → camino. */
     this._pathCache = new Map();
     this._nextBoatId = 1;
-    // Cerco: casillas ya vistas en este tick que no forman bolsa (tick en que se vio)
-    this._annexFail = new Uint32Array(map.size);
+    // Cerco: casillas ya vistas en este turno que no forman bolsa. 1 byte por
+    // casilla: el código del turno (_annexCode, de 1 a 254; 0, sin marcar) o
+    // ANNEX_BIG, que solo vale durante una comprobación (ver _flushAnnex)
+    this._annexFail = new Uint8Array(map.size);
+    this._annexCode = 0;
+    this._annexTick = -1; // turno al que corresponde _annexCode
+    this._annexBigs = []; // casillas marcadas con ANNEX_BIG
     this._annexBudget = 0;
-    this._annexRound = 0;
-    // (nunca 0, que es lo que tienen las casillas sin marcar, ni un turno)
-    this._annexBig = 0x80000000;
   }
 
   // ---------------------------------------------------------------- jugadores
@@ -3119,9 +3125,11 @@ export class Game {
   _flushAnnex(atk) {
     const q = atk.annexQ;
     if (!q || !q.length) return;
-    // Marca de esta comprobación para las bolsas «demasiado grandes para una
-    // colonia» (ver _tryAnnex): con el bit alto, no se confunde con un turno
-    this._annexBig = (0x80000001 + (this._annexRound++ % 0x7ffffffe)) >>> 0;
+    // Las bolsas «demasiado grandes para una colonia» (ver _tryAnnex) se
+    // marcan solo para una comprobación: fuera las de la anterior
+    const fail = this._annexFail;
+    for (const t of this._annexBigs) if (fail[t] === ANNEX_BIG) fail[t] = 0;
+    this._annexBigs.length = 0;
     const aid = atk.attacker.id;
     const owner = this.owner;
     for (let i = 0; i < q.length; i++) {
@@ -3145,10 +3153,26 @@ export class Game {
       const o = this.owner[n];
       if (o === aid || map.terrain[n] === 0 || (o !== tid && o !== 0)) continue;
       const f = this._annexFail[n];
-      if (f === this.ticks || f === this._annexBig) continue;
+      if (f === ANNEX_BIG || f === this._annexNow()) continue;
       this._tryAnnex(n, aid);
       if (this._annexBudget <= 0) return;
     }
+  }
+
+  /**
+   * Código de este turno en _annexFail. Cambia con el turno, así que las marcas
+   * de los anteriores dejan de valer solas; al acabarse los códigos (cada 254
+   * turnos con cercos), se vacía la tabla.
+   */
+  _annexNow() {
+    if (this._annexTick !== this.ticks) {
+      this._annexTick = this.ticks;
+      if (++this._annexCode >= ANNEX_BIG) {
+        this._annexFail.fill(0);
+        this._annexCode = 1;
+      }
+    }
+    return this._annexCode;
   }
 
   /** ¿Es la bolsa de `start` una zona cercada por `aid`? Si lo es, la anexiona. */
@@ -3162,7 +3186,7 @@ export class Game {
     const seen = this._stampArr;
     const queue = this._queue;
     const fail = this._annexFail;
-    const big = this._annexBig;
+    const now = this._annexNow();
     const nb = (this._annexNb2 ??= new Int32Array(4));
     const max = this.players[aid].weak ? ANNEX_MAX_COLONY : ANNEX_MAX_TILES;
     let tooBig = false;
@@ -3201,11 +3225,11 @@ export class Game {
         }
         const ov = owner[v];
         if (ov === aid) continue;
-        if (ov !== o || fail[v] === this.ticks) {
+        if (ov !== o || fail[v] === now) {
           ok = false; // toca a otro o ya se vio que escapa
           break;
         }
-        if (fail[v] === big) {
+        if (fail[v] === ANNEX_BIG) {
           ok = false; // la misma bolsa grande de antes (solo la marca una colonia)
           tooBig = true;
           break;
@@ -3229,8 +3253,12 @@ export class Game {
       // entera (casi la mitad del turno al principio de la partida). Mientras
       // dura una comprobación solo cambian de dueño bolsas cercadas enteras,
       // que no tocan a esta: el resultado es el mismo
-      const mark = tooBig ? big : this.ticks;
-      for (let i = 0; i < tail; i++) fail[queue[i]] = mark;
+      if (tooBig) {
+        for (let i = 0; i < tail; i++) {
+          fail[queue[i]] = ANNEX_BIG;
+          this._annexBigs.push(queue[i]);
+        }
+      } else for (let i = 0; i < tail; i++) fail[queue[i]] = now;
       return false;
     }
     // Una capital con tropas en la reserva no cae cercada: hay que asediarla
@@ -3239,7 +3267,7 @@ export class Game {
     if (T && T.capital && T.capital.bank >= 1 && T.capital.zone) {
       for (let i = 0; i < tail; i++) {
         if (this.capitalZone(T, queue[i])) {
-          for (let k = 0; k < tail; k++) fail[queue[k]] = this.ticks;
+          for (let k = 0; k < tail; k++) fail[queue[k]] = now;
           return false;
         }
       }
@@ -3264,7 +3292,7 @@ export class Game {
     const owner = this.owner;
     const terrain = map.terrain;
     const fail = this._annexFail;
-    const ticks = this.ticks;
+    const now = this._annexNow();
     const cur = (this._probeCur ??= new Int32Array(4));
     const dirs = (this._probeDirs ??= Int32Array.of(-1, 1, -W, W));
     const room = (this._probeRoom ??= new Int32Array(4));
@@ -3293,7 +3321,7 @@ export class Game {
           alive &= ~(1 << d);
           continue;
         }
-        if (ov !== o || fail[v] === ticks) return this._probeEnd(steps, true);
+        if (ov !== o || fail[v] === now) return this._probeEnd(steps, true);
         cur[d] = v;
         // Casillas distintas de la bolsa: la de salida y las de cada rayo
         if (++steps + 1 > ANNEX_MAX_TILES) return this._probeEnd(steps, true);
@@ -3308,10 +3336,11 @@ export class Game {
       // Los rayos también son de la bolsa que escapa: las búsquedas que los
       // toquen en este turno fallan al momento
       const fail = this._annexFail;
+      const now = this._annexNow();
       const cur = this._probeCur;
       const dirs = this._probeDirs;
       const start = this._probeStart;
-      for (let d = 0; d < 4; d++) for (let u = start; u !== cur[d]; ) fail[(u += dirs[d])] = this.ticks;
+      for (let d = 0; d < 4; d++) for (let u = start; u !== cur[d]; ) fail[(u += dirs[d])] = now;
     }
     return escapes;
   }
@@ -4559,7 +4588,7 @@ export class Game {
     const done = this._nextStamp();
     const seen = this._stampArr;
     const parent = this._parent;
-    const g = this._gcost;
+    const g = this._queue; // (aquí no hace falta cola)
     const heap = this._pathHeap;
     const nb = NB_BFS;
     const fx = from % W;
@@ -4881,7 +4910,6 @@ export class Game {
     const stamp = this._nextStamp();
     const seen = this._stampArr;
     const parent = this._parent;
-    const depth = this._gcost;
     const queue = this._queue;
     const nb = NB_BFS;
     let head = 0;
@@ -4889,13 +4917,17 @@ export class Game {
     queue[tail++] = from;
     seen[from] = stamp;
     parent[from] = 0;
-    depth[from] = 0;
+    let d = 0; // pasos desde `from`: la cola sale por capas
+    let capa = 1; // dónde acaba en la cola la capa `d`
     const near = [];
     let closest = -1;
     let closestD = Infinity;
     while (head < tail) {
+      if (head === capa) {
+        d++;
+        capa = tail;
+      }
       const t = queue[head++];
-      const d = depth[t];
       if (d >= R / 3) {
         const dx = (t % W) - cx;
         const dy = ((t / W) | 0) - cy;
@@ -4913,7 +4945,6 @@ export class Game {
         if (terrain[n] !== 0 || seen[n] === stamp) continue;
         seen[n] = stamp;
         parent[n] = this._from(n, t, W);
-        depth[n] = d + 1;
         queue[tail++] = n;
       }
     }
@@ -4977,7 +5008,7 @@ export class Game {
   }
 
   _nextStamp() {
-    if (this._stamp >= 0xfffffff0) {
+    if (this._stamp >= 0xffff) {
       this._stampArr.fill(0);
       this._stamp = 0;
     }

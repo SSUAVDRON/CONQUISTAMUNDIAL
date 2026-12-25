@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RelayClient } from '../src/relay.js';
-import { MqttTransport, RELAY_INDEX } from '../src/net.js';
+import { MqttTransport, RELAY_INDEX, TOPIC_PREFIX } from '../src/net.js';
 import { MqttClient } from '../src/mqtt.js';
 import { startBroker } from '../herramientas/broker-local.js';
 
@@ -86,6 +86,32 @@ test('repetidor: rechaza canales y cuerpos no válidos', { skip: !hasPhp && 'sin
   assert.equal(big.status, 413);
   const get = await fetch(URL_RELAY);
   assert.equal(get.status, 405);
+});
+
+test('cuántos esperan en cada partida pública: sin conectarse, a partir de lo que anuncian sus anfitriones', { skip: !hasPhp && 'sin PHP' }, async () => {
+  const anuncio = (peer, sala) => [`${TOPIC_PREFIX}/c/vestibulo`, JSON.stringify({ t: 'p', peer, presence: { sala }, s: 'firma' })];
+  const sala = { code: 'abcde', abierta: true, visibilidad: 'publica', jugadores: 2, publica: 'mundial-900', version: 'v-actual' };
+  await post({
+    tx: [
+      anuncio('ana', sala),
+      anuncio('ana', { ...sala, jugadores: 3 }), // lo último que ha dicho
+      anuncio('beto', { ...sala, code: 'zzzzz', jugadores: 1 }), // dos la abren a la vez: la que más tiene
+      anuncio('carla', { ...sala, publica: 'relampago-901', jugadores: 9999, version: 'v-vieja' }),
+      anuncio('dani', { ...sala, publica: 'mundial-902', abierta: false }), // ya empezada
+      anuncio('eva', { ...sala, publica: '<b>malo</b>' }),
+      anuncio('fede', { ...sala, publica: '' }), // una sala normal
+      [`${TOPIC_PREFIX}/c/vestibulo`, '{"presence":{"sala":{"publica":"roto'],
+      [`${TOPIC_PREFIX}/c/sala-x`, anuncio('gema', { ...sala, publica: 'mundial-903' })[1]], // no es el vestíbulo
+    ],
+  });
+  const res = await fetch(`${URL_RELAY}?esperan=1`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('cache-control') || '', /public, max-age=[3-9]\b/, 'muchos preguntan lo mismo: vale la misma respuesta unos segundos');
+  const { salas } = await res.json();
+  assert.deepEqual(
+    salas.sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    [['mundial-900', 3, 'v-actual'], ['relampago-901', 64, 'v-vieja']],
+  );
 });
 
 test('transporte: quien no llega a ningún servidor público se entiende con los demás por el repetidor', { skip: !hasPhp && 'sin PHP' }, async () => {

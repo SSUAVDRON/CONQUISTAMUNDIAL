@@ -19,7 +19,7 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | 1.2 | Relieve y suelo en segundo plano | hecha (22-dic-2026) |
 | 0.2 | Seguir la partida tras recargar | hecha (22-dic-2026) |
 | 1.5 | Multijugador mejor sin servidor propio | hecha (25-dic-2026) |
-| 1.3 y 1.4 | Portada ligera y memoria | pendiente |
+| 1.3 y 1.4 | Portada ligera y memoria | en marcha: hechas la conexión solo al usarla y la memoria del motor; falta el arranque |
 | Fase 2 | La primera partida perfecta | pendiente |
 | Fase 3 | Que luzca perfecto | pendiente |
 | 4.2 y 4.3 | Traducir y cambiar de idioma | pendiente |
@@ -71,3 +71,20 @@ real) y menos de 300 MB de memoria; quien juega por primera vez gana 7 de cada
 10 veces; para salir de la beta, 75 % de quien entra llega a jugar, más de 10
 min de media, 12 % vuelve al día siguiente y menos de 1 error por cada 200
 partidas.
+
+## 1.3 y 1.4 · Portada ligera y memoria
+
+- **Conexión solo al usarla.** Cada visitante se conectaba al multijugador al
+  abrir la página, y el tráfico crecía con el cuadrado de los visitantes.
+  Ahora la portada no abre ninguna conexión: hace una consulta pequeña cada
+  15 s para saber cuántos esperan en la partida pública. Comprobado con
+  navegadores: 0 conexiones en la portada, entrar en la partida pública de un
+  toque, dos jugadores que se encuentran, cola, escuadra con enlace, y la
+  conexión suelta al minuto de no usarla.
+- **Un fallo grave que salió al probarlo:** si quien abría la sala se iba, a
+  los demás de una partida pública, de la cola en línea o de una escuadra se
+  les congelaba la página. Corregido, con su prueba (`tests/salas.test.js`):
+  la sala pasa a quien llevaba más tiempo.
+- **Memoria del motor:** las tablas por casilla pasan de 21 a 12 bytes sin
+  cambiar ni un resultado (mismas huellas en tres mapas). En partida, de 362 a
+  293 MB en las mediciones de aquí.

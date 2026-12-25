@@ -256,3 +256,34 @@ test('salas: revancha en el mismo vestíbulo (mismo código, listo de nuevo, sem
   assert.equal(starts.guest.length, 2);
   await closeAll(a, b);
 });
+
+// Un invitado que se marca listo solo (partidas públicas, cola en línea y
+// escuadras lo hacen con cada cambio de la sala) y el anfitrión que se va: sin
+// anfitrión no hay nada de lo que estar listo, y cada intento era otro cambio.
+// La página se quedaba congelada.
+test('salas: si el anfitrión se va, quien se marca listo solo no entra en un bucle; hereda la sala o sigue al nuevo', async () => {
+  const a = await room('ffff9');
+  const b = await guest('ffff9', 'Vega');
+  await wait(30); // (Vega, antes que Río)
+  const c = await guest('ffff9', 'Río');
+  try {
+    let cambios = 0;
+    let sinFin = false;
+    for (const { g } of [b, c]) {
+      g.onChange = () => {
+        if (++cambios > 400) sinFin = true;
+        if (!sinFin && !g.isHost && !g.myReadyValid()) g.setReady(true);
+      };
+      g.setReady(true);
+    }
+    await until(() => a.host.status().canStart && a.host.status().total === 3, 4000, 'los dos listos');
+    cambios = 0;
+    await a.host.leave();
+    await until(() => sinFin || (b.g.isHost && c.g.host()?.peer === b.t.peerId), 8000, 'lo hereda quien llevaba más tiempo');
+    assert.equal(sinFin, false, 'los avisos de cambio no se repiten sin parar');
+    await until(() => b.g.status().canStart, 4000, 'el otro vuelve a estar listo con el nuevo anfitrión');
+    assert.ok(cambios < 60, `unos pocos cambios (${cambios})`);
+  } finally {
+    await closeAll(b, c, { t: a.th });
+  }
+});

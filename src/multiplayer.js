@@ -642,7 +642,7 @@ export class Sala {
     if (this.isHost && !this.countdown && this._rivalHost()) return this._demote();
     const h = this.host();
     if (h) {
-      this._lastHost = { at: Date.now(), peer: h.peer, ajustes: h.presence.ajustes, info: h.presence.info, rev: h.presence.rev, ronda: h.presence.ronda };
+      this._noteHost(h);
       // Que se sepa a quién sigo (quien entre después, o quien dude, lo mira)
       if (!this.isHost && !this.observer && this._sigo !== h.peer) {
         this._sigo = h.peer;
@@ -655,6 +655,11 @@ export class Sala {
     const seated = this.room.peers().filter((p) => p.presence && p.presence.jugador && p.peer !== this._lastHost.peer).sort(byArrival);
     if (!me || !seated.length || seated[0].peer !== me) return;
     this._promote();
+  }
+
+  /** Quién era el anfitrión y qué había puesto, por si se va. */
+  _noteHost(h) {
+    this._lastHost = { at: Date.now(), peer: h.peer, ajustes: h.presence.ajustes, info: h.presence.info, rev: h.presence.rev, ronda: h.presence.ronda };
   }
 
   _promote() {
@@ -800,7 +805,13 @@ export class Sala {
     if (this.isHost || !this.room) return;
     const st = this.status();
     this.ready = !!on && st.rev != null;
-    this.room.presence({ listo: this.ready ? st.rev : null });
+    const listo = this.ready ? st.rev : null;
+    // Si no cambia nada (sin anfitrión no hay de qué estar listo), no se dice:
+    // cada aviso es un cambio de la sala, y quien se marca listo solo con cada
+    // cambio no acababa nunca (la página se congelaba al irse el anfitrión)
+    const mine = this.room.peers().find((p) => p.sameTab || p.peer === this.myPeer());
+    if (mine && (mine.presence?.listo ?? null) === listo) return;
+    this.room.presence({ listo });
   }
 
   /** ¿Sigue valiendo mi «listo»? (si el anfitrión cambió el mapa o las reglas, no) */
@@ -879,6 +890,11 @@ export class Sala {
 
   _changed() {
     if (this.isHost && !this.started) this._admit();
+    else if (!this.isHost && !this.started && this.room) {
+      // (sin esperar al reloj: si se fuera nada más entrar tú, no lo heredaba nadie)
+      const h = this.host();
+      if (h) this._noteHost(h);
+    }
     if (this.isHost && !this.started) {
       // El número de jugadores del anuncio, al día
       const n = this.status().total;

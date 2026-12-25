@@ -9,6 +9,7 @@
 // un botón «Unirse»/«Salir» que solo se ve al llegar a él). Puedes moverte
 // por el menú mientras (el aviso flotante lo recuerda) y la partida empieza
 // sola a su hora.
+import { frase } from './idioma.js';
 import { PUBLIC_CUTOFF_MS, PUBLIC_PERIOD_MS, countdownText, publicLobby, publicNow } from './publicas.js';
 
 function el(tag, attrs = {}, ...children) {
@@ -66,6 +67,19 @@ export function tapAction({ joined = false, canJoin = false, sinceLast = Infinit
   if (joined) return 'salir';
   return canJoin ? 'entrar' : null;
 }
+/** Cuántos hay dentro. Sin nadie (o sin saberlo), cuántos caben: «0/16» solo dice que está vacía. */
+export function textoGente({ n, plazas, dentro = false, sinRed = false }) {
+  if (sinRed && !dentro) return frase('publica.sin-red');
+  return n > 0 || dentro ? `${n}/${plazas}` : frase('publica.caben', { n: plazas });
+}
+
+/** Desde cuántos conectados se dice la cifra: por debajo cuenta más bien lo contrario de lo que quiere. */
+const EN_LINEA_MIN = 5;
+/** La etiqueta de la tarjeta: cuántos hay en línea, si se sabe y son unos cuantos. */
+export function textoRed(online) {
+  return online != null && online >= EN_LINEA_MIN ? frase('publica.en-linea', { n: online }) : frase('publica.en-directo');
+}
+
 /** Circunferencia del anillo de la cuenta atrás (r = 44 en un lienzo de 100). */
 const RING = 2 * Math.PI * 44;
 
@@ -92,8 +106,8 @@ export class PublicasUI {
     this.onTick = onTick || null;
     this.counts = new Map();
     this.online = null; // jugadores en el vestíbulo (o null si no se sabe)
-    this.net = 'connecting';
-    this.joined = null; // { sala, lobby, estado, status }
+    this.net = 'reposo'; // (ver red-uso.js: sin conectar hasta que se pulsa)
+    this.joined = null; // { sala, lobby, estado, status }; sin sala mientras se conecta
     this.lobby = null; // la que se ve
     this.refs = null;
     this._upcoming = null;
@@ -116,9 +130,9 @@ export class PublicasUI {
     else this.onJoin?.(this.lobby.id);
   }
 
-  /** ¿Se puede entrar ya en la que se ve? (no estás en ninguna, hay red y aún hay tiempo) */
+  /** ¿Se puede entrar ya en la que se ve? (no estás en ninguna y aún hay tiempo; la conexión se hace al entrar) */
   _canJoin(now = Date.now()) {
-    return !!this.lobby && !this.joined && this.net !== null && this.lobby.startsAt - now > PUBLIC_CUTOFF_MS;
+    return !!this.lobby && !this.joined && this.lobby.startsAt - now > PUBLIC_CUTOFF_MS;
   }
 
   /** Cuántos hay en cada partida (Map id → { jugadores }) y en línea ahora. */
@@ -128,17 +142,17 @@ export class PublicasUI {
     this.update();
   }
 
-  /** Estado de la conexión ('connecting' | tipo de transporte | null = sin red). */
+  /** Estado de la conexión ('reposo' | 'connecting' | tipo de transporte | null = se ha intentado y no hay). */
   setNet(kind) {
     this.net = kind;
     this.box.classList.toggle('sin-red', kind === null);
     this.update();
   }
 
-  /** Tu partida pública (o null al salir o empezar). */
+  /** Tu partida pública (o null al salir o empezar). Sin sala: aún se está conectando. */
   setRoom(sala, lobby, { estado = 'dentro', status = '' } = {}) {
     const was = !!this.joined;
-    this.joined = sala && lobby ? { sala, lobby, estado, status } : null;
+    this.joined = lobby ? { sala, lobby, estado, status } : null;
     const want = this._lobby();
     if (want.id !== this.lobby?.id || was !== !!this.joined) this.render(want);
     else this.update();
@@ -270,7 +284,7 @@ export class PublicasUI {
     const now = Date.now();
     const left = Math.max(0, lobby.startsAt - now);
     const joined = this.joined?.lobby.id === lobby.id ? this.joined : null;
-    const st = joined && !joined.sala.observer ? joined.sala.status() : null;
+    const st = joined?.sala && !joined.sala.observer ? joined.sala.status() : null;
     const n = st ? st.total : this.counts.get(lobby.id)?.jugadores || 0;
     const closed = left <= PUBLIC_CUTOFF_MS;
     setText(r.reloj, left >= 60000 ? countdownText(left) : `${Math.ceil(left / 1000)}s`);
@@ -279,7 +293,7 @@ export class PublicasUI {
     r.relojBox.classList.toggle('pronto', left <= 10000);
     this.box.classList.toggle('con-gente', n > 0);
     // Jugadores: cuántos de cuántos, con su barra; en la tuya, sus iniciales con su color
-    setText(r.gente, this.net === null && !joined ? 'Sin conexión' : `${n}/${lobby.plazas}`);
+    setText(r.gente, textoGente({ n, plazas: lobby.plazas, dentro: !!st, sinRed: this.net === null }));
     r.plazas.style.transform = `scaleX(${Math.min(1, n / lobby.plazas).toFixed(4)})`;
     if (st) {
       const key = st.players.map((p) => `${p.peer}:${p.name}:${p.color}`).join('|');
@@ -296,29 +310,31 @@ export class PublicasUI {
       r.avatares.replaceChildren();
     }
     // Lo de arriba: la invitación o cómo va la tuya
-    let aviso = 'Únete a la siguiente partida';
+    let aviso = frase('publica.unete');
     let estado = '';
+    const entrando = joined?.estado === 'conectando' || joined?.estado === 'entrando';
     if (joined) {
-      if (joined.estado === 'entrando') aviso = 'Entrando en la sala…';
-      else if (joined.estado === 'cuenta') aviso = '¡Empieza ya!';
-      else aviso = 'Estás dentro';
+      if (joined.estado === 'conectando') aviso = frase('publica.conectando');
+      else if (joined.estado === 'entrando') aviso = frase('publica.entrando');
+      else if (joined.estado === 'cuenta') aviso = frase('publica.ya');
+      else aviso = frase('publica.dentro');
       if (joined.status) estado = joined.status;
-      else if (joined.estado === 'entrando' || joined.estado === 'cuenta') estado = '';
+      else if (entrando || joined.estado === 'cuenta') estado = '';
       else if (n <= 1) estado = 'Si no viene nadie más, juegas contra la IA.';
       else estado = `Con ${n - 1} ${n - 1 === 1 ? 'jugador más' : 'jugadores más'}.`;
-    } else if (this.net === null) aviso = 'Sin conexión: vuelve a intentarlo luego';
-    else if (closed) aviso = 'Empezando… la siguiente, en nada';
+    } else if (closed) aviso = frase('publica.cerrada');
+    else if (this.net === null) aviso = frase('publica.reintenta');
     setText(r.aviso, aviso);
     setText(r.estado, estado);
     r.estadoBox.hidden = !joined;
-    this.box.classList.toggle('entrando', !!joined && joined.estado === 'entrando');
+    this.box.classList.toggle('entrando', entrando);
     this.box.classList.toggle('empieza', !!joined && joined.estado === 'cuenta');
     this.box.classList.toggle('se-puede', this._canJoin(now));
     this.box.classList.toggle('cerrada', !joined && closed);
-    // Sin tiempo para entrar (los últimos segundos) o sin red: el botón espera a la siguiente
-    r.btn.disabled = !joined && (closed || this.net === null);
+    // Sin tiempo para entrar (los últimos segundos): el botón espera a la siguiente
+    r.btn.disabled = !joined && closed;
     const red = this.box.querySelector('#pub-red');
-    setText(red, this.online != null ? `${this.online} en línea` : 'En directo');
+    setText(red, textoRed(this.online));
   }
 
   /** Para el aviso flotante: tu partida y cuánto le falta. */

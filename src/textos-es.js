@@ -71,6 +71,24 @@ export const ES = {
   'volver.no': 'No volver',
   'volver.ir': 'Volver a la partida',
 
+  // La tarjeta de la partida pública de la portada
+  'publica.unete': 'Únete a la siguiente partida',
+  'publica.conectando': 'Conectando…',
+  'publica.entrando': 'Entrando en la sala…',
+  'publica.dentro': 'Estás dentro',
+  'publica.ya': '¡Empieza ya!',
+  'publica.sin-red': 'Sin conexión',
+  'publica.reintenta': 'Sin conexión: pulsa para volver a intentarlo',
+  'publica.cerrada': 'Empezando… la siguiente, en nada',
+  'publica.caben': 'Hasta {n} jugadores',
+  'publica.en-linea': '{n} en línea',
+  'publica.en-directo': 'En directo',
+  'publica.tarde': 'Esa partida ya está empezando: únete a la siguiente.',
+
+  // La conexión del multijugador
+  'red.sin-salas': 'Sin conexión con el servidor de salas. Revisa tu conexión.',
+  'red.sin-partidas': 'Sin conexión con el servidor de partidas. Revisa tu conexión.',
+
   // En línea: la señal de cada jugador
   'senal.pie': 'Lo que tardan tus órdenes depende de tu conexión y de la de quien lleva la partida.',
   'senal.manda': 'Lleva la partida',

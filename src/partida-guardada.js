@@ -31,7 +31,7 @@ const TURNOS = 10;
 /** Campos de Game que no van en la foto: el mapa y lo suyo, memoria de trabajo, el dibujo y el diagnóstico. */
 export const NO_SE_GUARDA = new Set([
   'map', 'soil',
-  '_stampArr', '_stamp', '_parent', '_queue', '_gcost', '_pathHeap', '_cg', '_heldTmp', '_annexFail', '_annexBig', '_annexRound', '_annexBudget',
+  '_stampArr', '_stamp', '_parent', '_queue', '_pathHeap', '_cg', '_heldTmp', '_annexFail', '_annexCode', '_annexTick', '_annexBigs', '_annexBudget',
   'trackDirty', 'dirty', 'dirtyOverflow', 'onEvent', 'trace', '_traceSeq',
 ]);
 

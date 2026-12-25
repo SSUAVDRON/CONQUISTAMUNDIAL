@@ -71,6 +71,22 @@ export const EN = {
   'volver.ir': 'Back to the match',
 
   // En línea: la señal de cada jugador
+  'publica.unete': 'Join the next match',
+  'publica.conectando': 'Connecting…',
+  'publica.entrando': 'Entering the room…',
+  'publica.dentro': "You're in",
+  'publica.ya': 'Starting now!',
+  'publica.sin-red': 'No connection',
+  'publica.reintenta': 'No connection: press to try again',
+  'publica.cerrada': 'Starting… the next one is seconds away',
+  'publica.caben': 'Up to {n} players',
+  'publica.en-linea': '{n} online',
+  'publica.en-directo': 'Live',
+  'publica.tarde': 'That match is already starting: join the next one.',
+
+  'red.sin-salas': "Can't reach the room server. Check your connection.",
+  'red.sin-partidas': "Can't reach the match server. Check your connection.",
+
   'senal.pie': 'How fast your orders go through depends on your connection and on the one of whoever runs the match.',
   'senal.manda': 'Runs the match',
   'senal.tu': '{nick} (you)',

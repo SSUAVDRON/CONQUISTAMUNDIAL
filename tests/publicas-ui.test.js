@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PublicasUI, TAP_GUARD_MS, tapAction } from '../src/publicas-ui.js';
+import { PublicasUI, TAP_GUARD_MS, tapAction, textoGente, textoRed } from '../src/publicas-ui.js';
 
 test('pulsar la tarjeta: entra si se puede, sale si estás dentro, y un doble toque no deshace', () => {
   assert.equal(tapAction({ joined: false, canJoin: true }), 'entrar');
@@ -15,6 +15,21 @@ test('pulsar la tarjeta: entra si se puede, sale si estás dentro, y un doble to
   assert.equal(tapAction({ joined: false, canJoin: true, sinceLast: TAP_GUARD_MS - 1 }), null);
   assert.equal(tapAction({ joined: true, sinceLast: TAP_GUARD_MS }), 'salir');
   assert.ok(TAP_GUARD_MS >= 300 && TAP_GUARD_MS <= 700, 'cubre un doble toque sin hacerse notar');
+});
+
+test('la tarjeta no parece vacía: sin nadie dentro (o sin saberlo) dice cuántos caben, no «0/16»', () => {
+  assert.equal(textoGente({ n: 3, plazas: 16 }), '3/16');
+  assert.equal(textoGente({ n: 0, plazas: 16 }), 'Hasta 16 jugadores');
+  assert.equal(textoGente({ n: 0, plazas: 16, dentro: true }), '0/16', 'dentro, la cifra de tu sala');
+  assert.equal(textoGente({ n: 3, plazas: 16, sinRed: true }), 'Sin conexión');
+  assert.equal(textoGente({ n: 3, plazas: 16, sinRed: true, dentro: true }), '3/16');
+});
+
+test('«N en línea» solo cuando dice algo: con la conexión sin usar o cuatro gatos, «En directo»', () => {
+  assert.equal(textoRed(null), 'En directo');
+  assert.equal(textoRed(1), 'En directo');
+  assert.equal(textoRed(4), 'En directo');
+  assert.equal(textoRed(5), '5 en línea');
 });
 
 /** La tarjeta con una caja de mentira: solo lo que usa al pulsarla. */
@@ -56,11 +71,27 @@ test('también se sale mientras se entra en la sala o en la cuenta atrás', () =
   }
 });
 
-test('sin red o con la partida ya empezando, pulsar no hace nada (si no estás dentro)', () => {
-  const sinRed = tarjeta();
-  sinRed.ui.net = null;
-  sinRed.ui._tap(1000);
-  assert.deepEqual(sinRed.hechos, []);
+test('sin haber conectado (o si falló), pulsar entra: la conexión se hace entonces', () => {
+  for (const net of ['reposo', 'connecting', null]) {
+    const { ui, hechos } = tarjeta();
+    ui.net = net;
+    ui._tap(1000);
+    assert.deepEqual(hechos, ['entrar:p1'], String(net));
+  }
+});
+
+test('mientras se conecta ya cuenta como dentro: otro toque lo deja', () => {
+  const { ui, hechos } = tarjeta();
+  ui.render = () => {};
+  ui.setRoom(null, ui.lobby, { estado: 'conectando' });
+  assert.equal(ui.joined?.estado, 'conectando');
+  ui._tap(5000);
+  assert.deepEqual(hechos, ['salir']);
+  ui.setRoom(null, null);
+  assert.equal(ui.joined, null);
+});
+
+test('con la partida ya empezando, pulsar no hace nada (si no estás dentro)', () => {
   const cerrada = tarjeta();
   cerrada.ui.lobby = { id: 'p2', startsAt: Date.now() + 500 };
   cerrada.ui._tap(1000);

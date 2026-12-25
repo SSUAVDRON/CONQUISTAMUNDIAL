@@ -3041,6 +3041,14 @@ salas públicas (miniatura, mapa, modo y plazas libres). En la sala:
   el del anfitrión (antes, el invitado acababa en otro servidor y la sala «no
   existía»). Los que fallan al empezar se reintentan cada 45 s. Con
   `?broker=wss://…` se usa solo uno propio.
+- **Solo mientras se usa** (dic-2026, `src/red-uso.js`): abrir la portada no
+  conecta con nada. Se conecta al entrar en Multijugador o en la cola en
+  línea, al pulsar la partida pública (la tarjeta dice «Conectando…» y entra
+  sola), con una invitación, al montar una escuadra o para volver a una
+  partida; tras un minuto sin que nada la use, se suelta. La tarjeta de la
+  portada pregunta cuántos esperan con una consulta pequeña cada 15 s
+  (`api/relay.php?esperan=1`, `src/esperan.js`); sin nadie dentro dice cuántos
+  caben, no «0/16», y «N en línea» sale a partir de 5.
 - **Repetidor propio** (`api/relay.php` + `src/relay.js`): en la web de
   Hostinger, el juego también se conecta a un repetidor en la propia web
   (mismo sitio, puerto 443: llega siempre que cargue la página). Los

@@ -2484,6 +2484,17 @@ export class Home {
     return !$('inicio').hidden && $('sala').hidden && $('crear-sala').hidden;
   }
 
+  /** ¿Lo que se ve necesita la conexión del multijugador? (sus salas o la cola en línea; con la pestaña oculta, no) */
+  usaRed() {
+    if (document.hidden) return false;
+    if (!$('sala').hidden || !$('crear-sala').hidden) return true;
+    return this.menuVisible() && (this.view === 'multijugador' || (this.view === 'competitivo' && this.queue === 'sala'));
+  }
+
+  _pideRed() {
+    if (this.usaRed()) this.h.onNetUse?.();
+  }
+
   /**
    * ¿Tapa el menú todo el mapa? Sus pantallas tienen fondo opaco: mientras se
    * ven quietas (sin entrar ni salir), lo de detrás no se ve (al salir de una
@@ -2533,6 +2544,7 @@ export class Home {
     this.renderAll();
     if (this.view === 'jugar' || !this.view) this.cover?.start();
     this._renderPill();
+    this._pideRed();
     this._warmViews();
     this._fondo.sigue();
   }
@@ -2580,6 +2592,7 @@ export class Home {
     if (view === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: 'clan' }));
     else if (prev === 'clan') $('perfil-pestanas').dispatchEvent(new CustomEvent('pestana', { detail: null }));
     this._renderPill();
+    this._pideRed();
     // El mapa animado de la portada solo corre mientras se ve «Jugar»
     if (view === 'jugar' && !$('inicio').hidden) this.cover?.start();
     else this.cover?.stop();
@@ -3200,6 +3213,7 @@ export class Home {
       this.profile.ajustes.colaClasif = v;
       this.h.onProfileChange?.(false);
     }
+    this._pideRed();
     // Se repinta la página entera con el rango de esa cola (y la placa de la portada)
     this.renderCompetitive();
     this._renderRankPlate();
@@ -3287,7 +3301,7 @@ export class Home {
       const lonely = searchStatus(this.search).sola && !this._solaVista;
       sola.hidden = !lonely;
       extra(lonely ? '' : 'Puedes moverte por el menú mientras buscas: personaliza tu perfil, mira el arsenal…');
-    } else if (!net || net === 'none') {
+    } else if (net === null || net === 'none') {
       setBtn('Buscar partida', { disabled: true });
       extra('Sin conexión con el servidor de salas.');
     } else if (net === 'connecting') {
@@ -3449,7 +3463,7 @@ export class Home {
     const claims = sala && sala.rankClaims ? sala.rankClaims() : new Map();
     const hunt = sala ? this._partyHunt(sala) : null;
     const net = this.netKind;
-    const netOk = net === 'claude' || net === 'mqtt' || net === 'local';
+    const netOk = net === 'claude' || net === 'mqtt' || net === 'local' || net === 'reposo' || net === undefined; // (en reposo, invitar conecta)
     $('cp-lider').hidden = !(sala && sala.isHost && others.length);
     // Los huecos se ven en las dos colas: desde la de la IA, invitar pasa a la de en línea (la escuadra juega en línea)
     $('cp-huecos-izq').closest('.cp-escuadra')?.classList.toggle('sin-escuadra', !others.length);
@@ -3463,7 +3477,7 @@ export class Home {
       const pts = claim && Number.isFinite(claim.puntos) ? claim.puntos : null;
       return memberCard(p, { points: pts, leader: !!p.host, fresh: !!seen && !seen.has(p.peer), onOpen: () => this.openPlayerCard({ ...p, rank: pts != null ? rankOf(pts).label : '' }, 'sala') });
     });
-    const hint = !netOk ? (net === 'connecting' || net === undefined ? 'Conectando…' : 'Sin conexión') : hunt ? 'Buscando rivales' : '';
+    const hint = !netOk ? (net === 'connecting' ? 'Conectando…' : 'Sin conexión') : hunt ? 'Buscando rivales' : '';
     for (let i = cards.length; i < SQUAD - 1; i++) cards.push(emptySlot({ onInvite: () => this._openInvite(), disabled: !!hint, hint }));
     // Los dos primeros, a tu izquierda (el primero, a tu lado); el resto, a tu derecha
     $('cp-huecos-izq').replaceChildren(...cards.slice(0, 2).reverse());
@@ -4742,12 +4756,12 @@ export class Home {
 
   // ------------------------------------------------------------- en línea
 
-  /** kind: 'claude' | 'mqtt' | 'local' | 'connecting' | null; detail: texto opcional. */
+  /** kind: 'reposo' (sin conectar hasta que haga falta) | 'connecting' | 'claude' | 'mqtt' | 'local' | null; detail: texto opcional. */
   setNetStatus(kind, detail = '') {
     this.netKind = kind;
-    this.pubUI?.setNet(kind === 'connecting' ? 'connecting' : kind || null);
+    this.pubUI?.setNet(kind || null);
     const chip = $('estado-red');
-    const labels = { claude: 'En línea', mqtt: 'En línea', local: 'Prueba entre pestañas', none: 'No disponible', connecting: 'Conectando…' };
+    const labels = { claude: 'En línea', mqtt: 'En línea', local: 'Prueba entre pestañas', none: 'No disponible', connecting: 'Conectando…', reposo: 'Conectando…' };
     chip.textContent = labels[kind || 'none'];
     chip.className = `chip ${kind === 'claude' || kind === 'mqtt' ? 'bien' : kind === 'local' ? 'aviso' : ''}`;
     const usable = kind === 'claude' || kind === 'local' || kind === 'mqtt';
@@ -4761,7 +4775,7 @@ export class Home {
           ? 'Conectado. Entra quien tenga el enlace o el código, desde cualquier dispositivo; las salas públicas salen aquí.'
           : kind === 'local'
             ? 'Prueba entre pestañas: sin conexión con el servidor de salas, solo pueden unirse otras pestañas de este navegador. Copia el código y ábrelo en otra pestaña.'
-            : kind === 'connecting'
+            : kind === 'connecting' || kind === 'reposo'
               ? ''
               : 'Este navegador no permite el modo multijugador.');
     this.renderRooms();
@@ -4798,6 +4812,11 @@ export class Home {
     if (this.view === 'competitivo') this.renderQueue();
   }
 
+  /** Cuántos esperan en cada partida pública, sin estar conectado (esperan.js). */
+  setPublicCounts(salas) {
+    this.pubUI?.setCounts(salas, null);
+  }
+
   /** Vestíbulo público: tarjetas con miniatura, mapa, modo y plazas libres (o un estado vacío con diseño). */
   renderRooms() {
     const list = $('lista-salas');
@@ -4807,7 +4826,7 @@ export class Home {
         el('span', { class: 'ev-icono', 'aria-hidden': 'true', text: icon }),
         el('span', { class: 'ev-textos' }, el('strong', { text: title }), el('small', { text })),
         el('span', { class: 'ev-botones' }, ...buttons));
-    if (kind === 'connecting' || kind === undefined) {
+    if (kind === 'connecting' || kind === 'reposo' || kind === undefined) {
       // Conectando: tarjetas de carga
       list.replaceChildren(...[0, 1].map(() => el('li', { class: 'sala-esqueleto', 'aria-hidden': 'true' }, el('span'), el('span'), el('span'))));
       list.setAttribute('aria-busy', 'true');

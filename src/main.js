@@ -34,6 +34,9 @@ import { SocialUI } from './social-ui.js';
 import { getCloud, pullProfile, pushLeaderboard, pushProfile, watchLeaderboard } from './cloud.js';
 import { connectTransport, RELAY_INDEX, BROKER_NAMES } from './net.js';
 import { createIdentity } from './firma.js';
+import { redAlUsarla } from './red-uso.js';
+import { relayUrl } from './relay.js';
+import { preguntaEsperan } from './esperan.js';
 import { clearSession, loadSession, saveSession, touchSession } from './reentrada.js';
 import { COUNTDOWN_MS, MIN_HUMANS, NetSync, RULES_FINGERPRINT, Sala, cleanRoomInfo, newRoomCode, normalizeCode, openRooms, roomName, roomRuleset } from './multiplayer.js';
 import { PUBLIC_CLAIM_MS, PUBLIC_CUTOFF_MS, lobbyFromId, publicCounts, publicInfo, publicSettings } from './publicas.js';
@@ -1121,8 +1124,9 @@ function leaveOnline() {
   state.sala = null;
   state.online = false;
   if (home.party) home.renderParty(null);
-  if (state.pub) {
+  if (state.pub || state.pubWant) {
     state.pub = null;
+    state.pubWant = null;
     clearInterval(state.pubTimer);
     home.renderPublic(null);
   }
@@ -1238,17 +1242,14 @@ function defaultRoomSettings() {
 // ------------------------------------------------------- emparejamiento
 
 /** «Buscar partida» en línea: entra en la cola (o sale, si ya estaba). */
-function toggleMatchmaking() {
+async function toggleMatchmaking() {
   if (state.mm) {
     // (cuánto se esperó antes de dejar de buscar: estadística anónima de la cola)
     telemetry.count('cola_cancela', queueWaitBucket((Date.now() - (state.mmSince || Date.now())) / 1000));
     stopMatchmaking();
     return;
   }
-  if (!transport) {
-    home.flash?.('Sin conexión con el servidor de salas.');
-    return;
-  }
+  if (!(await conRed()) || state.mm || (state.game && !state.demo)) return;
   const r = profile.rangoOnline;
   const reward = ensureSeason(r);
   if (reward) grantSeasonReward(reward, r);
@@ -1315,13 +1316,13 @@ function rankedRoomSettings() {
  * con gente de la cola de rango parecido (30 s) y empieza sola. Mientras,
  * puedes moverte por el menú.
  */
-function startRankedGroup() {
+async function startRankedGroup() {
   if (state.sala && home.party) return;
-  if (!transport) {
-    home.flash?.(connecting ? 'Conectando con el servidor de salas… inténtalo en un momento.' : 'Sin conexión con el servidor de salas.');
+  if (!(await conRed())) {
     home.renderParty(null);
     return;
   }
+  if ((state.sala && home.party) || (state.game && !state.demo)) return; // (mientras conectaba)
   if (state.mm) {
     stopMatchmaking();
     home.flash?.('Búsqueda cancelada: invita a tu escuadra y buscad juntos.');
@@ -1427,7 +1428,7 @@ function autoMatch(sala) {
  * `auto`, al momento; desde un enlace, tras pulsar «Unirme» en la ficha).
  */
 async function openSala(code, isHost, { settings = null, info = null, auto = true, party = false, pub = null } = {}) {
-  if (!transport) throw new Error('Sin conexión para el multijugador.');
+  if (!transport && !(await conexion.pide())) throw new Error('Sin conexión para el multijugador.');
   if (state.match?.code !== code) {
     state.match = null;
     if (state.mm) stopMatchmaking();
@@ -1598,15 +1599,13 @@ async function openSala(code, isHost, { settings = null, info = null, auto = tru
 async function joinPublic(id) {
   const lobby = lobbyFromId(id, RULES_FINGERPRINT);
   if (!lobby || state.loading) return;
-  if (state.pub && state.pub.lobby.id === id) return;
-  if (!transport) {
-    home.flash?.(connecting ? 'Conectando con el servidor de partidas… inténtalo en un momento.' : 'Sin conexión con el servidor de partidas. Revisa tu conexión.');
+  if (state.pubWant === id || (state.pub && state.pub.lobby.id === id)) return;
+  const tarde = () => lobby.startsAt - Date.now() <= PUBLIC_CUTOFF_MS;
+  if (tarde()) {
+    home.flash?.(frase('publica.tarde'));
     return;
   }
-  if (lobby.startsAt - Date.now() <= PUBLIC_CUTOFF_MS) {
-    home.flash?.('Esa partida ya está empezando: únete a la siguiente.');
-    return;
-  }
+  conexion.pide(); // (se conecta mientras se pregunta el nombre)
   // El nombre, antes de entrar (es el que ven los demás en la sala)
   try {
     await askName();
@@ -1614,17 +1613,34 @@ async function joinPublic(id) {
     reportError(err, 'pedir el nombre');
   }
   if (state.mm) stopMatchmaking();
-  const hasHost = publicCounts(openRooms(transport)).has(id);
   sound.play('listo', 0.6, 0);
+  if (!transport) {
+    // La tarjeta dice «Conectando…» y entra sola (otro toque, o irse a otra cosa, lo deja)
+    state.pubWant = id;
+    home.renderPublic(null, { lobby, estado: 'conectando' });
+    const t = await conexion.pide();
+    if (state.pubWant !== id) return;
+    state.pubWant = null;
+    if (!t || tarde()) {
+      home.renderPublic(null);
+      home.flash?.(t ? frase('publica.tarde') : frase('red.sin-partidas'));
+      return;
+    }
+  }
+  // ¿La ha abierto alguien? Recién conectado aún no se oye a nadie: lo dice la
+  // consulta de la portada y, si no se sabe, se entra a mirar (y se abre si no hay nadie)
+  const aviso = esperan.sabe(id);
+  const hasHost = publicCounts(openRooms(transport)).has(id) || aviso > 0 || (aviso === null && Date.now() - state.redDesde < PUBLIC_CLAIM_MS);
   await openSala(lobby.code, !hasHost, { settings: publicSettings(lobby), info: publicInfo(lobby), auto: true, pub: lobby }).catch((err) => {
     leaveOnline();
+    home.renderPublic(null);
     home.flash?.(err && err.message ? err.message : 'No se ha podido entrar en la partida.');
   });
 }
 
 /** «Salir» de la partida pública en la que esperas. */
 function leavePublic() {
-  if (!state.pub) return;
+  if (!state.pub && !state.pubWant) return;
   leaveOnline();
   sound.play('cancelar', 0.6, 0);
 }
@@ -2184,13 +2200,16 @@ function joinInvite(inv) {
   // Del servidor de salas solo se acepta su número («b=1»): nada más del enlace
   const red = /^b=\d{1,2}$/.test(inv.red || '') ? inv.red : '';
   inv = { ...inv, red };
-  if (transport && (inv.red || '') === roomNet() && !(state.game && !state.demo)) {
+  // Sin conectar todavía: directamente con el servidor de la invitación
+  if (!transport && red) transportOpts.prefer = Number(red.slice(2));
+  if (!transport || (inv.red || '') === roomNet()) {
     // La invitación ya está aceptada: se entra sin pasar por «Unirme»
     state.pendingEntry = code;
     state.autoEntry = code;
     home.showLobby();
     home.renderEntry(entryStub(code), { estado: 'buscando' });
-    openEntry();
+    if (transport) openEntry();
+    else conexion.pide(); // (al conectar se abre la ficha)
     return;
   }
   const url = new URL(location.href);
@@ -2811,17 +2830,9 @@ const home = new Home(profile, {
     refreshValidations();
   },
   /** «Reintentar» en Multijugador: vuelve a buscar el servidor de salas. */
-  onRetryNet() {
-    if (connecting) return;
-    try {
-      transport?.close?.();
-    } catch {
-      /* ya estaba cerrado */
-    }
-    transport = null;
-    state.transport = null;
-    connectNet();
-  },
+  onRetryNet: () => conexion.reintenta(),
+  /** Se ha entrado en algo que necesita la conexión (Multijugador o la cola en línea). */
+  onNetUse: () => state.booted && conexion.pide(),
   /** «Crear sala» (devuelve una promesa: el formulario espera y, si falla, permite reintentar). */
   onCreateRoom({ settings, info }) {
     return openSala(newRoomCode(), true, { settings, info });
@@ -2829,7 +2840,7 @@ const home = new Home(profile, {
   onJoinRoom(text) {
     const code = normalizeCode(text);
     if (code.length !== 5) {
-      home.setNetStatus(transport ? transport.kind : null, 'El código tiene 5 letras o números.');
+      home.setNetStatus(conexion.estado(), 'El código tiene 5 letras o números.');
       return;
     }
     openSala(code, false, { auto: true });
@@ -2919,7 +2930,7 @@ const home = new Home(profile, {
     if (!state.pendingEntry) return;
     home.renderEntry(entryStub(state.pendingEntry), { estado: 'buscando' });
     if (transport) openEntry();
-    else connectNet();
+    else conexion.pide();
   },
   onStartRoom() {
     const sala = state.sala;
@@ -4837,24 +4848,59 @@ async function reenterOnline(saved) {
   }
 }
 
-let connecting = null;
-function connectNet() {
-  if (connecting) return connecting;
-  home.setNetStatus('connecting');
-  connecting = restoreIdentity().then(() => connectTransport(transportOpts)).then((t) => {
-    connecting = null;
+/**
+ * La conexión del multijugador, solo mientras se usa (red-uso.js): al entrar
+ * en Multijugador o en la cola en línea, en una partida pública, con una
+ * invitación o para volver a una partida. Al minuto de no usarla, se suelta.
+ */
+const conexion = redAlUsarla({
+  conectar: () => restoreIdentity().then(() => connectTransport(transportOpts)),
+  alCambiar(t, estado) {
     transport = t;
     state.transport = t;
-    home.setNetStatus(t ? t.kind : null);
+    home.setNetStatus(estado);
+    if (estado === 'connecting') return;
+    if (estado === 'reposo') {
+      home.setRooms([], null);
+      return;
+    }
+    state.redDesde = Date.now();
     if (state.reentry) whenBooted(() => offerReentry(t));
     // Salas públicas del vestíbulo (y cuántos hay en línea, para las partidas públicas de la portada)
-    if (t) t.lobby.onPeers(() => home.setRooms(openRooms(t), t.lobby.peers().filter((p) => !p.stale).length));
+    if (t) t.lobby.onPeers(() => transport === t && home.setRooms(openRooms(t), t.lobby.peers().filter((p) => !p.stale).length));
     if (t && t.kind === 'mqtt') watchServers(t);
     if (state.pendingEntry) openEntry();
-    return t;
-  });
-  return connecting;
+  },
+  enUso: () => !!(state.sala || state.net || state.oldNet || state.mm || state.recruiter || state.pubWant || state.pendingEntry || state.reentry || home.usaRed()),
+});
+
+/** La conexión para lo que la necesita: conecta si hace falta y avisa si no se puede. */
+async function conRed() {
+  const t = transport || (await conexion.pide());
+  if (!t) home.flash?.(frase('red.sin-salas'));
+  return t;
 }
+
+/** Cuántos esperan en la partida pública de la portada, sin conectarse a nada (esperan.js). */
+const esperan = preguntaEsperan({
+  url: relayUrl(),
+  version: RULES_FINGERPRINT,
+  toca: () => !transport && state.booted && !document.hidden && home.view === 'jugar' && home.menuVisible(),
+  alSaber: (salas) => !transport && home.setPublicCounts(salas),
+});
+whenBooted(() => {
+  if (home.usaRed()) conexion.pide(); // (se abrió la página ya en Multijugador)
+  esperan.mira();
+  setInterval(() => {
+    conexion.mira();
+    esperan.mira();
+  }, 3000);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (state.booted && home.usaRed()) conexion.pide();
+  esperan.mira();
+});
 
 {
   const code = normalizeCode(startParams.get('sala'));
@@ -4864,17 +4910,8 @@ function connectNet() {
     home.showLobby();
     home.renderEntry(entryStub(code), { estado: 'buscando' });
   }
-  // Con invitación, ya; si no, cuando la pestaña se vea (una pestaña abierta
-  // en segundo plano no ocupa sitio en los servidores de salas hasta mirarla)
-  if (state.pendingEntry || !document.hidden) connectNet();
-  else {
-    const alVer = () => {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', alVer);
-      if (!transport) connectNet();
-    };
-    document.addEventListener('visibilitychange', alVer);
-  }
+  // Con una invitación o una partida a la que volver, ya; si no, al usarla
+  if (state.pendingEntry || state.reentry) conexion.pide();
 }
 
 // Nube: perfil entre dispositivos y clasificación global

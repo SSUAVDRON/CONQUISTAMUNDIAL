@@ -13,6 +13,11 @@
 //        → { "m": [[canal, id, datos], …], "top": <último id> }
 //        Mensajes de esos canales con id > desde. Si no hay ninguno, espera
 //        hasta `w` ms (como mucho 6 s) a que llegue alguno.
+//   GET  api/relay.php?esperan=1
+//        → { "salas": [[id de la partida pública, jugadores, versión], …] }
+//        Cuántos esperan en cada partida pública, según lo que anuncian sus
+//        anfitriones en el vestíbulo. Es lo que enseña la portada, que así no
+//        tiene que conectarse a nada (src/esperan.js).
 //
 // Nada se guarda más de 2 minutos. Base de datos: una SQLite propia junto a
 // la de los rangos (trinchera-relay*.sqlite, fuera de public_html), aparte
@@ -28,11 +33,16 @@ const RELAY_MAX_TX = 64;           // mensajes por petición
 const RELAY_MAX_CANALES = 8;
 const RELAY_ESPERA_MAX_MS = 6000;
 const RELAY_VIDA_S = 120;
+// El vestíbulo (TOPIC_PREFIX de src/net.js) y cuánto vale un anuncio: por aquí
+// se repite cada 4,5 s como mucho
+const RELAY_VESTIBULO = 'trinchera-ssuav/v1/c/vestibulo';
+const RELAY_ANUNCIO_S = 10;
 // Peticiones por IP en ventanas de 10 s (varios amigos en la misma wifi
 // comparten IP: en partida cada uno hace unas 10-20 por segundo)
 define('RELAY_PETICIONES_IP', max(10, (int) (getenv('TRINCHERA_RELAY_IP') ?: 1500)));
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') responder(405, ['error' => 'Solo POST.']);
+$pregunta = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && isset($_GET['esperan']);
+if (!$pregunta && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') responder(405, ['error' => 'Solo POST.']);
 
 $c = configuracion();
 $pdo = conectar(relay_config($c));
@@ -53,6 +63,11 @@ if (es_mysql($pdo)) {
     )');
     $pdo->exec('CREATE INDEX IF NOT EXISTS relay_canal_id ON relay_mensajes (canal, id)');
     $pdo->exec('PRAGMA synchronous = OFF');
+}
+
+if ($pregunta) {
+    header('Cache-Control: public, max-age=5');
+    responder(200, ['salas' => esperan($pdo)]);
 }
 
 $cuerpo = leer_json(RELAY_MAX_CUERPO);
@@ -125,6 +140,29 @@ function relay_config(array $c): array {
         return ['dsn' => 'sqlite:' . $propia] + $c;
     }
     return $c;
+}
+
+/** Cuántos hay en cada partida pública: [[id, jugadores, versión], …]. De cada anfitrión, lo último que ha dicho. */
+function esperan(PDO $pdo): array {
+    $st = $pdo->prepare("SELECT datos FROM relay_mensajes WHERE canal = ? AND t >= ? AND datos LIKE '%\"publica\":\"_%' ORDER BY id DESC LIMIT 300");
+    $st->execute([RELAY_VESTIBULO, time() - RELAY_ANUNCIO_S]);
+    $vistos = [];
+    $salas = [];
+    foreach ($st->fetchAll() as $f) {
+        $m = json_decode($f['datos'], true, 8);
+        $par = is_array($m) ? ($m['peer'] ?? null) : null;
+        if (!is_string($par) || isset($vistos[$par])) continue;
+        $vistos[$par] = true;
+        $s = $m['presence']['sala'] ?? null;
+        if (!is_array($s) || ($s['abierta'] ?? false) !== true || ($s['visibilidad'] ?? '') !== 'publica') continue;
+        $id = $s['publica'] ?? '';
+        $v = $s['version'] ?? '';
+        if (!is_string($id) || preg_match('/^[a-z]{3,16}-\d{1,10}$/', $id) !== 1 || !is_string($v) || strlen($v) > 200) continue;
+        $n = is_int($s['jugadores'] ?? null) ? max(1, min(64, $s['jugadores'])) : 1;
+        $k = $id . ' ' . $v;
+        if (!isset($salas[$k]) || $salas[$k][1] < $n) $salas[$k] = [$id, $n, $v];
+    }
+    return array_values($salas);
 }
 
 function canal_valido($canal): bool {

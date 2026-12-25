@@ -29,7 +29,7 @@ function reference(game, start, aid) {
       }
       const ov = owner[v];
       if (ov === aid) continue;
-      if (ov !== o || fail[v] === game.ticks || (!seen.has(v) && queue.length >= MAX)) return null;
+      if (ov !== o || fail[v] === game._annexNow() || (!seen.has(v) && queue.length >= MAX)) return null;
       if (!seen.has(v)) {
         seen.add(v);
         queue.push(v);
