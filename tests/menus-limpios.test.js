@@ -63,3 +63,17 @@ test('la pantalla final dice tu territorio una vez, y no rellena lo que no hicis
   for (const x of ['Tu territorio al acabar', 'Nadie cayó ante ti', 'Tu mayor ejército']) assert.ok(!js.includes(x), x);
   assert.match(js, /formatPercent\(m\.share \|\| 0\) !== formatPercent\(m\.maxShare/, 'el del final, solo si no es el máximo');
 });
+
+test('tu nombre cabe entero en tu carta: la letra se ajusta a lo que ocupa', () => {
+  assert.match(lee('css/estilo.css'), /input\.tp-nombre[^{]*\{[^}]*var\(--ancho/);
+  assert.match(lee('src/perfil-ui.js'), /setProperty\('--ancho'/);
+});
+
+test('en la clasificación de la partida, tu nivel no pisa tu nombre (ya sale en tu perfil)', () => {
+  assert.match(lee('src/ui.js'), /if \(p\.isHuman && p\.level && p !== human\)/);
+});
+
+test('el globo de Progreso solo cuenta lo que hay por recoger (cambiar el nombre no pone «0/57»)', () => {
+  const quien = ['home', 'progreso-ui', 'perfil-ui'].filter((f) => lee(`src/${f}.js`).includes("$('cuenta-logros')"));
+  assert.deepEqual(quien, ['progreso-ui']);
+});

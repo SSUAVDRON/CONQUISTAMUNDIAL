@@ -33,7 +33,7 @@ import { mmss } from './resumen.js';
 import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
-  achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, tituloVisible, unlockText,
+  achievementProgress, defaultProfile, grantAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, tituloVisible, unlockText,
 } from './profile.js';
 import { ahora as ahoraEco, comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
 import { cofresTexto, diaTienda, precioDe, soloCofre, ventaHoy } from './tienda.js';
@@ -3829,8 +3829,6 @@ export class Home {
     $('chip-nivel').textContent = `Nivel ${info.level}${title ? ` · ${title}` : ''}`;
     $('chip-xp').style.width = `${Math.round(info.progress * 100)}%`;
     contar($('chip-xp-txt'), p.xp, { formato: (n) => `${formatNumber(Math.round(n))} / ${formatNumber(info.next)} XP` });
-    const total = ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length;
-    $('cuenta-logros').textContent = `${total}/${ACHIEVEMENTS.length}`;
     const coins = (n) => `🪙 ${formatNumber(Math.round(n))}`;
     const before = $('chip-monedas')._cifra;
     const saldo = monedasDe(p);

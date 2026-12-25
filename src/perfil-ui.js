@@ -719,6 +719,10 @@ export class ProfileView {
     drawEmblemFramed(g, p.emblema, p.marco, c.width / 2, c.height / 2, c.width * 0.96);
     if (document.activeElement !== $('in-nombre')) $('in-nombre').value = p.nombre || '';
     $('in-nombre').style.color = nameColorOf(p);
+    // En el móvil, la letra se ajusta a lo que ocupa el nombre (css/estilo.css): su ancho, en letras
+    const campo = $('in-nombre');
+    g.font = `900 100px ${getComputedStyle(campo).fontFamily}`;
+    campo.style.setProperty('--ancho', (g.measureText(campo.value || campo.placeholder).width / 100).toFixed(2));
     $('tp-color').style.setProperty('--c', p.color);
     const title = titleName(p);
     $('tp-titulo').textContent = title;

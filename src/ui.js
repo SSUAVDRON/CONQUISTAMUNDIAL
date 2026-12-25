@@ -3335,8 +3335,8 @@ export class UI {
           mark.style.background = rgbToCss(p.color);
         }
         li.querySelector('.nom-txt').textContent = p.name;
-        // Jugadores de verdad: su nivel junto al nombre
-        if (p.isHuman && p.level) {
+        // Otros jugadores de verdad: su nivel junto al nombre (el tuyo ya lo sabes)
+        if (p.isHuman && p.level && p !== human) {
           const lv = document.createElement('span');
           lv.className = 'lb-nivel';
           lv.title = `Nivel ${p.level}`;

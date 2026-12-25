@@ -7664,6 +7664,10 @@ body.sin-animaciones :is(.pz *, .pz-abrir, .pz-abrir *), body.sin-animaciones .p
   .pf-carta .tp-nombre-fila { width: 100%; }
   .pf-carta .tp-nombre-campo { flex: 1 1 auto; }
   #inicio .pf-carta input.tp-nombre { field-sizing: fixed; width: 100%; }
+  /* Un nombre largo cabe entero: la letra se ajusta al hueco y a lo que ocupa (--ancho, src/perfil-ui.js) */
+  .pf-carta .tp-nombre-campo { container-type: inline-size; }
+  html body #inicio .pf-carta input.tp-nombre { font-size: clamp(11px, calc((100cqw - 16px) / var(--ancho, 10)), 23px); }
+  html body #inicio .pf-carta input.tp-nombre:focus { font-size: 16px; } /* (con menos, el iPhone amplía la página al escribir) */
   .pf-carta-info { gap: 8px; }
   .pf-carta-info .pf-carta-acciones { margin-left: -98px; width: calc(100% + 98px); }
   #inicio .pf-carta-acciones button { flex: 1 1 140px; justify-content: center; }
@@ -7720,6 +7724,8 @@ body.sin-animaciones :is(.pz *, .pz-abrir, .pz-abrir *), body.sin-animaciones .p
   .pf-aviso-txt { flex: 1 1 calc(100% - 90px); }
   #inicio .pf-aviso-cuenta .principal { order: 3; flex: 1; }
 }
+/* En los móviles estrechos, el hueco del lápiz es para el nombre (se sigue tocando para cambiarlo) */
+@media (max-width: 380px) { #inicio .pf-carta .tp-lapiz { display: none; } }
 @media (max-width: 420px) {
   .pf-colas { grid-template-columns: minmax(0, 1fr); }
 }
