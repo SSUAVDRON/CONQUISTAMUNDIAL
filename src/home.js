@@ -2248,7 +2248,7 @@ export class Home {
         return c;
       }
       case 'emoji':
-        return el('span', { class: 'titulo-icono', style: `font-size:${Math.round(px * 0.7)}px`, text: item.e });
+        return el('span', { class: 'titulo-icono emoji', style: `font-size:${Math.round(px * 0.7)}px`, text: item.e });
       default:
         return el('span');
     }
@@ -2795,8 +2795,7 @@ export class Home {
     const placing = inPlacement(r);
     const k = rankOf(r.puntos);
     const days = Math.max(0, Math.ceil((seasonEnd(r.temporada) - Date.now()) / 86400000));
-    $('cp-temporada').textContent = seasonName(r.temporada);
-    $('cp-fin').textContent = `Acaba en ${days} día${days === 1 ? '' : 's'}`;
+    $('cp-fin').textContent = `Quedan ${days} día${days === 1 ? '' : 's'}`;
     // Tu comandante: estandarte, emblema y marco, nombre, título y nivel
     $('cp-comandante').className = `cp-comandante ${estClass(p.estandarte)}`;
     const ec = $('cp-emblema');
@@ -2825,7 +2824,7 @@ export class Home {
     revestir($('cp-comandante'), $('cp-revestido'), placing ? -1 : LEAGUES.indexOf(k.league));
     band.classList.toggle('en-colocacion', placing);
     // (la cola en línea está en pruebas: se dice junto a su rango)
-    $('cp-cola-rango').replaceChildren(this.queue === 'sala' ? 'Tu rango en línea' : 'Tu rango contra la IA', this.queue === 'sala' ? el('span', { class: 'cp-beta', title: ONLINE_BETA.texto, text: ONLINE_BETA.etiqueta }) : '');
+    $('cp-cola-rango').replaceChildren(this.queue === 'sala' ? 'Tu rango en línea' : '', this.queue === 'sala' ? el('span', { class: 'cp-beta', title: ONLINE_BETA.texto, text: ONLINE_BETA.etiqueta }) : '');
     $('cp-liga').textContent = placing ? 'Sin clasificar' : k.label;
     // Tus PL (al entrar, suben desde cero) y su barra
     const plBox = $('cp-pl');
@@ -2854,6 +2853,8 @@ export class Home {
     const streak = rankedStreak(hist);
     const losses = Math.max(0, r.partidas - r.victorias);
     const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
+    // (sin partidas aún, tres ceros no dicen nada)
+    $('cp-vd').hidden = !r.partidas;
     $('cp-vd').replaceChildren(
       el('span', { class: 'cp-chip cp-v', text: `${r.victorias} V` }),
       el('span', { class: 'cp-chip cp-d', text: `${losses} D` }),
@@ -2929,6 +2930,7 @@ export class Home {
     const pct = r.partidas ? Math.round((r.victorias / r.partidas) * 100) : 0;
     const streak = rankedStreak(hist);
     const row = (ico, label, value, cls = '') => el('div', { class: `cp-temp-fila ${cls}` }, el('dt', {}, trazo(ico), el('span', { text: label })), el('dd', { text: value }));
+    $('cp-temp-cifras').hidden = !r.partidas;
     $('cp-temp-cifras').replaceChildren(
       row(CP_ICO.copa, 'Partidas jugadas', formatNumber(r.partidas)),
       row(CP_ICO.espadas, 'Victorias', formatNumber(r.victorias), 'bien'),
@@ -2939,7 +2941,7 @@ export class Home {
       row(CP_ICO.cima, 'Mejor rango', r.partidas && !inPlacement(r) ? rankOf(Math.max(r.mejor, r.puntos)).label : '—'),
     );
     const pts = hist.slice(0, 20).map((h) => h.puntos).reverse();
-    $('cp-temp-curva').replaceChildren(...(pts.length >= 2 ? plChart(pts, 'ficha') : [el('p', { class: 'nota', text: 'Juega un par de clasificatorias y verás aquí la curva de tus puntos.' })]));
+    $('cp-temp-curva').replaceChildren(...(pts.length >= 2 ? plChart(pts, 'ficha') : [el('p', { class: 'nota', text: 'Juega tu primera clasificatoria y aquí verás tus cifras y cómo suben tus puntos.' })].slice(r.partidas ? 1 : 0)));
   }
 
   /** Tus últimas clasificatorias, en la ficha: insignia tras la partida, resultado, ±PL y cuándo. */
@@ -3212,9 +3214,9 @@ export class Home {
     const sola = $('cp-sola');
     sola.hidden = true;
     if (this.queue === 'ia') {
-      extra(inPlacement(r) ? `Partidas de colocación: ${r.colocacion} de ${PLACEMENT_GAMES}` : 'La IA se ajusta a tu liga.');
+      extra('');
       $('cp-buscando').hidden = true;
-      setBtn('Buscar partida');
+      setBtn('Jugar');
       return;
     }
     const net = this.netKind;

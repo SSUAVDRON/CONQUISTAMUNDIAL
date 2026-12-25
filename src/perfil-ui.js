@@ -150,12 +150,11 @@ function medalsBlock(ids, { editable = false, onPick = null } = {}) {
       attachTip(node, () => `<div class="rt-cab"><strong class="rt-nombre" style="color:${color}">${esc(a.icon)} ${esc(a.name)}</strong><div class="rt-fila"><span>Gesta</span><span class="rt-tipo">${esc(ACH_CATEGORIES.find((c) => c.id === cat)?.name || '')}</span></div></div><p class="rt-desc">${esc(a.desc)}</p>${editable ? '<p class="rt-linea">Clic: cambiar tus medallas</p>' : ''}`);
       slots.push(node);
     } else if (editable) {
-      slots.push(el('button', { type: 'button', class: 'pf-medalla vacia', 'aria-label': 'Elegir una medalla', onclick: () => onPick(i) }, el('span', { class: 'pf-medalla-disco', 'aria-hidden': 'true' }, el('span', { text: '+' })), el('strong', { class: 'pf-medalla-nombre', text: 'Elegir medalla' }), el('small', { class: 'pf-medalla-cat', text: 'Una gesta de la que estés orgulloso' })));
-    } else {
-      slots.push(el('div', { class: 'pf-medalla vacia solo-ver', 'aria-hidden': 'true' }, el('span', { class: 'pf-medalla-disco' }, el('span', { text: '—' })), el('strong', { class: 'pf-medalla-nombre', text: 'Sin medalla' })));
+      slots.push(el('button', { type: 'button', class: 'pf-medalla vacia', 'aria-label': 'Elegir una medalla', onclick: () => onPick(i) }, el('span', { class: 'pf-medalla-disco', 'aria-hidden': 'true' }, el('span', { text: '+' }))));
     }
   }
-  return el('div', { class: 'pf-medallas-fila' }, ...slots);
+  if (!slots.length) return el('p', { class: 'pf-nota', text: 'Aún no ha elegido ninguna.' });
+  return el('div', { class: `pf-medallas-fila${list.length ? '' : ' sin-elegir'}` }, ...slots);
 }
 
 /** Una cola de la clasificatoria: insignia, liga, PL y lo que falta para la siguiente división. */
@@ -165,7 +164,7 @@ function queueCard(r, name) {
   const box = el('div', { class: 'pf-cola' });
   box.append(el('small', { class: 'pf-cola-nombre', text: name }));
   if (!r.partidas && !r.colocacion) {
-    box.append(el('div', { class: 'pf-cola-cuerpo' }, badgeCanvas({ puntos: 0, colocacion: 0 }, 40), el('div', { class: 'pf-cola-txt' }, el('strong', { text: 'Sin jugar' }), el('span', { text: 'Aún sin clasificatorias' }))));
+    box.append(el('div', { class: 'pf-cola-cuerpo' }, badgeCanvas({ puntos: 0, colocacion: 0 }, 40), el('div', { class: 'pf-cola-txt' }, el('strong', { text: 'Sin jugar' }))));
     return box;
   }
   if (placing) {
@@ -191,8 +190,8 @@ function queueCard(r, name) {
 /** Bloque «Rango competitivo»: las dos colas, aparte del nivel (que es el rango militar). */
 function ranksBlock(rIa, rOnline, { season = '', onOpen = null } = {}) {
   return el('section', { class: 'pf-bloque pf-rangos', 'aria-label': 'Rango competitivo' },
-    blockHead('Rango competitivo', onOpen ? el('button', { type: 'button', class: 'pf-enlace', onclick: onOpen }, 'Competitivo ', el('span', { 'aria-hidden': 'true', text: '›' })) : null, season ? `Clasificatoria · ${season}` : 'Clasificatoria · se reinicia cada temporada'),
-    rIa || rOnline ? el('div', { class: 'pf-colas' }, queueCard(rIa, 'Contra la IA'), queueCard(rOnline, 'En línea')) : emptyNote('🏅', 'Sin clasificatorias', 'Aún no hay rango en ninguna cola.'));
+    blockHead('Rango competitivo', onOpen ? el('button', { type: 'button', class: 'pf-enlace', onclick: onOpen }, 'Competitivo ', el('span', { 'aria-hidden': 'true', text: '›' })) : null, season || null),
+    rIa || rOnline ? el('div', { class: `pf-colas${[rIa, rOnline].some((r) => r && (r.partidas || r.colocacion)) ? '' : ' sin-jugar'}` }, queueCard(rIa, 'Contra la IA'), queueCard(rOnline, 'En línea')) : emptyNote('🏅', 'Sin clasificatorias', 'Aún no hay rango en ninguna cola.'));
 }
 
 /** Cifras principales (con `count`, suben desde cero). */
@@ -728,8 +727,7 @@ export class ProfileView {
     $('pf-rango-mil').replaceChildren(rankChip(info.level));
     $('tp-nivel').textContent = String(info.level);
     $('tp-xp-barra').style.setProperty('--p', Math.max(0, Math.min(1, info.progress)).toFixed(3));
-    const next = siguienteRango(info.level);
-    $('tp-xp').textContent = `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP para el nivel ${info.level + 1}${next ? ` · ${next.nombre} en el ${next.desde}` : ''}`;
+    $('tp-xp').textContent = `${formatNumber(p.xp - info.start)} / ${formatNumber(info.next - info.start)} XP`;
     this._socialChips();
     this.cardPreview.set(territoryLook(p));
   }
@@ -794,10 +792,10 @@ export class ProfileView {
     const more = (text, onclick) => el('button', { type: 'button', class: 'pf-enlace', onclick }, `${text} `, el('span', { 'aria-hidden': 'true', text: '›' }));
     const owned = cleanMedals(p.medallas).filter((id) => hasAchievement(p, id));
     const medals = el('section', { class: 'pf-bloque pf-medallas', 'aria-label': 'Medallas destacadas' },
-      blockHead('Medallas destacadas', el('button', { type: 'button', class: 'pf-enlace', onclick: () => this.openMedals(0) }, owned.length ? 'Cambiar' : 'Elegir'), 'Tus gestas favoritas, a la vista de todos'),
+      blockHead('Medallas destacadas', el('button', { type: 'button', class: 'pf-enlace', onclick: () => this.openMedals(0) }, owned.length ? 'Cambiar' : 'Elegir')),
       medalsBlock(owned, { editable: true, onPick: (i) => this.openMedals(i) }));
     const ranks = ranksBlock(p.rango, p.rangoOnline, { season: p.rango ? seasonName(p.rango.temporada).split(' · ')[0] : '', onOpen: () => this.cb.go('competitivo') });
-    const figs = figuresBlock(mainFigures(p.stats), { count, title: 'Cifras', sub: 'De todas tus partidas', extra: more('Estadísticas', () => this.cb.tab('estadisticas')) });
+    const figs = figuresBlock(mainFigures(p.stats), { count, title: 'Cifras', extra: more('Estadísticas', () => this.cb.tab('estadisticas')) });
     const hist = p.historial || [];
     const last = el('section', { class: 'pf-bloque pf-ultimas', 'aria-label': 'Últimas partidas' },
       blockHead('Últimas partidas', hist.length ? more('Historial', () => this.cb.tab('historial')) : null),

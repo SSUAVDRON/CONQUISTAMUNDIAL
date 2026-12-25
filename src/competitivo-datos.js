@@ -118,12 +118,12 @@ export function rewardStatus(r) {
 export function queueGame(queue, { mapa = '', dificultad = '' } = {}) {
   if (queue === 'sala') {
     return {
-      corta: `🗺 ${mapa} · hasta ${MATCH_SEATS} jugadores · ${RANKED_ROOM.bots} naciones de la IA`,
+      corta: `${mapa}, hasta ${MATCH_SEATS} jugadores y ${RANKED_ROOM.bots} naciones de la IA`,
       larga: `${mapa}, hasta ${MATCH_SEATS} jugadores y ${RANKED_ROOM.bots} naciones de la IA, perfil Clásico. Tus puntos dependen de quién queda por delante de quién entre los jugadores. Al encontrar sala, se espera 30 s a que entre más gente.`,
     };
   }
   return {
-    corta: `🗺 ${mapa} · ${RANKED_AI.bots} naciones de la IA · dificultad ${dificultad}`,
+    corta: `${mapa}, contra ${RANKED_AI.bots} naciones de la IA`,
     larga: `${mapa}, tú contra ${RANKED_AI.bots} naciones de la IA (dificultad ${dificultad}), perfil Clásico. Cuenta tu puesto final; si te rindes, el puesto en que te retiras.`,
   };
 }

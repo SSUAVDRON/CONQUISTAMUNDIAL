@@ -91,10 +91,10 @@ test('el premio de la temporada: con liga, lo de la mejor alcanzada y lo que da 
 
 test('la partida de cada cola dice quién es persona y quién IA', () => {
   const sala = queueGame('sala', { mapa: 'Mundo' });
-  assert.equal(sala.corta, `🗺 Mundo · hasta ${MATCH_SEATS} jugadores · ${RANKED_ROOM.bots} naciones de la IA`);
+  assert.equal(sala.corta, `Mundo, hasta ${MATCH_SEATS} jugadores y ${RANKED_ROOM.bots} naciones de la IA`);
   assert.match(sala.larga, new RegExp(`hasta ${MATCH_SEATS} jugadores y ${RANKED_ROOM.bots} naciones de la IA`));
   const ia = queueGame('ia', { mapa: 'Mundo', dificultad: 'Normal' });
-  assert.equal(ia.corta, `🗺 Mundo · ${RANKED_AI.bots} naciones de la IA · dificultad Normal`);
+  assert.equal(ia.corta, `Mundo, contra ${RANKED_AI.bots} naciones de la IA`);
   assert.match(ia.larga, new RegExp(`tú contra ${RANKED_AI.bots} naciones de la IA`));
   // Ninguna deja «N naciones» a secas (no se sabía si contaba a las personas)
   for (const t of [sala.corta, sala.larga, ia.corta, ia.larga]) assert.equal(/naciones(?! de la IA)/.test(t), false, t);

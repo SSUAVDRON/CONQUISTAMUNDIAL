@@ -15,7 +15,7 @@ const css = lee('css/estilo.css');
 
 test('táctil: los controles pequeños llevan zona de toque ampliada, sin cambiar de sitio', () => {
   // Menús
-  assert.match(css, /#inicio \.segmentos button, #inicio \.na-jugar, #inicio \.pz-proximo, #form-unirse input, #form-unirse button, #aviso-auto, #in-bots \{ min-height: 44px; \}/);
+  assert.match(css, /#inicio \.segmentos button, #inicio \.na-jugar, #form-unirse input, #form-unirse button, #aviso-auto, #in-bots \{ min-height: 44px; \}/);
   for (const regla of ['.btn-clan::after { inset: -4px; }', '.btn-cuenta::after { inset: -4px -2px; }', '.na-no::after { inset: -9px; }', '.ob-cerrar::after { inset: -13px; }', '.pz-enlace::after { inset: -6px 0; }']) assert.ok(css.includes(regla), regla);
   // Partida
   for (const regla of ['#lb-modo button::after { inset: -10px 0; }', '#pd-cerrar::after { inset: -9px -7px; }', '#conf-no, #conf-si { min-height: 44px; }']) assert.ok(css.includes(regla), regla);

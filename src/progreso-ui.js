@@ -222,10 +222,7 @@ export class ProgresoUI {
 
   /** El saldo del servidor cambió (se confirmó una reclamación): contador y tienda. */
   monedasCambiadas() {
-    const n = $('pz-monedas-n');
-    if (n) contar(n, monedasDe(this.p), { formato: num });
     this.home.renderChip?.();
-    if ($('tienda-saldo')) contar($('tienda-saldo'), monedasDe(this.p), { formato: num });
   }
 
   _cabecera() {
@@ -244,49 +241,25 @@ export class ProgresoUI {
     } catch {
       /* sin arte: solo el texto del rango */
     }
-    const proximo = this._proximaRecompensa();
     const xpTxt = info.max ? 'Nivel máximo' : `${num(p.xp - info.start)} / ${num(info.next - info.start)} XP`;
-    const falta = info.max ? '' : ` · Te faltan ${num(info.next - p.xp)} XP`;
-    const btn = el('button', { type: 'button', id: 'pz-reclamar', class: `pz-reclamar${n ? ' activo' : ''}`, onclick: (e) => this.reclamarTodo(e.currentTarget) },
-      el('span', { text: n ? 'Reclamar' : 'Al día' }),
-      n ? el('b', { class: 'pz-reclamar-n', text: String(n) }) : null);
-    if (!n) btn.title = 'No hay nada por recoger ahora';
-    const monedas = el('strong', { id: 'pz-monedas-n', class: 'pz-monedas-n' });
-    const prev = $('pz-monedas-n')?._cifra;
-    monedas._cifra = prev;
-    contar(monedas, monedasDe(p), { formato: num });
     const imp = impulsoActivo(p);
     const cab = el('header', { id: 'pz-cab', class: 'pz-cab' },
       el('canvas', { id: 'pz-fondo', class: 'pz-fondo', 'aria-hidden': 'true' }),
-      el('div', { class: 'pz-cab-izq' },
-        ring,
-        el('div', { class: 'pz-cab-info' },
-          el('div', { class: 'pz-cab-nombre' },
-            badge,
-            el('div', {},
-              el('strong', { class: 'pz-nombre', text: p.nombre || 'Sin nombre', style: `color:${nameColorOf(p)}` }),
-              el('span', { class: 'pz-rango', style: `color:${rango.color}`, text: rango.nombre }),
-              sig ? el('small', { class: 'pz-rango-sig', text: `${sig.nombre} en el nivel ${sig.desde}` }) : null)),
-          el('div', { class: 'pz-xp', role: 'progressbar', 'aria-label': 'Experiencia', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(k * 100)) },
-            el('span', { style: `--p:${k.toFixed(3)}` })),
-          el('div', { class: 'pz-xp-pie' },
-            el('b', { text: xpTxt }), el('span', { text: falta }),
-            imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - ahora())}`) : null),
-          proximo ? el('button', { type: 'button', class: 'pz-proximo', onclick: () => this.abrir('camino') }, img(proximo.icono, 22, {}, 'pz-ico22'), el('span', {}, el('small', { text: 'Siguiente recompensa' }), el('b', { text: `${proximo.titulo} · ${proximo.detalle}` }))) : null)),
-      el('div', { class: 'pz-cab-der' },
-        el('button', { type: 'button', class: 'pz-bolsa', title: 'Tus monedas: gástalas en la tienda', onclick: () => this.home.go?.('tienda') },
-          img('monedas', 44, {}, 'pz-bolsa-ico'),
-          el('span', {}, monedas, el('small', { text: 'Monedas' }))),
-        btn),
-    );
+      ring,
+      el('div', { class: 'pz-cab-info' },
+        el('div', { class: 'pz-cab-nombre' },
+          badge,
+          el('div', {},
+            el('strong', { class: 'pz-rango', style: `color:${rango.color}`, text: rango.nombre }),
+            sig ? el('small', { class: 'pz-rango-sig', text: `${sig.nombre} en el nivel ${sig.desde}` }) : null)),
+        el('div', { class: 'pz-xp', role: 'progressbar', 'aria-label': 'Experiencia', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(k * 100)) },
+          el('span', { style: `--p:${k.toFixed(3)}` })),
+        el('div', { class: 'pz-xp-pie' },
+          el('b', { text: xpTxt }),
+          imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - ahora())}`) : null)),
+      n ? el('button', { type: 'button', id: 'pz-reclamar', class: 'principal pz-reclamar', onclick: (e) => this.reclamarTodo(e.currentTarget) },
+        el('span', { text: n > 1 ? 'Recoger todo' : 'Recoger' }), el('b', { class: 'pz-reclamar-n', text: String(n) })) : null);
     return cab;
-  }
-
-  /** La siguiente recompensa de nivel que aún no tienes. */
-  _proximaRecompensa() {
-    const lvl = levelInfo(this.p.xp).level;
-    if (lvl >= NIVEL_MAX) return null;
-    return recompensasNivel(this.p, lvl + 1, lvl + 1)[0] || this._nivelFuturo(lvl + 1);
   }
 
   _nivelFuturo(n) {
@@ -316,7 +289,7 @@ export class ProgresoUI {
     const p = this.p;
     const out = [];
     const disp = disponibles(p);
-    if (disp.length) out.push(this._disponibles(disp, 6));
+    if (disp.length) out.push(this._disponibles(disp, 6, { todo: false }));
     out.push(el('div', { class: 'pz-rejilla' },
       this._objetivos(),
       this._camino(),
@@ -357,7 +330,7 @@ export class ProgresoUI {
   // -------------------------------------------------------- recompensas
 
   /** «Por recoger»: tarjetas con brillo dorado y «Recoger todo» (las primeras `max`; el resto, con el botón). */
-  _disponibles(disp, max = 12) {
+  _disponibles(disp, max = 12, { todo = true } = {}) {
     const total = disp.reduce((s, x) => s + x.monedas, 0);
     const lista = el('div', { class: 'pz-disp-lista' });
     for (const r of disp.slice(0, max)) lista.append(this._tarjeta(r, { compacta: true }));
@@ -365,7 +338,7 @@ export class ProgresoUI {
     return el('section', { class: 'pz-bloque pz-disp', 'aria-labelledby': 'pz-disp-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('h2', { id: 'pz-disp-h', text: disp.length === 1 ? 'Una recompensa por recoger' : `${disp.length} recompensas por recoger` }),
-        el('button', { type: 'button', class: 'pz-boton-oro', onclick: (e) => this.reclamarTodo(e.currentTarget) }, el('span', { text: 'Recoger todo' }), moneda(total, 'pz-pildora pz-pildora-osc'))),
+        todo ? el('button', { type: 'button', class: 'pz-boton-oro', onclick: (e) => this.reclamarTodo(e.currentTarget) }, el('span', { text: 'Recoger todo' }), moneda(total, 'pz-pildora pz-pildora-osc')) : moneda(total)),
       lista);
   }
 
@@ -378,14 +351,12 @@ export class ProgresoUI {
     if (est === 'bloqueada' && !siguiente) arte.append(el('span', { class: 'pz-candado', 'aria-hidden': 'true' }));
     const pie = est === 'disponible'
       ? el('button', { type: 'button', class: 'pz-recoger', onclick: (e) => this.reclamarUna(r.ref, e.currentTarget) }, 'Recoger')
-      : est === 'recogida' ? el('span', { class: 'pz-hecho', text: 'Recogida' })
-      : siguiente ? el('span', { class: 'pz-siguiente-txt', text: 'Siguiente recompensa' })
-      : el('span', { class: 'pz-bloq-txt', text: 'Bloqueada' });
+      : null;
     const card = el('article', { class: cls, 'data-ref': r.ref },
       siguiente ? el('span', { class: 'pz-cinta', text: 'Siguiente' }) : null,
       arte,
       el('strong', { class: 'pz-tarjeta-tit', text: r.titulo }),
-      el('small', { class: 'pz-tarjeta-det', text: r.detalle || (r.grupo === 'gesta' ? 'Gesta' : '') }),
+      compacta ? el('small', { class: 'pz-tarjeta-det', text: r.detalle || (r.grupo === 'gesta' ? 'Gesta' : '') }) : null,
       r.monedas && !(r.titulo || '').endsWith('monedas') ? moneda(r.monedas) : null,
       pie);
     return card;
@@ -466,11 +437,9 @@ export class ProgresoUI {
     return el('section', { class: 'pz-bloque pz-col pz-camino-bloque', 'aria-labelledby': 'pz-cam-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('div', { class: 'pz-cab-tit' },
-          el('h2', { id: 'pz-cam-h', text: 'Camino de recompensas' }),
-          el('small', { class: 'pz-nota', text: 'Cada nivel da su premio' })),
-        this._ver('Ver camino', 'camino')),
-      this._listaCamino(items, sig, { hecho: (r) => r.nivel <= lvl, cls: 'pz-camino-fijo' }),
-      this._siguienteRango(lvl));
+          el('h2', { id: 'pz-cam-h', text: 'Camino de recompensas' })),
+        this._ver('Ver todo', 'camino')),
+      this._listaCamino(items, sig, { hecho: (r) => r.nivel <= lvl, cls: 'pz-camino-fijo' }));
   }
 
   /** Ventana «Camino de recompensas»: los niveles ya dados (los últimos) y los veinte siguientes. */
@@ -528,12 +497,11 @@ export class ProgresoUI {
     return el('section', { class: 'pz-bloque pz-col pz-temp-res', style: `--tema:${info.tema.color};--tema2:${info.tema.acento}`, 'aria-labelledby': 'pz-temp-h' },
       el('div', { class: 'pz-bloque-cab' },
         el('div', { class: 'pz-cab-tit' },
-          el('h2', { id: 'pz-temp-h', text: `Temporada ${info.n}` }),
+          el('h2', { id: 'pz-temp-h', text: info.tema.nombre }),
           el('small', { class: 'pz-reloj', 'data-fin': String(info.fin), 'data-txt': 'Termina en', text: `Termina en ${plazo(info.fin - t)}` })),
-        this._ver('Ver', 'temporada', this._cuantasEn('temporada'))),
+        this._ver('Ver todo', 'temporada', this._cuantasEn('temporada'))),
       el('button', { type: 'button', class: 'pz-temp-tarjeta', onclick: () => this.abrir('temporada') },
-        el('strong', { class: 'pz-temp-nombre', text: info.tema.nombre }),
-        el('span', { class: 'pz-temp-paso', text: `Paso ${Math.min(TEMPORADA.pasos, pasos)} de ${TEMPORADA.pasos}` }),
+        el('strong', { class: 'pz-temp-paso', text: `Paso ${Math.min(TEMPORADA.pasos, pasos)} de ${TEMPORADA.pasos}` }),
         el('div', { class: 'pz-barra pz-barra-tema' }, el('span', { style: `--p:${k.toFixed(3)}` })),
         el('small', { text: completo ? '¡Camino completo!' : `${num(enPaso)} / ${num(TEMPORADA.xpPorPaso)} XP para el siguiente paso` })),
       sig
@@ -541,8 +509,7 @@ export class ProgresoUI {
           img(sig.icono || 'monedas', 48),
           el('div', {}, el('small', { text: sig.estado === 'disponible' ? 'Listo para recoger' : `Premio del paso ${sig.paso}` }), el('strong', { text: sig.titulo })),
           sig.estado === 'disponible' ? el('button', { type: 'button', class: 'pz-recoger pz-recoger-mini', onclick: (e) => this.reclamarUna(sig.ref, e.currentTarget) }, 'Recoger') : null)
-        : el('p', { class: 'pz-nota', text: 'Has recogido todo el camino de esta temporada.' }),
-      el('p', { class: 'pz-nota', text: 'La experiencia de cada partida avanza el camino.' }));
+        : el('p', { class: 'pz-nota', text: 'Has recogido todo el camino de esta temporada.' }));
   }
 
   /** Cofres: el de suministros (cada 4 horas) y los que tienes por abrir. */
@@ -578,7 +545,7 @@ export class ProgresoUI {
     const [tipo, a, b] = ref.split(':');
     if (tipo === 'nivel') return `Nivel ${a}`;
     if (tipo === 'semanal-bonus') return `Misiones de la semana ${a.split('-S')[1] || ''}`;
-    if (tipo === 'temporada') return `Temporada ${a.slice(1)} · paso ${b}`;
+    if (tipo === 'temporada') return `Camino de la temporada, paso ${b}`;
     if (tipo === 'tienda') return 'Comprado en la tienda';
     return '';
   }
@@ -717,7 +684,7 @@ export class ProgresoUI {
     const grupos = [
       ['Del día', 'Tres misiones nuevas cada día', recompensasDiarias(this.p, t), 'Cambian en'],
       ['De la semana', 'Cinco cada semana; completarlas da un cofre de campaña', recompensasSemanales(this.p, t), 'Cambian en'],
-      [`De la temporada ${tp.n}`, 'Duran toda la temporada', recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial'), null],
+      ['De la temporada', 'Duran hasta que acaba', recompensasTemporada(this.p, t).filter((x) => x.grupo === 'especial'), null],
     ];
     const orden = { disponible: 0, bloqueada: 1, recogida: 2 };
     // Primero lo que se puede recoger (también de días anteriores), luego en curso y lo recogido; el bonus al final de su día
@@ -806,7 +773,6 @@ export class ProgresoUI {
     return [
       el('section', { class: 'pz-bloque pz-temp-cab', style: `--tema:${info.tema.color};--tema2:${info.tema.acento}` },
         el('div', { class: 'pz-temp-tit' },
-          el('small', { text: `Temporada ${info.n}` }),
           el('h2', { text: info.tema.nombre }),
           el('span', { class: 'pz-reloj', text: `Termina en ${plazo(info.fin - t)} · gratis para todos` })),
         el('div', { class: 'pz-temp-xp' },
@@ -901,20 +867,20 @@ export class ProgresoUI {
   }
 
   /**
-   * Monedas que vuelan de `desde` al contador de la cabecera (o al de la
-   * barra de arriba); el contador cuenta al llegar la primera.
+   * Monedas que vuelan de `desde` al contador de la barra de arriba, que
+   * cuenta al llegar la primera.
    */
   _volar(desde, cuantas, antes) {
-    const dest = $('pz-monedas-n') || $('chip-monedas');
+    const dest = $('chip-monedas');
     const fin = () => {
-      if (dest) contar(dest, monedasDe(this.p), { de: antes, ms: 650, formato: dest.id === 'pz-monedas-n' ? num : (n) => `🪙 ${num(n)}` });
+      if (dest) contar(dest, monedasDe(this.p), { de: antes, ms: 650, formato: (n) => `🪙 ${num(n)}` });
     };
     if (!cuantas || sinMovimiento() || !desde || !dest || !desde.getBoundingClientRect || !document.body.animate) {
       fin();
       return Promise.resolve();
     }
     const a = desde.getBoundingClientRect();
-    const b = (dest.closest('.pz-bolsa') || dest).getBoundingClientRect();
+    const b = dest.getBoundingClientRect();
     if (!a.width || !b.width) {
       fin();
       return Promise.resolve();
@@ -923,7 +889,7 @@ export class ProgresoUI {
     document.body.append(capa);
     const sx = a.left + a.width / 2;
     const sy = a.top + a.height / 2;
-    const tx = b.left + 28 - sx;
+    const tx = b.left + 16 - sx;
     const ty = b.top + b.height / 2 - sy;
     const N = Math.min(14, 5 + Math.round(Math.sqrt(cuantas)));
     const src = rewardImage('moneda', 22);
@@ -952,7 +918,7 @@ export class ProgresoUI {
           this._sound('monedas');
           fin();
         }
-        dest.closest('.pz-bolsa')?.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180 });
+        dest.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 180 });
       });
       anims.push(an.finished);
     }
@@ -1232,8 +1198,6 @@ export class ProgresoUI {
       document.removeEventListener('keydown', tecla);
       this.home.renderChip?.();
       this.refrescar();
-      const n = $('pz-monedas-n');
-      if (n) contar(n, monedasDe(this.p), { de: antes, ms: 600, formato: num });
     };
     const tecla = (e) => {
       if (e.key === 'Escape') {
@@ -1330,10 +1294,6 @@ export class ProgresoUI {
     const p = this.p;
     const hoy = this._hoy();
     this._diaTienda = hoy.dia;
-    const saldo = el('strong', { id: 'tienda-saldo', class: 'pz-monedas-n' });
-    const prev = $('tienda-saldo')?._cifra;
-    saldo._cifra = prev;
-    contar(saldo, monedasDe(p), { formato: num });
     const falta = hoy.fin - ahora();
     const seccion = (id, titulo, sub, cuerpo, extra = null) => el('section', { class: `td-sec td-sec-${id}`, id: `td-${id}`, 'aria-labelledby': `td-${id}-h` },
       el('header', { class: 'td-sec-cab' },
@@ -1356,8 +1316,7 @@ export class ProgresoUI {
       el('header', { class: 'td-cab' },
         el('div', { class: 'td-titulos' },
           el('h1', { id: 'pg-tienda-h1', text: 'Tienda' }),
-          el('small', { text: 'Todo es aspecto: nada da ventaja en la partida' })),
-        el('div', { class: 'pz-bolsa td-bolsa' }, img('monedas', 36, {}, 'pz-bolsa-ico'), el('span', {}, saldo, el('small', { text: 'Monedas' })))),
+          el('small', { text: 'Todo es aspecto: nada da ventaja en la partida' }))),
       el('div', { class: 'td-mesa' },
         seccion('ofertas', 'Ofertas del día', 'Con descuento · una compra de cada una', fila('td-ofertas', ofertas, (x) => (x.destacada ? 150 : 148)),
           // Cuándo cambia la tienda: en la cinta de las ofertas
@@ -1425,7 +1384,7 @@ export class ProgresoUI {
   _celebraCompra(key) {
     const root = $('tienda');
     if (!root || sinMovimiento()) return;
-    const bolsa = root.querySelector('.td-bolsa');
+    const bolsa = $('chip-monedas'); // el saldo, en la barra de arriba
     if (bolsa) {
       bolsa.classList.remove('gasta');
       void bolsa.offsetWidth;

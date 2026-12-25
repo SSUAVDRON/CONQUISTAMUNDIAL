@@ -23,6 +23,13 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+/** El dibujo de un apartado, con el mismo trazo que los de la barra de arriba. */
+function icono(d) {
+  const s = el('span', { class: 'aj-nav-icono', 'aria-hidden': 'true' });
+  s.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+  return s;
+}
+
 /** Grupo de botones excluyentes (como el resto del juego: .segmentos con role=radio). */
 function segmented(options, current, onPick, label) {
   const box = el('div', { class: 'segmentos aj-seg', role: 'radiogroup', 'aria-label': label });
@@ -133,7 +140,7 @@ export class SettingsUI {
         el(
           'button',
           { type: 'button', class: 'aj-tarjeta', id: `aj-tab-${s.id}`, 'aria-haspopup': 'dialog', 'data-sec': s.id, onclick: () => this.show(s.id) },
-          el('span', { class: 'aj-nav-icono', 'aria-hidden': 'true', text: s.icon }),
+          icono(s.icon),
           el('span', { class: 'aj-nav-txt' }, el('b', { text: s.title }), el('small', { text: s.nav || s.desc })),
           el('span', { class: 'aj-tarjeta-flecha', 'aria-hidden': 'true', text: '›' }),
         ),

@@ -7010,14 +7010,14 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 .pz-barra-tema > span { background: linear-gradient(90deg, var(--tema, #7fc8ff), var(--tema2, #fff)); }
 
 /* Botones */
-.pz-boton-oro, .pz-recoger, .pz-reclamar.activo {
+.pz-boton-oro, .pz-recoger {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 18px;
   border-radius: 10px; border: 1px solid #fff0b8; cursor: pointer; font-weight: 800; letter-spacing: 0.02em; color: #2a1a02;
   background: linear-gradient(180deg, #ffe58f 0%, #f5b93a 55%, #d18a1c 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 3px 0 #7a4a0c, 0 6px 14px rgba(0, 0, 0, 0.35);
   transition: transform var(--dur-1) var(--ease-out), filter var(--dur-1);
 }
-.pz-boton-oro:hover:not(:disabled), .pz-recoger:hover, .pz-reclamar.activo:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.pz-boton-oro:hover:not(:disabled), .pz-recoger:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .pz-boton-oro:active:not(:disabled), .pz-recoger:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 0 #7a4a0c; }
 .pz-boton-oro:disabled { filter: grayscale(0.7) brightness(0.7); cursor: default; }
 .pz-boton-oro.brilla { animation: pzLatido 1.8s ease-in-out infinite; }
@@ -7039,7 +7039,6 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 }
 .pz-fondo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .pz-cab > :not(.pz-fondo) { position: relative; z-index: 1; }
-.pz-cab-izq { display: flex; align-items: center; gap: 18px; min-width: 0; flex: 1 1 520px; }
 .pz-anillo { position: relative; width: 104px; height: 104px; flex: none; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6)); }
 .pz-anillo svg { width: 100%; height: 100%; }
 .pz-anillo-fondo { fill: rgba(8, 12, 24, 0.85); stroke: rgba(255, 255, 255, 0.1); stroke-width: 8; }
@@ -7051,7 +7050,6 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 .pz-cab-nombre { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pz-cab-nombre > div { display: flex; flex-direction: column; min-width: 0; }
 .pz-insignia { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6)); }
-.pz-nombre { font-size: 21px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7); }
 .pz-rango { font-family: var(--serif); font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; font-size: 14px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .pz-rango-sig { color: var(--texto-3); font-size: 12px; }
 .pz-xp { position: relative; height: 14px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(155, 107, 255, 0.35); overflow: hidden; max-width: 520px; }
@@ -7064,26 +7062,6 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 .pz-xp-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--texto-2); }
 .pz-xp-pie b { color: #d9c2ff; }
 .pz-impulso { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 120, 80, 0.15); border: 1px solid rgba(255, 140, 90, 0.4); color: #ffc7a6; font-weight: 700; }
-.pz-proximo {
-  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; cursor: pointer;
-  background: rgba(0, 0, 0, 0.4); border: 1px solid var(--pz-borde); color: var(--texto-1); text-align: left; max-width: 100%;
-}
-.pz-proximo span { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
-.pz-proximo small { color: var(--texto-3); font-size: 11px; }
-.pz-proximo b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pz-cab-der { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.pz-bolsa {
-  display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 12px; cursor: pointer; color: var(--texto-1);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.35)); border: 1px solid rgba(242, 196, 90, 0.5); text-align: left;
-  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.1);
-}
-.pz-bolsa-ico { width: 44px; height: 44px; }
-.pz-bolsa > span { display: flex; flex-direction: column; line-height: 1.1; }
-.pz-monedas-n { font-size: 24px; font-weight: 800; color: var(--pz-oro-claro); font-variant-numeric: tabular-nums; }
-.pz-bolsa small { color: var(--texto-2); font-size: 12px; }
-.pz-reclamar { position: relative; min-height: 52px; padding: 0 26px; font-size: 16px; font-family: var(--serif); letter-spacing: 0.1em; text-transform: uppercase; border-radius: 12px; }
-.pz-reclamar:not(.activo) { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--borde-2); color: var(--texto-2); cursor: pointer; }
-.pz-reclamar.activo { animation: pzLatido 2s ease-in-out infinite; }
 .pz-reclamar-n {
   position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
   background: #e5383b; color: #fff; font-family: var(--letra); font-size: 13px; letter-spacing: 0; border: 2px solid #1a0a0a; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
@@ -7119,8 +7097,6 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 .pz-tarjeta.est-bloqueada:not(.siguiente) { opacity: 0.7; }
 .pz-tarjeta.siguiente { border-color: rgba(155, 107, 255, 0.7); background: radial-gradient(120% 90% at 50% 0%, rgba(155, 107, 255, 0.28), transparent 60%), linear-gradient(180deg, rgba(40, 34, 72, 0.96), rgba(18, 18, 40, 0.96)); box-shadow: 0 0 22px rgba(155, 107, 255, 0.35); }
 .pz-cinta { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: linear-gradient(180deg, #a77bff, #6b3fd8); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
-.pz-siguiente-txt { color: #cdb6ff; font-size: 12px; font-weight: 700; }
-.pz-bloq-txt { color: var(--texto-3); font-size: 12px; }
 .pz-check { position: absolute; right: -4px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #7de3a0, #2f9c5c); color: #06260f; font-weight: 900; border: 2px solid #0b1a10; }
 .pz-candado { position: absolute; right: -2px; bottom: 0; width: 24px; height: 24px; border-radius: 50%; background: #1c2438 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7V5a3 3 0 0 1 6 0v2' fill='none' stroke='%23c7cfdd' stroke-width='1.6'/%3E%3Crect x='3.5' y='7' width='9' height='7' rx='1.5' fill='%23c7cfdd'/%3E%3C/svg%3E") center / 14px no-repeat; border: 1px solid rgba(255, 255, 255, 0.2); }
 
@@ -7341,14 +7317,8 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
   .pz-rejilla, .pz-fila2 { display: contents; }
   .pz-disp { order: 1; } .pz-camino-bloque { order: 2; } .pz-objetivos { order: 3; } .pz-gestas-bloque { order: 4; } .pz-cofres { order: 5; }  .pz-bloque { padding: 14px; border-radius: 12px; }
   .pz-cab { padding: 16px; min-height: 0; gap: 14px; }
-  .pz-cab-izq { flex-basis: 100%; gap: 12px; }
   .pz-anillo { width: 80px; height: 80px; } .pz-anillo-txt strong { font-size: 30px; }
   .pz-insignia { width: 38px; height: 38px; }
-  .pz-nombre { font-size: 18px; }
-  .pz-cab-der { width: 100%; justify-content: space-between; }
-  .pz-bolsa-ico { width: 36px; height: 36px; }
-  .pz-monedas-n { font-size: 20px; }
-  .pz-reclamar { min-height: 48px; padding: 0 18px; font-size: 14px; }
   .pz-tarjeta { width: 138px; min-height: 196px; }
   .pz-temp-cab { grid-template-columns: 1fr; }
   .td-ofertas { grid-template-columns: 1fr; gap: 10px; }
@@ -7363,8 +7333,6 @@ body.sin-animaciones #hud .subida-nivel.ver, body.sin-animaciones #hud .subida-n
 body.sin-animaciones :is(.pz *, .pz-abrir, .pz-abrir *), body.sin-animaciones .pz-abrir *::after { animation: none !important; }
 /* (los botones de Progreso y la tienda no llevan el fondo genérico al pasar por encima) */
 .pz-enlace:hover { background: none; border: 0; box-shadow: none; }
-.pz-proximo:hover { background: rgba(0, 0, 0, 0.55); }
-.pz-bolsa:hover { background: linear-gradient(180deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.4)); }
 .pz-abrir-saltar:hover, .pz-boton-sec:hover { background: rgba(255, 255, 255, 0.14); }
 
 /* ===== Perfil (rediseño) =====
@@ -9051,7 +9019,6 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .pz-camino-rejilla.pz-camino-temp .pz-tarjeta { min-height: 176px; }
 .pz-camino-rejilla > li { scroll-margin: 80px 0; }
 .pz-rango-camino { margin-top: 0; }
-.pz-camino-bloque > .pz-camino-fijo + .pz-rango-camino { margin-top: auto; }
 /* La temporada, de un vistazo */
 .pz-temp-res { border-color: color-mix(in srgb, var(--tema) 55%, transparent); background: radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--tema) 22%, transparent), transparent 70%), var(--pz-fondo); }
 #inicio .pz-temp-tarjeta {
@@ -9087,9 +9054,6 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
 .td-titulos h1 { margin: 0; font-family: var(--serif); font-size: clamp(24px, 2.6vw, 32px); line-height: 1.05; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pz-oro-claro); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 0 18px rgba(242, 196, 90, 0.25); }
 .td-titulos small { color: var(--texto-3); font-size: 13px; }
 .td-cab .td-reloj { padding: 0; border: 0; background: none; font-size: 15px; font-weight: 800; }
-.td-cab .td-bolsa { flex: none; cursor: default; padding: 6px 14px 6px 10px; gap: 8px; }
-.td-cab .td-bolsa .pz-bolsa-ico { width: 34px; height: 34px; }
-.td-cab .td-bolsa .pz-monedas-n { font-size: 20px; }
 .td-mesa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "ofertas ofertas" "venta venta" "cofres impulsos"; gap: 18px; }
 .td-sec { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-radius: 14px; background: var(--pz-fondo); border: 1px solid var(--pz-borde); box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.08), 0 10px 26px rgba(0, 0, 0, 0.3); scroll-margin-top: 0; }
 .td-sec-ofertas { grid-area: ofertas; border-color: rgba(255, 150, 90, 0.5); background: radial-gradient(90% 80% at 0% 0%, rgba(255, 127, 82, 0.13), transparent 65%), var(--pz-fondo); }
@@ -9247,10 +9211,6 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
   .td-cab { gap: 8px; }
   .td-titulos small { font-size: 12px; }
   .td-titulos h1 { font-size: 24px; }
-  .td-cab .td-bolsa { padding: 5px 13px 5px 8px; gap: 7px; }
-  .td-cab .td-bolsa .pz-bolsa-ico { width: 30px; height: 30px; }
-  .td-cab .td-bolsa .pz-monedas-n { font-size: 18px; }
-  .td-cab .td-bolsa small { display: none; }
   .td-mesa { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ofertas" "venta" "cofres" "impulsos"; gap: 14px; }
   .td-sec { padding: 8px 9px 11px; gap: 9px; border-radius: 14px; }
   .td-sec-cab h2 { font-size: 16px; }
@@ -9755,8 +9715,6 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
 .pz.pz-tienda { --td-lip: 4px; }
 .td-titulos h1 { text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 22px rgba(242, 196, 90, 0.3); }
 /* La bolsa: una cápsula con relieve */
-.td-cab .td-bolsa { border-radius: 999px; border: 1px solid rgba(255, 223, 138, 0.7); background: linear-gradient(180deg, #24315a, #0d1429); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.14), 0 3px 0 rgba(0, 0, 0, 0.5); }
-.td-cab .td-bolsa .pz-monedas-n { color: #ffe9a8; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
 
 /* --- Secciones: una bandeja con su cinta de color --- */
 .td-sec { --c1: #2f66c4; --c2: #183d86; border-color: color-mix(in srgb, var(--c1) 62%, #0a0f1f); background: linear-gradient(180deg, color-mix(in srgb, var(--c2) 30%, #0d1428) 0%, #0b1122 58%, #090e1d 100%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 4px 0 rgba(0, 0, 0, 0.32), 0 14px 26px rgba(0, 0, 0, 0.32); }
@@ -9857,14 +9815,12 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
 .td-entra .td-sec.td-visto { animation: tdSec 0.3s ease-out backwards; }
 .td-entra .td-sec.td-visto .td-sec-cab { animation: tdCinta 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
 .td-entra .td-sec.td-visto .td-ficha { animation: tdEntra 0.46s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; animation-delay: calc(0.1s + var(--k) * 0.05s); }
-.td-entra .td-bolsa { animation: tdEntra 0.4s cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
 
 /* --- Recién comprado: la ficha salta, se enciende y cae su sello --- */
 #inicio .td-ficha.td-recien { opacity: 1; animation: tdCompra 0.7s cubic-bezier(0.2, 1.4, 0.4, 1); z-index: 3; }
 .td-ficha.td-recien::before { content: ''; position: absolute; inset: -3px; z-index: 3; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 3px #a8f5c2, 0 0 28px 8px rgba(143, 227, 168, 0.75); animation: tdFlash 1s ease-out forwards; }
 .td-ficha.td-recien .td-hecho { animation: tdSello 0.5s 0.14s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; }
-.td-bolsa.gasta .pz-bolsa-ico { animation: tdBolsa 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
-.td-bolsa.gasta .pz-monedas-n { animation: tdCifra 0.7s ease-out; }
+#inicio .chip-monedas.gasta { animation: tdBolsa 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
 
 /* --- Su ventana: salta al abrirse y el dibujo, sobre rayos --- */
 .pz-vista .pz-vista-caja { animation: tdVentana 0.3s cubic-bezier(0.2, 1.3, 0.4, 1); border-width: 2px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), 0 6px 0 rgba(0, 0, 0, 0.45), var(--sombra-3); }
@@ -9891,7 +9847,6 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
 @keyframes tdFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes tdSello { 0% { opacity: 0; transform: scale(2.3) rotate(-12deg); } 100% { opacity: 1; transform: none; } }
 @keyframes tdBolsa { 0% { transform: scale(1); } 30% { transform: scale(0.78) rotate(-8deg); } 65% { transform: scale(1.14) rotate(5deg); } 100% { transform: none; } }
-@keyframes tdCifra { 0%, 40% { color: #ff9b8a; } 100% { color: #ffe9a8; } }
 @keyframes tdVentana { 0% { opacity: 0; transform: translateY(14px) scale(0.92); } 100% { opacity: 1; transform: none; } }
 @keyframes tdMuestra { 0% { opacity: 0; transform: scale(0.6); } 100% { opacity: 1; transform: none; } }
 
@@ -9916,10 +9871,10 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
   .td-arte > * { filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.42)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-entra .td-bolsa, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .td-bolsa.gasta .pz-bolsa-ico, .td-bolsa.gasta .pz-monedas-n, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > * { animation: none !important; }
+  .td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > * { animation: none !important; }
   .td-chispa, .td-brillo { display: none; }
 }
-body.sin-animaciones :is(.td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-entra .td-bolsa, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > *) { animation: none !important; }
+body.sin-animaciones :is(.td-rayos, .td-brillo, .td-chispa, .td-dto, .td-arte > *, .td-ficha.destacada::after, .td-entra .td-sec, .td-entra .td-sec-cab, .td-entra .td-ficha, .td-ficha.td-recien, .td-ficha.td-recien::before, .td-ficha.td-recien .td-hecho, .pz-vista .pz-vista-caja, .pz-vista .pz-vista-muestra::before, .pz-vista .pz-vista-muestra > *) { animation: none !important; }
 body.sin-animaciones :is(.td-chispa, .td-brillo) { display: none; }
 body.sin-animaciones .td-entra .td-sec { visibility: visible; }
 body.sin-animaciones #inicio .td-ficha, body.sin-animaciones .td-arte { transition: none; }
@@ -10354,7 +10309,7 @@ button.cp-am-nombre { cursor: pointer; }
 }
 :where(.btn-mini, .btn-cuenta, .pz-enlace, .tp-color) { position: relative; }
 @media (pointer: coarse) {
-  #inicio .segmentos button, #inicio .na-jugar, #inicio .pz-proximo, #form-unirse input, #form-unirse button, #aviso-auto, #in-bots { min-height: 44px; }
+  #inicio .segmentos button, #inicio .na-jugar, #form-unirse input, #form-unirse button, #aviso-auto, #in-bots { min-height: 44px; }
   .btn-clan::after, .btn-cuenta::after, .na-no::after, #inicio .btn-mini::after, #inicio .pf-carta .tp-color::after, .pz-enlace::after, .ob-cerrar::after{ content: ""; position: absolute; }
   .btn-clan::after { inset: -4px; }
   .btn-cuenta::after { inset: -4px -2px; }
@@ -11436,3 +11391,53 @@ html body #hud.hud3.escritorio #barra-superior .btn-red .senal { width: 19px; he
   body:not(.sin-animaciones) .carga-fondo { animation: cargaSeAcerca 9s cubic-bezier(0.2, 0.6, 0.3, 1) both; }
 }
 @keyframes cargaSeAcerca { from { transform: scale(1); } to { transform: scale(1.09); } }
+
+/* ============================================ Menús (dic-2026): cada dato, una
+   sola vez */
+[hidden].cp-vd, [hidden].cp-temp-cifras { display: none; }
+/* Progreso: el nivel, el rango y lo que falta; y, si hay algo que recoger, su tecla */
+.pz-cab { min-height: 0; padding: 22px 26px; flex-wrap: nowrap; gap: 20px; }
+.pz-cab .pz-rango { font-size: 26px; letter-spacing: 0.04em; line-height: 1.1; }
+.pz-cab .pz-rango-sig { color: var(--texto-2); font-size: 14px; }
+.pz-xp { max-width: none; }
+.pz-xp-pie { justify-content: space-between; }
+#inicio .pz-reclamar { position: relative; min-height: 56px; padding: 0 30px; font-size: 18px; letter-spacing: 0.02em; text-transform: none; }
+.pz-camino-bloque .pz-camino .pz-tarjeta { min-height: 0; padding: 20px 10px 16px; flex: 1; justify-content: center; gap: 12px; }
+.pz-camino-bloque .pz-tarjeta-tit { font-size: 15px; }
+.pz-tarjeta > :last-child { margin-top: 0; }
+.pz-tarjeta.compacta > :last-child { margin-top: auto; }
+.pz-temp-paso { font-size: 19px; }
+.pz-camino-fijo { align-items: center; }
+.pz-camino-fijo > li { min-height: min(100%, 300px); }
+.pz-camino-fijo .pz-tarjeta-arte .pz-img { width: min(100%, 92px); height: auto; }
+.pz-camino-fijo .siguiente .pz-tarjeta-arte .pz-img { width: min(118%, 108px); max-width: none; }
+.pz-temp-res .pz-temp-sig { flex: 1; }
+@media (min-width: 1181px) {
+  .pz-temp-res .pz-temp-sig { display: flex; flex-direction: column; justify-content: center; gap: 12px; text-align: center; }
+  .pz-temp-res .pz-temp-sig .pz-img { width: 96px; height: 96px; }
+  .pz-temp-res .pz-temp-sig strong { font-size: 17px; }
+}
+/* Perfil: los huecos de las medallas son huecos; el texto llega con la medalla */
+#inicio .pf-medalla.vacia { justify-content: center; min-height: 118px; }
+.pf-medallas-fila:not(.sin-elegir) .pf-medalla.vacia { min-height: 0; }
+.pf-medalla.vacia .pf-medalla-disco { margin: 0; }
+.pf-bloque-cab { align-items: center; }
+.pf-colas.sin-jugar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Ajustes: dibujos de trazo, y las tarjetas del ancho de la página */
+.aj-pagina { align-items: stretch; }
+.aj-nav-icono svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cp-temp-cifras[hidden] + .cp-temp-curva { margin: auto 0; text-align: center; }
+/* Tienda: los emojis, a todo color; el pergamino de los títulos, en oro */
+.titulo-icono { color: var(--oro-200); }
+.titulo-icono.emoji { font-family: var(--letra-emoji); }
+/* Competitivo: lo que queda de temporada ya está en su cartel (en el ordenador) */
+@media (min-width: 1000px) { #cp-fin { display: none; } }
+@media (max-width: 720px) {
+  .pz-cab { padding: 16px; gap: 14px; flex-wrap: wrap; }
+  .pz-cab .pz-anillo { width: 84px; height: 84px; }
+  .pz-cab .pz-cab-info { flex: 1 1 180px; }
+  .pz-cab .pz-rango { font-size: 22px; }
+  #inicio .pz-reclamar { flex: 1 1 100%; min-height: 52px; }
+  .pz-camino-bloque .pz-camino .pz-tarjeta { padding: 18px 6px 14px; }
+  #inicio .pf-medalla.vacia { min-height: 88px; }
+}

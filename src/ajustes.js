@@ -105,12 +105,12 @@ export function normalizeSettingsExtra(a) {
  */
 export const SECTIONS = [
   // Cuenta: sesión, sincronización y perfil público (su sección está en el HTML; la pinta cuenta-ui.js)
-  { id: 'cuenta', nav: 'Sesión y perfil público', title: 'Cuenta', icon: '☁', desc: 'Tu sesión, dónde se guarda tu progreso y tu perfil público.', items: [] },
+  { id: 'cuenta', nav: 'Sesión y perfil público', title: 'Cuenta', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20.5c.6-4 3.6-6 7.5-6s6.9 2 7.5 6', desc: 'Tu sesión, dónde se guarda tu progreso y tu perfil público.', items: [] },
   {
     id: 'graficos',
     nav: 'Calidad y fluidez',
     title: 'Gráficos',
-    icon: '🖌',
+    icon: 'M3 5h18v11H3zM9 20h6M12 16v4M7 12.5l3-3.5 2.5 2.5L15.5 8l2 2.5',
     desc: 'Calidad de imagen y fluidez del mapa.',
     items: [
       { key: 'calidad', type: 'presets', label: 'Calidad' },
@@ -127,7 +127,7 @@ export const SECTIONS = [
     id: 'mapa',
     nav: 'Nombres y marcas',
     title: 'Mapa',
-    icon: '🗺',
+    icon: 'M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20',
     desc: 'Qué se dibuja sobre el mapa.',
     items: [
       { key: 'nombres', type: 'seg', label: 'Nombres de los países', desc: 'Tú, tus aliados y los demás jugadores se nombran siempre.', options: [['todos', 'Todos'], ['grandes', 'Naciones grandes'], ['jugadores', 'Solo jugadores']] },
@@ -142,7 +142,7 @@ export const SECTIONS = [
     id: 'partida',
     nav: 'Ayudas e información',
     title: 'Partida',
-    icon: '⚔',
+    icon: 'M5 21V4M5 4h13l-3 4.5 3 4.5H5',
     desc: 'Ayudas e información durante la partida.',
     items: [
       { key: 'consejos', type: 'toggle', label: 'Consejos', desc: 'Avisos con 💡: población al máximo, oro sin usar, vecinos peligrosos…' },
@@ -157,7 +157,7 @@ export const SECTIONS = [
     id: 'interfaz',
     nav: 'Tamaño y movimiento',
     title: 'Interfaz',
-    icon: '🎚',
+    icon: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M8 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
     desc: 'Tamaño y movimiento de los menús y paneles.',
     items: [
       { key: 'escalaUI', type: 'seg', label: 'Tamaño de los paneles', desc: 'La barra de arriba, la clasificación, el panel de abajo y el minimapa. Más grandes, solo hasta donde quepan en la pantalla.', options: [[0.9, 'Pequeño'], [1, 'Normal'], [1.1, 'Grande'], [1.25, 'Muy grande']] },
@@ -168,7 +168,7 @@ export const SECTIONS = [
     id: 'sonido',
     nav: 'Volumen y música',
     title: 'Sonido',
-    icon: '🔊',
+    icon: 'M4 9.5v5h3.5l5 4V5.5l-5 4zM16 9a4.2 4.2 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11',
     desc: 'Volumen general, música y efectos.',
     items: [
       { key: 'volGeneral', type: 'range', label: 'Volumen general' },
@@ -180,7 +180,7 @@ export const SECTIONS = [
     id: 'controles',
     nav: 'Cámara y atajos',
     title: 'Controles',
-    icon: '🎮',
+    icon: 'M7.5 7h9a5.5 5.5 0 0 1 5 6.5c-.4 2.6-1 4.5-2.7 4.5-1.8 0-2.2-2.5-3.8-2.5H9c-1.6 0-2 2.5-3.8 2.5-1.7 0-2.3-1.9-2.7-4.5a5.5 5.5 0 0 1 5-6.5M8 9.5v4M6 11.5h4M15 10.5v.1M17.5 12.5v.1',
     desc: 'Cámara, rueda del ratón y atajos de teclado.',
     items: [
       { key: 'velCamara', type: 'seg', label: 'Velocidad de la cámara', desc: 'Al moverla con WASD o las flechas.', options: [[0.6, 'Lenta'], [1, 'Normal'], [1.6, 'Rápida']] },
@@ -190,7 +190,7 @@ export const SECTIONS = [
       { key: 'atajos', type: 'shortcuts', label: 'Atajos de teclado' },
     ],
   },
-  { id: 'mas', nav: 'Ayuda y créditos', title: 'Más', icon: 'ℹ', desc: 'Ayuda, restablecer y créditos.', items: [] },
+  { id: 'mas', nav: 'Ayuda y créditos', title: 'Más', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5.5M12 7.6v.1', desc: 'Ayuda, restablecer y créditos.', items: [] },
 ];
 
 /** Claves que restablece cada sección (las de la página, menos los preajustes y atajos). */
