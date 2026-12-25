@@ -347,6 +347,7 @@ export class Sound {
    * pasa en el mapa.
    */
   play(name, vol = 1, gap = 60, at = null) {
+    if (!at) this.alSonar?.(name); // (la vibración, también con el sonido apagado)
     const ctx = this.ctx;
     const fn = SFX[name];
     if (!ctx || !fn || !this.opts.sfx || this.opts.muted || vol <= 0.02) return;
@@ -355,7 +356,7 @@ export class Sound {
       // arranque (si tarda más, ya no viene a cuento)
       if (this._despierta && performance.now() - this._despierta.t < 400) {
         const d = this._despierta;
-        d.p.then(() => this.canPlay() && performance.now() - d.t < 700 && this.play(name, vol, gap, at));
+        d.p.then(() => this.canPlay() && performance.now() - d.t < 700 && this.play(name, vol, gap, at || { pan: 0, far: 0 }));
       }
       return;
     }

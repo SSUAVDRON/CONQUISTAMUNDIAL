@@ -1414,7 +1414,7 @@ export class Game {
     // Quien toma una capital lo celebra; quien la pierde, se queja (a todos)
     if (!this._botEmote(winner, ['😎', '🔥', '🏆', '👑'], 0, 0.8)) this._botEmote(victim, ['😢', '😱', '😠'], 0, 0.8);
     const extra = troops >= 1 ? ` y ${fmtTroops(troops)} tropas de su banco` : '';
-    if (winner === this.human) this._emit(`🏰 Has tomado la capital de ${victim.name}: +${formatNumber(loot)} de oro${extra}`, 'good', { sfx: 'conquerColony' });
+    if (winner === this.human) this._emit(`🏰 Has tomado la capital de ${victim.name}: +${formatNumber(loot)} de oro${extra}`, 'good', { sfx: 'conquerColony', momento: 'capital', nombre: victim.name, botin: loot });
     else if (victim === this.human) this._emit(`🏰 ${winner.name} ha tomado tu capital y se lleva ${formatNumber(share)} de oro${extra}: la corte se traslada`, 'danger', { sfx: 'fall' });
   }
 
@@ -5448,7 +5448,7 @@ export class Game {
       if (p === this.human) this._emit(p.surrendered ? '🏳️ Te has rendido' : 'Has sido derrotado', 'danger');
       else if (p.surrendered) this._emit(`🏳️ ${p.name} se ha rendido`, 'info', { bot: !p.isHuman, who: [p.id] });
       else if (killer && killer === this.human) {
-        this._emit(`🏆 Has conquistado ${p.name}: +${formatNumber(loot)} de oro`, 'good', { sfx: p.weak ? 'conquerColony' : 'conquer', loot, x: lx, y: ly, weak: p.weak });
+        this._emit(`🏆 Has conquistado ${p.name}: +${formatNumber(loot)} de oro`, 'good', { sfx: p.weak ? 'conquerColony' : 'conquer', loot, x: lx, y: ly, weak: p.weak, momento: p.weak ? 'colonia' : 'nacion', nombre: p.name, botin: loot });
       } else {
         // `bot`: la muerte de un bot no va al recuadro de avisos (solo la de jugadores)
         // (C4) Las naciones, con quién cae y quién la tumba (las colonias no se avisan)
@@ -5587,7 +5587,7 @@ export class Game {
     for (const id of [...holders.keys()]) if (!this.players[id] || !this.players[id].alive) holders.delete(id);
     this.goalHolder = best;
     if (best && this.ticks - best.since >= hold) {
-      this._win(this.players[best.id], caps ? 'Controlas las capitales del mundo' : 'Supremacía económica', mode);
+      this._win(this.players[best.id], caps ? 'Controlas las capitales del mapa' : 'Supremacía económica', mode);
       return true;
     }
     return false;
@@ -5614,14 +5614,14 @@ export class Game {
     if (!this.dominion && top && top.tiles >= need) {
       this.dominion = { id: top.id, since: this.ticks };
       const s = Math.round(CONFIG.dominionHoldTicks / 10);
-      this._emit(top === this.human ? `🏆 Tienes el ${share} % del mundo: aguántalo ${s} s y ganas` : `⚠️ ${top.name} tiene el ${share} % del mundo: si lo aguanta ${s} s, gana`, top === this.human ? 'good' : 'danger');
+      this._emit(top === this.human ? `🏆 Tienes el ${share} % del mapa: aguántalo ${s} s y ganas` : `⚠️ ${top.name} tiene el ${share} % del mapa: si lo aguanta ${s} s, gana`, top === this.human ? 'good' : 'danger');
     }
     if (this.dominion && this.ticks - this.dominion.since >= CONFIG.dominionHoldTicks) {
       const p = this.players[this.dominion.id];
       this.winner = p;
       this.winReason = 'dominio';
       this.phase = 'ended';
-      this._emit(p === this.human ? '¡Victoria! Dominas el mundo' : `${p.name} domina el mundo`, p === this.human ? 'good' : 'danger');
+      this._emit(p === this.human ? '¡Victoria! Dominas el mundo' : `${p.name} domina el mapa`, p === this.human ? 'good' : 'danger');
       return true;
     }
     // Avisos previos: una vez por nación y umbral
@@ -5632,7 +5632,7 @@ export class Game {
         if (this._dominionWarned.has(key)) continue;
         this._dominionWarned.add(key);
         const pct = Math.round(this.rules.winShare * k * 100);
-        this._emit(top === this.human ? `Tienes el ${pct} % del mundo: al ${share} % empieza tu cuenta atrás para ganar` : `⚠️ ${top.name} ya tiene el ${pct} % del mundo (al ${share} % empieza su cuenta atrás)`, top === this.human ? 'good' : 'danger');
+        this._emit(top === this.human ? `Tienes el ${pct} % del mapa: al ${share} % empieza tu cuenta atrás para ganar` : `⚠️ ${top.name} ya tiene el ${pct} % del mapa (al ${share} % empieza su cuenta atrás)`, top === this.human ? 'good' : 'danger');
       }
     }
     return false;
@@ -5725,7 +5725,7 @@ export class Game {
       this.winner = last;
       this.winReason = last.tiles >= need ? 'dominio' : 'ultimo';
       this.phase = 'ended';
-      this._emit(last === this.human ? '¡Victoria! Dominas el mundo' : `${last.name} domina el mundo`, last === this.human ? 'good' : 'danger');
+      this._emit(last === this.human ? '¡Victoria! Dominas el mundo' : `${last.name} domina el mapa`, last === this.human ? 'good' : 'danger');
       return;
     }
     if (this._checkDominion(top, need)) return;
@@ -5741,7 +5741,7 @@ export class Game {
         this.phase = 'ended';
         const human = rest.find((p) => p === this.human);
         this._emit(
-          human ? '¡Victoria en alianza!' : `La alianza de ${rest.map((p) => p.name).join(', ')} domina el mundo`,
+          human ? '¡Victoria en alianza!' : `La alianza de ${rest.map((p) => p.name).join(', ')} domina el mapa`,
           human ? 'good' : 'danger',
         );
       }

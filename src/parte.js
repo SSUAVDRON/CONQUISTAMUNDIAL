@@ -262,7 +262,7 @@ export function reportSituation(game, me, prev = null, threats = []) {
 }
 
 /**
- * A qué se juega y cómo va: { mode, title («Dominar el 80 % del mundo»),
+ * A qué se juega y cómo va: { mode, title («Dominar el 80 % del mapa»),
  * leader (nombre, o «Tú»), leaderMe, text (lo que lleva quien va delante),
  * fill (0–1: lo que lleva del objetivo), mine (0–1: lo tuyo, o null si no se
  * compara), mineText (lo tuyo en cifras), timeLeft (s que quedan si hay límite de tiempo, o 0) }. Sin
@@ -303,7 +303,7 @@ export function reportGoal(game, me) {
     fill = limit > 0 ? clamp(1 - timeLeft / (limit * 60)) : 0;
   } else {
     const goal = Math.max(0.01, game.rules.winShare);
-    title = `Dominar el ${Math.round(goal * 100)} % del mundo`;
+    title = `Dominar el ${Math.round(goal * 100)} % del mapa`;
     text = `${who}: ${formatPercent(st.value)}`;
     fill = clamp(st.value / goal);
     if (mineAlive) {

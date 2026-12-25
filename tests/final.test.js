@@ -70,7 +70,7 @@ test('dominio: avisos previos al 70 % y al 90 % del objetivo, una sola vez', () 
   for (const p of [b, c]) while (p.tiles >= a.tiles) a.tiles++;
   game.rules.winShare = a.tiles / game.map.landCount / 0.92; // A está al 92 % del objetivo
   for (let i = 0; i < 20; i++) game.tick();
-  const avisos = game.eventLog.filter((e) => /del mundo: al/.test(e.text));
+  const avisos = game.eventLog.filter((e) => /del mapa: al/.test(e.text));
   assert.equal(avisos.length, 2, 'uno por umbral (70 % y 90 %)');
   assert.equal(game.dominion, null);
 });

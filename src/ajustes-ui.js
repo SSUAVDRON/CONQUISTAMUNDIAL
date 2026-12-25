@@ -8,6 +8,7 @@ import { GFX_PRESETS, SECTIONS, SETTINGS_DEFAULTS, applyPreset, presetOf, sectio
 import { rodar, teclasGrupo } from './movimiento.js';
 import { abrirVentana } from './ventana.js';
 import { defaultProfile } from './profile.js';
+import { puedeVibrar } from './vibracion.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -178,6 +179,7 @@ export class SettingsUI {
     const a = this.a;
     const text = (id) => el('div', { class: 'aj-texto' }, el('span', { class: 'aj-titulo', id }, it.label), it.desc ? el('span', { class: 'aj-desc', text: it.desc }) : null);
     const id = `aj-${it.key}`;
+    if (it.si === 'vibra' && !puedeVibrar()) return null; // (en el ordenador y el iPhone no hay nada que apagar)
     if (it.type === 'presets') {
       const box = presetPicker(a, (pid) => {
         applyPreset(this.a, pid);

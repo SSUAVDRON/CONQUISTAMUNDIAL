@@ -23,6 +23,6 @@ test('cada apartado de Ajustes lleva su dibujo, del mismo trazo que la barra de 
 
 test('Progreso no repite lo que ya dicen la barra de arriba y el camino', () => {
   const js = lee('src/progreso-ui.js');
-  assert.doesNotMatch(js.slice(js.indexOf('  _cabecera() {'), js.indexOf('  _nivelFuturo(')), /Te faltan|p\.nombre/);
+  assert.doesNotMatch(js.slice(js.indexOf('  _cabecera() {'), js.indexOf('  _nivelFuturo(')), /Te faltan|\bp\.nombre/);
   for (const x of ['pz-bolsa', 'pz-proximo', 'pz-bloq-txt']) assert.ok(!js.includes(x), x);
 });

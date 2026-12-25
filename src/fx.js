@@ -497,6 +497,21 @@ export class Fx {
     }
   }
 
+  /** Una nación o una capital que cae en tus manos: dos ondas de tu color, chispas de oro y un temblor corto. */
+  celebra(x, y, color) {
+    const antes = this._priority;
+    this._priority = true; // (también con las partículas al mínimo)
+    this.add({ x, y, life: 1.1, s0: 0.6, s1: 13, min: 10, ring: true, glowRing: true, color, lw: 0.7 });
+    this.add({ x, y, life: 0.75, s0: 0.3, s1: 7, min: 6, ring: true, glowRing: true, color, lw: 0.45 });
+    this._priority = antes;
+    for (let k = 0; k < 16; k++) {
+      const a = rnd(0, TAU);
+      const v = rnd(2, 5);
+      this.add({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rnd(3, 6), g: 9, life: rnd(0.7, 1.3), s0: 0.45, min: 3, sprite: 'gold', a0: 1 });
+    }
+    this.shake = Math.max(this.shake, 4);
+  }
+
   /** Estela de espuma detrás de un barco que navega. */
   wake(x, y, ang, size) {
     const side = Math.random() < 0.5 ? -1 : 1;

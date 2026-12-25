@@ -308,7 +308,7 @@ export class WarReport {
       li.append(vs);
       // Lo demás, en etiquetas: su puesto, por dónde queda, cuánta frontera y si es de fiar
       const tags = el('span', 'pdg-etqs');
-      tags.append(el('em', '', `${t.place}.º del mundo`));
+      tags.append(el('em', '', `${t.place}.º del mapa`));
       if (t.dir) tags.append(el('em', '', `${ARROWS[t.dir] || ''} ${t.dir}`.trim()));
       if (t.border) tags.append(el('em', '', `↔ ${formatNumber(t.border)} de frontera`));
       else if (t.attacking) tags.append(el('em', '', '⛵ viene por mar'));

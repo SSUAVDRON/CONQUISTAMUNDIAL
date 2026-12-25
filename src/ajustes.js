@@ -2,6 +2,8 @@
 // la descripción de cada opción (de aquí sale la página de Ajustes). Solo
 // datos y cuentas: lo usan el perfil, el bucle de la partida y la interfaz.
 
+import { frase } from './idioma.js';
+
 /** Opciones nuevas de gráficos, mapa, partida, sonido y controles (las de antes siguen en el perfil). */
 export const SETTINGS_DEFAULTS = {
   // Gráficos
@@ -26,6 +28,7 @@ export const SETTINGS_DEFAULTS = {
   escalaUI: 1, // tamaño de los paneles de la partida
   // Sonido
   volGeneral: 1,
+  vibracion: true, // golpes cortos en el móvil con lo que importa (vibracion.js)
   // Controles
   velCamara: 1, // multiplica la velocidad de WASD / flechas
   zoomRueda: 1, // multiplica lo que acerca cada golpe de rueda
@@ -89,7 +92,7 @@ export function normalizeSettingsExtra(a) {
   pick('escalaUI', [0.9, 1, 1.1, 1.25]);
   pick('velCamara', [0.6, 1, 1.6]);
   pick('zoomRueda', [0.6, 1, 1.6]);
-  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'invertirRueda', 'camaraAuto', 'objetivos', 'pantallaActiva']) {
+  for (const k of ['efectosMapa', 'temblor', 'vineta', 'contadorFps', 'banderas', 'infoAvanzada', 'minimapa', 'minimapaMovil', 'estadisticas', 'vibracion', 'invertirRueda', 'camaraAuto', 'objetivos', 'pantallaActiva']) {
     if (typeof a[k] !== 'boolean') a[k] = SETTINGS_DEFAULTS[k];
   }
   const v = Number(a.volGeneral);
@@ -174,6 +177,7 @@ export const SECTIONS = [
       { key: 'volGeneral', type: 'range', label: 'Volumen general' },
       { key: 'musica', type: 'sound', vol: 'volMusica', label: 'Música', desc: 'Calma en paz y más bélica cuando hay guerra.' },
       { key: 'efectos', type: 'sound', vol: 'volEfectos', label: 'Efectos de sonido', desc: 'Conquistas, explosiones, botones y avisos.' },
+      { key: 'vibracion', type: 'toggle', get label() { return frase('ajuste.vibracion'); }, get desc() { return frase('ajuste.vibracionTexto'); }, si: 'vibra' },
     ],
   },
   {

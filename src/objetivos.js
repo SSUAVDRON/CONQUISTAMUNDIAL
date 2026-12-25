@@ -21,7 +21,7 @@ export const OBJECTIVES = {
     done: (g, h) => !!h.capital || !g.rules.capitals,
   },
   crecer: {
-    text: 'Llega al 1 % del mundo',
+    text: 'Llega al 1 % del mapa',
     hint: 'Toca la tierra libre junto a tu frontera para expandirte',
     progress: (g, h) => share(g, h) / 0.01,
   },
@@ -51,7 +51,7 @@ export const OBJECTIVES = {
     done: (g, h) => (h.stats.nations || 0) >= 1,
   },
   diez: {
-    text: 'Llega al 10 % del mundo',
+    text: 'Llega al 10 % del mapa',
     hint: 'Las guerras contra naciones débiles hacen crecer más deprisa',
     progress: (g, h) => share(g, h) / 0.1,
   },

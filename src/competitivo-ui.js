@@ -122,7 +122,7 @@ export function emptySlot({ onInvite, disabled = false, hint = '' } = {}) {
     { type: 'button', class: 'cp-hueco-mas', disabled, title: hint || 'Invitar a un amigo a tu escuadra', 'aria-label': hint || 'Invitar a un amigo a tu escuadra' },
     el('span', { class: 'cp-mas-aro', 'aria-hidden': 'true' }, icon(ICONS.mas)),
     el('strong', { text: 'Invitar' }),
-    el('small', { text: hint ? hint : 'a un amigo' }),
+    hint ? el('small', { text: hint }) : null,
   );
   if (onInvite) b.addEventListener('click', onInvite);
   return el('li', { class: 'cp-hueco vacio' }, b);

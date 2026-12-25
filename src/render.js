@@ -3920,7 +3920,8 @@ export class Renderer {
         if (!visible) continue;
         const p = game.players[e.owner];
         fx.collapse(e.x, e.y);
-        fx.capture(e.x, e.y, p ? pcss(p) : '#ffffff');
+        if (p && p === game.human) fx.celebra(e.x, e.y, pcss(p));
+        else fx.capture(e.x, e.y, p ? pcss(p) : '#ffffff');
         fx.label(e.x, e.y - 2 * RES, '🏰 ¡Capital tomada!', '#ffffff', 15, 2.6);
         continue;
       }
@@ -3948,6 +3949,7 @@ export class Renderer {
         // Has eliminado a alguien: lluvia de monedas y la cifra del botín
         const h = game.human;
         if (!h || e.owner !== h.id || !visible) continue;
+        if (!e.weak) fx.celebra(e.x, e.y, pcss(h));
         fx.coinBurst(e.x, e.y, e.weak ? 14 : 24);
         fx.label(e.x, e.y - 1.5 * RES, `+${formatNumber(e.gold)}`, '#ffd76a', e.weak ? 18 : 24, 2.4);
         continue;

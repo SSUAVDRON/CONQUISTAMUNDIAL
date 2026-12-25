@@ -20,6 +20,7 @@ import { AI_PROFILES } from './ia-perfiles.js';
 import { buildingSummary, buildingsHtml, buildingsOf } from './gestor.js';
 import { CapitalPanel, loMejorDelNivel } from './ayuntamiento.js';
 import { frase } from './idioma.js';
+import { juntaMomentos, momentoDe } from './momentos.js';
 import { ReservaUI } from './reserva-ui.js';
 import { AdviceLog, idleAdvice } from './consejos.js';
 import { reportError } from './errores.js';
@@ -1295,6 +1296,14 @@ export class UI {
       this._hint(stripLeadingEmoji(evt.text), evt.kind);
       return;
     }
+    // Lo grande sale en la tira dorada (y queda en la campana); las colonias se
+    // ven caer en el mapa, con sus monedas: de ellas, solo se celebra la primera
+    if (evt.momento) {
+      const m = momentoDe(evt, { colonias: this._human?.stats.colonies || 0 });
+      this._remember(evt);
+      if (m) this._tira(m);
+      return;
+    }
     if (!isImportant(evt.text)) return;
     // Lo que pasa entre otros (alianzas, traiciones, eliminaciones) solo sale
     // en pantalla si te toca (eventRelevant); si no, queda en la campana
@@ -1785,7 +1794,7 @@ export class UI {
   }
 
   /**
-   * Victoria por dominio (doc-2.8): mientras alguien tiene el 50 % del mundo,
+   * Victoria por dominio (doc-2.8): mientras alguien tiene el 50 % del mapa,
    * un cartel arriba con quién es y los segundos que le faltan para ganar
    * (dorado si eres tú; rojo, y latiendo en los últimos 10 s, si es otro).
    */
@@ -1807,7 +1816,7 @@ export class UI {
     const key = `${d.id}|${left}`;
     if (key !== this._domKey) {
       this._domKey = key;
-      $('dominio-quien').textContent = mine ? `Tienes el ${share} % del mundo` : `${p.name} tiene el ${share} % del mundo`;
+      $('dominio-quien').textContent = mine ? `Tienes el ${share} % del mapa` : `${p.name} tiene el ${share} % del mapa`;
       $('dominio-que').textContent = mine ? 'Aguanta sin bajar de ahí y ganas' : ally ? 'Es tu aliado: si lo aguanta, gana la partida' : 'Quítale territorio antes de que acabe la cuenta';
       $('dominio-seg').textContent = `${left} s`;
       box.classList.toggle('mio', mine);
@@ -1911,6 +1920,7 @@ export class UI {
     this._human = human;
     const landCount = game.map.landCount;
     this._checkLevelUp(game, human);
+    this._checkLeader(game, human);
 
     // Aviso central: despliegue o construcción en curso
     const aviso = $('aviso');
@@ -2307,6 +2317,7 @@ export class UI {
     if (this._lvlGame !== game) {
       this._lvlGame = game;
       this._lvlSeen = up;
+      this._quitaTiras();
       return;
     }
     if (up > this._lvlSeen && up > 0 && game.phase === 'playing') this.showLevelUp(human, up);
@@ -2315,35 +2326,100 @@ export class UI {
 
   showLevelUp(human, lvl) {
     const pk = capitalPerks(lvl);
-    let box = document.getElementById('subida-nivel');
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = 128;
+    drawCapitalEmblem(lienzo.getContext('2d'), 64, 64, 124, lvl, {});
+    this._tira({
+      tipo: 'nivel',
+      lienzo,
+      titulo: frase('nivel.titulo', { nivel: lvl }),
+      linea: loMejorDelNivel({
+        abre: Object.keys(UNLOCK_LEVEL).filter((k) => BUILDINGS[k] && UNLOCK_LEVEL[k] === lvl).map((k) => BUILDINGS[k].name),
+        premio: MECH.capital.perks.find((x) => x.level === lvl)?.text || '',
+        oro: Math.round((MECH.capital.gold * lvl + pk.gold) * 100),
+      }),
+    });
+  }
+
+  /** La primera vez que te pones en cabeza (pasado el primer minuto), se celebra. */
+  _checkLeader(game, human) {
+    const now = performance.now();
+    if (this._liderGame !== game) {
+      this._liderGame = game;
+      this._liderVisto = null; // null: aún no se ha mirado
+      this._liderAt = 0;
+    }
+    if (this._liderVisto || now - this._liderAt < 1000 || game.phase !== 'playing' || !human?.alive || game.ticks < CONFIG.spawnTicks + 600) return;
+    this._liderAt = now;
+    const primero = placement(game, human).place === 1;
+    // (si la primera vez que se mira ya vas en cabeza, no hay nada que celebrar)
+    if (primero && this._liderVisto === false) this._tira(momentoDe({ momento: 'lider' }));
+    this._liderVisto = primero;
+  }
+
+  /**
+   * Una tira dorada arriba con algo grande: el nivel del ayuntamiento, una
+   * nación conquistada… No se puede pulsar y se va sola. Si llega otra, espera
+   * su turno; las que cuentan lo mismo se juntan en una.
+   */
+  _tira(m) {
+    const cola = (this._tiras ??= []);
+    const junta = cola.length ? juntaMomentos(cola[cola.length - 1], m) : this._tiraYa ? juntaMomentos(this._tiraYa, m) : null;
+    if (junta && cola.length) cola[cola.length - 1] = junta;
+    else if (junta || !this._tiraYa) this._pintaTira(junta || m);
+    else {
+      cola.push(m);
+      if (cola.length > 2) cola.shift(); // más de dos esperando ya no vienen a cuento
+    }
+  }
+
+  _pintaTira(m) {
+    this._tiraYa = m;
+    let box = document.getElementById('tira-dorada');
     if (!box) {
       box = document.createElement('div');
-      box.id = 'subida-nivel';
-      box.className = 'subida-nivel';
+      box.id = 'tira-dorada';
+      box.className = 'tira-dorada';
       box.setAttribute('role', 'status');
       box.setAttribute('aria-live', 'polite');
       $('hud').append(box);
     }
-    const texto = loMejorDelNivel({
-      abre: Object.keys(UNLOCK_LEVEL).filter((k) => BUILDINGS[k] && UNLOCK_LEVEL[k] === lvl).map((k) => BUILDINGS[k].name),
-      premio: MECH.capital.perks.find((x) => x.level === lvl)?.text || '',
-      oro: Math.round((MECH.capital.gold * lvl + pk.gold) * 100),
-    });
-    const icono = document.createElement('canvas');
-    icono.width = icono.height = 128;
-    drawCapitalEmblem(icono.getContext('2d'), 64, 64, 124, lvl, {});
+    let icono = m.lienzo;
+    if (!icono) {
+      icono = document.createElement('i');
+      icono.setAttribute('aria-hidden', 'true');
+      icono.textContent = m.icono;
+    }
     const letras = document.createElement('span');
     const titulo = document.createElement('strong');
-    titulo.textContent = frase('nivel.titulo', { nivel: lvl });
-    const linea = document.createElement('small');
-    linea.textContent = texto;
-    letras.append(titulo, linea);
+    titulo.textContent = m.titulo;
+    letras.append(titulo);
+    if (m.linea) {
+      const linea = document.createElement('small');
+      linea.textContent = m.linea;
+      letras.append(linea);
+    }
     box.replaceChildren(icono, letras);
     box.classList.remove('ver');
     void box.offsetWidth;
     box.classList.add('ver');
-    clearTimeout(this._lvlTimer);
-    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), 3600);
+    clearTimeout(this._tiraTimer);
+    this._tiraTimer = setTimeout(() => {
+      box.classList.remove('ver');
+      this._tiraTimer = setTimeout(() => {
+        this._tiraYa = null;
+        const sig = this._tiras?.shift();
+        if (sig) this._pintaTira(sig);
+      }, 380);
+    }, this._tiras?.length ? 2200 : 3200);
+  }
+
+  /** Partida nueva: nada de la anterior. */
+  _quitaTiras() {
+    clearTimeout(this._tiraTimer);
+    this._tiraYa = null;
+    this._tiras = [];
+    document.getElementById('tira-dorada')?.classList.remove('ver');
   }
 
   /** El emblema del ayuntamiento en un lienzo (para las fichas), rehecho al cambiar de nivel. */

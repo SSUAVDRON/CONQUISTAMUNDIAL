@@ -49,6 +49,7 @@ import { Diagnostico } from './diagnostico.js';
 /** ?diag=1: diagnóstico local de la partida (src/diagnostico.js). */
 const DIAG = typeof location !== 'undefined' && new URLSearchParams(location.search).get('diag') === '1';
 import { Sound } from './sonido.js';
+import { Vibrador } from './vibracion.js';
 import { Minimap } from './minimapa.js';
 import { PARTICLES, applyPreset, fixedDpr } from './ajustes.js';
 import { presetPicker, syncPresetPicker } from './ajustes-ui.js';
@@ -971,7 +972,7 @@ function guidedIntro() {
 }
 
 const GUIDED_TIPS = {
-  crecer: '🌍 Ya tienes el 1 % del mundo. Las colonias (tonos de tierra y piedra) dan oro al caer: conquista una',
+  crecer: '🌍 Ya tienes el 1 % del mapa. Las colonias (tonos de tierra y piedra) dan oro al caer: conquista una',
   colonia: '💰 Las colonias dan oro al caer. Ahora usa ese oro: una ciudad da más población y tropas',
   ciudad: '🏙️ Ciudad construida. Ahora ve a por una nación vecina más débil: mira sus tropas al pasar por encima',
   nacion: '⚔️ ¡Nación eliminada! Te quedas su oro. Sigue creciendo hasta la mitad del mapa',
@@ -996,6 +997,8 @@ function guidedDone() {
 /** Ajustes del jugador que afectan a la partida (render e interfaz). */
 // Sonido: arranca con el primer gesto (los navegadores no dejan sonar antes)
 const sound = new Sound();
+const vibrador = new Vibrador();
+sound.alSonar = (nombre) => vibrador.toca(nombre);
 for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => sound.unlock(), true);
 // Sonidos del interfaz: pestañas (pergamino), modos de juego (tambor y laúd)
 // y madera en cualquier otro botón
@@ -1049,6 +1052,7 @@ function applySettings() {
     masterVol: a.volGeneral ?? 1,
     muted: !!a.silencio,
   });
+  vibrador.activa = a.vibracion !== false;
   const muteBtn = document.getElementById('btn-sonido');
   if (muteBtn) {
     muteBtn.setAttribute('aria-pressed', String(!!a.silencio));
@@ -2343,7 +2347,7 @@ function keepReplay(entry, rec) {
 function winText(game, mine, who, land) {
   switch (game.winReason) {
     case 'capitales':
-      return mine ? 'Has controlado las capitales del mundo el tiempo necesario' : `${who.name} controla las capitales del mundo`;
+      return mine ? 'Has controlado las capitales del mapa el tiempo necesario' : `${who.name} controla las capitales del mapa`;
     case 'economia':
       return mine ? 'Has mantenido la supremacía económica' : `${who.name} logra la supremacía económica`;
     case 'supervivencia':
@@ -2353,7 +2357,7 @@ function winText(game, mine, who, land) {
     case 'ultimo':
       return mine ? 'Eres la última nación en pie' : `${who.name} es la última nación en pie`;
     default:
-      return mine ? `Has conquistado el ${formatPercent(who.tiles / land)} del mundo` : `${who.name} domina el mundo`;
+      return mine ? `Has conquistado el ${formatPercent(who.tiles / land)} del mapa` : `${who.name} domina el mapa`;
   }
 }
 
@@ -2729,7 +2733,7 @@ function checkEnd() {
       text = `${winText(game, true, human, land)}.`;
     } else if (game.winningAlliance) {
       title = 'Fin de la partida';
-      text = `La alianza de ${game.winningAlliance.map((p) => p.name).join(', ')} domina el mundo.`;
+      text = `La alianza de ${game.winningAlliance.map((p) => p.name).join(', ')} domina el mapa.`;
     } else {
       title = 'Fin de la partida';
       text = `${winText(game, false, game.winner, land)}.`;

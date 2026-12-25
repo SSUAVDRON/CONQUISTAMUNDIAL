@@ -347,7 +347,7 @@ test('el parte: presas, puesto de cada vecino, edificios, aliados y a qué se ju
   const meta = reportGoal(g, yo);
   const st = g.victoryStatus();
   assert.equal(meta.mode, 'dominio');
-  assert.equal(meta.title, `Dominar el ${Math.round(g.rules.winShare * 100)} % del mundo`);
+  assert.equal(meta.title, `Dominar el ${Math.round(g.rules.winShare * 100)} % del mapa`);
   assert.ok(Math.abs(meta.fill - st.value / g.rules.winShare) < 1e-9);
   if (st.leader === yo) {
     assert.equal(meta.leader, 'Tú');

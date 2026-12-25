@@ -274,7 +274,7 @@ export class PantallaFin {
     };
     chip('reloj', `${d.outcome === 'derrota' ? 'Aguantaste ' : ''}${formatTime(s.seconds || 0)}`, d.outcome === 'derrota' ? 'Lo que aguantó tu nación' : 'Duración de la partida');
     if (d.place) chip('tropas', `${d.place.of} naciones`, 'Naciones que empezaron la partida');
-    if (this.sum && d.human.alive) chip('bandera', `${formatPercent(this.sum.share)} del mundo`, 'Tu territorio al acabar');
+    if (this.sum && d.human.alive) chip('bandera', `${formatPercent(this.sum.share)} del mapa`, 'Tu territorio al acabar');
     $('fin-datos').replaceChildren(...chips);
   }
 
@@ -454,7 +454,7 @@ export class PantallaFin {
         fill.style.setProperty('--w', (r.alive ? Math.max(0.02, r.share / lead) : 0).toFixed(3));
         bar.append(fill);
         li.append(mark, name, val, bar);
-        li.title = r.alive ? `${r.name}: ${formatPercent(r.share)} del mundo (máximo ${formatPercent(r.maxShare)})${r.kills ? ` · ${plural(r.kills, 'eliminación', 'eliminaciones')}` : ''}` : `${r.name}: cayó en el ${mmss(r.out)} (llegó al ${formatPercent(r.maxShare)})`;
+        li.title = r.alive ? `${r.name}: ${formatPercent(r.share)} del mapa (máximo ${formatPercent(r.maxShare)})${r.kills ? ` · ${plural(r.kills, 'eliminación', 'eliminaciones')}` : ''}` : `${r.name}: cayó en el ${mmss(r.out)} (llegó al ${formatPercent(r.maxShare)})`;
         if (!r.alive) val.setAttribute('aria-label', `cayó en el ${mmss(r.out)}`);
         if (me) mine = li;
         return li;
