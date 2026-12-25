@@ -141,7 +141,10 @@ async function mide(equipo, url, { perfil, ya, local }) {
       const marcas = performance.getEntriesByType('mark').filter((m) => m.name.startsWith('taller:')).map((m) => `${m.name.slice(7)} ${(m.startTime / 1000).toFixed(1)}`);
       return { parones: window.__parones.sort((a, b) => b - a), marcas: marcas.join(', '), mb: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576) };
     });
-    console.log(`${equipo.padEnd(6)} portada ${(portada / 1000).toFixed(1)} s (se ve a los ${(abre / 1000).toFixed(1)}) · jugar ${(jugar / 1000).toFixed(1)} s · parones de más de 0,1 s: ${parones.length} (el mayor, ${((parones[0] || 0) / 1000).toFixed(1)} s; en total, ${(parones.reduce((a, x) => a + x, 0) / 1000).toFixed(1)} s) · trabajador (s desde que se abre la página): ${marcas || 'no ha hecho falta'} · memoria de JS ${mb} MB${fallos.length ? ` · FALLOS: ${fallos.join(' | ')}` : ''}`);
+    // (lo que ocupa de verdad: sin lo que el navegador tiene pendiente de limpiar)
+    if (!perfil) await c.send('HeapProfiler.collectGarbage');
+    const limpia = await p.evaluate(() => Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576));
+    console.log(`${equipo.padEnd(6)} portada ${(portada / 1000).toFixed(1)} s (se ve a los ${(abre / 1000).toFixed(1)}) · jugar ${(jugar / 1000).toFixed(1)} s · parones de más de 0,1 s: ${parones.length} (el mayor, ${((parones[0] || 0) / 1000).toFixed(1)} s; en total, ${(parones.reduce((a, x) => a + x, 0) / 1000).toFixed(1)} s) · trabajador (s desde que se abre la página): ${marcas || 'no ha hecho falta'} · memoria de JS ${limpia} MB (${mb} antes de limpiar)${fallos.length ? ` · FALLOS: ${fallos.join(' | ')}` : ''}`);
     if (perfil) {
       const { profile } = await c.send('Profiler.stop');
       for (const [k, ms] of reparto(profile).slice(0, 28)) console.log(`${ms.toFixed(0).padStart(8)} ms  ${k}`);

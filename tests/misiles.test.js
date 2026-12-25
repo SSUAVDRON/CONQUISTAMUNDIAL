@@ -16,7 +16,7 @@ function setup(seed = 11) {
   const c = game.addPlayer('C', [0, 255, 0], false);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = inland[Math.floor(inland.length * 0.2)];
   const tb = inland.find((t) => {
     const d = Math.hypot(map.x(t) - map.x(ta), map.y(t) - map.y(ta));

@@ -17,6 +17,8 @@ const huella = (...v) => {
 };
 const CAMPOS = ['terrain', 'shade', 'river', 'landBody', 'landBodySizes', 'waterBody', 'waterBodySizes', 'waterOpen', 'landCount', 'landTiles', 'coastal', 'coastTiles', 'lat', 'tileKm', 'rowWeight'];
 const { pequeno } = MAP_SIZES;
+/** Una tabla por casilla, como se guardaba cuando se tomaron las huellas (la masa de tierra y la de agua, cada una en la suya). */
+const enTabla = (map, de, cuantas) => (cuantas.length <= 0x7fff ? Int16Array : Int32Array).from({ length: map.size }, (_, t) => de.call(map, t));
 
 for (const [nombre, crea, mapa, suelo, dibujo] of [
   ['mundo', () => loadRealMap('mundo'), 'fbe6a496addc5f38', '9fe79a36f0103768', '641a556c73eea92b'],
@@ -27,7 +29,8 @@ for (const [nombre, crea, mapa, suelo, dibujo] of [
 ]) {
   test(`${nombre}: el mapa, el suelo y el dibujo de siempre`, () => {
     const { map, countries } = crea();
-    assert.equal(huella(...CAMPOS.map((k) => map[k]), map.relief?.data, map.depth?.data, countries), mapa, 'el mapa');
+    const datos = { ...map, landBody: enTabla(map, map.masaTierra, map.landBodySizes), waterBody: enTabla(map, map.masaAgua, map.waterBodySizes) };
+    assert.equal(huella(...CAMPOS.map((k) => datos[k]), map.relief?.data, map.depth?.data, countries), mapa, 'el mapa');
     assert.equal(huella(terrainPixels(map).pixels), dibujo, 'el dibujo');
     assert.equal(huella(map.soil, soilKinds(map)), suelo, 'el suelo');
   });

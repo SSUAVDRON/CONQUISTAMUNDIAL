@@ -877,7 +877,7 @@ export class Renderer {
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         const t = Math.min(map.height - 1, y * 2) * map.width + Math.min(map.width - 1, x * 2);
-        if (map.isLand(t) && map.landBodySizes[map.landBody[t]] < min) {
+        if (map.isLand(t) && map.landBodySizes[map.masaTierra(t)] < min) {
           px[y * W + x] = shade;
           any = true;
         }

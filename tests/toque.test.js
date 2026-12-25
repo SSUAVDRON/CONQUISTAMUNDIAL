@@ -26,7 +26,7 @@ function setup() {
         const y = map.y(t) + dy;
         if (!map.inBounds(x, y)) return false;
         const u = map.index(x, y);
-        if (!map.isLand(u) || map.landBody[u] !== body || map.coastal[u]) return false;
+        if (!map.isLand(u) || map.masaTierra(u) !== body || map.coastal[u]) return false;
       }
     }
     return true;

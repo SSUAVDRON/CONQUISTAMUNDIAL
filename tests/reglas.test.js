@@ -14,7 +14,7 @@ function duel(rules = {}, seed = 11) {
   game.addPlayer('C', [0, 0, 255], false);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const tiles = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const tiles = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = tiles[Math.floor(tiles.length / 2)];
   const tb = tiles.find((t) => {
     const d2 = (map.x(t) - map.x(ta)) ** 2 + (map.y(t) - map.y(ta)) ** 2;

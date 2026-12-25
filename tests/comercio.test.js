@@ -16,13 +16,13 @@ function setup() {
     const b = game.addPlayer('B', [0, 0, 255], false);
     const c = game.addPlayer('C', [0, 255, 0], false);
     game.start();
-    const coast = [...map.coastTiles].filter((t) => map.landBodySizes[map.landBody[t]] >= CONFIG.minSpawnBodySize);
+    const coast = [...map.coastTiles].filter((t) => map.landBodySizes[map.masaTierra(t)] >= CONFIG.minSpawnBodySize);
     const ta = coast[Math.floor(coast.length * 0.2)];
     const water = (t) => [t - 1, t + 1, t - map.width, t + map.width].find((n) => !map.isLand(n));
-    const sea = map.waterBody[water(ta)];
+    const sea = map.masaAgua(water(ta));
     const tb = coast.find((t) => {
       const d = Math.hypot(map.x(t) - map.x(ta), map.y(t) - map.y(ta));
-      return d > 25 * RES && d < 60 * RES && map.waterBody[water(t)] === sea;
+      return d > 25 * RES && d < 60 * RES && map.masaAgua(water(t)) === sea;
     });
     if (tb === undefined || !game.spawnPlayer(a, ta) || !game.spawnPlayer(b, tb)) continue;
     const tc = game.findSpawnTile();

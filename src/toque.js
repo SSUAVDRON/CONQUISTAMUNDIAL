@@ -17,7 +17,7 @@ export function attackableByLand(game, p, tile, cache = new Map()) {
   if (tile < 0 || tile >= map.size || !map.isLand(tile)) return false;
   const o = game.owner[tile];
   if (o === p.id || game.isAllied(p.id, o)) return false;
-  const body = map.landBody[tile];
+  const body = map.masaTierra(tile);
   const key = `${o}:${body}`;
   let ok = cache.get(key);
   if (ok === undefined) {

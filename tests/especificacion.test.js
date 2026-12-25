@@ -31,7 +31,7 @@ function interior(map) {
   const offs = START;
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
   return [...map.landTiles].find((t) => {
-    if (map.landBody[t] !== body) return false;
+    if (map.masaTierra(t) !== body) return false;
     const x = map.x(t);
     const y = map.y(t);
     return offs.every(([dx, dy]) => {
@@ -39,7 +39,7 @@ function interior(map) {
       const ny = y + dy;
       if (!map.inBounds(nx, ny)) return false;
       const i = map.index(nx, ny);
-      return map.isLand(i) && map.landBody[i] === body && !map.coastal[i];
+      return map.isLand(i) && map.masaTierra(i) === body && !map.coastal[i];
     });
   });
 }
@@ -267,7 +267,7 @@ test('T13: misma semilla y mismas órdenes → mismo resultado, con el orden de 
 });
 
 test('T14: aparición tocando el mar o casillas ocupadas → se recorta o se rechaza, sin solapar dueños', () => {
-  const coastal = (map) => [...map.coastTiles].find((t) => map.landBodySizes[map.landBody[t]] > 5000);
+  const coastal = (map) => [...map.coastTiles].find((t) => map.landBodySizes[map.masaTierra(t)] > 5000);
   const { map, game, human, other } = setup({ place: coastal });
   assert.ok(human.tiles < 52, `recortado junto al mar: ${human.tiles}`);
   for (let i = 0; i < game.owner.length; i++) if (game.owner[i] === human.id) assert.ok(map.isLand(i));

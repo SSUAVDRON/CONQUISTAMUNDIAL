@@ -56,8 +56,8 @@ test('el Bósforo y los Dardanelos están abiertos: el Mar Negro no es un lago',
   const blackSea = at(34, 43.5);
   const aegean = at(25, 38.5);
   assert.equal(map.terrain[blackSea], 0);
-  assert.equal(map.waterBody[blackSea], map.waterBody[aegean], 'Mar Negro y Egeo, el mismo mar');
+  assert.equal(map.masaAgua(blackSea), map.masaAgua(aegean), 'Mar Negro y Egeo, el mismo mar');
   assert.ok(route([28.6, 44.2], [23.7, 37.9]), 'Constanza → Atenas');
   // El Caspio sigue siendo un lago (no tiene salida)
-  assert.notEqual(map.waterBody[at(51, 42)], map.waterBody[blackSea]);
+  assert.notEqual(map.masaAgua(at(51, 42)), map.masaAgua(blackSea));
 });

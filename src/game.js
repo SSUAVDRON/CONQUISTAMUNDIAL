@@ -352,11 +352,11 @@ export class Game {
     }
     const rim = (this._zoneRim ??= Int32Array.from(START_RIM, ([dx, dy]) => dy * W + dx));
     const { owner } = this;
-    const { landBody, terrain } = map;
-    const body = landBody[t];
+    const { masas, terrain } = map;
+    const body = masas[t];
     for (let k = 0; k < rim.length; k++) {
       const i = t + rim[k];
-      if (terrain[i] === TERRAIN.WATER || owner[i] !== 0 || landBody[i] !== body) return false;
+      if (terrain[i] === TERRAIN.WATER || owner[i] !== 0 || masas[i] !== body) return false;
     }
     return true;
   }
@@ -370,7 +370,7 @@ export class Game {
     const map = this.map;
     const cx = map.x(t);
     const cy = map.y(t);
-    const body = map.landBody[t];
+    const body = map.masaTierra(t);
     // (marcada con `libre`: entra en la zona si se llega a ella; con `dentro`, ya está)
     const libre = this._nextStamp();
     const dentro = this._nextStamp();
@@ -381,7 +381,7 @@ export class Game {
       if (!map.inBounds(x, y)) continue;
       const i = map.index(x, y);
       const o = this.owner[i];
-      if (map.isLand(i) && (o === 0 || (self && o === self)) && map.landBody[i] === body) seen[i] = libre;
+      if (map.isLand(i) && (o === 0 || (self && o === self)) && map.masaTierra(i) === body) seen[i] = libre;
     }
     if (seen[t] !== libre) return [];
     const out = [t];
@@ -424,7 +424,7 @@ export class Game {
         const y = ay + dy;
         if (!map.inBounds(x, y)) continue;
         const t = map.index(x, y);
-        if (!map.isLand(t) || this.owner[t] !== 0 || map.landBodySizes[map.landBody[t]] < minBody) continue;
+        if (!map.isLand(t) || this.owner[t] !== 0 || map.landBodySizes[map.masaTierra(t)] < minBody) continue;
         if (!this.startFits(t)) continue;
         // Terreno medio de la zona (llanura 0; montaña ~1)
         let cost = 0;
@@ -471,7 +471,7 @@ export class Game {
       if (attempt % 250 === 249) minDist *= 0.8;
       const t = map.landTiles[this.rng.int(0, map.landTiles.length - 1)];
       if (this.owner[t] !== 0) continue;
-      if (map.landBodySizes[map.landBody[t]] < CONFIG.minSpawnBodySize) continue;
+      if (map.landBodySizes[map.masaTierra(t)] < CONFIG.minSpawnBodySize) continue;
       const tx = map.x(t);
       const ty = map.y(t);
       if (rows && this.rng.float() > rows[ty]) continue;
@@ -506,7 +506,7 @@ export class Game {
           const y = cy + dy;
           if (!map.inBounds(x, y)) continue;
           const t = map.index(x, y);
-          if (map.isLand(t) && this.owner[t] === 0 && map.landBodySizes[map.landBody[t]] >= minBody) return t;
+          if (map.isLand(t) && this.owner[t] === 0 && map.landBodySizes[map.masaTierra(t)] >= minBody) return t;
         }
       }
     }
@@ -528,12 +528,12 @@ export class Game {
     const self = p.spawned ? p.id : 0;
     const freeAt = (i) => this.owner[i] === 0 || (self && this.owner[i] === self);
     if (this.phase !== 'spawn' || !p.alive || tile < 0 || tile >= map.size || !map.isLand(tile) || !freeAt(tile)) return null;
-    if (map.landBodySizes[map.landBody[tile]] < CONFIG.minSpawnBodySize) return null;
+    if (map.landBodySizes[map.masaTierra(tile)] < CONFIG.minSpawnBodySize) return null;
     const zone = this._startZone(tile, self);
     const inZone = new Set(zone);
     const cx = map.x(tile);
     const cy = map.y(tile);
-    const body = map.landBody[tile];
+    const body = map.masaTierra(tile);
     const cut = { costa: 0, rio: 0, ocupada: 0, otra: 0 };
     for (const [dx, dy] of START_OFFSETS) {
       const x = cx + dx;
@@ -572,7 +572,7 @@ export class Game {
           const v = nb[k];
           if (seen[v] === stamp) continue;
           seen[v] = stamp;
-          if (!map.isLand(v) || !freeAt(v) || map.landBody[v] !== body) continue;
+          if (!map.isLand(v) || !freeAt(v) || map.masaTierra(v) !== body) continue;
           free++;
           queue[tail++] = v;
         }
@@ -651,7 +651,7 @@ export class Game {
     if (tile < 0 || tile >= map.size) return { ok: false, reason: 'Fuera del mapa' };
     if (!map.isLand(tile)) return { ok: false, reason: 'No puedes empezar en el agua' };
     if (this.owner[tile] !== 0) return { ok: false, reason: 'Esa tierra ya tiene dueño' };
-    if (map.landBodySizes[map.landBody[tile]] < minBody) return { ok: false, reason: 'Esa isla es demasiado pequeña para empezar' };
+    if (map.landBodySizes[map.masaTierra(tile)] < minBody) return { ok: false, reason: 'Esa isla es demasiado pequeña para empezar' };
     return { ok: true, reason: '' };
   }
 
@@ -2005,7 +2005,7 @@ export class Game {
     const map = this.map;
     const nb = NB_SCAN;
     for (const t of p.border) {
-      if (body >= 0 && map.landBody[t] !== body) continue;
+      if (body >= 0 && map.masaTierra(t) !== body) continue;
       const c = map.neighbors(t, nb);
       for (let k = 0; k < c; k++) {
         const n = nb[k];
@@ -2205,7 +2205,7 @@ export class Game {
       this._notify(p, 'No tienes tropas suficientes', 'warn');
       return;
     }
-    if (this.hasLandBorder(p, targetId, map.landBody[tile])) {
+    if (this.hasLandBorder(p, targetId, map.masaTierra(tile))) {
       this.launchAttack(p, targetId, troops, { focus: tile });
     } else {
       this.launchBoat(p, tile, troops);
@@ -2722,10 +2722,10 @@ export class Game {
     const R = this.railRange(f.level || 1) * (1 + (this.players[f.owner]?.mods.railRange || 0));
     const fx = map.x(f.tile);
     const fy = map.y(f.tile);
-    const body = map.landBody[f.tile];
+    const body = map.masaTierra(f.tile);
     const cands = [];
     for (const s of this.buildings) {
-      if (s === f || s.tile === f.tile || !RAIL_STATIONS.has(s.kind) || !s.level || map.landBody[s.tile] !== body) continue;
+      if (s === f || s.tile === f.tile || !RAIL_STATIONS.has(s.kind) || !s.level || map.masaTierra(s.tile) !== body) continue;
       const d = Math.abs(map.x(s.tile) - fx) + Math.abs(map.y(s.tile) - fy);
       if (d <= R) cands.push([d, s]);
     }
@@ -3993,9 +3993,9 @@ export class Game {
           continue;
         }
         const owner = this.players[b.owner];
-        let options = ports.filter((o) => o.owner !== b.owner && map.waterBody[o.water] === map.waterBody[b.water] && !this.atWar(owner, this.players[o.owner]));
+        let options = ports.filter((o) => o.owner !== b.owner && map.masaAgua(o.water) === map.masaAgua(b.water) && !this.atWar(owner, this.players[o.owner]));
         // doc-1.6: sin puertos de otros a mano, a uno propio del mismo mar
-        if (!options.length) options = ports.filter((o) => o !== b && o.owner === b.owner && map.waterBody[o.water] === map.waterBody[b.water]);
+        if (!options.length) options = ports.filter((o) => o !== b && o.owner === b.owner && map.masaAgua(o.water) === map.masaAgua(b.water));
         if (!options.length) {
           b.rejections = (b.rejections || 0) + 1;
           continue;
@@ -4124,7 +4124,7 @@ export class Game {
           if (!map.inBounds(x, y)) continue;
           const t = map.index(x, y);
           const d2 = (x - x0) * (x - x0) + (y - y0) * (y - y0);
-          if (d2 < min * min || d2 > R * R || !map.navigable(t) || map.waterBody[t] !== map.waterBody[b.water]) continue;
+          if (d2 < min * min || d2 > R * R || !map.navigable(t) || map.masaAgua(t) !== map.masaAgua(b.water)) continue;
           b.spots.push(t);
         }
       }
@@ -4472,12 +4472,12 @@ export class Game {
     const inMap = tile >= 0 && tile < map.size;
     // Clic en el mar: esa es su zona para siempre; sale del puerto propio más
     // cercano que dé a ese mismo mar. Clic en tierra: patrulla junto al puerto.
-    const sea = inMap && map.terrain[tile] === 0 ? map.waterBody[tile] : -1;
+    const sea = inMap && map.terrain[tile] === 0 ? map.masaAgua(tile) : -1;
     let port = null;
     if (sea >= 0) {
       let bestD = Infinity;
       for (const b of this.buildings) {
-        if (b.owner !== p.id || b.kind !== 'port' || !b.level || b.water < 0 || map.waterBody[b.water] !== sea) continue;
+        if (b.owner !== p.id || b.kind !== 'port' || !b.level || b.water < 0 || map.masaAgua(b.water) !== sea) continue;
         const d = (map.x(b.tile) - map.x(tile)) ** 2 + (map.y(b.tile) - map.y(tile)) ** 2;
         if (d < bestD) {
           bestD = d;
@@ -4539,7 +4539,7 @@ export class Game {
     if (from === to) return null;
     const map = this.map;
     // Mares distintos: no hace falta buscar
-    if (map.waterBody[from] !== map.waterBody[to]) return null;
+    if (map.masaAgua(from) !== map.masaAgua(to)) return null;
     // El tope de búsqueda forma parte de la clave: «no hay ruta» con un tope
     // corto (comercio) no vale para una búsqueda más larga (buques), ni al revés
     const key = `${from},${to},${maxNodes}`;
@@ -4860,12 +4860,12 @@ export class Game {
     // ¿Algún intruso (buque, transporte o barco civil enemigo) dentro de su zona?
     let prey = -1;
     let best = guard2;
-    const body = map.waterBody[ws.tile];
+    const body = map.masaAgua(ws.tile);
     const consider = (t, owner) => {
       const dx = (t % W) - cx;
       const dy = ((t / W) | 0) - cy;
       const d = dx * dx + dy * dy;
-      if (d >= best || map.waterBody[t] !== body || !this._isEnemy(ws.owner, owner)) return;
+      if (d >= best || map.masaAgua(t) !== body || !this._isEnemy(ws.owner, owner)) return;
       best = d;
       prey = t;
     };

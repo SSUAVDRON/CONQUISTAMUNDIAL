@@ -19,7 +19,7 @@ const LATIDO_MS = 200;
 const PARTE_MAPA = 0.4;
 const PARTE_MAPA_SI_PINTA = 0.15;
 /** Lo que el dibujo no necesita: se traspasa sin copiar aunque luego haya que pintar. */
-const SOLO_PARTIDA = ['shade', 'landBody', 'waterBody', 'waterOpen', 'landTiles', 'coastal', 'coastTiles'];
+const SOLO_PARTIDA = ['shade', 'masas', 'waterOpen', 'landTiles', 'coastal', 'coastTiles'];
 
 /**
  * Hace el `pedido` y va mandando con `enviar(mensaje, traspaso)`:

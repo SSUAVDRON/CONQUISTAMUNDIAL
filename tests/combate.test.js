@@ -24,12 +24,12 @@ function solo(seed = 5, R = 18 * RES) {
       for (let dx = -R; dx <= R; dx += 3) {
         if (!map.inBounds(x + dx, y + dy)) return false;
         const u = map.index(x + dx, y + dy);
-        if (!map.isLand(u) || map.landBody[u] !== body || map.coastal[u]) return false;
+        if (!map.isLand(u) || map.masaTierra(u) !== body || map.coastal[u]) return false;
       }
     }
     return true;
   };
-  const ta = [...map.landTiles].filter((t) => map.landBody[t] === body).find(open);
+  const ta = [...map.landTiles].filter((t) => map.masaTierra(t) === body).find(open);
   assert.ok(ta !== undefined && game.spawnPlayer(a, ta), 'sitio para empezar');
   while (game.phase === 'spawn') game.tick();
   game.bots.length = 0;

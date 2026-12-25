@@ -121,7 +121,7 @@ test('un desembarco en una capital costera choca antes con su reserva: no la tom
     game.human = a;
     game.start();
     const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-    const coast = [...map.landTiles].filter((t) => map.landBody[t] === body && map.coastal[t]);
+    const coast = [...map.landTiles].filter((t) => map.masaTierra(t) === body && map.coastal[t]);
     const ta = coast[Math.floor(coast.length * 0.2)];
     assert.ok(game.spawnPlayer(a, ta));
     const tb = coast.find((t) => game.owner[t] === 0 && (map.x(t) - map.x(ta)) ** 2 + (map.y(t) - map.y(ta)) ** 2 > 120 ** 2 && game.spawnCheck(b, t).ok);

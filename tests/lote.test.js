@@ -25,7 +25,7 @@ function setup(seed = 21, rules = DOC) {
   const rival = game.addPlayer('Rival', [255, 0, 0], true);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const home = inland[Math.floor(inland.length / 2)];
   assert.ok(game.spawnPlayer(human, home));
   const far = inland.find((t) => game.owner[t] === 0 && Math.hypot(map.x(t) - map.x(home), map.y(t) - map.y(home)) > 60 * RES && game.spawnCheck(rival, t).ok);

@@ -15,7 +15,7 @@ function setup(seed = 7) {
   const c = game.addPlayer('C', [0, 255, 0], false);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const d = (t, u) => Math.hypot(map.x(t) - map.x(u), map.y(t) - map.y(u));
   const ta = inland[Math.floor(inland.length * 0.4)];
   // Recorrido de las vías: en horizontal + en vertical

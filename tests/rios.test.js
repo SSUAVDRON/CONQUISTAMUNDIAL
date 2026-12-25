@@ -40,7 +40,7 @@ test('un río de mar a mar parte la tierra: la expansión no lo cruza', () => {
   const south = map.index(50, 60);
   assert.equal(map.terrain[map.index(50, 40)], 0, 'el río es agua');
   assert.equal(map.river[map.index(50, 40)], 1, 'y se dibuja como río');
-  assert.notEqual(map.landBody[north], map.landBody[south]);
+  assert.notEqual(map.masaTierra(north), map.masaTierra(south));
   const { game, a } = play(map, 50, 20);
   a.troops = 5e6;
   for (let r = 0; r < 12; r++) {

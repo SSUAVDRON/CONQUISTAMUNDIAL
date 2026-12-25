@@ -57,6 +57,18 @@ El protocolo sigue siendo el 7: quien tenga abierta la versión anterior juega c
 los demás, con los tiempos de antes. Pruebas: `red-mala`, `volver-foto`,
 `foto-enlinea`, `senal`, `colores` y más casos en `conexion`.
 
+**Plan de lanzamiento, 1.3 y 1.4: portada ligera y memoria (25-dic-2026).** No
+cambia la simulación (`MECH_VERSION` sigue en `doc-2.18`): mismas huellas.
+
+- Al abrir solo se prepara lo que se ve; el resto espera a que se abra el menú
+  (`compuerta` en `src/ratos.js`). La conexión del multijugador, solo al usarlo
+  (`src/red-uso.js`).
+- `herramientas/compacta-css.js` compacta la hoja de estilos al empaquetar.
+- Memoria: `GameMap.masas` (tierra y agua en una tabla: `masaTierra(t)` y
+  `masaAgua(t)`), `Renderer.hot` (todas las marcas del dibujo en un byte) y la
+  portada, que suelta su mundo durante la partida (`Home.hide`).
+- Cifras y lo que falta por comprobar: `docs/lanzamiento.md`.
+
 **Plan de lanzamiento, 0.2: seguir la partida tras recargar (22-dic-2026).**
 
 La partida contra la IA se guarda sola en el navegador (IndexedDB). Si se
@@ -1167,14 +1179,12 @@ lo mismo (misma huella de partida antes y después, en tres mapas).
 - **El trabajador de servicio no vuelve a bajar lo que no cambia.** Al instalar
   una versión nueva copiaba otra vez el mapa del mundo y los iconos; ahora lo
   que lleva huella en el nombre se copia de la caché de la versión anterior.
-- **La fuente no frena el primer pintado.** La hoja de Google Fonts llega como
-  `media="print"` y se activa al cargar; el arranque la espera (1,2 s como
-  mucho, igual que antes), así que el menú sigue saliendo con sus letras.
+- **La fuente no frena el primer pintado.** (Desde el 25-dic-2026 va con el
+  juego, en `fuentes/`, con su licencia OFL: no se pide a Google.)
 
 Pendiente a propósito: el territorio se guarda tres veces (casillas, lienzo y
 «dueño anterior»), y `_annexFail` sigue en 32 bits; tocarlos pide rehacer el
-pintado. Servir la fuente desde el propio sitio queda para la revisión de
-privacidad previa al lanzamiento.
+pintado.
 
 **Red: mensajes firmados, un solo anfitrión y volver tras recargar (5-dic-2026).**
 

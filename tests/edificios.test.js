@@ -14,7 +14,7 @@ function setup(seed = 21) {
   const human = game.addPlayer('Yo', [0, 0, 255], true);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   assert.ok(game.spawnPlayer(human, inland[Math.floor(inland.length / 2)]));
   while (game.phase === 'spawn') game.tick();
   return { map, game, human, body };
@@ -143,7 +143,7 @@ test('reparto con trabajadores (TR02): 70/30 → 30/70 conserva la población y 
   // turno siguiente el reparto se vuelve a aplicar sobre la población que queda)
   const soldiers = w.troops;
   const workers = w.workers;
-  const wild = [...map.landTiles].find((t) => g.owner[t] === 0 && g.hasLandBorder(w, 0, map.landBody[t]));
+  const wild = [...map.landTiles].find((t) => g.owner[t] === 0 && g.hasLandBorder(w, 0, map.masaTierra(t)));
   if (wild !== undefined) {
     g._handleAttackIntent(w, wild, 0.2);
     const atk = w.attacks.get(0);
@@ -369,7 +369,7 @@ test('colonias (los bots del documento): un tercio del techo, mitad de regenerac
   game.addColonies(4);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t] && game.owner[t] === 0);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t] && game.owner[t] === 0);
   assert.ok(game.spawnPlayer(a, inland[Math.floor(inland.length / 3)]));
   while (game.phase === 'spawn') game.tick();
   const colonies = game.players.filter((p) => p && p.weak);

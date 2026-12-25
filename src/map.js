@@ -38,7 +38,20 @@ export class GameMap {
 
   /** Agua por la que navegan los barcos: un mar o lago, o un río que llega a uno. */
   navigable(i) {
-    return this.terrain[i] === WATER && this.waterOpen[this.waterBody[i]] === 1;
+    const m = this.masas[i];
+    return m < 0 && this.waterOpen[~m] === 1;
+  }
+
+  /** Número de la masa de tierra de una casilla (su tamaño, en `landBodySizes`); -1 si es agua. */
+  masaTierra(i) {
+    const m = this.masas[i];
+    return m >= 0 ? m : -1;
+  }
+
+  /** Número de la masa de agua de una casilla (su tamaño, en `waterBodySizes`); -1 si es tierra. */
+  masaAgua(i) {
+    const m = this.masas[i];
+    return m < 0 ? ~m : -1;
   }
 
   x(i) {
@@ -77,16 +90,30 @@ export class GameMap {
 
   /** Masas de tierra (primer paso de lo derivado). */
   _deriveLand() {
-    const land = labelComponents(this, true);
-    this.landBody = compactLabels(land.labels, land.sizes.length);
-    this.landBodySizes = land.sizes;
+    this._ponTierra(labelComponents(this, true));
   }
 
   /** Masas de agua (segundo paso). */
   _deriveWater() {
-    const water = labelComponents(this, false);
-    this.waterBody = compactLabels(water.labels, water.sizes.length);
-    this.waterBodySizes = water.sizes;
+    this._ponAgua(labelComponents(this, false));
+  }
+
+  /**
+   * `masas`: la masa de cada casilla en una sola tabla (una casilla es de
+   * tierra o de agua): `n` la de tierra número n y `~n` (negativo) la de agua
+   * número n. En 16 bits si caben los números: en el mundo son 16 MB, y con
+   * una tabla para cada cosa eran 32.
+   */
+  _ponTierra({ labels, sizes }) {
+    this.masas = sizes.length <= 0x7fff ? new Int16Array(labels) : labels;
+    this.landBodySizes = sizes;
+  }
+
+  _ponAgua({ labels, sizes }) {
+    if (sizes.length > 0x7fff && this.masas.BYTES_PER_ELEMENT < 4) this.masas = new Int32Array(this.masas);
+    const { masas } = this;
+    for (let i = 0; i < masas.length; i++) if (labels[i] >= 0) masas[i] = ~labels[i];
+    this.waterBodySizes = sizes;
   }
 
   /** Agua navegable, costas y listas de casillas (tercer paso). */
@@ -97,8 +124,7 @@ export class GameMap {
 
   /** Lo mismo, a trozos de `tope` casillas (un `next()` por trozo): mismas cuentas en el mismo orden. */
   *_coastSteps(tope) {
-    const { size, terrain, river, width: w } = this;
-    const wl = this.waterBody;
+    const { size, terrain, river, masas, width: w } = this;
     // Masas de agua navegables: las que tienen mar o lago (no solo río). Un río
     // que no llega a ninguno es solo frontera: ni puertos ni barcos
     const open = new Uint8Array(this.waterBodySizes.length);
@@ -107,13 +133,13 @@ export class GameMap {
       const b = Math.min(size, a + tope);
       for (let i = a; i < b; i++) {
         if (terrain[i] !== WATER) landCount++;
-        else if (!river[i]) open[wl[i]] = 1;
+        else if (!river[i]) open[~masas[i]] = 1;
       }
       yield;
     }
     this.waterOpen = open;
     // Costa = tierra junto a agua navegable (puertos, desembarcos, comercio)
-    const nav = (n) => terrain[n] === WATER && open[wl[n]] === 1;
+    const nav = (n) => masas[n] < 0 && open[~masas[n]] === 1;
     const coastal = new Uint8Array(size);
     const landTiles = new Int32Array(landCount);
     let li = 0;
@@ -143,15 +169,6 @@ export class GameMap {
     this.coastal = coastal;
     this.coastTiles = coastTiles;
   }
-}
-
-/**
- * La tabla de masas (a cuál pertenece cada casilla; -1: a ninguna) en 16 bits
- * si caben, que es lo normal: mismos valores en la mitad de memoria (en el
- * mundo, 16 MB menos cada una, la de tierra y la de agua).
- */
-function compactLabels(labels, count) {
-  return count <= 0x7fff ? new Int16Array(labels) : labels;
 }
 
 /** Etiqueta componentes conexas (4-vecindad) de tierra o de agua. */
@@ -907,8 +924,7 @@ function realMapPlan(id, tope, soloDibujo = false) {
           return false;
         }
         if (!labelSome(c.lab, tope)) return false;
-        c.map.landBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-        c.map.landBodySizes = c.lab.sizes;
+        c.map._ponTierra(c.lab);
         c.lab = null;
         return true;
       },
@@ -918,8 +934,7 @@ function realMapPlan(id, tope, soloDibujo = false) {
           return false;
         }
         if (!labelSome(c.lab, tope)) return false;
-        c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-        c.map.waterBodySizes = c.lab.sizes;
+        c.map._ponAgua(c.lab);
         c.lab = null;
         return true;
       },
@@ -962,7 +977,7 @@ function nearestLand(map, tile) {
   while (frontier.length) {
     let best = -1;
     for (const t of frontier) {
-      if (map.isLand(t) && (best < 0 || map.landBodySizes[map.landBody[t]] > map.landBodySizes[map.landBody[best]])) best = t;
+      if (map.isLand(t) && (best < 0 || map.landBodySizes[map.masaTierra(t)] > map.landBodySizes[map.masaTierra(best)])) best = t;
     }
     if (best >= 0) return best;
     const next = [];

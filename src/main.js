@@ -3179,13 +3179,13 @@ function fullStart(game, t) {
   const map = game.map;
   const cx = map.x(t);
   const cy = map.y(t);
-  const body = map.landBody[t];
+  const body = map.masaTierra(t);
   for (const [dx, dy] of START_AREA) {
     const x = cx + dx;
     const y = cy + dy;
     if (!map.inBounds(x, y)) return false;
     const i = map.index(x, y);
-    if (!map.isLand(i) || game.owner[i] !== 0 || map.landBody[i] !== body) return false;
+    if (!map.isLand(i) || game.owner[i] !== 0 || map.masaTierra(i) !== body) return false;
   }
   return true;
 }

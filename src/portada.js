@@ -83,11 +83,25 @@ export class CoverArt {
   }
 
   /**
+   * Suelta los datos del mundo (23 MB que en una partida no hacen falta): se
+   * queda con las vistas ya pintadas y, hasta `recibe`, no pinta otras.
+   */
+  suelta() {
+    this.data = null;
+    this._prep = null;
+  }
+
+  /** Los datos del mundo, otra vez. */
+  recibe(data) {
+    this.data = data;
+  }
+
+  /**
    * Otro tamaño de lienzo (el del hueco por la densidad de la pantalla): se
    * olvidan las vistas pintadas y se pinta la del recorte dado.
    */
   resize(W, H, crop) {
-    if (W === this.canvas.width && H === this.canvas.height) return false;
+    if (!this.data || (W === this.canvas.width && H === this.canvas.height)) return false;
     this.canvas.width = W;
     this.canvas.height = H;
     this.views.clear();
@@ -136,7 +150,7 @@ export class CoverArt {
    * golpe eran un par de fotogramas perdidos en un móvil.
    */
   prepare(crop) {
-    if (!crop) return;
+    if (!crop || !this.data) return;
     const key = this._key(crop);
     if (this.views.has(key) || this._prep?.key === key) return;
     const prep = { key, it: this._buildSteps(crop) };
@@ -158,7 +172,7 @@ export class CoverArt {
 
   /** Pasa a otro recorte con un fundido de la imagen anterior. */
   setCrop(crop) {
-    if (!crop || this._key(crop) === this._key(this.crop)) return;
+    if (!crop || !this.data || this._key(crop) === this._key(this.crop)) return;
     const view = this._viewFor(crop);
     if (this.on && !this._still()) {
       const from = document.createElement('canvas');

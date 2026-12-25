@@ -1170,13 +1170,7 @@ export class Home {
       let coverTimer = 0;
       const refit = () => {
         clearTimeout(coverTimer);
-        coverTimer = setTimeout(() => {
-          if (!this.cover || !cover.offsetWidth) return;
-          const lay = this._coverLayout();
-          this._useCoverLayout(lay);
-          const crop = this._pubCrop(this._coverMapa(), lay.W, lay.H);
-          if (!this.cover.resize(lay.W, lay.H, crop)) this.cover.setCrop(crop);
-        }, 200);
+        coverTimer = setTimeout(() => this._ajustaTarjeta(), 200);
       };
       if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover);
       else window.addEventListener('resize', refit);
@@ -1722,8 +1716,7 @@ export class Home {
   *_artePasos() {
     // (Europa, recortada del mundo: así no hay que bajar su mapa para la portada)
     const world = yield* realPreviewSteps('mundo');
-    this._europe ??= cropPreview(world, [-25, 45], [34, 71]);
-    const data = { world, europe: this._europe, badge: this._badgePainter() };
+    const data = { world, europe: cropPreview(world, [-25, 45], [34, 71]), badge: this._badgePainter() };
     // A la densidad de la pantalla (tope 2): nítidas en móviles y pantallas retina
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     for (const card of document.querySelectorAll('.modo[data-modo]')) {
@@ -1792,6 +1785,15 @@ export class Home {
       H: Math.max(8, Math.round((bh * s) / 8) * 8),
       spot,
     };
+  }
+
+  /** La tarjeta, a la forma de su hueco y con la región de la partida que toca. */
+  _ajustaTarjeta() {
+    if (!this.cover || !$('portada-mapa').offsetWidth) return;
+    const lay = this._coverLayout();
+    this._useCoverLayout(lay);
+    const crop = this._pubCrop(this._coverMapa(), lay.W, lay.H);
+    if (!this.cover.resize(lay.W, lay.H, crop)) this.cover.setCrop(crop);
   }
 
   /** Toma la forma: el encuadre de las regiones. */
@@ -2570,10 +2572,23 @@ export class Home {
     this._warmViews();
     this._fondo.sigue();
     this._arte.sigue();
+    if (this.cover && !this._coverWorld) this._arte.pon('mundo', () => this._mundoPasos());
+  }
+
+  /** De vuelta de una partida: los datos del mundo que soltó `hide`, y la tarjeta al día. */
+  *_mundoPasos() {
+    this._coverWorld = yield* realPreviewSteps('mundo');
+    this.cover.recibe(this._coverWorld);
+    this._ajustaTarjeta();
   }
 
   hide() {
     $('inicio').hidden = true;
+    // En la partida, el mundo de la portada sobra (23 MB: en un móvil justo de
+    // memoria, el navegador cierra la pestaña)
+    this._coverWorld = null;
+    this.cover?.suelta();
+    realCache.clear();
     saltarPorton(); // empieza una partida con el portón a medias: fuera
     this.cover?.stop();
     $('busqueda-pill').hidden = true;

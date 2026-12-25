@@ -58,7 +58,7 @@ export function placePoints(map, seed) {
   const rng = new Rng((seed ^ 0x9e3779b9) >>> 0);
   const total = Math.max(10, Math.min(48, Math.round(map.landCount / ((25000 * AREA) / 4))));
   const minBody = 150 * AREA;
-  const bigLand = (t) => map.landBodySizes[map.landBody[t]] >= minBody;
+  const bigLand = (t) => map.landBodySizes[map.masaTierra(t)] >= minBody;
   const minDist = Math.max(12 * RES, Math.sqrt(map.landCount / total) * 0.55);
   const points = [];
   const far = (t) => {

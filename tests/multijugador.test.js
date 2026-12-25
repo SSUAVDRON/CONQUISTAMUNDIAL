@@ -55,7 +55,7 @@ function freeTile(game, frac) {
   const m = game.map;
   for (let k = Math.floor(m.landTiles.length * frac); k < m.landTiles.length; k += 17) {
     const t = m.landTiles[k];
-    if (game.owner[t] === 0 && m.landBodySizes[m.landBody[t]] > 300) return t;
+    if (game.owner[t] === 0 && m.landBodySizes[m.masaTierra(t)] > 300) return t;
   }
   throw new Error('sin casilla libre');
 }

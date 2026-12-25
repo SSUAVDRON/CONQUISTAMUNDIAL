@@ -699,9 +699,9 @@ export class BotBrain {
     const map = g.map;
     const r = g.rng;
     if (!port || port.water < 0) return -1;
-    const sea = map.waterBody[port.water];
+    const sea = map.masaAgua(port.water);
     const d2 = (a, b) => (map.x(a) - map.x(b)) ** 2 + (map.y(a) - map.y(b)) ** 2;
-    const ports = g.buildings.filter((b) => b.kind === 'port' && b.level > 0 && b.water >= 0 && map.waterBody[b.water] === sea);
+    const ports = g.buildings.filter((b) => b.kind === 'port' && b.level > 0 && b.water >= 0 && map.masaAgua(b.water) === sea);
     const own = ports.filter((b) => b.owner === p.id);
     const enemy = ports.filter((b) => b.owner !== p.id && !p.allies.has(b.owner) && d2(b.water, port.water) < (140 * RES) ** 2);
     const pick = enemy.length && r.chance(0.3 + this.aggression * 0.3) ? r.pick(enemy) : own.length ? r.pick(own) : null;

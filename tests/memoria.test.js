@@ -28,6 +28,13 @@ test('las tablas del motor no pasan de 12 bytes por casilla', () => {
   assert.ok(bytes <= 12, `${bytes} bytes por casilla: ${tablas.map(([k, v]) => `${k} ${v.BYTES_PER_ELEMENT}`).join(', ')}`);
 });
 
+test('las tablas del mapa no pasan de 8 bytes por casilla', () => {
+  const { map } = loadRealMap('caribe');
+  const tablas = Object.entries(map).filter(([, v]) => ArrayBuffer.isView(v) && v.length === map.size);
+  const bytes = tablas.reduce((a, [, v]) => a + v.BYTES_PER_ELEMENT, 0);
+  assert.ok(bytes <= 8, `${bytes} bytes por casilla: ${tablas.map(([k, v]) => `${k} ${v.BYTES_PER_ELEMENT}`).join(', ')}`);
+});
+
 test('cuando los sellos de las búsquedas y de los cercos dan la vuelta, la partida es la misma', () => {
   const a = partida();
   const b = partida();

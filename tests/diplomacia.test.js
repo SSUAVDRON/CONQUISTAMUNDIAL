@@ -14,7 +14,7 @@ function twoNeighbors(seed = 11) {
   const b = game.addPlayer('B', [0, 255, 0], false);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const tiles = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const tiles = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = tiles[Math.floor(tiles.length / 2)];
   assert.ok(game.spawnPlayer(a, ta));
   const tb = tiles.find((t) => {

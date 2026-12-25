@@ -123,7 +123,7 @@ test('un ataque contra un vecino conquista casillas y el defensor pierde tropas'
   game.start();
   // Dos naciones pegadas en la mayor masa de tierra
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const tiles = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const tiles = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = tiles[Math.floor(tiles.length / 2)];
   assert.ok(game.spawnPlayer(a, ta));
   let tb = -1;
@@ -167,8 +167,8 @@ test('sin puerto no salen barcos; con puerto cruzan el agua y desembarcan', () =
     const game = new Game({ map, seed, rules: DOC });
     const p = game.addPlayer('Marino', [0, 0, 255], true);
     game.start();
-    const home = [...map.coastTiles].find((t) => map.landBody[t] === big[0][1]);
-    const away = [...map.coastTiles].find((t) => map.landBody[t] === big[1][1] && map.waterBody.length);
+    const home = [...map.coastTiles].find((t) => map.masaTierra(t) === big[0][1]);
+    const away = [...map.coastTiles].find((t) => map.masaTierra(t) === big[1][1]);
     assert.ok(game.spawnPlayer(p, home));
     while (game.phase === 'spawn') game.tick();
     // Sin puerto no hay barcos (doc-1.3)
@@ -182,7 +182,7 @@ test('sin puerto no salen barcos; con puerto cruzan el agua y desembarcan', () =
     assert.equal(game.boats.length, 1);
     for (let i = 0; i < 2000 && game.boats.length; i++) game.tick();
     assert.equal(game.boats.length, 0, 'el barco debería haber llegado');
-    assert.ok([...map.landTiles].some((t) => map.landBody[t] === big[1][1] && game.owner[t] === p.id), 'debería haber desembarcado');
+    assert.ok([...map.landTiles].some((t) => map.masaTierra(t) === big[1][1] && game.owner[t] === p.id), 'debería haber desembarcado');
     assertInvariants(game);
     return;
   }

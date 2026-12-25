@@ -14,9 +14,9 @@ function solo(seed = 5) {
   game.addPlayer('B', [0, 0, 255], false); // un segundo jugador para que no gane al instante
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const land = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const land = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   // Una casilla con tierra libre de sobra a su derecha
-  const ta = land.find((t) => [10, 25, 40, 55].every((d) => map.isLand(t + d * RES) && map.landBody[t + d * RES] === body) && map.x(t) < map.width / 2);
+  const ta = land.find((t) => [10, 25, 40, 55].every((d) => map.isLand(t + d * RES) && map.masaTierra(t + d * RES) === body) && map.x(t) < map.width / 2);
   assert.ok(ta !== undefined && game.spawnPlayer(a, ta));
   while (game.phase === 'spawn') game.tick();
   game.bots.length = 0;
@@ -75,7 +75,7 @@ test('HUD (TR03): reserva y próximo envío salen del mismo turno y cuadran tras
   const visible = (n) => Math.floor(n / TROOP_SCALE);
   let prev = hudSnapshot(h.troops, 0.2);
   for (let i = 0; i < 30; i++) {
-    if (i === 3) game.queueIntent({ type: 'action', playerId: h.id, tile: [...map.landTiles].find((t) => game.owner[t] === 0 && game.hasLandBorder(h, 0, map.landBody[t])), ratio: 0.2 });
+    if (i === 3) game.queueIntent({ type: 'action', playerId: h.id, tile: [...map.landTiles].find((t) => game.owner[t] === 0 && game.hasLandBorder(h, 0, map.masaTierra(t))), ratio: 0.2 });
     game.tick();
     const s = hudSnapshot(h.troops, 0.2);
     // Mismo turno, misma fuente: el envío es el 20 % de la reserva que se ve
@@ -95,7 +95,7 @@ test('con clics en varias direcciones el territorio sigue compacto: crece por to
     let f = -1;
     for (let k = 12 * RES; k <= 30 * RES; k++) {
       const t = ta + d * k;
-      if (t >= 0 && t < map.size && map.isLand(t) && map.landBody[t] === map.landBody[ta] && game.owner[t] === 0) f = t;
+      if (t >= 0 && t < map.size && map.isLand(t) && map.masaTierra(t) === map.masaTierra(ta) && game.owner[t] === 0) f = t;
     }
     if (f < 0) continue;
     expand(game, a, f, 5000);

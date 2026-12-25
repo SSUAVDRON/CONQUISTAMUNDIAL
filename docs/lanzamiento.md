@@ -86,5 +86,18 @@ partidas.
   les congelaba la página. Corregido, con su prueba (`tests/salas.test.js`):
   la sala pasa a quien llevaba más tiempo.
 - **Memoria del motor:** las tablas por casilla pasan de 21 a 12 bytes sin
-  cambiar ni un resultado (mismas huellas en tres mapas). En partida, de 362 a
-  293 MB en las mediciones de aquí.
+  cambiar ni un resultado (mismas huellas en tres mapas).
+- **Memoria del mapa y del dibujo:** la masa de tierra y la de agua de cada
+  casilla van en una sola tabla (`GameMap.masas`); las marcas del dibujo, en un
+  byte (`Renderer.hot`); y la portada suelta su copia del mundo (23 MB) al
+  empezar la partida y la recupera al volver. En el mundo, en el móvil simulado
+  y sin contar lo que el navegador tiene por limpiar: 241 MB al elegir sitio y
+  276 a los 1.900 turnos (antes de este último paso, 281 y 315).
+- **Arranque:** primero solo lo que se ve. El mapa de la tarjeta, las
+  ilustraciones de los edificios, Progreso, Tienda, la ficha del perfil y la
+  mesa de sonido se preparan con el menú ya abierto (`compuerta` y
+  `colaDeFondo`, `src/ratos.js`); si se entra antes en una sección, se hace en
+  ese momento. La hoja de estilos va compactada (`herramientas/compacta-css.js`)
+  y la letra de los títulos, con el juego (`fuentes/`): no se pide nada a
+  Google. `herramientas/carga.cjs` mide ahora como una primera visita de verdad
+  (sin sonido hasta tocar la pantalla).

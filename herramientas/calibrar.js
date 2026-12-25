@@ -285,7 +285,7 @@ function duel(seed, { dA = 1, pacePvp = 1, fort = false, colony = false, retreat
   game.human = a;
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = inland[Math.floor(inland.length / 2)];
   const tb = inland.find((t) => {
     const d2 = (map.x(t) - map.x(ta)) ** 2 + (map.y(t) - map.y(ta)) ** 2;

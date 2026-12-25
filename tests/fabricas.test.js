@@ -18,7 +18,7 @@ function setup(r = 30 * RES, seed = 11) {
   const b = game.addPlayer('B', [0, 0, 255], false);
   game.start();
   const body = map.landBodySizes.indexOf(Math.max(...map.landBodySizes));
-  const inland = [...map.landTiles].filter((t) => map.landBody[t] === body && !map.coastal[t]);
+  const inland = [...map.landTiles].filter((t) => map.masaTierra(t) === body && !map.coastal[t]);
   const ta = inland[Math.floor(inland.length / 2)];
   assert.ok(game.spawnPlayer(a, ta));
   game.spawnPlayer(b, game.findSpawnTile());
@@ -27,7 +27,7 @@ function setup(r = 30 * RES, seed = 11) {
   const ax = map.x(ta);
   const ay = map.y(ta);
   for (const t of map.landTiles) {
-    if (map.landBody[t] !== body || game.owner[t]) continue;
+    if (map.masaTierra(t) !== body || game.owner[t]) continue;
     const dx = map.x(t) - ax;
     const dy = map.y(t) - ay;
     if (dx * dx + dy * dy <= r * r) game.setOwner(t, a.id);
