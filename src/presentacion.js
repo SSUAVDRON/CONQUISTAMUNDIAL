@@ -9,6 +9,7 @@ import { drawEmblemFramed, flagCss, hasFlag } from './icons.js';
 import { paintBadgeIn, rankOf } from './rangos.js';
 import { sinMovimiento } from './movimiento.js';
 import { estClass } from './estandartes.js';
+import { rangoDe } from './catalogo.js';
 
 function el(tag, attrs = {}, ...children) {
   const e = document.createElement(tag);
@@ -67,7 +68,7 @@ function card(p, i, size) {
     el('span', { class: 'pr-emblema' }, emblemCanvas(p.emblem, p.frame, EMBLEM_PX[size])),
     el('span', { class: 'pr-datos' },
       el('strong', { class: 'pr-nombre', text: p.name, style: p.nameColor ? `color: ${p.nameColor}` : '' }),
-      el('span', { class: 'pr-titulo-j', text: p.title || 'Recluta' })),
+      el('span', { class: 'pr-titulo-j', text: p.title || rangoDe(p.level || 1).nombre })),
     p.level ? el('span', { class: 'pr-nivel', title: `Nivel ${p.level}` }, el('small', { text: 'Nivel' }), el('b', { text: String(p.level) })) : null,
     p.note ? el('span', { class: 'pr-nota', text: p.note }) : null,
     rank

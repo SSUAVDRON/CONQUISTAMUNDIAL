@@ -90,7 +90,7 @@ export const ES = {
   'momento.liderLinea': 'Ninguna nación es más grande que la tuya',
   'momento.oro': '+{oro} de oro',
   'novedad.limpio': 'Todo más limpio y con mejor sonido',
-  'novedad.limpioTexto': 'La portada va al grano: un botón para jugar, los dos modos y poco más. En la partida hay menos botones y solo ves los avisos que te afectan. Los botones se hunden al pulsarlos, los iconos son los mismos en todos los aparatos y cada sonido está a su volumen: los botones se oyen y las fanfarrias ya no atronan.',
+  'novedad.limpioTexto': 'La portada va al grano: un botón para jugar, los dos modos y poco más. En la partida hay menos botones y solo ves los avisos que te afectan; conquistar una nación, tomar una capital o ponerte en cabeza se celebra a lo grande. Los botones se hunden al pulsarlos, los iconos son los mismos en todos los aparatos y cada sonido está a su volumen: los botones se oyen y las fanfarrias ya no atronan.',
   'publica.unete': 'Únete a la siguiente partida',
   'publica.conectando': 'Conectando…',
   'publica.entrando': 'Entrando en la sala…',

@@ -48,3 +48,10 @@ test('al subir de nivel se cuenta una sola cosa: la mejor', () => {
   assert.equal(loMejorDelNivel({ abre: [], premio: 'Corona', oro: 20 }), 'Corona');
   assert.equal(loMejorDelNivel({ abre: [], premio: '', oro: 20 }), '+20 % de oro');
 });
+
+test('en los móviles más estrechos, los botones de construir conservan su dibujo', () => {
+  const css = lee('css/estilo.css');
+  for (const m of css.matchAll(/([^{}]*\.g-icono[^{}]*)\{([^}]*)\}/g)) {
+    if (/display: none/.test(m[2])) assert.match(m[1], /escritorio/, 'solo el ordenador lo esconde (allí va el nombre)');
+  }
+});

@@ -73,7 +73,6 @@ function laurelSvg() {
   return `<svg class="fm-laurel" viewBox="0 0 120 120"><defs><linearGradient id="fm-metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--m1)"/><stop offset="0.55" style="stop-color:var(--m2)"/><stop offset="1" style="stop-color:var(--m3)"/></linearGradient></defs><g fill="url(#fm-metal)" stroke="none">${half}<g transform="translate(120 0) scale(-1 1)">${half}</g></g></svg>`;
 }
 
-const SOURCES = { base: 'ingreso base', tax: 'impuestos', bonus: 'bonos', workers: 'trabajadores', trade: 'comercio', fishing: 'pesca', conquest: 'conquistas', loot: 'botín', gifts: 'regalos' };
 const plural = (n, one, many) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
 /** Las cuatro gráficas de la pestaña (una cada vez). */
@@ -274,7 +273,6 @@ export class PantallaFin {
     };
     chip('reloj', `${d.outcome === 'derrota' ? 'Aguantaste ' : ''}${formatTime(s.seconds || 0)}`, d.outcome === 'derrota' ? 'Lo que aguantó tu nación' : 'Duración de la partida');
     if (d.place) chip('tropas', `${d.place.of} naciones`, 'Naciones que empezaron la partida');
-    if (this.sum && d.human.alive) chip('bandera', `${formatPercent(this.sum.share)} del mapa`, 'Tu territorio al acabar');
     $('fin-datos').replaceChildren(...chips);
   }
 
@@ -297,7 +295,7 @@ export class PantallaFin {
       return c;
     };
     const cells = [];
-    const terr = cell('bandera', 'Territorio máximo', m.maxShare, formatPercent, alive ? `Acabas con el ${formatPercent(m.share || 0)}` : m.bestRank ? `Mejor puesto: ${ordinal(m.bestRank)}` : '', 'terr');
+    const terr = cell('bandera', 'Territorio máximo', m.maxShare, formatPercent, alive ? (formatPercent(m.share || 0) !== formatPercent(m.maxShare || 0) ? `Acabas con el ${formatPercent(m.share || 0)}` : '') : m.bestRank ? `Mejor puesto: ${ordinal(m.bestRank)}` : '', 'terr');
     const spark = el('canvas', 'fc-chispa');
     spark.setAttribute('aria-hidden', 'true');
     terr.append(spark);
@@ -305,10 +303,10 @@ export class PantallaFin {
     const parts = [];
     if (m.nations) parts.push(plural(m.nations, 'nación', 'naciones'));
     if (m.colonies) parts.push(plural(m.colonies, 'colonia', 'colonias'));
-    cells.push(cell('espadas', 'Eliminaciones', m.kills, (n) => formatNumber(Math.round(n)), parts.join(' · ') || 'Nadie cayó ante ti'));
+    cells.push(cell('espadas', 'Eliminaciones', m.kills, (n) => formatNumber(Math.round(n)), parts.join(' · ')));
     if (this.sum) {
-      cells.push(cell('oro', 'Oro ganado', m.earned, (n) => formatNumber(Math.round(n)), m.mainSource ? `Sobre todo, de ${SOURCES[m.mainSource] || m.mainSource}` : ''));
-      cells.push(cell('tropas', 'Tropas máximas', m.peakTroops, (n) => fmtTroops(n), 'Tu mayor ejército'));
+      cells.push(cell('oro', 'Oro ganado', m.earned, (n) => formatNumber(Math.round(n))));
+      cells.push(cell('tropas', 'Tropas máximas', m.peakTroops, (n) => fmtTroops(n)));
     }
     $('fin-cifras').replaceChildren(...cells);
 

@@ -4742,11 +4742,6 @@ body.sin-animaciones .arranque * { animation: none !important; }
 .g-tab .g-nombre { font-size: 12px; text-overflow: clip; }
 .g-tab .g-punto { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; box-shadow: 0 0 0 2px rgba(95, 211, 141, 0.18); }
 #hud.escritorio .g-tab .g-punto { position: static; }
-@media (max-width: 359px) {
-  .g-tab { justify-content: center; padding: 4px 6px; }
-  .g-tab .g-icono { display: none; }
-  .g-tab .g-nombre { flex: 0 1 auto; text-align: center; }
-}
 /* Panel en columnas (pantallas medianas y móvil en horizontal): la columna
    del ataque es estrecha, así que el banco va en dos filas y sin barra */
 
@@ -9174,7 +9169,7 @@ html body #hud #combates.todos .frentes { max-height: min(52vh, 460px); overflow
   #inicio .ini-pestanas button { padding-left: 6px; padding-right: 6px; font-size: 13.5px; }
   #inicio .btn-clan .bc-txt { display: none; }
   #inicio .btn-clan { padding: 0 5px; }
-  #inicio .chip-textos strong { max-width: 96px; }
+  #inicio .chip-textos strong { max-width: 116px; }
   #inicio .chip-barra { width: 92px; }
 }
 
@@ -9430,7 +9425,6 @@ body.sin-animaciones .pz-tarjeta.est-disponible::after { animation: none; opacit
   .arsenal-plegable > .arsenal-vista { animation: none; }
 }
 
-}
 
 /* ==========================================================================
    Portón de Competitivo (src/porton.js, 4-dic-2026)
@@ -10039,7 +10033,7 @@ body.equipo-justo .evento.rebote .ev-tiempo { display: none; animation: none; }
 .cp-vest-cab .cp-presumir:hover:not(:disabled), .cp-vest-cab .cp-presumir:focus-visible { background: rgba(var(--liga), 0.2); box-shadow: 0 0 18px rgba(var(--liga), 0.35); }
 .cp-vest-cab .cp-presumir:disabled { opacity: 0.6; cursor: progress; }
 .cp-vest-cab .cp-presumir[hidden] { display: none; }
-.cp-vest-cab .cp-presumir svg { width: 14px; height: 14px; }
+.cp-vest-cab .cp-presumir svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .cp-panel .cp-vest-cab .cp-cola-nota { flex: none; max-width: 100%; text-align: center; }
 .cp-panel .cp-vest-cab .cp-info { position: absolute; top: 0; right: 0; margin: 0; }
 .cp-panel .cp-yo .cp-halo { width: 122px; height: 122px; margin-bottom: -18px; }
@@ -11447,4 +11441,42 @@ html body #hud.hud3.escritorio #barra-superior .btn-red .senal { width: 19px; he
   #inicio .pz-reclamar { flex: 1 1 100%; min-height: 52px; }
   .pz-camino-bloque .pz-camino .pz-tarjeta { padding: 18px 6px 14px; }
   #inicio .pf-medalla.vacia { min-height: 88px; }
+}
+/* Nada cortado con «…»: lo que no cabe pasa a la línea siguiente */
+.mision-nombre { overflow: visible; white-space: normal; line-height: 1.25; }
+.td-nombre { overflow: visible; white-space: normal; text-wrap: balance; }
+@media (max-width: 480px) {
+  html body #inicio .aj-nav-txt small { display: none; } /* (el nombre y el dibujo ya lo dicen) */
+  html body #inicio .cp-ficha-cab h2 { letter-spacing: 0; font-size: 14px; }
+  .pf-cifra { gap: 8px; padding: 11px 9px; }
+  .pf-cifra-txt small { font-size: 12px; }
+}
+/* Los móviles más pequeños (320 px) */
+@media (max-width: 350px) {
+  .heroe .portada-mas .btn-mini { font-size: 11.5px; line-height: 1.2; white-space: normal; text-align: center; }
+  .pf-carta-emblema, .pf-carta-emblema canvas { width: 58px !important; height: 58px !important; }
+  #inicio .pf-carta input.tp-nombre, .pf-carta-nombre { font-size: 17px; }
+  #inicio .pf-carta .tp-lapiz { display: none; }
+  .pf-carta-info .pf-carta-acciones { margin-left: -72px; width: calc(100% + 72px); }
+  .pf-bloque-cab { flex-wrap: nowrap; }
+  #inicio .pf-bloque-titulos h2 { font-size: 17px; }
+  .pf-cifra-ic { width: 26px; height: 26px; }
+  .aj-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body #inicio .cp-ficha-cab h2 { font-size: 12.5px; }
+  html body #inicio .pf-cifra-txt small { font-size: 11.5px; }
+}
+/* Pantallas bajas: en Competitivo, las dos teclas en una fila (en dos tapaban tu insignia) */
+@media (max-width: 720px) and (max-height: 640px) {
+  html body #inicio .cp-botones { display: flex; flex-flow: row nowrap; align-items: stretch; gap: 8px; width: 100%; }
+  html body #inicio .cp-botones .cp-buscar { flex: 1.5; width: auto; min-width: 0; padding: 12px; }
+  html body #inicio .cp-botones .cp-con-amigos { flex: 1; width: auto; min-width: 0; padding: 6px 8px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: left; }
+}
+/* La partida con el móvil tumbado: tu nombre ya está en el mapa, y la tira, más baja */
+@media (max-height: 480px) {
+  html body #hud.hud3 #pj-nombre, html body #hud.hud3 #ob-paso { display: none; }
+  #hud .tira-dorada { gap: 9px; padding: 5px 16px 5px 6px; }
+  #hud .tira-dorada :is(canvas, i) { width: 36px; height: 36px; }
+  #hud .tira-dorada i { font-size: 22px; border-radius: 10px; }
+  #hud .tira-dorada strong { font-size: 16px; }
+  #hud .tira-dorada small { font-size: 12px; margin-top: 0; }
 }

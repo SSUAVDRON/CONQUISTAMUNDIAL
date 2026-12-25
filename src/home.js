@@ -33,7 +33,7 @@ import { mmss } from './resumen.js';
 import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_FIXED_RULES, RANKED_ROOM, UNRANKED, aiDifficultyFor, badgeCanvas, drawBadge, inPlacement, nextGoal, paintBadge, paintBadgeIn, pointsFromMmr, previewResults, rankOf, rankText, seasonEnd, seasonName, seasonReward, rankArtReady, whenRankArt } from './rangos.js';
 import {
   ACHIEVEMENTS, BANNERS, FRAMES, NAME_COLORS, PATTERNS, SHAPES, SYMBOLS, TITLES,
-  achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, unlockText,
+  achievementProgress, defaultProfile, grantAchievement, hasAchievement, isUnlocked, itemKey, levelInfo, nameColorOf, rememberConfig, rewardsOf, titleName, tituloVisible, unlockText,
 } from './profile.js';
 import { ahora as ahoraEco, comprar as comprarEco, monedas as monedasDe, recompensasDiarias, reclamar as reclamarEco } from './economia.js';
 import { cofresTexto, diaTienda, precioDe, soloCofre, ventaHoy } from './tienda.js';
@@ -48,7 +48,7 @@ import { LOBBY_WAIT_MS } from './emparejamiento.js';
 import { SECTIONS, sectionKeys } from './ajustes.js';
 import { SettingsUI } from './ajustes-ui.js';
 import { BadgeShine, SQUAD, emptySlot, memberCard, renderPlGuide } from './competitivo-ui.js';
-import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, officialLine, onlinePosition, ownPosition, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
+import { HISTORY_RESULTS, LONELY_NOTICE, NO_RIVALS_TEXT, ONLINE_BETA, boardRows, filterHistory, historyRow, historySeasons, ladderView, officialLine, onlinePosition, ownPosition, puestoMedio, queueBoard, queueGame, queueLabel, rankCell, rewardStatus, searchStatus } from './competitivo-datos.js';
 import { rankCard } from './presumir.js';
 import { ProfileView, TerritoryPreview } from './perfil-ui.js';
 import { SKIN_CATS, skinShowcase } from './arte-skins.js';
@@ -2804,7 +2804,7 @@ export class Home {
     drawEmblemFramed(ectx, p.emblema, p.marco, ec.width / 2, ec.height / 2, ec.width * 0.96);
     $('cp-nombre').textContent = p.nombre || 'Sin nombre';
     $('cp-nombre').style.color = nameColorOf(p);
-    $('cp-titulo').textContent = titleName(p) || 'Recluta';
+    $('cp-titulo').textContent = tituloVisible(p);
     $('cp-nivel').textContent = `Nivel ${levelInfo(p.xp).level}`;
     // El rango: insignia grande con su luz (y un destello que la cruza), liga, PL y victorias
     const big = $('cp-insignia');
@@ -2936,7 +2936,7 @@ export class Home {
       row(CP_ICO.espadas, 'Victorias', formatNumber(r.victorias), 'bien'),
       row(CP_ICO.bandera, 'Derrotas', formatNumber(losses), 'mal'),
       row(CP_ICO.barras, 'Victorias (%)', r.partidas ? `${pct} %` : '—'),
-      row(CP_ICO.diana, 'Puesto medio', avg ? `${avg.toFixed(1).replace('.', ',')}.º` : '—'),
+      row(CP_ICO.diana, 'Puesto medio', puestoMedio(avg)),
       row(CP_ICO.racha, 'Racha', streak.n ? `${streak.n} ${streak.sign > 0 ? (streak.n === 1 ? 'buena' : 'buenas') : streak.n === 1 ? 'mala' : 'malas'}` : '—', streak.n >= 2 ? (streak.sign > 0 ? 'bien' : 'mal') : ''),
       row(CP_ICO.cima, 'Mejor rango', r.partidas && !inPlacement(r) ? rankOf(Math.max(r.mejor, r.puntos)).label : '—'),
     );
@@ -3033,7 +3033,7 @@ export class Home {
       temporada: seasonName(r.temporada),
       nombre: p.nombre || 'Sin nombre',
       colorNombre: nameColorOf(p),
-      titulo: titleName(p) || 'Recluta',
+      titulo: tituloVisible(p),
       nivel: levelInfo(p.xp).level,
       emblema: p.emblema,
       marco: p.marco,
@@ -3523,7 +3523,7 @@ export class Home {
     const card = (label, value, extra = null) => el('div', { class: 'cp-cifra' }, extra, el('strong', { text: value }), el('small', { text: label }));
     $('cp-stats').replaceChildren(
       card(`victorias de ${r.partidas}`, String(r.victorias), ring),
-      card('Puesto medio', avg ? avg.toFixed(1).replace('.', ',') : '—'),
+      card('Puesto medio', puestoMedio(avg)),
       card('Racha', streak ? `${streak} ${sign > 0 ? (streak === 1 ? 'buena' : 'buenas') : streak === 1 ? 'mala' : 'malas'}` : '—'),
       card('Mejor rango', r.partidas ? rankOf(Math.max(r.mejor, r.puntos)).label : '—'),
     );

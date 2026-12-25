@@ -89,7 +89,7 @@ export const EN = {
   'momento.liderLinea': 'No nation is bigger than yours',
   'momento.oro': '+{oro} gold',
   'novedad.limpio': 'Cleaner screens and better sound',
-  'novedad.limpioTexto': 'The front page gets to the point: one button to play, the two modes and little else. In a match there are fewer buttons and you only see the messages that affect you. Buttons sink when you press them, icons look the same on every device and every sound sits at its own volume: you can hear the buttons and the fanfares no longer blast.',
+  'novedad.limpioTexto': 'The front page gets to the point: one button to play, the two modes and little else. In a match there are fewer buttons and you only see the messages that affect you; conquering a nation, taking a capital or taking the lead gets a proper celebration. Buttons sink when you press them, icons look the same on every device and every sound sits at its own volume: you can hear the buttons and the fanfares no longer blast.',
   'publica.unete': 'Join the next match',
   'publica.conectando': 'Connecting…',
   'publica.entrando': 'Entering the room…',

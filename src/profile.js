@@ -9,7 +9,7 @@ import { normalizeConfig } from './configurador.js';
 import { BOMB_SKINS, BUILDING_SKINS, SHIP_SKINS } from './skins.js';
 import { newRank, normalizeRank, splitRanks } from './rangos.js';
 import { EMOJI_ITEMS } from './emojis.js';
-import { COFRES, IMPULSOS, NIVEL_MAX, monedasGesta, xpParaNivel } from './catalogo.js';
+import { COFRES, IMPULSOS, NIVEL_MAX, monedasGesta, rangoDe, xpParaNivel } from './catalogo.js';
 import { gastar, normalizarCartera, saldo, unirCarteras } from './cartera.js';
 
 // (Las claves conservan el nombre de la primera versión para no perder perfiles.)
@@ -717,6 +717,11 @@ export function unlockText(item) {
 export function titleName(profile) {
   const t = TITLES.find((x) => x.id === profile.titulo);
   return t && t.id ? t.name : '';
+}
+
+/** El título que se enseña bajo tu nombre: el elegido o, sin elegir, tu rango. */
+export function tituloVisible(profile) {
+  return titleName(profile) || rangoDe(levelInfo(profile.xp).level).nombre;
 }
 
 /**

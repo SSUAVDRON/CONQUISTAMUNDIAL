@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { queueGame } from '../src/competitivo-datos.js';
+import { puestoMedio, queueGame } from '../src/competitivo-datos.js';
+import { defaultProfile, tituloVisible } from '../src/profile.js';
 import { SECTIONS } from '../src/ajustes.js';
 
 const lee = (r) => readFileSync(new URL(`../${r}`, import.meta.url), 'utf8');
@@ -25,4 +26,40 @@ test('Progreso no repite lo que ya dicen la barra de arriba y el camino', () => 
   const js = lee('src/progreso-ui.js');
   assert.doesNotMatch(js.slice(js.indexOf('  _cabecera() {'), js.indexOf('  _nivelFuturo(')), /Te faltan|\bp\.nombre/);
   for (const x of ['pz-bolsa', 'pz-proximo', 'pz-bloq-txt']) assert.ok(!js.includes(x), x);
+});
+
+test('sin título elegido, el de tu rango: un Sargento no sale como «Recluta»', () => {
+  const p = defaultProfile();
+  assert.equal(tituloVisible(p), 'Recluta');
+  p.xp = 14910; // nivel 16
+  assert.equal(tituloVisible(p), 'Sargento');
+  assert.ok(!/\|\| 'Recluta'/.test(lee('src/home.js') + lee('src/presentacion.js')));
+});
+
+test('el puesto medio, sin decimales de relleno', () => {
+  assert.equal(puestoMedio(20), '20.º');
+  assert.equal(puestoMedio(7.46), '7,5.º');
+  assert.equal(puestoMedio(0), '—');
+});
+
+test('los dibujos de trazo no salen rellenos de negro', () => {
+  assert.match(lee('css/estilo.css'), /\.cp-vest-cab \.cp-presumir svg \{[^}]*fill: none; stroke: currentColor/);
+});
+
+test('los estilos no llevan llaves de más: una suelta anula la regla siguiente (le pasó al portón)', () => {
+  const css = lee('css/estilo.css').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, '')).replace(/"[^"\n]*"|'[^'\n]*'/g, '""');
+  let abiertas = 0;
+  css.split('\n').forEach((l, i) => {
+    for (const c of l) {
+      if (c === '{') abiertas++;
+      if (c === '}') assert.ok(--abiertas >= 0, `línea ${i + 1}: sobra una llave`);
+    }
+  });
+  assert.equal(abiertas, 0, 'falta alguna llave');
+});
+
+test('la pantalla final dice tu territorio una vez, y no rellena lo que no hiciste', () => {
+  const js = lee('src/fin.js');
+  for (const x of ['Tu territorio al acabar', 'Nadie cayó ante ti', 'Tu mayor ejército']) assert.ok(!js.includes(x), x);
+  assert.match(js, /formatPercent\(m\.share \|\| 0\) !== formatPercent\(m\.maxShare/, 'el del final, solo si no es el máximo');
 });

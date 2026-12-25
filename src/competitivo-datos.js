@@ -6,6 +6,11 @@
 import { LEAGUES, PLACEMENT_GAMES, RANKED_AI, RANKED_ROOM, inPlacement, rankOf, seasonName, seasonReward } from './rangos.js';
 import { MATCH_SEATS } from './emparejamiento.js';
 
+/** El puesto medio de la temporada: «7,5.º», «20.º» o «—» si aún no hay. */
+export function puestoMedio(v) {
+  return v ? `${(Math.round(v * 10) / 10).toLocaleString('es-ES')}.º` : '—';
+}
+
 /**
  * La cola en línea está en pruebas: tu rango lo calcula tu navegador; en la
  * tabla en línea solo cuentan las partidas que confirma otro participante

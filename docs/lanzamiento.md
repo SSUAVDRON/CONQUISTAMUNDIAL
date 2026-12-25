@@ -21,7 +21,7 @@ fase 3 → 4.2 y 4.3 → fase 5 → fase 6.
 | 1.5 | Multijugador mejor sin servidor propio | hecha (25-dic-2026) |
 | 1.3 y 1.4 | Portada ligera y memoria | hecha (25-dic-2026) |
 | Fase 2 | La primera partida perfecta | pendiente |
-| Fase 3 | Que luzca perfecto | pendiente |
+| Fase 3 | Que luzca perfecto | rediseño hecho (25-dic); falta que apruebes las capturas de antes y después |
 | 4.2 y 4.3 | Traducir y cambiar de idioma | pendiente |
 | Fase 5 | Que se comparta solo | pendiente |
 | Fase 6 | Abrir las puertas | pendiente |
@@ -113,3 +113,28 @@ lento y 9 Mb/s) y pulsando «Jugar» en cuanto sale la portada:
 
 En PC, la portada pasa de 3,6 a 2,2 s. **Sin comprobar:** móviles de verdad
 (sobre todo un iPhone y uno barato), Safari y Firefox.
+
+## Rediseño: todo más limpio (fase 3, adelantada el 25-dic a petición del dueño)
+
+- **Portada:** un solo botón protagonista, los dos modos y cuatro accesos. Los
+  iconos salen de una letra propia (`fuentes/iconos.woff2`,
+  `herramientas/iconos-fuente.py`), iguales en todos los aparatos; los emojis
+  quedan para las reacciones de verdad.
+- **Partida:** menos botones a la vez y solo los avisos que te afectan. Lo que
+  pasa entre otros va a la campana.
+- **Momentos** (`src/momentos.js`, `UI._tira`): conquistar una nación, tomar
+  una capital, la primera conquista, subir el ayuntamiento y ponerse en cabeza
+  salen en una tira dorada, de una en una; varias naciones seguidas se cuentan
+  juntas. En el mapa, dos ondas de tu color (`Fx.celebra`). El móvil da un
+  golpe corto (`src/vibracion.js`), que se apaga en Ajustes → Sonido; el
+  iPhone no deja vibrar desde una web.
+- **Sonido:** cada efecto, a su volumen (`MEZCLA`, `src/sonido.js`; se mide con
+  `herramientas/sonidos.cjs`).
+- **Menús:** cada dato, una sola vez. Repasados con un perfil nuevo y con uno de
+  60 partidas, en nueve tamaños de 320 a 1920 px: sin textos cortados.
+- **Fallos encontrados al repasar:** en los móviles de menos de 360 px los tres
+  botones de construir salían vacíos; una llave suelta en los estilos dejaba
+  sin efecto la regla del portón (no llegó a publicarse; ya hay prueba); un
+  Sargento salía como «Recluta» en Competitivo y en la presentación.
+
+**Sin comprobar:** los sonidos y la vibración en un móvil de verdad.

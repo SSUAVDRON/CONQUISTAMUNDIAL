@@ -231,7 +231,9 @@ export class ProgresoUI {
     const rango = rangoDe(info.level);
     const sig = siguienteRango(info.level);
     const k = Math.max(0, Math.min(1, info.progress));
-    const n = cuantasDisponibles(p);
+    // (lo que se lleva el botón; sin nada en la lista, abre el cofre que tengas)
+    const lista = disponibles(p).length;
+    const n = lista || cuantasDisponibles(p);
     const ring = el('div', { class: 'pz-anillo', role: 'img', 'aria-label': `Nivel ${info.level}` });
     ring.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="pz-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset="0.5" stop-color="#f2b33d"/><stop offset="1" stop-color="#a8721a"/></linearGradient></defs><circle class="pz-anillo-fondo" cx="60" cy="60" r="52"/><circle class="pz-anillo-arco" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${(k * 100).toFixed(2)} 100" transform="rotate(-90 60 60)"/></svg>`;
     ring.append(el('span', { class: 'pz-anillo-txt' }, el('small', { text: 'Nivel' }), el('strong', { text: String(info.level) })));
@@ -258,7 +260,7 @@ export class ProgresoUI {
           el('b', { text: xpTxt }),
           imp ? el('span', { class: 'pz-impulso', title: imp.nombre }, img('cohete', 16, {}, 'pz-ico16'), `×${String(imp.mult).replace('.', ',')} · ${plazo(imp.hasta - ahora())}`) : null)),
       n ? el('button', { type: 'button', id: 'pz-reclamar', class: 'principal pz-reclamar', onclick: (e) => this.reclamarTodo(e.currentTarget) },
-        el('span', { text: n > 1 ? 'Recoger todo' : 'Recoger' }), el('b', { class: 'pz-reclamar-n', text: String(n) })) : null);
+        el('span', { text: !lista ? 'Abrir cofre' : n > 1 ? 'Recoger todo' : 'Recoger' }), el('b', { class: 'pz-reclamar-n', text: String(n) })) : null);
     return cab;
   }
 
