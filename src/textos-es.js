@@ -8,8 +8,6 @@ export const ES = {
 
   // Pantallas de carga: la de arranque y la de cada partida
   'carga.lema': 'Conquista el mundo, casilla a casilla',
-  'carga.consejo': 'Consejo',
-  'carga.preparando': 'Preparando la batalla',
   'carga.tarda': 'Está tardando más de lo normal.',
   'carga.cuartel': 'Preparando el cuartel…',
   'carga.abriendo': 'Abriendo el cuartel general…',
@@ -76,6 +74,12 @@ export const ES = {
   'portada.aprende': 'Aprende jugando',
   'portada.contraIA': 'Contra la IA',
   'portada.quedan': 'Quedan {tiempo}',
+  'despliegue.elige': 'Pulsa en el mapa donde quieras empezar',
+  'despliegue.otro': 'Pulsa en otro punto para cambiar de sitio',
+  'despliegue.rapido': '¡Rápido! Si no eliges, se te asigna un sitio',
+  'nivel.titulo': 'Ayuntamiento nivel {nivel}',
+  'nivel.abre': 'Desbloqueas: {cosas}',
+  'nivel.oro': '+{oro} % de oro',
   'novedad.limpio': 'Todo más limpio y con mejor sonido',
   'novedad.limpioTexto': 'La portada va al grano: un botón para jugar, los dos modos y poco más. En la partida hay menos botones y solo ves los avisos que te afectan. Los botones se hunden al pulsarlos, los iconos son los mismos en todos los aparatos y cada sonido está a su volumen: los botones se oyen y las fanfarrias ya no atronan.',
   'publica.unete': 'Únete a la siguiente partida',

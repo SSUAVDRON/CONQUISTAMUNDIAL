@@ -3268,7 +3268,7 @@ document.getElementById('aviso-auto').addEventListener('click', () => {
   humanIntent({ type: 'action', tile: t, ratio: state.ratio });
   camera.flyTo(game.map.x(t) + 0.5, game.map.y(t) + 0.5, Math.max(camera.zoom, 3.5 / RES));
 });
-document.getElementById('btn-mi-nacion').addEventListener('click', centerOnHuman);
+document.getElementById('btn-centrar').addEventListener('click', centerOnHuman);
 
 /**
  * Pista de la pulsación larga (táctil): «mantén pulsada otra nación para ver

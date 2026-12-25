@@ -306,6 +306,11 @@ function turn(a, b, k) {
   return a + d * k;
 }
 
+/** A qué distancia bajo el punto del nombre va el centro de la cifra de tropas: con placa, por debajo de ella. */
+export function pieDelNombre(size, placa) {
+  return size * (placa ? 0.84 : 0.6);
+}
+
 export class Renderer {
   constructor(canvas, game, camera) {
     this.canvas = canvas;
@@ -4819,6 +4824,7 @@ export class Renderer {
       N.frame = frame;
       const ds2 = zooming && L.s2 ? L.s2 : s2;
       if (!zooming) L.s2 = s2;
+      const pie = pieDelNombre(size, N.placa);
       // Caja que ocupa (icono + nombre + tropas) para no pisar otros nombres
       const w = N.w * k;
       const x0 = sx - w / 2 - N.iconW * k - 2;
@@ -4826,12 +4832,12 @@ export class Renderer {
       // (C1) Si cae sobre el emblema de su capital, el rótulo sube y queda encima
       const cap = capOf(p);
       const topCap = p.capital?.up > 0 ? capSize * .60 + Math.max(8, capSize * .22) * 2 + 4 : capHalf;
-      if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - topCap < sy + size * 0.6 + s2 * 0.6) {
-        sy = cap[1] - topCap - (size * 0.6 + s2 * 0.6) - 2;
+      if (cap && cap[0] + capHalf > x0 && cap[0] - capHalf < x1 && cap[1] + capHalf > sy - size * 0.95 && cap[1] - topCap < sy + pie + s2 * 0.6) {
+        sy = cap[1] - topCap - (pie + s2 * 0.6) - 2;
         L.sy = sy;
       }
       const y0 = sy - size * 0.95;
-      const y1 = sy + size * 0.6 + s2 * 0.6;
+      const y1 = sy + pie + s2 * 0.6;
       // Margen: el que ya se veía solo se quita si el choque es claro, y el
       // que no, solo aparece con algo de hueco (sin turnarse en el límite)
       const m = L.was ? -0.12 : 0.08;
@@ -4868,7 +4874,7 @@ export class Renderer {
       if (L.alpha < 1) ctx.globalAlpha = L.alpha;
       if (k === 1) ctx.drawImage(N.canvas, Math.round((sx - N.tx) * d) / d, Math.round((sy - size * 0.35 - N.ty) * d) / d, N.canvas.width / d, N.canvas.height / d);
       else ctx.drawImage(N.canvas, sx - N.tx * k, sy - size * 0.35 - N.ty * k, (N.canvas.width / d) * k, (N.canvas.height / d) * k);
-      this._drawTroops((me ? fmtTroopsCount : formatTroops)(this._smoothed(p, p.troops)), sx, sy + size * 0.6, ds2, me, s2 / ds2);
+      this._drawTroops((me ? fmtTroopsCount : formatTroops)(this._smoothed(p, p.troops)), sx, sy + pie, ds2, me, s2 / ds2);
       if (L.alpha < 1) ctx.globalAlpha = 1;
     }
     for (const L of order) if (!L.shown && !L.fading) L.alpha = 0;
@@ -4953,11 +4959,12 @@ export class Renderer {
     const s2 = Math.round(size * 0.78);
     const sx = X.sx;
     const sy = X.sy;
+    const pie = pieDelNombre(size, N.placa);
     const w = N.w * k;
     const x0 = sx - w / 2 - N.iconW * k - 2;
     const x1 = sx + w / 2 + 2;
     const y0 = sy - size * 0.95;
-    const y1 = sy + size * 0.6 + s2 * 0.6;
+    const y1 = sy + pie + s2 * 0.6;
     // El que ya se veía solo se quita si el choque es claro (sin turnarse en el límite)
     const m = X.was ? -0.12 : 0.08;
     const mx = (x1 - x0) * m;
@@ -4974,7 +4981,7 @@ export class Renderer {
     const d = this.dpr;
     if (k === 1) ctx.drawImage(N.canvas, Math.round((sx - N.tx) * d) / d, Math.round((sy - size * 0.35 - N.ty) * d) / d, N.canvas.width / d, N.canvas.height / d);
     else ctx.drawImage(N.canvas, sx - N.tx * k, sy - size * 0.35 - N.ty * k, (N.canvas.width / d) * k, (N.canvas.height / d) * k);
-    this._drawTroops(formatTroops(this._smoothed(p, p.troops)), sx, sy + size * 0.6, s2, false);
+    this._drawTroops(formatTroops(this._smoothed(p, p.troops)), sx, sy + pie, s2, false);
     if (X.alpha < 1) ctx.globalAlpha = 1;
     return true;
   }
@@ -5057,7 +5064,8 @@ export class Renderer {
     e.canvas = g.canvas;
     // Los países destacan sobre el relieve. Las colonias quedan en segundo
     // plano. El estandarte y sus remates se guardan en la imagen del nombre.
-    if (me || (!p.weak && size >= 12)) {
+    e.placa = me || (!p.weak && size >= 12);
+    if (e.placa) {
       const l = pad - (me ? 5 : 3), r = e.cw - l, h = size * .72;
       const top = e.ty - h, bottom = e.ty + h;
       const tint = traitor ? '#ff8264' : allied ? '#7cebb3' : rgbToCss(p.color);

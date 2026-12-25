@@ -8,6 +8,7 @@
 // al pasar el ratón (o al tocar el castillo). Las cifras salen de fichas.js y
 // de la partida; aquí solo se pinta y se escucha.
 
+import { frase } from './idioma.js';
 import { MECH, capitalPerks } from './mecanicas.js';
 import { capitalTier } from './capital-tier.js';
 import { buildingCard, minSec } from './fichas.js';
@@ -23,6 +24,12 @@ const clock = (ticks) => {
   const sec = Math.ceil((ticks * TICK_MS) / 1000);
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 };
+
+/** De todo lo que da un nivel, lo que más importa (para el aviso de subida). */
+export function loMejorDelNivel({ abre, premio, oro }) {
+  if (abre.length) return frase('nivel.abre', { cosas: abre.join(', ') });
+  return premio || frase('nivel.oro', { oro });
+}
 
 export class CapitalPanel {
   /**
@@ -49,16 +56,13 @@ export class CapitalPanel {
     });
     // La reserva (el banco de tropas): abre su ficha, la misma que desde las tropas
     $('ayto-reserva').addEventListener('click', () => this.h.onReserve?.($('ayto-reserva')));
-    // El castillo: en el ordenador abre su ficha entera; al tocarlo en el móvil, sus cifras en dos líneas
-    for (const el of [$('cap-emblema'), this.box.querySelector('.ayto-tit')]) {
-      el.addEventListener('click', () => {
-        if ($('hud').classList.contains('escritorio')) {
-          this._hidePop();
-          this.h.onSheet?.($('cap-emblema'));
-        } else if (this._popFor === $('cap-emblema') && !this.pop.hidden) this._hidePop();
-        else this._showPop($('cap-emblema'), true);
-      });
-    }
+    // El castillo: en el ordenador abre su ficha entera; en el móvil despliega o recoge la tira
+    $('cap-emblema').addEventListener('click', () => {
+      if ($('hud').classList.contains('escritorio')) {
+        this._hidePop();
+        this.h.onSheet?.($('cap-emblema'));
+      } else this._abre(!this.box.classList.contains('abierto'));
+    });
     // Popups pequeños: ratón encima (o foco con el teclado)
     this.box.addEventListener('pointerover', (e) => {
       const t = e.target.closest('[data-pop]');
@@ -73,6 +77,13 @@ export class CapitalPanel {
       if (t && t.matches(':focus-visible')) this._showPop(t);
     });
     this.box.addEventListener('focusout', () => this._hidePop());
+  }
+
+  /** (Móvil) Recogida solo se ve el castillo, y «Mejorar» cuando ya se puede. */
+  _abre(abierta) {
+    this._hidePop();
+    this.box.classList.toggle('abierto', abierta);
+    $('cap-emblema').setAttribute('aria-expanded', String(abierta));
   }
 
   /** Cada fotograma (barato: solo toca lo que cambia). */
@@ -100,7 +111,6 @@ export class CapitalPanel {
       this.box.dataset.tier = String(capitalTier(lvl));
     });
     this._set('nombre', cap ? lvl : -1, () => {
-      $('ayto-nombre').innerHTML = cap ? `Ayuntamiento<span class="ayto-nv"> · Nv. ${lvl}</span>` : 'Ayuntamiento';
       $('cap-nivel').textContent = String(lvl);
       $('cap-emblema').setAttribute('aria-label', cap ? `Tu ayuntamiento, nivel ${lvl}` : 'Tu ayuntamiento, sin fundar');
     });
@@ -154,10 +164,12 @@ export class CapitalPanel {
       if (sub.startsWith('<')) $('am-coste').innerHTML = sub;
       else $('am-coste').textContent = sub;
       btn.classList.toggle('puede', can);
+      this.box.classList.toggle('puede', can);
       btn.setAttribute('aria-disabled', can || state === 'obras' ? 'false' : 'true');
     });
     this._set('prog', (prog * 100).toFixed(0), () => {
       $('am-progreso').style.transform = `scaleX(${prog.toFixed(3)})`;
+      this.box.style.setProperty('--avance', prog.toFixed(2)); // (el aro del castillo, recogida)
     });
     // La reserva (cifras del motor)
     if (cap) {

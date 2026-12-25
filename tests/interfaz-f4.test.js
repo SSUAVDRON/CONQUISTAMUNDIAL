@@ -38,7 +38,7 @@ test('puesto en el HUD: nada durante el despliegue; después, el del informe fin
   assert.ok(r2.place <= r2.of, `${r2.place}.º de ${r2.of}`);
 });
 
-test('avisos (C4): salen los que te tocan a ti, a tus aliados, a tus vecinos o a los tres primeros', () => {
+test('avisos: salen los que te tocan a ti o a tus aliados; el primero de la tabla, no por serlo', () => {
   const { game, ps } = partida();
   while (game.phase === 'spawn') game.tick();
   const [a, b, c, d, e] = ps;
@@ -50,7 +50,7 @@ test('avisos (C4): salen los que te tocan a ti, a tus aliados, a tus vecinos o a
   a.tiles = 2;
   const nbs = game.neighborSummaryView(a).counts;
   assert.equal(eventRelevant(game, a, [a.id]), true, 'tú');
-  assert.equal(eventRelevant(game, a, [b.id]), true, 'el primero');
+  if (!nbs.has(b.id)) assert.equal(eventRelevant(game, a, [b.id]), false, 'el primero, si no es vecino');
   if (!nbs.has(e.id)) assert.equal(eventRelevant(game, a, [e.id]), false, 'uno pequeño y lejano: solo a la campana');
   a.allies.add(e.id);
   assert.equal(eventRelevant(game, a, [e.id]), true, 'un aliado');

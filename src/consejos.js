@@ -39,6 +39,6 @@ export class AdviceLog {
 export function idleAdvice(economy, hasCapital) {
   if (economy === 'workers') return 'Muchos soldados sin usar: pasa parte a trabajadores (Reparto) para ganar más oro';
   return hasCapital
-    ? 'Muchos soldados sin usar: lanza un ataque o guarda una parte en la reserva del ayuntamiento (tecla X)'
+    ? 'Muchos soldados sin usar: lanza un ataque o guarda una parte en la reserva del ayuntamiento'
     : 'Muchos soldados sin usar: lanza un ataque para no desperdiciarlos';
 }

@@ -47,7 +47,7 @@ ICONOS = {
     '⚡': ('power-lightning', 'oro'), '🏗': 'crane', '💀': 'death-skull', '☠': 'skull-crossed-bones', '👑': ('queen-crown', 'oro'), '🏭': 'factory',
     '💡': ('light-bulb', 'oro'), '🔬': 'microscope', '🏦': 'bank', '🧱': 'brick-wall', '🏙': 'modern-city', '🌆': 'modern-city', '👥': 'three-friends',
     '💎': ('cut-diamond', 'azul'), '💠': ('cut-diamond', 'azul'), '🥇': ('laurel-crown', 'oro'), '🥈': 'laurel-crown', '🥉': 'laurels', '🔟': 'laurels',
-    '🏛': 'greek-temple', '⚙': 'cog', '☁': 'cloud-ring', '🔎': 'magnifying-glass', '📡': 'radar-dish', '📖': 'open-book', '🎲': 'rolling-dices',
+    '🏛': 'greek-temple', '⚙': 'cog', '☁': 'cloud-ring', '🔎': 'magnifying-glass', '📡': 'radar-dish', '📖': 'open-book', '🎲': 'perspective-dice-six-faces-random',
     '🌱': ('sprout', 'verde'), '🎓': 'graduate-cap', '🫱': 'hand', '🏃': 'run', '🌪': 'tornado', '🏵': 'star-medal', '🛍': 'shopping-bag',
     '⛰': 'mountains', '🔗': 'linked-rings', '🤖': 'vintage-robot', '🌾': 'wheat', '📲': 'smartphone', '🔄': 'cycle', '💣': 'unlit-bomb',
     '💬': 'talk', '🖌': 'paint-brush', '🎚': 'settings-knobs', '🎮': 'gamepad', 'ℹ': 'info', '🔊': 'speaker', '🔨': 'flat-hammer', '🔔': 'ringing-bell', '⌨': 'keyboard', '🪦': 'tombstone',

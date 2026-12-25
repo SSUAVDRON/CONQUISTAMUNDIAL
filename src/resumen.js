@@ -190,19 +190,18 @@ export function playerSummary(game, human, rec = null) {
 }
 
 /**
- * ¿Te importa un aviso sobre los países `ids`? (C4) Sí si eres tú o un
- * aliado, si es tu vecino o si está entre los tres primeros; si no, el aviso
- * va solo al historial de la campana.
+ * ¿Te afecta un aviso sobre los países `ids`? Sí si sales tú o un aliado, o si
+ * todos son vecinos tuyos (dos que se alían, uno que cae); si no, el aviso va
+ * solo al historial de la campana.
  */
 export function eventRelevant(game, human, ids) {
   if (!game || !human) return true;
   if (ids.some((id) => id === human.id || human.allies.has(id))) return true;
   if (human.alive) {
     const nbs = game.neighborSummaryView ? game.neighborSummaryView(human).counts : null;
-    if (nbs && ids.some((id) => nbs.has(id))) return true;
+    if (nbs && ids.every((id) => nbs.has(id))) return true;
   }
-  const top = game.players.filter((p) => p && p.alive && !p.weak).sort((a, b) => b.tiles - a.tiles).slice(0, 3);
-  return ids.some((id) => top.some((p) => p.id === id));
+  return false;
 }
 
 /**

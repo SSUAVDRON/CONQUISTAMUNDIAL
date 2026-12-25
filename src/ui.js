@@ -18,7 +18,8 @@ import { batchable } from './lote.js';
 import { FrontTrend, frontStatus, frontZone } from './frentes.js';
 import { AI_PROFILES } from './ia-perfiles.js';
 import { buildingSummary, buildingsHtml, buildingsOf } from './gestor.js';
-import { CapitalPanel } from './ayuntamiento.js';
+import { CapitalPanel, loMejorDelNivel } from './ayuntamiento.js';
+import { frase } from './idioma.js';
 import { ReservaUI } from './reserva-ui.js';
 import { AdviceLog, idleAdvice } from './consejos.js';
 import { reportError } from './errores.js';
@@ -300,7 +301,6 @@ export class UI {
       if (this._confirmSurrender) this.handlers.onSurrender?.();
       else this.handlers.onExit?.(true);
     });
-    $('btn-rendirse').addEventListener('click', () => this.handlers.onSurrenderAsk?.());
 
     // Ficha de nación (diplomacia)
     this.nationId = 0;
@@ -695,6 +695,8 @@ export class UI {
       const desk = !!wide?.matches;
       if (desk) this.openGroup(null);
       $('hud').classList.toggle('escritorio', desk);
+      // Con los dedos se acerca pellizcando, y a tu nación te lleva la flecha «TÚ»
+      $('hud').classList.toggle('tactil', !desk && !!window.matchMedia?.('(pointer: coarse)').matches);
       // En el ordenador, los edificios a la vista en la barra del centro, bajo
       // la fuerza de ataque; en el móvil, los grupos en el panel y su bandeja
       $('barra-obras').hidden = !desk;
@@ -796,7 +798,6 @@ export class UI {
     // Controles del mapa (doc-2.6): zoom, tu nación, pantalla completa y minimapa
     $('zoom-mas')?.addEventListener('click', () => this.handlers.onZoom?.(1.45));
     $('zoom-menos')?.addEventListener('click', () => this.handlers.onZoom?.(1 / 1.45));
-    $('btn-centrar')?.addEventListener('click', () => $('btn-mi-nacion')?.click());
     $('btn-minimapa')?.addEventListener('click', () => $('minimapa-plegar')?.click());
     const fsBtn = $('btn-pantalla');
     if (fsBtn) {
@@ -1283,7 +1284,7 @@ export class UI {
     if (!$('avisos-historial').hidden) this._renderHistory();
   }
 
-  /** (C4) ¿Toca a ti, a tus aliados, a tus vecinos o a alguno de los tres primeros? */
+  /** ¿Te toca a ti, a un aliado o es entre vecinos tuyos? */
   _relevant(ids) {
     return eventRelevant(this._game, this._human, ids);
   }
@@ -1295,12 +1296,15 @@ export class UI {
       return;
     }
     if (!isImportant(evt.text)) return;
-    // (C4) Lo que pasa entre otros (alianzas, traiciones, eliminaciones) solo
-    // sale en pantalla si toca a tus aliados, a tus vecinos o a los tres
-    // primeros; si no, queda en el historial de la campana
+    // Lo que pasa entre otros (alianzas, traiciones, eliminaciones) solo sale
+    // en pantalla si te toca (eventRelevant); si no, queda en la campana
     if (evt.bot && !evt.who) return; // (las colonias que caen: se ve en el mapa)
     if (evt.who && !this._relevant(evt.who)) {
       this._remember(evt);
+      return;
+    }
+    if (/^🏰 Capital a nivel/u.test(evt.text)) {
+      this._remember(evt); // (ya lo cuenta la tira dorada: showLevelUp)
       return;
     }
     const box = $('eventos');
@@ -1839,7 +1843,7 @@ export class UI {
     txt('dp-titulo', human.spawned ? '✓ Tu ayuntamiento irá aquí' : 'Elige dónde empezar');
     // Lo que te da la salida que señalas o la elegida (DEV03): zona efectiva, recortes, sitio libre y rival cercano
     const d = describeSpawn(this._spawnInfo);
-    const base = human.spawned ? 'Puedes cambiar de sitio: haz clic en otro. Luego también podrás moverlo' : left <= 5 ? '¡Rápido! Si no eliges, se te asigna un sitio' : 'Haz clic en el mapa donde quieras empezar';
+    const base = human.spawned ? frase('despliegue.otro') : left <= 5 ? frase('despliegue.rapido') : frase('despliegue.elige');
     txt('dp-texto', d ? `${this._spawnInfo.tile === human.spawnTile && human.spawned ? 'Tu salida' : 'Aquí'}: ${d.line}` : base);
     $('dp-texto').classList.toggle('dp-mala', !!(d && d.warn));
     // En línea: los rivales, un punto de su color (relleno si ya han elegido sitio)
@@ -1923,9 +1927,6 @@ export class UI {
     const spawning = game.phase === 'spawn';
     const hud = $('hud');
     if (hud.classList.contains('fase-despliegue') !== spawning) hud.classList.toggle('fase-despliegue', spawning);
-    // Rendirse: solo mientras sigues en pie (y no en el cooperativo: la nación es de los dos)
-    const noSurrender = !human.alive || game.phase === 'ended' || !!this.coop;
-    if (hud.classList.contains('sin-rendirse') !== noSurrender) hud.classList.toggle('sin-rendirse', noSurrender);
     // «Elegir por mí»: solo mientras no hayas elegido sitio
     const showAuto = game.phase === 'spawn' && human.alive && !human.spawned;
     if (auto.hidden === showAuto) auto.hidden = !showAuto;
@@ -2297,10 +2298,8 @@ export class UI {
   }
 
   /**
-   * Subida de nivel del ayuntamiento (doc-2.4): cuando la capital sube, un
-   * aviso dorado en el centro de la pantalla con el nivel y lo que otorga
-   * (oro, banco, murallas y su premio, si lo tiene). No se puede pulsar ni
-   * tapa los clics, y se va solo a los pocos segundos.
+   * Subida de nivel del ayuntamiento: una tira estrecha arriba con el nivel y
+   * lo mejor que da. No se puede pulsar, no tapa la guerra y se va sola.
    */
   _checkLevelUp(game, human) {
     const cap = human && human.capital && game.buildingAt.get(human.capital.tile) === human.capital ? human.capital : null;
@@ -2315,17 +2314,7 @@ export class UI {
   }
 
   showLevelUp(human, lvl) {
-    const C = MECH.capital;
     const pk = capitalPerks(lvl);
-    const prev = capitalPerks(lvl - 1);
-    const gold = C.gold * lvl + pk.gold;
-    const wall = (C.wallMult + C.wallMultPerLevel * lvl) * pk.wallX;
-    const perk = C.perks.find((x) => x.level === lvl);
-    const items = [
-      ['💰', `+${Math.round((gold - (C.gold * (lvl - 1) + prev.gold)) * 100)} % de oro pasivo`, lvl > 1 ? `ahora +${Math.round(gold * 100)} %` : ''],
-      ['🏦', `Banco de ${fmtTroops(human.maxTroops() * bankShare(lvl))} tropas`, `el ${Math.round(bankShare(lvl) * 100)} % de tu techo`],
-      ['🧱', `Murallas ×${(Math.round(wall * 10) / 10).toString().replace('.', ',')}`, lvl > 0 ? 'y más amplias' : ''],
-    ];
     let box = document.getElementById('subida-nivel');
     if (!box) {
       box = document.createElement('div');
@@ -2335,18 +2324,26 @@ export class UI {
       box.setAttribute('aria-live', 'polite');
       $('hud').append(box);
     }
-    const tier = CAPITAL_TIERS[capitalTier(lvl)];
-    const opens = Object.keys(UNLOCK_LEVEL).filter((k) => BUILDINGS[k] && UNLOCK_LEVEL[k] === lvl).map((k) => BUILDINGS[k].name);
-    box.innerHTML = `
-      <small class="sn-cab">Ayuntamiento · ${escapeHtml(tier.name)}</small>
-      <strong class="sn-nivel">Nivel ${lvl}</strong>
-      <i class="sn-luz" aria-hidden="true"></i>
-      <ul class="sn-lista">${items.map(([i, t, n]) => `<li><span class="sn-ico">${i}</span><span>${escapeHtml(t)}${n ? ` <em>${escapeHtml(n)}</em>` : ''}</span></li>`).join('')}${opens.length ? `<li class="sn-abre"><span class="sn-ico">🔓</span><span>Desbloqueas: <b>${escapeHtml(opens.join(' · '))}</b></span></li>` : ''}${perk ? `<li class="sn-premio"><span class="sn-ico">⭐</span><span>Premio: ${escapeHtml(perk.text)}</span></li>` : ''}</ul>`;
+    const texto = loMejorDelNivel({
+      abre: Object.keys(UNLOCK_LEVEL).filter((k) => BUILDINGS[k] && UNLOCK_LEVEL[k] === lvl).map((k) => BUILDINGS[k].name),
+      premio: MECH.capital.perks.find((x) => x.level === lvl)?.text || '',
+      oro: Math.round((MECH.capital.gold * lvl + pk.gold) * 100),
+    });
+    const icono = document.createElement('canvas');
+    icono.width = icono.height = 128;
+    drawCapitalEmblem(icono.getContext('2d'), 64, 64, 124, lvl, {});
+    const letras = document.createElement('span');
+    const titulo = document.createElement('strong');
+    titulo.textContent = frase('nivel.titulo', { nivel: lvl });
+    const linea = document.createElement('small');
+    linea.textContent = texto;
+    letras.append(titulo, linea);
+    box.replaceChildren(icono, letras);
     box.classList.remove('ver');
     void box.offsetWidth;
     box.classList.add('ver');
     clearTimeout(this._lvlTimer);
-    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), perk || opens.length ? 5200 : 4200);
+    this._lvlTimer = setTimeout(() => box.classList.remove('ver'), 3600);
   }
 
   /** El emblema del ayuntamiento en un lienzo (para las fichas), rehecho al cambiar de nivel. */
@@ -2672,7 +2669,7 @@ export class UI {
     this._fullSince = pop >= max * 0.97 ? this._fullSince || now : 0;
     if (this._fullSince && now - this._fullSince > 10000 && say('lleno', 'Tu población está al máximo y ya no crece: amplía territorio, construye ciudades o ataca', 90000)) return;
     const cheapest = Math.min(game.buildCost(h, 'city'), game.buildCost(h, 'fort'));
-    if (h.gold > Math.max(600000, cheapest * 2) && !h.research && say('oro', `Tienes ${formatNumber(h.gold)} de oro sin usar: construye o investiga (tecla I)`, 120000)) return;
+    if (h.gold > Math.max(600000, cheapest * 2) && !h.research && say('oro', `Tienes ${formatNumber(h.gold)} de oro sin usar: construye o investiga${$('hud').classList.contains('tactil') ? '' : ' (tecla I)'}`, 120000)) return;
     const nbs = game.neighborSummaryView(h).counts;
     for (const id of nbs.keys()) {
       const t = game.players[id];
@@ -2692,7 +2689,7 @@ export class UI {
         const d2 = (pt.x - game.map.x(home)) ** 2 + (pt.y - game.map.y(home)) ** 2;
         if (d2 < (40 * RES) ** 2) {
           log.mark(`p${pt.id}`, now);
-          say(`punto${pt.id}`, `Hay un ${POI_TYPES[pt.kind].name.toLowerCase()} libre cerca: haz clic en él para conquistarlo (${POI_TYPES[pt.kind].desc.toLowerCase()})`, 0);
+          say(`punto${pt.id}`, `Hay un ${POI_TYPES[pt.kind].name.toLowerCase()} libre cerca: pulsa en él para conquistarlo (${POI_TYPES[pt.kind].desc.toLowerCase()})`, 0);
           return;
         }
       }
