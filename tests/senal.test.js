@@ -172,10 +172,12 @@ test('el dibujo: tantas barras como señal, y dicho con palabras para quien no l
 
 test('las barras de la sala no pisan el estilo de ningún otro sitio', () => {
   const css = readFileSync(new URL('../css/estilo.css', import.meta.url), 'utf8');
-  const nuestro = css.slice(css.indexOf('Señal de conexión (senal.js)'));
+  const ini = css.indexOf('Señal de conexión (senal.js)');
+  const fin = css.indexOf('\n/* ===', ini);
+  const nuestro = css.slice(ini, fin < 0 ? css.length : fin);
   // (las que van sueltas al empezar la línea: valen en toda la página)
   const clases = new Set([...nuestro.matchAll(/^\.([a-z][\w-]*)/gm)].map((m) => m[1]));
   assert.ok(clases.has('senal'));
-  const antes = css.slice(0, css.length - nuestro.length);
+  const antes = css.replace(nuestro, '');
   for (const c of clases) assert.ok(!new RegExp(`(?:^|[\\s,}])\\.${c}[\\s{:.,]`, 'm').test(antes), `.${c} ya se usaba`);
 });

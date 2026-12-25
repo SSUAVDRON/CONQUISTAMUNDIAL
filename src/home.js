@@ -10,7 +10,7 @@ import { decodeRelief, generateMap, markRivers } from './map.js';
 import { RIVERS } from './rios.js';
 import { paintMapPreview, paintMapPreviewSteps } from './terreno.js';
 import { CoverArt, coverSpot, regionCrop } from './portada.js';
-import { drawModeArt, drawNewsArt } from './ilustraciones.js';
+import { drawModeArt } from './ilustraciones.js';
 import { hexToRgb } from './colors.js';
 import { FLAG_CATALOG } from './banderas-extra.js';
 import { PATTERN_FNS, drawBuildingReal, drawCapitalEmblem, drawEmblem, drawEmblemFramed, drawMedallion, drawPointIcon, flagCss, flagName } from './icons.js';
@@ -84,7 +84,7 @@ const COL_HELP = {
   marco: 'El marco rodea tu escudo en el menú, las salas y la presentación de la partida.',
   tarjeta: 'El fondo, el color de tu nombre y el título de tu ficha.',
   mapa: 'Cómo se ven tu territorio, tus edificios, tus barcos y tus bombas en la partida (también para los demás en línea).',
-  emoji: 'Se mandan en la partida con el botón 😀 y salen en un globo sobre tu país.',
+  emoji: 'Se mandan en la partida con el botón 💬 y salen en un globo sobre tu país.',
 };
 /** Escudos listos: forma, símbolo y colores de una vez. */
 const PRESETS = [
@@ -142,6 +142,7 @@ const ARSENAL_CATS = [
 
 /** Novedades: las tres primeras salen en el carrusel de la portada; «Ver todas», la lista entera. */
 const NEWS = [
+  { tag: 'Partida', title: frase('novedad.limpio'), text: frase('novedad.limpioTexto') },
   { tag: 'Mapa', title: 'Puntos en disputa', text: 'Cada tres minutos, varios puntos estratégicos del mapa —núcleos industriales, puertos clave y pasos que estén entre dos naciones— entran en disputa durante 90 segundos: pierden su guarnición, laten en dorado con su cuenta atrás y quien tenga cada uno cuando acabe se lleva un premio de oro, el mismo para cualquiera. La tarjeta 🎯 te dice cuál te toca más de cerca y te lleva hasta él. Solo cobra quien lo tiene al final: tomarlo y perderlo no da nada. Se puede apagar en las partidas personalizadas y no entra en el competitivo.', art: 2 },
   { tag: 'Partida', title: 'Repeticiones guardadas y en vídeo', text: 'La repetición de tus cinco últimas partidas se queda guardada en tu dispositivo: ábrela con «Ver repetición» en «Última partida» o desde la ficha de cada partida de tu historial. Y con «Vídeo» —también en la pantalla final— el juego crea un vídeo corto de la partida sobre el mapa para compartirlo o descargarlo. Todo se hace en tu navegador: no se sube nada a ningún sitio.', art: 1 },
   { tag: 'Partida', title: 'Reto diario y naciones con carácter', text: 'Cada día hay un reto: la misma partida para todo el mundo (mismo mapa, mismas naciones, mismas reglas y mismo reparto). Está en la portada, en «Reto diario»: gana lo antes posible, mejora tu marca y no rompas la racha. Y las naciones de la IA ya no juegan todas igual: cada una tiene su carácter —expansionista, industrial, comercial, defensiva, agresiva o diplomática— y lo ves en su ficha. En tus combates, cada tarjeta dice cómo va ese frente (▲ avanzas, ■ frenado, ▼ pierdes) y hacia dónde queda, y el 🏰 lo refuerza con la reserva de tu ayuntamiento.', art: 2 },
@@ -165,7 +166,7 @@ const NEWS = [
   { tag: 'En línea', title: 'Jugar con amigos, sin fallos de conexión', text: 'Si tu wifi o tu operador bloquea los servidores públicos de salas, el juego ahora usa también un servidor propio de Trinchera en la misma web: si la página carga, podéis encontraros en la cola en línea y entrar por código. En Multijugador ves a qué servidores llegas.', art: 0 },
   { tag: 'Partida', title: 'Asedio a la capital', text: 'El banco de la capital es su guarnición: mientras tenga tropas, nadie toma su zona, y quien la ataca lo va vaciando soldado a soldado; solo con el banco a 0 empieza a entrar. La zona se ajusta a tu tierra (costas, ríos y fronteras) y se ve mejor, y el nivel de cada capital sale en un escudo junto a su nombre. Además, fronteras nítidas y con textura al acercarte, y jugar con amigos en línea es más fiable: si su servidor no te llega, se usa otro que compartáis.', art: 1 },
   { tag: 'Móvil', title: 'Construir es más fácil', text: 'Arrastra un edificio de la bandeja al mapa y suéltalo donde lo quieras. Si tocas un sitio sin hueco, se coloca en el hueco libre más cercano, y los edificios pueden ir más juntos que antes. Al elegir uno sale una franja pequeña en vez de la ficha entera (la ficha, manteniendo pulsado). Además: menús más compactos, pantallas de carga nuevas y el juego va más fluido en el móvil.', art: 0 },
-  { tag: 'Partida', title: 'Emojis en la partida', text: 'Pulsa 😀 arriba (o la tecla Y) y manda un emoji a todos: sale en un globo sobre tu nación, también en línea. Desde la ficha de una nación, solo a ella. La IA también contesta y reacciona: se enfada si la atacas, celebra las alianzas y presume al tomar una capital. Hay 10 de serie, más por nivel y por gestas, y 14 en la tienda (Perfil → Aspecto → Emojis).', art: 1 },
+  { tag: 'Partida', title: 'Emojis en la partida', text: 'Pulsa 💬 arriba (o la tecla Y) y manda un emoji a todos: sale en un globo sobre tu nación, también en línea. Desde la ficha de una nación, solo a ella. La IA también contesta y reacciona: se enfada si la atacas, celebra las alianzas y presume al tomar una capital. Hay 10 de serie, más por nivel y por gestas, y 14 en la tienda (Perfil → Aspecto → Emojis).', art: 1 },
   { tag: 'Mapa', title: 'Puntos de interés, más claros', text: 'Los puntos estratégicos vuelven a Partida rápida (capitales, núcleos industriales, puertos clave y pasos de montaña) y hay el triple. Ahora son medallones del color de su tipo con una etiqueta de lo que dan («+15 % oro», «Defensa ×1,6»), y los lugares de interés brillan con su premio. El Arsenal tiene una sección con todos ellos, y también la capital y los pueblos.', art: 2 },
   { tag: 'Perfil', title: 'Tu nombre, tu color y tu bandera', text: 'Tu nombre se escribe en la cabecera del perfil y el color se elige justo al lado. En el emblema puedes poner una bandera eligiéndola por su dibujo: comunidades autónomas, Euskal Herria y sus territorios, la II República, reinos históricos, regiones y casi todos los países del mundo. Y sale contigo en la partida.', art: 0 },
   { tag: 'Partida', title: 'Funda tu capital', text: 'Ahora cada jugador coloca su capital como un edificio: al empezar la conquista, pulsa «Fundar capital» y elige dónde, dentro de tu territorio (es gratis y ves sus murallas antes de colocarla). Hasta tenerla no puedes construir nada más. Las naciones de la IA nacen con la suya.', art: 2 },
@@ -194,7 +195,7 @@ const NEWS = [
   { tag: 'Arsenal', title: 'Bomba H y MIRV', text: 'El silo lanza dos bombas nuevas: la H arrasa una zona enorme y el MIRV reparte 24 cabezas por un país.', art: 1 },
   { tag: 'Mapas', title: 'El mundo, más grande', text: 'Mapa del mundo de 4000 × 2000 casillas con 156 países y sus ríos de verdad.', art: 2 },
 ];
-const NEWS_SLIDES = 3;
+const NEWS_LINES = 4;
 
 const $ = (id) => document.getElementById(id);
 const DIFFICULTY = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', imposible: 'Imposible' };
@@ -1354,18 +1355,10 @@ export class Home {
     this.pubUI.start();
     $('bp-ir').addEventListener('click', () => this.go(this._pillMode === 'publica' ? 'jugar' : 'competitivo'));
     $('bp-cancelar').addEventListener('click', () => (this._pillMode === 'publica' ? this.h.onPublicLeave?.() : this.h.onFindMatch?.()));
-    $('btn-repetir').addEventListener('click', () => this._replay());
     $('btn-diario').addEventListener('click', () => this.h.onDaily?.());
-    $('btn-tutorial').addEventListener('click', () => this.h.onTutorial?.());
     $('seguir-ir').addEventListener('click', () => this.h.onSeguir?.());
     $('seguir-no').addEventListener('click', () => this.h.onSeguirNo?.());
-    // ¿Nuevo aquí? (A5): la partida guiada, o «no, gracias» (no vuelve a salir)
     $('na-jugar').addEventListener('click', () => this.h.onTutorial?.());
-    $('na-no').addEventListener('click', () => {
-      this.profile.ajustes.nuevoAquiNo = Date.now();
-      $('nuevo-aqui').hidden = true;
-      this.h.onProfileChange?.(false);
-    });
     $('novedades-todas').addEventListener('click', () => this._allNews());
     for (const b of document.querySelectorAll('[data-ir]')) {
       if (b.id !== 'chip-perfil') b.addEventListener('click', () => this.go(b.dataset.ir));
@@ -1869,23 +1862,11 @@ export class Home {
 
   // ------------------------------------------------------- portada y arsenal
 
-  /** Saludo y datos rápidos de la portada. */
+  /** La portada: lo que cambia con tu perfil. */
   renderHero() {
     const p = this.profile;
-    const info = levelInfo(p.xp);
-    $('portada-saludo').textContent = p.nombre ? `A las trincheras, ${p.nombre}` : 'A las trincheras';
-    const pill = (icon, value, label, cls = '') =>
-      el('span', { class: `dato-portada${cls}` }, el('span', { class: 'dato-icono', 'aria-hidden': 'true', text: icon }), el('b', { text: value }), ` ${label}`);
-    $('portada-datos').replaceChildren(
-      pill('★', String(info.level), 'nivel'),
-      pill('🏆', String(p.stats.victorias), 'victorias'),
-      pill('⚔', String(p.stats.partidas), 'partidas'),
-      pill('🎖', `${ACHIEVEMENTS.filter((a) => hasAchievement(p, a.id)).length}/${ACHIEVEMENTS.length}`, 'logros'),
-    );
-    const last = p.historial[0];
-    $('btn-repetir').hidden = !last;
     // Primera vez: sin partidas ni guiada hecha
-    $('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0 || !!p.ajustes.nuevoAquiNo;
+    $('nuevo-aqui').hidden = !!p.tutorial || p.stats.partidas > 0;
     this.renderMissions();
     this.renderLastGame();
   }
@@ -1904,7 +1885,7 @@ export class Home {
   renderMissions() {
     const lista = recompensasDiarias(this.profile).filter((x) => x.enCurso);
     const fin = lista[0] ? lista[0].fin : Date.now();
-    $('misiones-reloj').textContent = `⏱ ${plazo(fin - Date.now())}`;
+    $('misiones-reloj').textContent = frase('portada.quedan', { tiempo: plazo(fin - Date.now()) });
     const items = lista.map((m) => {
       const prog = m.progreso.have;
       const done = m.estado !== 'bloqueada';
@@ -1936,11 +1917,8 @@ export class Home {
   renderLastGame() {
     const g = this.profile.historial[0];
     const box = $('ultima-partida');
-    if (!g) {
-      // (sin otro botón de jugar: la acción principal es «Jugar rápido», arriba)
-      box.replaceChildren(el('p', { class: 'nota', text: 'Aún no has terminado ninguna partida. Pulsa «Jugar rápido» para empezar la primera.' }));
-      return;
-    }
+    $('tarjeta-ultima').hidden = !g; // sin partidas, la tarjeta no pinta nada
+    if (!g) return;
     const win = g.resultado.startsWith('victoria');
     const saved = !!this.replays && this.replays.has(g.fecha);
     const key = `${g.mapa}|${g.fecha}|${saved ? 'r' : ''}`;
@@ -2006,70 +1984,17 @@ export class Home {
     return out;
   }
 
-  /** Carrusel de novedades (pasa solo cada 7 s mientras se ve el inicio): fundido entre una y otra. */
+  /** Novedades de la portada: los últimos titulares; al pulsar uno, todas, por el que toca. */
   _buildNews() {
-    const slides = NEWS.slice(0, NEWS_SLIDES).map((n, i) =>
-      el(
-        'article',
-        { class: `novedad${i === 0 ? ' activa' : ''}`, 'data-i': String(i), 'aria-hidden': String(i !== 0) },
-        el('div', { class: 'novedad-arte' }, this._newsArt(n), el('span', { class: 'novedad-tag', text: n.tag })),
-        el('div', { class: 'novedad-texto' }, el('strong', { text: n.title }), el('p', { text: n.text })),
-      ),
-    );
-    $('novedades').replaceChildren(...slides);
-    const dots = NEWS.slice(0, NEWS_SLIDES).map((n, i) =>
-      el('button', { type: 'button', role: 'tab', 'aria-label': n.title, 'aria-selected': String(i === 0), onclick: () => this._news(i, true) }),
-    );
-    $('novedades-puntos').replaceChildren(...dots);
-    teclasGrupo($('novedades-puntos'), '[role="tab"]');
-    this.newsIndex = 0;
-    this._newsTimer = setInterval(() => {
-      if (!$('inicio').hidden && this.view === 'jugar' && !document.hidden) this._news((this.newsIndex + 1) % NEWS_SLIDES);
-    }, 7000);
-  }
-
-  /** Dibujo de una novedad, nítido en pantallas densas. */
-  _newsArt(n) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const c = el('canvas', { width: Math.round(320 * dpr), height: Math.round(150 * dpr), 'aria-hidden': 'true' });
-    c._escala = dpr;
-    drawNewsArt(c, n.art);
-    return c;
-  }
-
-  _news(i, manual = false) {
-    this.newsIndex = i;
-    for (const s of $('novedades').children) {
-      const on = Number(s.dataset.i) === i;
-      s.classList.toggle('activa', on);
-      s.setAttribute('aria-hidden', String(!on));
-    }
-    [...$('novedades-puntos').children].forEach((d, k) => d.setAttribute('aria-selected', String(k === i)));
-    rodar($('novedades-puntos'));
-    if (manual) {
-      clearInterval(this._newsTimer);
-      this._newsTimer = setInterval(() => {
-        if (!$('inicio').hidden && this.view === 'jugar' && !document.hidden) this._news((this.newsIndex + 1) % NEWS_SLIDES);
-      }, 9000);
-    }
+    $('novedades').replaceChildren(...NEWS.slice(0, NEWS_LINES).map((n, i) => el('li', {}, el('button', { type: 'button', class: 'titular', onclick: () => this._allNews(i) }, el('strong', { text: n.title }), el('small', { text: n.tag })))));
   }
 
   /** «Ver todas»: todas las novedades en un diálogo. */
-  _allNews() {
+  _allNews(i = 0) {
     const list = $('dn-lista');
-    if (!list.children.length) {
-      list.replaceChildren(
-        ...NEWS.map((n) =>
-          el(
-            'article',
-            { class: 'novedad-fila' },
-            el('div', { class: 'novedad-arte' }, this._newsArt(n), el('span', { class: 'novedad-tag', text: n.tag })),
-            el('div', { class: 'novedad-texto' }, el('strong', { text: n.title }), el('p', { text: n.text })),
-          ),
-        ),
-      );
-    }
+    if (!list.children.length) list.replaceChildren(...NEWS.map((n) => el('article', { class: 'novedad-fila' }, el('small', { text: n.tag }), el('strong', { text: n.title }), el('p', { text: n.text }))));
     abrirDialogo($('dialogo-novedades'));
+    list.children[i].scrollIntoView({ block: 'start' });
   }
 
   /** Un dibujo del juego para el arsenal (edificio, barco o bomba). */
@@ -2335,7 +2260,7 @@ export class Home {
     const C = CATALOG.get(item.cat);
     const ok = isUnlocked(p, item);
     const lines = [];
-    if (item.cat === 'emoji' && ok) lines.push({ text: 'Es tuyo · mándalo en partida con 😀 (tecla Y) o desde la ficha de una nación', tone: 'bien' });
+    if (item.cat === 'emoji' && ok) lines.push({ text: 'Es tuyo · mándalo en partida con 💬 (tecla Y) o desde la ficha de una nación', tone: 'bien' });
     else if (this._equippedId(item.cat) === item.id) lines.push({ text: '✔ Equipado', tone: 'bien' });
     else if (ok) lines.push({ text: 'Es tuyo · clic para equipar', tone: 'bien' });
     else if (item.unlock && item.unlock.price) {
@@ -2802,8 +2727,9 @@ export class Home {
   }
 
   /**
-   * Placa de Competitivo en la portada: tu insignia, tu liga, tus PL y lo que
-   * te falta para la siguiente división (en colocación, las partidas jugadas).
+   * Placa de Competitivo en la portada: tu insignia, tu liga, tus PL y una
+   * barra hasta la siguiente división (en colocación, las partidas jugadas).
+   * Lo demás (temporada, racha) está en su página y en el texto de ayuda.
    * Es el rango de la cola elegida, el mismo que enseña la página.
    */
   _renderRankPlate() {
@@ -2816,8 +2742,6 @@ export class Home {
     box.style.setProperty('--liga', col.join(', '));
     box.classList.toggle('en-colocacion', placing);
     paintBadgeIn($('plr-insignia'), placing ? null : k.league, placing ? 0 : k.div, { y: 0.53, h: 0.92 });
-    const days = Math.max(0, Math.ceil((seasonEnd(r.temporada) - Date.now()) / 86400000));
-    $('plr-temp').textContent = `${seasonName(r.temporada).split(' · ')[0]} · ${days === 1 ? 'queda 1 día' : `quedan ${days} días`}`;
     $('plr-liga').textContent = placing ? 'Sin clasificar' : k.label;
     $('plr-pl').textContent = placing ? `${r.colocacion}/${PLACEMENT_GAMES}` : `${formatNumber(k.pl)} PL`;
     const bar = $('plr-barra');
@@ -2844,7 +2768,7 @@ export class Home {
       if (streak.sign > 0 && streak.n >= 2) extra = `🔥 ${streak.n} seguidas`;
       else if (r.escudo) extra = `🛡 ${r.escudo}`;
     }
-    $('plr-meta').replaceChildren(el('span', { class: 'plr-falta' }, meta), extra ? el('span', { class: 'plr-extra' }, extra) : '');
+    box.title = `${meta}${extra ? ` · ${extra}` : ''}`;
     box.setAttribute('aria-label', `Competitivo: ${placing ? `colocación, ${r.colocacion} de ${PLACEMENT_GAMES} partidas` : `${k.label}, ${k.pl} PL`}. ${meta}${extra ? `, ${extra}` : ''}. Entrar`);
   }
 

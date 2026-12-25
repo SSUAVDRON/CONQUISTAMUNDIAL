@@ -71,6 +71,12 @@ export const EN = {
   'volver.ir': 'Back to the match',
 
   // En línea: la señal de cada jugador
+  'portada.primera': 'First time?',
+  'portada.aprende': 'Learn by playing',
+  'portada.contraIA': 'Against the AI',
+  'portada.quedan': '{tiempo} left',
+  'novedad.limpio': 'Cleaner screens and better sound',
+  'novedad.limpioTexto': 'The front page gets to the point: one button to play, the two modes and little else. In a match there are fewer buttons and you only see the messages that affect you. Buttons sink when you press them, icons look the same on every device and every sound sits at its own volume: you can hear the buttons and the fanfares no longer blast.',
   'publica.unete': 'Join the next match',
   'publica.conectando': 'Connecting…',
   'publica.entrando': 'Entering the room…',
@@ -78,10 +84,9 @@ export const EN = {
   'publica.ya': 'Starting now!',
   'publica.sin-red': 'No connection',
   'publica.reintenta': 'No connection: press to try again',
-  'publica.cerrada': 'Starting… the next one is seconds away',
+  'publica.cerrada': 'Starting…',
   'publica.caben': 'Up to {n} players',
   'publica.en-linea': '{n} online',
-  'publica.en-directo': 'Live',
   'publica.tarde': 'That match is already starting: join the next one.',
 
   'red.sin-salas': "Can't reach the room server. Check your connection.",

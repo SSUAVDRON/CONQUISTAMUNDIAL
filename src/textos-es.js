@@ -72,6 +72,12 @@ export const ES = {
   'volver.ir': 'Volver a la partida',
 
   // La tarjeta de la partida pública de la portada
+  'portada.primera': '¿Primera vez?',
+  'portada.aprende': 'Aprende jugando',
+  'portada.contraIA': 'Contra la IA',
+  'portada.quedan': 'Quedan {tiempo}',
+  'novedad.limpio': 'Todo más limpio y con mejor sonido',
+  'novedad.limpioTexto': 'La portada va al grano: un botón para jugar, los dos modos y poco más. En la partida hay menos botones y solo ves los avisos que te afectan. Los botones se hunden al pulsarlos, los iconos son los mismos en todos los aparatos y cada sonido está a su volumen: los botones se oyen y las fanfarrias ya no atronan.',
   'publica.unete': 'Únete a la siguiente partida',
   'publica.conectando': 'Conectando…',
   'publica.entrando': 'Entrando en la sala…',
@@ -79,10 +85,9 @@ export const ES = {
   'publica.ya': '¡Empieza ya!',
   'publica.sin-red': 'Sin conexión',
   'publica.reintenta': 'Sin conexión: pulsa para volver a intentarlo',
-  'publica.cerrada': 'Empezando… la siguiente, en nada',
+  'publica.cerrada': 'Empezando…',
   'publica.caben': 'Hasta {n} jugadores',
   'publica.en-linea': '{n} en línea',
-  'publica.en-directo': 'En directo',
   'publica.tarde': 'Esa partida ya está empezando: únete a la siguiente.',
 
   // La conexión del multijugador

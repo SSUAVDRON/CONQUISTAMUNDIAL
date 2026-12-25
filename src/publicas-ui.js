@@ -38,17 +38,6 @@ function icon(d, { fill = false, cls = '' } = {}) {
   return s;
 }
 
-/** Icono de cada modalidad. */
-const LANE_ICONS = {
-  // Globo con meridianos
-  mundial: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9M12 3c-2.6 2.5-3.8 5.5-3.8 9s1.2 6.5 3.8 9',
-  // Mapa plegado
-  continental: 'M3 6.5l5-2.5 8 3 5-2.5v13l-5 2.5-8-3-5 2.5zM8 4v13M16 7v13',
-  // Rayo
-  relampago: 'M13.5 2.5L4.5 13.5h6l-1 8 9-11h-6z',
-};
-/** Nombre corto de cada modalidad, para su etiqueta. */
-const LANE_SHORT = { mundial: 'Mundial', continental: 'Continental', relampago: 'Relámpago' };
 const PEOPLE = 'M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11zM2.8 19.5c.3-3.4 2.9-5.6 6.2-5.6s5.9 2.2 6.2 5.6M16 4.8a3 3 0 0 1 0 5.8M18.2 13.9c1.8.7 2.9 2.6 3 5.6';
 const CHEVRON = 'M9 5l7 7-7 7';
 const CHECK = 'M5 12.6l4.6 4.6L19 7.4';
@@ -75,9 +64,14 @@ export function textoGente({ n, plazas, dentro = false, sinRed = false }) {
 
 /** Desde cuántos conectados se dice la cifra: por debajo cuenta más bien lo contrario de lo que quiere. */
 const EN_LINEA_MIN = 5;
-/** La etiqueta de la tarjeta: cuántos hay en línea, si se sabe y son unos cuantos. */
+/** La etiqueta de la tarjeta: cuántos hay en línea, si se sabe y son unos cuantos; si no, nada. */
 export function textoRed(online) {
-  return online != null && online >= EN_LINEA_MIN ? frase('publica.en-linea', { n: online }) : frase('publica.en-directo');
+  return online != null && online >= EN_LINEA_MIN ? frase('publica.en-linea', { n: online }) : '';
+}
+
+/** Lo que se dice de sus reglas: solo lo que cambia respecto a las de siempre. */
+export function etiquetasDe(lobby) {
+  return lobby.variants;
 }
 
 /** Circunferencia del anillo de la cuenta atrás (r = 44 en un lienzo de 100). */
@@ -219,22 +213,14 @@ export class PublicasUI {
     }
     this.box.classList.toggle('dentro', joined);
     const refs = {};
-    // Etiquetas: la modalidad, las reglas al azar (o las de siempre) y contra quién
-    const chips = [
-      el('span', { class: 'pub-chip carril', title: `${lobby.nombre}: ${lobby.lema}` }, icon(LANE_ICONS[lobby.lane] || LANE_ICONS.mundial, { fill: lobby.lane === 'relampago' }), LANE_SHORT[lobby.lane] || lobby.nombre),
-      ...(lobby.variants.length
-        ? lobby.variants.map((v) => el('span', { class: `pub-chip v-${v.id}`, title: v.largo, text: v.corto }))
-        : [el('span', { class: 'pub-chip v-clasico', title: 'Las reglas de siempre', text: 'Clásica' })]),
-      el('span', { class: 'pub-chip v-ia', title: `${lobby.bots} naciones de la IA (${lobby.dificultadNombre}); sin rango`, text: `${lobby.bots} naciones` }),
-    ];
+    const chips = etiquetasDe(lobby).map((v) => el('span', { class: `pub-chip v-${v.id}`, title: v.largo, text: v.corto }));
     // Anillo de la cuenta atrás: se vacía en el minuto que hay para entrar
     const ring = svgEl('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
     ring.append(svgEl('circle', { class: 'pub-anillo-fondo', cx: 50, cy: 50, r: 44 }));
     refs.arco = svgEl('circle', { class: 'pub-anillo', cx: 50, cy: 50, r: 44, 'stroke-dasharray': RING.toFixed(2), transform: 'rotate(-90 50 50)' });
     ring.append(refs.arco);
     refs.reloj = el('b', { class: 'pub-reloj-num' });
-    refs.relojTxt = el('small', { class: 'pub-reloj-txt' });
-    refs.relojBox = el('div', { class: 'pub-reloj', role: 'timer', title: 'Tiempo para entrar: a su hora empieza con los que haya' }, ring, el('span', { class: 'pub-reloj-dentro' }, refs.reloj, refs.relojTxt));
+    refs.relojBox = el('div', { class: 'pub-reloj', role: 'timer', title: 'Tiempo para entrar: a su hora empieza con los que haya' }, ring, el('span', { class: 'pub-reloj-dentro' }, refs.reloj));
     // «Unirse» o «Salir» para el teclado y los lectores de pantalla (la tarjeta
     // entera ya se pulsa); a la vista, solo la pista de que pulsando sales
     refs.btn = el(
@@ -260,7 +246,7 @@ export class PublicasUI {
       { class: 'pub-info' },
       el('p', { class: 'pub-aviso' }, icon(CHECK, { cls: 'pub-ok' }), refs.aviso, icon(CHEVRON)),
       el('div', { class: 'pub-titulo' }, el('h2', { class: 'pub-mapa', id: 'pub-mapa', text: lobby.mapaNombre }), el('div', { class: 'pub-chips' }, ...chips)),
-      el('div', { class: 'pub-gente', title: `Jugadores dentro (hasta ${lobby.plazas}); si a su hora no hay nadie más, contra la IA` }, icon(PEOPLE), refs.gente, refs.avatares, el('span', { class: 'pub-plazas', 'aria-hidden': 'true' }, refs.plazas)),
+      (refs.genteBox = el('div', { class: 'pub-gente', title: `Jugadores dentro (hasta ${lobby.plazas}); si a su hora no hay nadie más, contra la IA` }, icon(PEOPLE), refs.gente, refs.avatares, el('span', { class: 'pub-plazas', 'aria-hidden': 'true' }, refs.plazas))),
       refs.estadoBox,
     );
     this.body.replaceChildren(info, refs.relojBox, refs.btn);
@@ -287,8 +273,7 @@ export class PublicasUI {
     const st = joined?.sala && !joined.sala.observer ? joined.sala.status() : null;
     const n = st ? st.total : this.counts.get(lobby.id)?.jugadores || 0;
     const closed = left <= PUBLIC_CUTOFF_MS;
-    setText(r.reloj, left >= 60000 ? countdownText(left) : `${Math.ceil(left / 1000)}s`);
-    setText(r.relojTxt, joined?.estado === 'cuenta' || left <= 0 ? '¡Ya!' : 'Empieza en');
+    setText(r.reloj, left >= 60000 ? countdownText(left) : String(Math.ceil(left / 1000)));
     this._ring();
     r.relojBox.classList.toggle('pronto', left <= 10000);
     this.box.classList.toggle('con-gente', n > 0);
@@ -333,8 +318,11 @@ export class PublicasUI {
     this.box.classList.toggle('cerrada', !joined && closed);
     // Sin tiempo para entrar (los últimos segundos): el botón espera a la siguiente
     r.btn.disabled = !joined && closed;
-    const red = this.box.querySelector('#pub-red');
-    setText(red, textoRed(this.online));
+    // Cuántos hay en línea, solo si son unos cuantos
+    const red = textoRed(this.online);
+    this.box.querySelector('#pub-cab').hidden = !red;
+    setText(this.box.querySelector('#pub-red'), red);
+    r.genteBox.hidden = !(n > 0 || st) && this.net !== null;
   }
 
   /** Para el aviso flotante: tu partida y cuánto le falta. */

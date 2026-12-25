@@ -49,7 +49,7 @@ function drawCapitalLevelBadge(g, x, y, r, level) {
   g.strokeStyle = 'rgba(40, 24, 0, 0.92)';
   g.stroke();
   g.fillStyle = '#2a1600';
-  g.font = `900 ${Math.round(r * (level >= 10 ? 1.15 : 1.35))}px system-ui, sans-serif`;
+  g.font = `900 ${Math.round(r * (level >= 10 ? 1.15 : 1.35))}px "Trinchera Iconos", system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(level), x, y + r * 0.05);
@@ -853,7 +853,7 @@ export class Renderer {
       const L = this.labelById.get(p.id);
       if (!L || !this.anim || !this._inView(L.x, L.y, 20)) continue;
       this.fx.add({ x: L.x, y: L.y, life: 1.1, s0: 0.5, s1: 9 * RES, min: 8, ring: true, color: 'rgba(30, 24, 20, 0.7)', lw: 0.6 });
-      this.fx.label(L.x, L.y, `✝ ${p.name}`, p === human ? 'rgba(255, 120, 120, 0.95)' : 'rgba(255, 236, 214, 0.95)', 15, 2.4);
+      this.fx.label(L.x, L.y, `🪦 ${p.name}`, p === human ? 'rgba(255, 120, 120, 0.95)' : 'rgba(255, 236, 214, 0.95)', 15, 2.4);
     }
   }
 
@@ -2324,7 +2324,7 @@ export class Renderer {
       if (this._sprites.size > 600) this._sprites.clear();
       const d = this.dpr;
       const m = makeCanvas(1, 1).getContext('2d');
-      const font = `800 ${fs}px system-ui, sans-serif`;
+      const font = `800 ${fs}px "Trinchera Iconos", system-ui, sans-serif`;
       m.font = font;
       const ic = fs * 0.86; // el escudo
       const h = fs + 6;
@@ -2682,7 +2682,7 @@ export class Renderer {
       if (!e && tags.size > 300) tags.clear();
       const d = this.dpr;
       const m = makeCanvas(1, 1).getContext('2d');
-      m.font = '700 10px system-ui, sans-serif';
+      m.font = '700 10px "Trinchera Iconos", system-ui, sans-serif';
       const w = Math.max(34, Math.ceil(m.measureText(text).width) + 22);
       const h = 15;
       const c = e && e.c.width === Math.ceil((w + 2) * d) ? e.c : makeCanvas(Math.ceil((w + 2) * d), Math.ceil((h + 2) * d));
@@ -2711,7 +2711,7 @@ export class Renderer {
       g.fillRect(6, 5, 1.6, 2);
       g.fillRect(8.7, 4, 1.6, 3);
       g.fillRect(11.4, 5, 1.6, 2);
-      g.font = '700 10px system-ui, sans-serif';
+      g.font = '700 10px "Trinchera Iconos", system-ui, sans-serif';
       g.textAlign = 'left';
       g.textBaseline = 'middle';
       g.fillStyle = '#ffffff';
@@ -2733,8 +2733,8 @@ export class Renderer {
     if (!c) {
       if (this._sprites.size > 600) this._sprites.clear();
       const d = this.dpr;
-      const font = `800 ${10.5 * d}px system-ui, sans-serif`;
-      const subFont = `600 ${9 * d}px system-ui, sans-serif`;
+      const font = `800 ${10.5 * d}px "Trinchera Iconos", system-ui, sans-serif`;
+      const subFont = `600 ${9 * d}px "Trinchera Iconos", system-ui, sans-serif`;
       const m = makeCanvas(1, 1).getContext('2d');
       m.font = font;
       const tw = m.measureText(text).width;
@@ -2789,7 +2789,7 @@ export class Renderer {
     if (!c) {
       if (this._sprites.size > 600) this._sprites.clear();
       const d = this.dpr;
-      const font = `800 ${10.5 * d}px system-ui, sans-serif`;
+      const font = `800 ${10.5 * d}px "Trinchera Iconos", system-ui, sans-serif`;
       const m = makeCanvas(1, 1).getContext('2d');
       m.font = font;
       const w = Math.ceil(m.measureText(text).width + 6 * d);
@@ -2894,7 +2894,7 @@ export class Renderer {
       if (this._sprites.size > 600) this._sprites.clear();
       const d = this.dpr;
       const text = formatNumber(cost);
-      const font = `900 ${11.5 * d}px system-ui, sans-serif`;
+      const font = `900 ${11.5 * d}px "Trinchera Iconos", system-ui, sans-serif`;
       const emo = `${15 * d}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
       const m = makeCanvas(1, 1).getContext('2d');
       m.font = font;
@@ -3111,9 +3111,9 @@ export class Renderer {
     let c = this._sprites.get(key);
     if (c) return c;
     if (this._sprites.size > 600) this._sprites.clear();
-    const fName = `800 ${9.5 * d}px system-ui, sans-serif`;
-    const fEff = `800 ${10.5 * d}px system-ui, sans-serif`;
-    const fState = `600 ${9 * d}px system-ui, sans-serif`;
+    const fName = `800 ${9.5 * d}px "Trinchera Iconos", system-ui, sans-serif`;
+    const fEff = `800 ${10.5 * d}px "Trinchera Iconos", system-ui, sans-serif`;
+    const fState = `600 ${9 * d}px "Trinchera Iconos", system-ui, sans-serif`;
     const m = makeCanvas(1, 1).getContext('2d');
     m.font = fName;
     const nw = name ? m.measureText(name).width : 0;
@@ -3329,7 +3329,7 @@ export class Renderer {
       ctx.stroke();
       if (size >= 14) {
         const secs = Math.ceil((left * TICK_MS) / 1000);
-        const g = this._textSprite(`${secs}s`, '800 10px system-ui, sans-serif', b.kind === 'sam' ? '#bfe6ff' : '#ffd2a8', 3);
+        const g = this._textSprite(`${secs}s`, '800 10px "Trinchera Iconos", system-ui, sans-serif', b.kind === 'sam' ? '#bfe6ff' : '#ffd2a8', 3);
         ctx.drawImage(g, sx - g.w / 2, sy + size * 0.78 - g.h / 2, g.w, g.h);
       }
     } else {
@@ -3370,7 +3370,7 @@ export class Renderer {
       g.strokeStyle = '#ffcf68';
       g.stroke();
       g.fillStyle = '#fff2cd';
-      g.font = `800 ${Math.round(rq * (level >= 10 ? 1.14 : 1.35))}px system-ui, sans-serif`;
+      g.font = `800 ${Math.round(rq * (level >= 10 ? 1.14 : 1.35))}px "Trinchera Iconos", system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(String(level), m, m + rq * 0.08);
@@ -3626,7 +3626,7 @@ export class Renderer {
       const flag = this._ensign(p, 10, false);
       const fw = flag.w + 3;
       const m = makeCanvas(1, 1).getContext('2d');
-      m.font = '700 11px system-ui, sans-serif';
+      m.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
       const tw = Math.ceil(m.measureText(text).width + 10 + fw);
       const h = 16;
       c = makeCanvas(Math.ceil(tw * d), h * d);
@@ -3637,7 +3637,7 @@ export class Renderer {
       g.fillStyle = tone === 2 ? 'rgba(190, 40, 40, 0.92)' : tone === 1 ? 'rgba(24, 140, 78, 0.92)' : 'rgba(10, 16, 28, 0.85)';
       g.fill();
       g.drawImage(flag, 5, Math.round(h / 2 - flag.h / 2), flag.w, flag.h);
-      g.font = '700 11px system-ui, sans-serif';
+      g.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillStyle = '#ffffff';
@@ -4285,7 +4285,7 @@ export class Renderer {
       ctx.stroke();
     }
     ctx.setLineDash([]);
-    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3;
@@ -4480,7 +4480,7 @@ export class Renderer {
     const names = BATCH_NAMES[kind] || ['edificio', 'edificios'];
     const n = batch.count || tiles.length;
     const text = `${up ? '▲ ' : ''}${n} ${names[n === 1 ? 0 : 1]} · ${formatNumber(batch.total || 0)}`;
-    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.font = '800 11px "Trinchera Iconos", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = Math.min(camera.viewW - 16, ctx.measureText(text).width + 14);
@@ -4525,7 +4525,7 @@ export class Renderer {
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3;
@@ -4607,7 +4607,7 @@ export class Renderer {
       // Encima del fantasma: qué es y cuánto cuesta, o por qué no se puede
       const def = BUILDINGS[kind];
       const text = ok ? (check.cost ? `${def.short || def.name} · ${formatNumber(check.cost)}` : def.short || def.name) : String(check.reason || 'Aquí no').replace(/^Demasiado cerca de otro edificio.*$/, 'Sin hueco: hay otro edificio al lado');
-      ctx.font = '800 11px system-ui, sans-serif';
+      ctx.font = '800 11px "Trinchera Iconos", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const w = Math.min(camera.viewW - 16, ctx.measureText(text).width + 14);
@@ -4623,7 +4623,7 @@ export class Renderer {
     }
     if (check.upgrade) {
       // Flecha de «subir de nivel»
-      ctx.font = '800 12px system-ui, sans-serif';
+      ctx.font = '800 12px "Trinchera Iconos", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const cost = check.cost ?? game.upgradeCost(human, check.upgrade);
@@ -4648,7 +4648,7 @@ export class Renderer {
   /** Nota junto al edificio fantasma (píldora oscura, letra clara). */
   _previewNote(text, cx, top) {
     const { ctx, camera } = this;
-    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = Math.min(camera.viewW - 16, ctx.measureText(text).width + 16);
@@ -5039,7 +5039,7 @@ export class Renderer {
     e.key = key;
     e.size = size;
     const name = traitor ? `⚠ ${p.name}` : allied ? `${p.name} 🤝` : p.name;
-    const font = `${me ? 800 : player ? 700 : p.weak ? 500 : 650} ${size}px system-ui, sans-serif`;
+    const font = `${me ? 800 : player ? 700 : p.weak ? 500 : 650} ${size}px "Trinchera Iconos", system-ui, sans-serif`;
     const mc = this.ctx;
     mc.font = font;
     const w = mc.measureText(name).width;
@@ -5132,7 +5132,7 @@ export class Renderer {
     if (f) return f;
     if (fonts.size > 48) fonts.clear();
     const chars = '0123456789.kM';
-    const font = `${me ? 600 : 500} ${s2}px system-ui, sans-serif`;
+    const font = `${me ? 600 : 500} ${s2}px "Trinchera Iconos", system-ui, sans-serif`;
     const lw = Math.max(2.5, s2 / 5);
     const pad = Math.ceil(lw / 2 + 1);
     const mc = this.ctx;
@@ -5217,7 +5217,7 @@ export class Renderer {
       this._youCanvas = g.canvas;
       const x = W / 2;
       const y = 22; // punta del globo en (x, y + 9)
-      g.font = '800 11px system-ui, sans-serif';
+      g.font = '800 11px "Trinchera Iconos", system-ui, sans-serif';
       g.beginPath();
       g.roundRect(x - 17, y - 15, 34, 18, 9);
       g.moveTo(x - 5, y + 3);
@@ -5427,7 +5427,7 @@ export class Renderer {
     let f = cache.get(key);
     if (f) return f;
     const chars = '0123456789.kM';
-    const font = `700 ${fs}px system-ui, sans-serif`;
+    const font = `700 ${fs}px "Trinchera Iconos", system-ui, sans-serif`;
     const mc = this.ctx;
     mc.font = font;
     const widths = {};
@@ -5458,7 +5458,7 @@ export class Renderer {
     const dpr = this.dpr;
     const m = this.ctx;
     const icon = kind === 0 ? '🛡' : kind === 2 ? '➜' : '⚔';
-    m.font = `700 ${fs}px system-ui, sans-serif`;
+    m.font = `700 ${fs}px "Trinchera Iconos", system-ui, sans-serif`;
     const iw = (this._badgeIconW ??= new Map());
     const ik = `${icon}|${fs}`;
     let iconW = iw.get(ik);
@@ -5483,7 +5483,7 @@ export class Renderer {
     g.stroke();
     // El emoji a la izquierda del contenido (centrado como antes el texto entero)
     const start = (w - (iconW + nw)) / 2;
-    g.font = `700 ${fs}px system-ui, sans-serif`;
+    g.font = `700 ${fs}px "Trinchera Iconos", system-ui, sans-serif`;
     g.textAlign = 'left';
     g.textBaseline = 'middle';
     g.fillStyle = '#ffffff';
@@ -5646,7 +5646,7 @@ export class Renderer {
       return best;
     };
     ctx.save();
-    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.font = '700 11px "Trinchera Iconos", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     for (const p of rivals) {

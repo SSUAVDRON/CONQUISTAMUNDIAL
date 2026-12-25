@@ -20,7 +20,7 @@ test('táctil: los controles pequeños llevan zona de toque ampliada, sin cambia
   // Partida
   for (const regla of ['#lb-modo button::after { inset: -10px 0; }', '#pd-cerrar::after { inset: -9px -7px; }', '#conf-no, #conf-si { min-height: 44px; }']) assert.ok(css.includes(regla), regla);
   // La zona ampliada es un ::after absoluto: su botón tiene que ser su referencia
-  assert.match(css, /:where\(\.btn-mini, \.btn-cuenta, \.pz-enlace, \.tp-color, \.novedades-puntos button\) \{ position: relative; \}/);
+  assert.match(css, /:where\(\.btn-mini, \.btn-cuenta, \.pz-enlace, \.tp-color\) \{ position: relative; \}/);
   // (sin esa referencia, la zona invisible cubriría el panel entero y cualquier toque lo plegaría)
   assert.match(css, /#hud \.cab-plegable, #lb-modo button, #hud \.lb-ver, #pd-cerrar, #hud \.ah-silenciar, \.pd-pestanas button \{ position: relative; \}/);
   // Todo ello solo con puntero grueso (el ratón no lo necesita)

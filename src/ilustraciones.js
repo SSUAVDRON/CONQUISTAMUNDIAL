@@ -618,22 +618,3 @@ export function drawModeArt(kind, canvas, data = {}) {
   else if (kind === 'online') artOnline(ctx, W, H);
   else artCustom(ctx, W, H, data.europe);
 }
-
-/** Miniatura de una novedad: una pequeña escena de la portada. */
-export function drawNewsArt(canvas, variant = 0) {
-  const ctx = canvas.getContext('2d');
-  const k = canvas._escala || 1;
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-  const W = canvas.width / k;
-  const H = canvas.height / k;
-  if (variant === 1) {
-    artQuick(ctx, W, H);
-    return;
-  }
-  if (variant === 2) {
-    artOnline(ctx, W, H);
-    return;
-  }
-  drawHeroScene(ctx, W, H, 0.4, 0.55);
-  vignette(ctx, W, H, 0.45);
-}

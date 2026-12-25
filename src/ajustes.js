@@ -110,7 +110,7 @@ export const SECTIONS = [
     id: 'graficos',
     nav: 'Calidad y fluidez',
     title: 'Gráficos',
-    icon: '◈',
+    icon: '🖌',
     desc: 'Calidad de imagen y fluidez del mapa.',
     items: [
       { key: 'calidad', type: 'presets', label: 'Calidad' },
@@ -127,14 +127,14 @@ export const SECTIONS = [
     id: 'mapa',
     nav: 'Nombres y marcas',
     title: 'Mapa',
-    icon: '⌖',
+    icon: '🗺',
     desc: 'Qué se dibuja sobre el mapa.',
     items: [
       { key: 'nombres', type: 'seg', label: 'Nombres de los países', desc: 'Tú, tus aliados y los demás jugadores se nombran siempre.', options: [['todos', 'Todos'], ['grandes', 'Naciones grandes'], ['jugadores', 'Solo jugadores']] },
       { key: 'banderas', type: 'toggle', label: 'Banderas junto a los nombres', desc: 'La bandera o el emblema de cada nación delante de su nombre.' },
       { key: 'marcadores', type: 'toggle', label: 'Tropas de cada ataque', desc: 'Una pastilla con las tropas que quedan en cada frente.' },
       { key: 'puntero', type: 'toggle', label: 'Puntero hacia tu nación', desc: 'La marca «TÚ» y una flecha en el borde cuando tu país no se ve.' },
-      { key: 'emojis', type: 'toggle', label: 'Burbujas de emoji', desc: 'Los globos de emoji que se mandan las naciones y la IA, sobre el mapa. Los tuyos los mandas con 😀 o la tecla Y.' },
+      { key: 'emojis', type: 'toggle', label: 'Burbujas de emoji', desc: 'Los globos de emoji que se mandan las naciones y la IA, sobre el mapa. Los tuyos los mandas con 💬 o la tecla Y.' },
       { key: 'alerta', type: 'toggle', label: 'Borde rojo al ser atacado', desc: 'La pantalla se tiñe de rojo por el lado del ataque.' },
     ],
   },
@@ -157,7 +157,7 @@ export const SECTIONS = [
     id: 'interfaz',
     nav: 'Tamaño y movimiento',
     title: 'Interfaz',
-    icon: '✦',
+    icon: '🎚',
     desc: 'Tamaño y movimiento de los menús y paneles.',
     items: [
       { key: 'escalaUI', type: 'seg', label: 'Tamaño de los paneles', desc: 'La barra de arriba, la clasificación, el panel de abajo y el minimapa. Más grandes, solo hasta donde quepan en la pantalla.', options: [[0.9, 'Pequeño'], [1, 'Normal'], [1.1, 'Grande'], [1.25, 'Muy grande']] },
@@ -168,7 +168,7 @@ export const SECTIONS = [
     id: 'sonido',
     nav: 'Volumen y música',
     title: 'Sonido',
-    icon: '♪',
+    icon: '🔊',
     desc: 'Volumen general, música y efectos.',
     items: [
       { key: 'volGeneral', type: 'range', label: 'Volumen general' },
@@ -180,7 +180,7 @@ export const SECTIONS = [
     id: 'controles',
     nav: 'Cámara y atajos',
     title: 'Controles',
-    icon: '✥',
+    icon: '🎮',
     desc: 'Cámara, rueda del ratón y atajos de teclado.',
     items: [
       { key: 'velCamara', type: 'seg', label: 'Velocidad de la cámara', desc: 'Al moverla con WASD o las flechas.', options: [[0.6, 'Lenta'], [1, 'Normal'], [1.6, 'Rápida']] },
@@ -190,7 +190,7 @@ export const SECTIONS = [
       { key: 'atajos', type: 'shortcuts', label: 'Atajos de teclado' },
     ],
   },
-  { id: 'mas', nav: 'Ayuda y créditos', title: 'Más', icon: '…', desc: 'Ayuda, restablecer y créditos.', items: [] },
+  { id: 'mas', nav: 'Ayuda y créditos', title: 'Más', icon: 'ℹ', desc: 'Ayuda, restablecer y créditos.', items: [] },
 ];
 
 /** Claves que restablece cada sección (las de la página, menos los preajustes y atajos). */

@@ -337,9 +337,9 @@ async function main() {
       hosted = hosted.replaceAll(`../img/${name}.webp`, file);
     }
   }
-  // La letra de los títulos: dentro del HTML autónomo; en la web, aparte y con huella
+  // La letra de los títulos y la de los iconos: dentro del HTML autónomo; en la web, aparte y con huella
   const letras = [];
-  for (const name of ['cinzel', 'cinzel-ext']) {
+  for (const name of ['cinzel', 'cinzel-ext', 'iconos']) {
     const bytes = await readFile(join(ROOT, 'fuentes', name + '.woff2'));
     const file = `fuente-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.woff2`;
     letras.push({ file, bytes });

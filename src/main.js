@@ -4516,7 +4516,7 @@ async function boot() {
     // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale
     // igual. La partida que se puede seguir se busca mientras (ver `ready`)
     porVer.push(atMost(buscaGuardada(), 1200));
-    await Promise.all([atMost(document.fonts?.load?.('700 16px Cinzel'), 1200), atMost(loadFlags(), 1500)]);
+    await Promise.all([atMost(document.fonts?.load?.('700 16px Cinzel'), 1200), atMost(document.fonts?.load?.('16px "Trinchera Iconos"', '💀'), 1200), atMost(loadFlags(), 1500)]);
     loader?.step(frase('carga.abriendo'), 0.85, 400, 'perfil');
     await paint();
     home.renderChip();

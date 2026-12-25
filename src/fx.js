@@ -656,7 +656,7 @@ export class Fx {
         const size = Math.round(Math.min(px + 2, px + Math.log2(g.hits)) * pop);
         ctx.save();
         ctx.globalAlpha = Math.min(1, (1 - t) * 2.4);
-        ctx.font = `900 ${size}px system-ui, sans-serif`;
+        ctx.font = `900 ${size}px "Trinchera Iconos", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
@@ -685,7 +685,7 @@ export class Fx {
         const pop = t < 0.1 ? 0.6 + 4 * t : 1;
         ctx.save();
         ctx.globalAlpha = Math.min(1, (1 - t) * 2.2);
-        ctx.font = `900 ${Math.round(px * pop)}px system-ui, sans-serif`;
+        ctx.font = `900 ${Math.round(px * pop)}px "Trinchera Iconos", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';

@@ -25,10 +25,10 @@ test('la tarjeta no parece vacía: sin nadie dentro (o sin saberlo) dice cuánto
   assert.equal(textoGente({ n: 3, plazas: 16, sinRed: true, dentro: true }), '3/16');
 });
 
-test('«N en línea» solo cuando dice algo: con la conexión sin usar o cuatro gatos, «En directo»', () => {
-  assert.equal(textoRed(null), 'En directo');
-  assert.equal(textoRed(1), 'En directo');
-  assert.equal(textoRed(4), 'En directo');
+test('«N en línea» solo cuando dice algo: con la conexión sin usar o cuatro gatos, nada', () => {
+  assert.equal(textoRed(null), '');
+  assert.equal(textoRed(1), '');
+  assert.equal(textoRed(4), '');
   assert.equal(textoRed(5), '5 en línea');
 });
 
