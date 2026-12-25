@@ -203,3 +203,44 @@ test('voces: con el tope lleno se apaga la más vieja de lo menos importante; lo
   assert.equal(s._admit('boom', 1), true);
   assert.equal(s._voices.length, 0);
 });
+
+test('al abrir la página, sin permiso para sonar, no se monta la mesa de sonido (se hace con el menú ya abierto)', async () => {
+  const antes = globalThis.window;
+  let contextos = 0;
+  let nodos = 0;
+  globalThis.window = {
+    AudioContext: class {
+      constructor() {
+        contextos++;
+        const ctx = fakeCtx();
+        return new Proxy({}, {
+          get: (o, k) => {
+            if (k === 'state') return this.estado || 'suspended';
+            if (k === 'resume') return () => Promise.resolve();
+            if (typeof k === 'string' && k.startsWith('create')) nodos++;
+            return ctx[k];
+          },
+        });
+      }
+    },
+    addEventListener() {},
+  };
+  const doc = globalThis.document;
+  globalThis.document = { hidden: false, addEventListener() {} };
+  const s = new Sound({});
+  try {
+    assert.equal(await s.prime(), false);
+    assert.equal(contextos, 1);
+    assert.equal(nodos, 0, 'nada montado durante el arranque');
+    assert.equal(s.canPlay(), false);
+    s.prepara();
+    assert.ok(nodos > 10, 'montada');
+    assert.equal(contextos, 1, 'con el mismo contexto');
+    s.prepara();
+    assert.equal(contextos, 1);
+  } finally {
+    s.music?.stop(); // (su reloj no deja acabar a la prueba)
+    globalThis.window = antes;
+    globalThis.document = doc;
+  }
+});

@@ -394,22 +394,28 @@ export function rayosDeLiga(ctx, col, x, y, r, a, rot) {
 // pieza es una máscara a la que se le sacan el canto de luz y el de sombra), y
 // luego se usa como una imagen más.
 
-export const SIN_TILE = 416;
-const K = SIN_TILE / 208; // se dibuja en una casilla de 208
-let sinArt = null;
+// En dos tamaños: el pequeño basta para la placa de la portada, y dibujarlo
+// cuesta la cuarta parte (es de lo primero que se ve al abrir el juego).
+const LADO = 208; // se dibuja en una casilla de 208
+let K = 2; // píxeles por unidad del que se está dibujando
+const sinArt = new Map(); // K → lienzo
 
-/** La imagen del emblema «Sin clasificar» (un lienzo de SIN_TILE px), o null fuera del navegador. */
-export function arteSinClasificar() {
-  if (sinArt || !DOC) return sinArt;
-  const c = lienzo();
-  dibujaSinClasificar(c.getContext('2d'));
-  sinArt = c;
+/** La imagen del emblema «Sin clasificar» para verla a `px` píxeles de lado (un lienzo cuadrado), o null fuera del navegador. */
+export function arteSinClasificar(px = Infinity) {
+  if (!DOC) return null;
+  K = px <= LADO ? 1 : 2;
+  let c = sinArt.get(K) || sinArt.get(2);
+  if (!c) {
+    c = lienzo();
+    dibujaSinClasificar(c.getContext('2d'));
+    sinArt.set(K, c);
+  }
   return c;
 }
 
 function lienzo() {
   const c = DOC.createElement('canvas');
-  c.width = c.height = SIN_TILE;
+  c.width = c.height = LADO * K;
   c.getContext('2d').scale(K, K);
   return c;
 }

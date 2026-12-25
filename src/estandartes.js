@@ -11,6 +11,7 @@
 // estandarte, al arrancar).
 import { BANNERS } from './profile.js';
 import { BH, BW, paintBanner } from './arte-estandartes.js';
+import { portada } from './ratos.js';
 
 const IDS = new Set(BANNERS.map((b) => b.id));
 /** id → 'cola' | 'pintando' | 'listo' */
@@ -42,6 +43,11 @@ function pedir(id) {
 function programar() {
   if (programado || !cola.length) return;
   programado = true;
+  // Mientras se abre la página, solo los que se van a ver (pintarYa)
+  if (!portada.abierta()) {
+    portada.tras(() => trabajar(null));
+    return;
+  }
   const ric = globalThis.requestIdleCallback;
   if (ric) ric((dl) => trabajar(dl), { timeout: 600 });
   else setTimeout(() => trabajar(null), 30);

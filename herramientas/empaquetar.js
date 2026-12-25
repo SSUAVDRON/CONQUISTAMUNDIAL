@@ -21,11 +21,12 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { compactJs } from './compactar.js';
 import { miniPng } from './miniaturas.js';
+import { compactaCss } from './compacta-css.js';
 import { respaldoColor } from './respaldo-css.js';
 import { RIVERS } from '../src/rios.js';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
@@ -231,13 +232,14 @@ function buildStamp() {
 }
 
 /**
- * Va al principio de la web: el mapa del mundo (el de la partida rápida) se
- * baja y se calcula en segundo plano desde el primer momento, mientras llega
- * el resto del juego. Lo que vaya saliendo se guarda en `cola` hasta que
+ * Va al principio del código de la web: el mapa del mundo (el de la partida
+ * rápida) se baja y se calcula en segundo plano desde que ha llegado el juego,
+ * mientras se prepara la portada. (Iba en la cabeza de la página, y en un
+ * móvil le quitaba red a la propia portada.) Lo que vaya saliendo se guarda en `cola` hasta que
  * src/taller.js lo recoja. Aparte del juego y sin nada suyo: si aquí falla
  * algo, el juego lo hace como siempre.
  */
-const adelanto = (worker, map) => `<script>(function () {
+const adelanto = (worker, map) => `(function () {
   try {
     if (!window.Worker || !window.MessageChannel || !window.fetch) return;
     var a = { mapa: 'mundo', obreros: [], cola: [], mal: false };
@@ -256,15 +258,38 @@ const adelanto = (worker, map) => `<script>(function () {
     } else pide({ real: 'mundo', url: new URL(url, location.href).href }, []);
     window.__TRINCHERA_ADELANTO = a;
   } catch (e) { /* lo hará el juego */ }
-})();</script>`;
+})();`;
 
 /** Evita que el código cierre la etiqueta <script> antes de tiempo. */
 const safeForScript = (js) => js.replace(/<\/script/gi, '<\\/script');
 
+/**
+ * La ilustración de la portada, lo primero que pide el código. Con <link
+ * rel="preload"> sale en el momento; con `new Image()` esperaría a que acabase
+ * todo el código de arranque.
+ */
+const escena = (file) => `(function (l) {
+  l.rel = 'preload';
+  l.as = 'image';
+  l.href = ${JSON.stringify(file)};
+  document.head.append(l);
+})(document.createElement('link'));`;
+
+/** La cabeza de la web: estilos, iconos y el aviso de que viene el arte. */
+export function cabezaWeb({ base, apple, arte, fuente }) {
+  return `<meta charset="utf-8">${fuente ? `\n<link rel="preload" href="${fuente}" as="font" type="font/woff2" crossorigin>` : ''}\n${base}\n${apple}\n<link rel="manifest" href="manifest.webmanifest">${arte ? `\n<link rel="preload" href="${arte}" as="script">` : ''}`;
+}
+
+/** El cuerpo de la web: la página, el arte y el juego. Lo que la portada no enseña se pide desde el juego. */
+export function cuerpoWeb({ body, atlas, portada, sello, mapas, taller, arte, js }) {
+  const pagina = body.replace('data-src="img/edificios.webp"', `data-src="${atlas}"`);
+  return `${pagina}\n${sello}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapas)};window.__TRINCHERA_TALLER = ${JSON.stringify(taller)};</script>\n${arte ? `<script src="${arte}"></script>\n` : ''}<script>\n${escena(portada)}\n${adelanto(taller, mapas.mundo)}\n${safeForScript(js)}\n</script>`;
+}
+
 async function main() {
   const html = await readFile(join(ROOT, 'index.html'), 'utf8');
   const estilo = await readFile(join(ROOT, 'css', 'estilo.css'), 'utf8');
-  const css = `${estilo}\n${respaldoColor(estilo)}`;
+  const css = compactaCss(`${estilo}\n${respaldoColor(estilo)}`);
   const js = safeForScript((await bundleModules()).js);
   const web = await bundleModules({ externalMaps: true, externalArt: true });
   const artFile = web.artFile;
@@ -282,8 +307,6 @@ async function main() {
   const bodyTag = bodyClass.length ? `<body class="${bodyClass.join(' ')}">` : '<body>';
   const bodyScript = bodyClass.length ? `<script>document.body && document.body.classList.add(${bodyClass.map((c) => JSON.stringify(c)).join(', ')});</script>\n` : '';
   const viewport = /<meta name="viewport"[^>]*>/.exec(html)[0];
-  // Hojas externas permitidas (la fuente del logotipo en Google Fonts)
-  const fonts = (html.match(/<link rel="(?:stylesheet|preconnect)" href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/g) || []).join('\n');
 
   const build = buildStamp();
   // (fase 5) Logotipo: el favicon (el escudo solo, img/logo-mini.svg, ~5 KB) va dentro; los iconos PNG, en
@@ -299,7 +322,7 @@ async function main() {
   }
   const appleData = icons['icono-180'] ? `<link rel="apple-touch-icon" href="data:image/png;base64,${icons['icono-180'].png.toString('base64')}">` : '';
   const appleFile = icons['icono-180'] ? `<link rel="apple-touch-icon" href="${icons['icono-180'].file}">` : '';
-  const baseHead = `<title>${title}</title>\n<meta name="trinchera-build" content="${build}">\n${favicon}\n${fonts}\n<style>\n${css}\n</style>`;
+  const baseHead = `<title>${title}</title>\n<meta name="trinchera-build" content="${build}">\n${favicon}\n<style>\n${css}\n</style>`;
   // El HTML autónomo incluye los fondos. La web los descarga por separado
   // con huella, y solo cuando se abre la pantalla correspondiente.
   let standalone = baseHead;
@@ -314,8 +337,17 @@ async function main() {
       hosted = hosted.replaceAll(`../img/${name}.webp`, file);
     }
   }
+  // La letra de los títulos: dentro del HTML autónomo; en la web, aparte y con huella
+  const letras = [];
+  for (const name of ['cinzel', 'cinzel-ext']) {
+    const bytes = await readFile(join(ROOT, 'fuentes', name + '.woff2'));
+    const file = `fuente-${createHash('sha256').update(bytes).digest('hex').slice(0, 10)}.woff2`;
+    letras.push({ file, bytes });
+    standalone = standalone.replaceAll(`../fuentes/${name}.woff2`, 'data:font/woff2;base64,' + bytes.toString('base64'));
+    hosted = hosted.replaceAll(`../fuentes/${name}.woff2`, file);
+  }
   const atlas = scenes.get('edificios');
-  const artBody = (url) => body.replace('src="img/edificios.webp"', `src="${url}"`);
+  const artBody = (url) => body.replace('data-src="img/edificios.webp"', `data-src="${url}"`);
   const head = `${standalone}\n${appleData}`;
   const stamp = `<script>window.__TRINCHERA_BUILD = ${JSON.stringify(build)};</script>`;
   const content = `${artBody('data:image/webp;base64,' + atlas.bytes.toString('base64'))}\n${stamp}\n<script type="text/plain" id="codigo-taller">\n${safeForScript(worker.js)}\n</script>\n<script>\n${js}\n</script>`;
@@ -334,10 +366,10 @@ ${bodyHtml}
 `;
   const full = page(head, content);
   // La web: cada mapa aparte; el del mundo (portada y partida rápida) lo baja
-  // el trabajador en cuanto empieza a cargar la página, en paralelo con el
-  // resto (cuando el juego lo pide para la portada, ya está en la caché)
-  const webHead = `<meta charset="utf-8">\n${adelanto(worker.file, mapFiles.mundo)}\n${hosted}\n${appleFile}\n<link rel="manifest" href="manifest.webmanifest">${artFile ? `\n<link rel="preload" href="${artFile}" as="script">` : ''}`;
-  const webContent = `${artBody(atlas.file)}\n${stamp}\n<script>window.__TRINCHERA_MAPAS = ${JSON.stringify(mapFiles)};window.__TRINCHERA_TALLER = ${JSON.stringify(worker.file)};</script>\n${artFile ? `<script src="${artFile}"></script>\n` : ''}<script>\n${safeForScript(web.js)}\n</script>`;
+  // el trabajador en cuanto ha llegado el juego (cuando la portada lo pide, ya
+  // está en la caché o en camino)
+  const webHead = cabezaWeb({ base: hosted, apple: appleFile, arte: artFile, fuente: letras[0].file });
+  const webContent = cuerpoWeb({ body, atlas: atlas.file, portada: scenes.get('fortaleza').file, sello: stamp, mapas: mapFiles, taller: worker.file, arte: artFile, js: web.js });
   const webPage = page(webHead, webContent);
 
   await mkdir(DIST, { recursive: true });
@@ -346,7 +378,7 @@ ${bodyHtml}
   await rm(join(DIST, 'web'), { recursive: true, force: true });
   await mkdir(join(DIST, 'web'), { recursive: true });
   await writeFile(join(DIST, 'web', 'index.html'), webPage);
-  for (const { file, bytes } of scenes.values()) await writeFile(join(DIST, 'web', file), bytes);
+  for (const { file, bytes } of [...scenes.values(), ...letras]) await writeFile(join(DIST, 'web', file), bytes);
   if (artFile) await writeFile(join(DIST, 'web', artFile), web.art);
   await writeFile(join(DIST, 'web', worker.file), worker.js);
   for (const ic of Object.values(icons)) await writeFile(join(DIST, 'web', ic.file), ic.png);
@@ -369,7 +401,7 @@ ${bodyHtml}
     icons: [...icon('icono-192', '192x192', 'any'), ...icon('icono-512', '512x512', 'any'), ...icon('icono-512-adaptable', '512x512', 'maskable')],
   };
   await writeFile(join(DIST, 'web', 'manifest.webmanifest'), JSON.stringify(manifest, null, 2));
-  const precache = ['./', mapFiles.mundo, mapFiles.mediterraneo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), worker.file, scenes.get('fortaleza').file, atlas.file];
+  const precache = ['./', mapFiles.mundo, mapFiles.mediterraneo, 'manifest.webmanifest', ...Object.values(icons).map((ic) => ic.file), ...(artFile ? [artFile] : []), worker.file, scenes.get('fortaleza').file, atlas.file, letras[0].file];
   const sw = (await readFile(join(ROOT, 'herramientas', 'sw.js'), 'utf8')).replace('const BUILD = __BUILD__;', `const BUILD = ${JSON.stringify(build)};`).replace('const PRECACHE = __PRECACHE__;', `const PRECACHE = ${JSON.stringify(precache)};`);
   if (/= __(BUILD|PRECACHE)__;/.test(sw)) throw new Error('herramientas/sw.js: falta poner la compilación o la lista');
   await writeFile(join(DIST, 'web', 'sw.js'), sw);
@@ -386,7 +418,10 @@ ${bodyHtml}
   console.log(`dist/dominia.html (${kb(full)}), dist/fragmento.html (${kb(fragment)}) y dist/web (${kb(webPage)}${artFile ? ` + arte ${kb(web.art)}` : ''} + taller ${kb(worker.js)} + ${n} mapas ${kb(mapBytes)} + ${n} miniaturas ${kb(miniBytes)}) generados · compilación ${build}`);
 }
 
-main().catch((err) => {
-  console.error(err.message);
-  process.exit(1);
-});
+// (al importarlo desde las pruebas no empaqueta nada)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err.message);
+    process.exit(1);
+  });
+}

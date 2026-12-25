@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { apurar, colaDeFondo } from '../src/ratos.js';
+import { apurar, colaDeFondo, compuerta } from '../src/ratos.js';
 
 /** Un «rato libre» de mentira: se llama a mano con `rato()`. */
 async function conRatos(fn) {
@@ -158,6 +158,35 @@ test('un fallo en una tarea no para la cola', () =>
 // la hacía entrar otra vez; y (2) animaciones de entrada con relleno
 // «both/forwards» cuyo final es el estado natural: dejaban su elemento en una
 // capa de composición propia para siempre.
+test('compuerta: lo de fondo espera a que se abra, y luego sale por orden, uno por rato libre', () => conRatos((rato, pend) => {
+  const g = compuerta();
+  const hechos = [];
+  g.tras(() => hechos.push('a'));
+  g.tras(() => {
+    hechos.push('b');
+    throw new Error('uno que falla');
+  });
+  g.tras(() => hechos.push('c'));
+  assert.equal(g.abierta(), false);
+  assert.equal(pend.length, 0, 'cerrada, ni siquiera se pide un rato libre');
+  g.abre();
+  g.abre();
+  assert.equal(g.abierta(), true);
+  assert.deepEqual(hechos, [], 'al abrirse no se hace nada de golpe');
+  assert.equal(pend.length, 1);
+  rato();
+  assert.deepEqual(hechos, ['a']);
+  rato();
+  rato();
+  assert.deepEqual(hechos, ['a', 'b', 'c'], 'uno que falla no corta a los demás');
+  assert.equal(rato(), false);
+  // Ya abierta: en el siguiente rato libre
+  g.tras(() => hechos.push('d'));
+  assert.deepEqual(hechos.length, 3);
+  rato();
+  assert.deepEqual(hechos, ['a', 'b', 'c', 'd']);
+}));
+
 const css = readFileSync(new URL('../css/estilo.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('el menú no entra con una clase que luego se quita (parpadeaba)', () => {

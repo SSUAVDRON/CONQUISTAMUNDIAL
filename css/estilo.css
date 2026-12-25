@@ -1,3 +1,24 @@
+/* Cinzel, la letra de los títulos (licencia abierta OFL, fuentes/OFL.txt). Va
+   con el juego: antes se bajaba de Google, que tardaba más y se enteraba de
+   quién entraba. La segunda solo se pide si hace falta (nombres con letras
+   de Europa central y del este) */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("../fuentes/cinzel.woff2") format('woff2');
+  unicode-range: U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("../fuentes/cinzel-ext.woff2") format('woff2');
+  unicode-range: U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-127, U+12A-12B, U+12E-130, U+132-133, U+136-137, U+139-148, U+14A-14D, U+150-151, U+154-15B, U+15E-167, U+16A-16B, U+16E-17E, U+192, U+218-21B, U+2C7, U+2DD, U+1E80-1E85, U+1EF2-1EF3, U+2020;
+}
+
 /* ===================================================== Sistema de diseño
    Una sola paleta y unas medidas comunes para todo el juego. Los nombres
    antiguos (--acento, --oro, --oro-claro, --texto-suave, --bien…) quedan
@@ -2390,7 +2411,7 @@ canvas.portada-arte { object-fit: cover; background: #122d5a; }
 #inicio .modo:hover, #inicio .modo:focus-visible { transform: translateY(-4px); border-color: rgba(233, 185, 85, 0.75); box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(233, 185, 85, 0.25); background: var(--panel-v2); }
 #inicio .modo[aria-expanded="true"] { border-color: var(--oro); background: linear-gradient(180deg, rgba(48, 38, 18, 0.95), rgba(14, 16, 26, 0.95)); }
 
-.modo-arte { grid-area: arte; display: block; width: 100%; height: auto; aspect-ratio: 360 / 200; border-bottom: 1px solid rgba(233, 185, 85, 0.3); transition: transform 0.4s, filter 0.3s; }
+.modo-arte { grid-area: arte; display: block; width: 100%; height: auto; aspect-ratio: 360 / 200; border-bottom: 1px solid rgba(233, 185, 85, 0.3); transition: transform 0.4s, filter 0.3s, opacity 0.35s; }
 #inicio .modo:hover .modo-arte { filter: brightness(1.08) saturate(1.08); }
 
 /* ---------- Misiones, última partida y novedades ---------- */
@@ -3971,7 +3992,7 @@ body.sin-animaciones .despliegue { animation: none; }
   height: 50.5%;
   background: radial-gradient(ellipse at 50% 38%, #1c2c48 0%, #0b1426 55%, #060b16 100%);
   background-size: 100% 198%;
-  transition: transform 0.85s cubic-bezier(0.7, 0, 0.2, 1);
+  transition: transform 0.6s cubic-bezier(0.6, 0, 0.2, 1);
   will-change: transform;
 }
 .arr-arriba { top: 0; background-position: top; box-shadow: 0 1px 0 rgba(242, 179, 61, 0.0); }
@@ -3992,9 +4013,9 @@ body.sin-animaciones .despliegue { animation: none; }
   opacity: 0;
   z-index: 3;
 }
-.arranque.saliendo .arr-costura { opacity: 1; transform: scaleX(1); transition: transform 0.42s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.2s; }
-.arranque.abriendo .arr-costura { opacity: 0; transform: scaleX(1) scaleY(6); transition: opacity 0.5s 0.1s, transform 0.6s; }
-.arr-fondo { position: absolute; inset: 0; pointer-events: none; z-index: 1; transition: opacity 0.4s; }
+.arranque.saliendo .arr-costura { opacity: 1; transform: scaleX(1); transition: transform 0.22s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.12s; }
+.arranque.abriendo .arr-costura { opacity: 0; transform: scaleX(1) scaleY(6); transition: opacity 0.35s 0.08s, transform 0.42s; }
+.arr-fondo { position: absolute; inset: 0; pointer-events: none; z-index: 1; transition: opacity 0.22s; }
 .arranque.saliendo .arr-fondo { opacity: 0; }
 /* Rejilla de mapa de campaña que deriva despacio */
 .arr-rejilla {
@@ -4034,7 +4055,7 @@ body.sin-animaciones .despliegue { animation: none; }
   60% { opacity: 0.5; }
   100% { opacity: 0; transform: translate(30px, -55vh) scale(0.4); }
 }
-.arr-centro { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(500px, 100%); text-align: center; transition: transform 0.45s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.35s; }
+.arr-centro { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(500px, 100%); text-align: center; transition: transform 0.24s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.2s; }
 .arranque.saliendo .arr-centro { transform: scale(0.92) translateY(-6px); opacity: 0; }
 .arr-logo { gap: 6px; animation: arrEntra 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
 .arr-logo .logo-marca { width: 88px; height: 88px; filter: drop-shadow(0 8px 22px rgba(242, 179, 61, 0.28)); }
@@ -11113,6 +11134,12 @@ body.en-parte #tregua, body.en-parte #tregua-borde { visibility: hidden; }
   background: url("../img/fortaleza.webp") 70% 20% / cover no-repeat;
   pointer-events: none;
 }
+/* Mientras se carga la página no compite con el juego: se pide detrás (ver boot) */
+body.arrancando .heroe-escena { background-image: none; }
+/* Los dibujos hechos con el mapa del mundo aparecen al acabarse */
+#portada-mapa, #inicio .modo-arte { opacity: 0; }
+#portada-mapa.pintada, #inicio .modo-arte.pintada { opacity: 1; }
+#portada-mapa { transition: opacity 0.35s; }
 .heroe::before {
   background: linear-gradient(90deg, #060e1df5, #081225bd 32%, transparent 69%),
               linear-gradient(0deg, #060d1cec, transparent 53%);

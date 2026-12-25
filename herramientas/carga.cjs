@@ -23,7 +23,21 @@ const pw = (() => {
 })();
 
 const WEB = join(__dirname, '..', 'dist', 'web');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+/**
+ * Sin sonido hasta el primer toque, como un navegador de verdad en la primera
+ * visita: el de las pruebas deja sonar siempre, y preparar los sonidos contaría
+ * como parte del arranque.
+ */
+function sinSonido() {
+  let tocado = false;
+  addEventListener('pointerdown', () => (tocado = true), { capture: true, once: true });
+  const P = AudioContext.prototype;
+  const estado = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state');
+  Object.defineProperty(P, 'state', { configurable: true, get() { return tocado ? estado.get.call(this) : 'suspended'; } });
+  const { resume } = P;
+  P.resume = function () { return tocado ? resume.call(this) : new Promise(() => {}); };
+}
 const EQUIPOS = {
   pc: { cpu: 1, ctx: { viewport: { width: 1440, height: 860 } } },
   movil: { cpu: 4, red: { latency: 60, downloadThroughput: 9e6 / 8, uploadThroughput: 3e6 / 8 }, ctx: { ...pw.devices['Pixel 7'] } },
@@ -77,6 +91,14 @@ async function mide(equipo, url, { perfil, ya, local }) {
         await r.fulfill({ response: res, body: lento });
       });
     }
+    await ctx.addInitScript(sinSonido);
+    await ctx.addInitScript(() => {
+      const mira = () => {
+        if (document.getElementById('arranque')?.classList.contains('abriendo')) window.__abre = performance.now();
+        else requestAnimationFrame(mira);
+      };
+      requestAnimationFrame(mira);
+    });
     const p = await ctx.newPage();
     const fallos = [];
     p.on('pageerror', (e) => fallos.push(e.message));
@@ -90,6 +112,8 @@ async function mide(equipo, url, { perfil, ya, local }) {
     await p.goto(url, { waitUntil: 'commit', timeout: 100000 });
     await p.waitForFunction(() => window.__trinchera?.booted, null, { timeout: 100000, polling: 50 });
     const portada = Date.now() - t0;
+    // (el menú ya se ve y se puede tocar mientras se abren las puertas)
+    const abre = portada - (await p.evaluate(() => performance.now() - window.__abre));
     if (!ya) await p.waitForTimeout(2500);
     // Lo que se queda parado el hilo principal (la carga sin moverse) mientras se espera
     await p.evaluate(() => {
@@ -117,7 +141,7 @@ async function mide(equipo, url, { perfil, ya, local }) {
       const marcas = performance.getEntriesByType('mark').filter((m) => m.name.startsWith('taller:')).map((m) => `${m.name.slice(7)} ${(m.startTime / 1000).toFixed(1)}`);
       return { parones: window.__parones.sort((a, b) => b - a), marcas: marcas.join(', '), mb: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576) };
     });
-    console.log(`${equipo.padEnd(6)} portada ${(portada / 1000).toFixed(1)} s · jugar ${(jugar / 1000).toFixed(1)} s · parones de más de 0,1 s: ${parones.length} (el mayor, ${((parones[0] || 0) / 1000).toFixed(1)} s; en total, ${(parones.reduce((a, x) => a + x, 0) / 1000).toFixed(1)} s) · trabajador (s desde que se abre la página): ${marcas || 'no ha hecho falta'} · memoria de JS ${mb} MB${fallos.length ? ` · FALLOS: ${fallos.join(' | ')}` : ''}`);
+    console.log(`${equipo.padEnd(6)} portada ${(portada / 1000).toFixed(1)} s (se ve a los ${(abre / 1000).toFixed(1)}) · jugar ${(jugar / 1000).toFixed(1)} s · parones de más de 0,1 s: ${parones.length} (el mayor, ${((parones[0] || 0) / 1000).toFixed(1)} s; en total, ${(parones.reduce((a, x) => a + x, 0) / 1000).toFixed(1)} s) · trabajador (s desde que se abre la página): ${marcas || 'no ha hecho falta'} · memoria de JS ${mb} MB${fallos.length ? ` · FALLOS: ${fallos.join(' | ')}` : ''}`);
     if (perfil) {
       const { profile } = await c.send('Profiler.stop');
       for (const [k, ms] of reparto(profile).slice(0, 28)) console.log(`${ms.toFixed(0).padStart(8)} ms  ${k}`);

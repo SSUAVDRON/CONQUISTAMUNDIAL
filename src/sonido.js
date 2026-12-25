@@ -90,6 +90,7 @@ export function softClipCurve() {
 export class Sound {
   constructor() {
     this.ctx = null;
+    this._vacio = null; // contexto creado al abrir la página, aún sin mesa (ver prime)
     this.opts = { music: true, sfx: true, musicVol: 0.5, sfxVol: 0.8, muted: false };
     this._last = new Map(); // tipo → último momento (para no saturar)
     this._seenFx = new WeakSet();
@@ -116,21 +117,30 @@ export class Sound {
 
   /**
    * Intenta preparar el audio sin esperar a un gesto (algunos navegadores lo
-   * permiten en sitios que ya conocen). Devuelve true si ya puede sonar.
+   * permiten en sitios que ya conocen). Devuelve true si ya puede sonar. Si no
+   * dejan, la mesa de sonido no se monta todavía (cuesta, y sería a costa de
+   * que la portada salga más tarde): lo hace `prepara()` o el primer toque.
    */
   async prime() {
-    if (!this._ensure()) return false;
-    if (this.ctx.state !== 'running') {
+    const ctx = this._contexto();
+    if (!ctx) return false;
+    if (ctx.state !== 'running') {
       try {
-        await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
+        await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 300))]);
       } catch {
         /* sin permiso hasta el primer gesto */
       }
     }
+    if (ctx.state !== 'running' || !this._ensure()) return false;
     // (la fanfarria de las puertas, la primera: así al abrirse ya está hecha
     // y no se sintetiza justo cuando empieza la animación)
-    if (this.canPlay()) this.prewarm(['apertura', ...PREWARM_UI]);
+    if (this.canPlay()) this.prewarm(['apertura']);
     return this.canPlay();
+  }
+
+  /** Monta la mesa de sonido por adelantado (en un rato libre), para que el primer toque no la espere. */
+  prepara() {
+    if (this._ensure() && this.canPlay()) this.prewarm(PREWARM_UI);
   }
 
   /** ¿Puede sonar ya (sin esperar a un gesto)? */
@@ -152,21 +162,34 @@ export class Sound {
     this._warmGame = null;
   }
 
-  /** Crea el contexto de audio si no hay (o si el sistema lo cerró). */
+  /** El contexto de audio: el que hay o uno nuevo, sin montar nada encima (null si no se puede). */
+  _contexto() {
+    if (this.ctx && this.ctx.state !== 'closed') return this.ctx;
+    if (this._vacio && this._vacio.state !== 'closed') return this._vacio;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return null;
+    // En el móvil, un búfer algo mayor: evita chasquidos cuando el juego va cargado
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    try {
+      this._vacio = new AC({ latencyHint: touch ? 'balanced' : 'interactive' });
+    } catch {
+      try {
+        this._vacio = new AC();
+      } catch {
+        this._vacio = null;
+      }
+    }
+    return this._vacio;
+  }
+
+  /** Crea el contexto de audio si no hay (o si el sistema lo cerró) y monta la mesa. */
   _ensure() {
     if (this.ctx && this.ctx.state !== 'closed') return true;
-    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
-    if (!AC) return false;
+    const ctx = this._contexto();
+    if (!ctx) return false;
     try {
       this.music?.stop();
-      // En el móvil, un búfer algo mayor: evita chasquidos cuando el juego va cargado
-      const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-      let ctx;
-      try {
-        ctx = new AC({ latencyHint: touch ? 'balanced' : 'interactive' });
-      } catch {
-        ctx = new AC();
-      }
+      this._vacio = null;
       this._build(ctx);
       this._watchVisibility();
       return true;

@@ -53,7 +53,7 @@ import { rankCard } from './presumir.js';
 import { ProfileView, TerritoryPreview } from './perfil-ui.js';
 import { SKIN_CATS, skinShowcase } from './arte-skins.js';
 import { abrirVentana, cerrarVentana, ventanaAbierta } from './ventana.js';
-import { apurar, colaDeFondo } from './ratos.js';
+import { apurar, colaDeFondo, portada } from './ratos.js';
 import { estClass } from './estandartes.js';
 import { revestir } from './estandarte-rango.js';
 import { PublicasUI } from './publicas-ui.js';
@@ -341,6 +341,14 @@ function* decodePreviewSteps(id) {
   yield;
   return { w, h, terrain, relief, tileKm, countries: data.countries, lat: data.lat || null, river: markRivers(w, h, terrain, RIVERS[id] || []) };
 }
+/** Lo mismo que realPreviewData, a pasos (para hacerlo de fondo). */
+function* realPreviewSteps(id) {
+  if (!realCache.has(id)) {
+    const d = yield* decodePreviewSteps(id);
+    if (!realCache.has(id)) realCache.set(id, d);
+  }
+  return realCache.get(id);
+}
 function realPreviewData(id) {
   let d = realCache.get(id);
   if (!d) realCache.set(id, (d = decodePreview(id)));
@@ -574,6 +582,14 @@ function lazyThumb(id, width, first = false) {
 function pumpThumbs() {
   if (thumbPumping || !thumbQueue.length) return;
   thumbPumping = true;
+  if (!portada.abierta()) {
+    // (mientras se abre la página no se ve ninguna)
+    portada.tras(() => {
+      thumbPumping = false;
+      pumpThumbs();
+    });
+    return;
+  }
   const idle = typeof requestIdleCallback === 'function' ? (fn) => requestIdleCallback(fn, { timeout: 1200 }) : (fn) => setTimeout(fn, 40);
   idle(async () => {
     const job = thumbQueue.shift();
@@ -1069,9 +1085,12 @@ export class Home {
     // Lo que el menú deja hecho por adelantado (Progreso, Tienda, la colección):
     // a trocitos, con el menú quieto y a la vista (ratos.js)
     this._fondo = colaDeFondo({
-      ocupado: () => document.body.classList.contains('arrancando') || this._busy(),
+      ocupado: () => !portada.abierta() || this._busy(),
       parado: () => $('inicio').hidden,
     });
+    // Los dibujos de la portada hechos con el mapa del mundo: salen, fundidos,
+    // en cuanto se abre (sin esperar a que se deje de tocar)
+    this._arte = colaDeFondo({ ocupado: () => !portada.abierta(), parado: () => $('inicio').hidden, espera: 60, plazo: 200 });
     const nav = document.querySelector('.ini-pestanas');
     for (const tab of nav.querySelectorAll('[data-vista]')) {
       tab.setAttribute('aria-controls', `vista-${tab.dataset.vista}`);
@@ -1133,9 +1152,9 @@ export class Home {
     const cover = $('portada-mapa');
     if (cover) {
       whenMaps(() =>
-        setTimeout(() => {
+        this._arte.pon('tarjeta', function* () {
           // De fondo de la tarjeta de la partida pública: la región de su mapa, con su relieve
-          const world = realPreviewData('mundo');
+          const world = yield* realPreviewSteps('mundo');
           this._coverWorld = world;
           const lay = this._coverLayout();
           cover.width = lay.W;
@@ -1143,8 +1162,9 @@ export class Home {
           this._useCoverLayout(lay);
           const first = this._pubCrop(this._coverMapa());
           this.cover = new CoverArt(cover, world, { crop: first || { x0: 0.415, x1: 0.655, y0: 0.085 } });
+          cover.classList.add('pintada');
           if (!$('inicio').hidden) this.cover.start();
-        }, 60),
+        }.bind(this)),
       );
       // El lienzo toma la forma y los píxeles de su hueco (alto en el ordenador, franja en el móvil)
       let coverTimer = 0;
@@ -1161,8 +1181,8 @@ export class Home {
       if (typeof ResizeObserver === 'function') new ResizeObserver(refit).observe(cover);
       else window.addEventListener('resize', refit);
     }
-    // Ilustraciones de la portada y de las tarjetas de modo (después del primer pintado)
-    whenMaps(() => setTimeout(() => this._paintArt(), 30));
+    // Ilustraciones de las tarjetas de modo y fondo de los menús
+    whenMaps(() => this._arte.pon('modos', () => this._artePasos(), 1));
     segmented($('seg-dificultad'), Object.entries(DIFFICULTY), this.choice.difficulty, (v) => {
       this.choice.difficulty = v;
       this._syncSummaryIA();
@@ -1698,11 +1718,10 @@ export class Home {
     this.h.onQuickPlay?.({ ...plan.opts, bots });
   }
 
-  /** Escena de la portada y dibujos de las tarjetas de modo. */
-  _paintArt() {
-    this._paintBackdrop();
+  /** Dibujos de las tarjetas de modo y fondo de los menús, parándose tras cada uno. */
+  *_artePasos() {
     // (Europa, recortada del mundo: así no hay que bajar su mapa para la portada)
-    const world = realPreviewData('mundo');
+    const world = yield* realPreviewSteps('mundo');
     this._europe ??= cropPreview(world, [-25, 45], [34, 71]);
     const data = { world, europe: this._europe, badge: this._badgePainter() };
     // A la densidad de la pantalla (tope 2): nítidas en móviles y pantallas retina
@@ -1714,7 +1733,10 @@ export class Home {
       c.height = Math.round(200 * dpr);
       c._escala = dpr;
       drawModeArt(card.dataset.modo, c, data);
+      c.classList.add('pintada');
+      yield;
     }
+    this._paintBackdrop();
   }
 
   /** Fondo de los menús: el mundo en puntos azules muy apagados, como un mapa de mando. */
@@ -2547,6 +2569,7 @@ export class Home {
     this._pideRed();
     this._warmViews();
     this._fondo.sigue();
+    this._arte.sigue();
   }
 
   hide() {
@@ -2570,6 +2593,7 @@ export class Home {
     }
     const prev = this.view;
     this.view = view;
+    if (view === 'perfil') this._fondo.ya('ficha');
     this._touchAt = performance.now(); // cambiando de sección: el trabajo de fondo espera
     // Competitivo (y su clasificación) tiene su propia música; el resto, la del menú
     this.h.menuMood?.(view === 'competitivo' || PARENT[view] === 'competitivo' ? 'liga' : 'menu');
@@ -2669,24 +2693,6 @@ export class Home {
     if (this.view !== 'tienda') this._fondo.pon('tienda', () => this.progreso.renderTienda({ siCambia: true, oculto: true }), 1);
   }
 
-  /**
-   * Al arrancar, con la pantalla de carga todavía delante: Progreso y Tienda
-   * se preparan ya (un respiro entre una y otra, para que la carga no se
-   * quede clavada). Así el primer cambio de sección es igual de rápido que
-   * los demás desde el primer momento.
-   */
-  async warmBehindLoader() {
-    this._warmViews();
-    for (const clave of ['progreso', 'tienda']) {
-      try {
-        this._fondo.ya(clave);
-      } catch {
-        /* se pintará al entrar */
-      }
-      await new Promise((ok) => setTimeout(ok, 0));
-    }
-  }
-
   /** Coloca la pastilla de la barra de secciones tras la pestaña activa (deslizándose si `anim`). */
   _moveUnderline(anim) {
     const u = this._underline;
@@ -2730,7 +2736,10 @@ export class Home {
     this.renderChip();
     this.renderRanked();
     this.renderHero();
-    this.renderCard();
+    // Tu ficha del perfil no se ve desde la portada: mientras se abre la página,
+    // se deja para luego (o para cuando se entre en Perfil: ver setView)
+    if (portada.abierta() || this.view === 'perfil') this.renderCard();
+    else this._fondo.pon('ficha', () => this.renderCard(), -1);
     this.renderIdentity();
     this._aspectStale(); // la ventana «Aspecto» se pinta al abrirla (o en ratos libres)
     this.renderProgress();

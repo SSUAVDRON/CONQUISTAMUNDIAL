@@ -1,7 +1,7 @@
 // Reto diario (documento de gameplay, 07): la partida de cada día, la marca y la racha.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAILY_MAPS, applyDaily, betterDaily, cleanDaily, cleanKey, dailyChallenge, dailyDate, dailyKey, dailyRecord, dailyResultText, dailyShareText, dailySummary, dayIndex, liveStreak, previousKey, todayBest } from '../src/reto-diario.js';
+import { DAILY_MAPS, DAILY_TZ, applyDaily, betterDaily, cleanDaily, cleanKey, dailyChallenge, dailyDate, dailyKey, dailyRecord, dailyResultText, dailyShareText, dailySummary, dayIndex, liveStreak, previousKey, todayBest } from '../src/reto-diario.js';
 import { DEFAULT_RULES, MAP_IDS, cleanRules } from '../src/config.js';
 import { encodeChallenge, parseChallenge } from '../src/reto.js';
 
@@ -143,4 +143,32 @@ test('compartir: el texto lleva el día, el mapa, la marca y la racha; y el enla
   const c = parseChallenge(encodeChallenge({ m: ch.mapSize, b: ch.bots, d: ch.difficulty, s: ch.seed, r: ch.rules, p: rec.p, n: 'Ana', t: 1, o: 91 }));
   assert.deepEqual([c.m, c.b, c.d, c.s, c.p], [ch.mapSize, ch.bots, ch.difficulty, ch.seed, 530]);
   assert.deepEqual(c.r, cleanRules(ch.rules));
+});
+
+test('el día del reto cambia a medianoche de la península, sin preguntar al navegador (que en un móvil tarda)', () => {
+  // La cuenta propia, contra la del sistema, cada 7 h durante quince años y al segundo en los cambios de hora
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: DAILY_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const oficial = (t) => f.format(new Date(t));
+  let n = 0;
+  for (let t = Date.UTC(2024, 0, 1); t < Date.UTC(2039, 0, 1); t += 7 * 3600e3 + 61e3) {
+    assert.equal(dailyKey(t), oficial(t), new Date(t).toISOString());
+    n++;
+  }
+  assert.ok(n > 18000);
+  for (let a = 2024; a < 2039; a++) {
+    for (let d = 24; d <= 31; d++) for (const m of [2, 9]) for (const h of [0, 1, 21, 22, 23]) for (const s of [-1, 0, 1]) {
+      const t = Date.UTC(a, m, d, h) + s * 1000;
+      assert.equal(dailyKey(t), oficial(t), new Date(t).toISOString());
+    }
+  }
+  const antes = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = function () {
+    throw new Error('no hacía falta');
+  };
+  try {
+    assert.equal(dailyKey(Date.UTC(2026, 6, 1, 22, 30)), '2026-07-02');
+    assert.equal(dailyKey(Date.UTC(2026, 11, 1, 22, 30)), '2026-12-01');
+  } finally {
+    Intl.DateTimeFormat = antes;
+  }
 });

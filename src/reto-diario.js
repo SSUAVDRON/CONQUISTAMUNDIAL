@@ -44,17 +44,21 @@ export function cleanKey(key) {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 2024 && +m[1] <= 2200 ? m[0] : '';
 }
 
-/** El día del reto en este instante: «AAAA-MM-DD» en la hora de la península (UTC si el navegador no sabe). */
+/** El último domingo del mes `m` (0-11) del año `a`, a la 01:00 UTC: cuando cambia la hora en Europa. */
+function cambioDeHora(a, m) {
+  const fin = new Date(Date.UTC(a, m + 1, 0));
+  return Date.UTC(a, m, fin.getUTCDate() - fin.getUTCDay(), 1);
+}
+
+/**
+ * El día del reto en este instante: «AAAA-MM-DD» en la hora de la península.
+ * Se calcula aquí (una hora más que la universal, dos en verano): preguntárselo
+ * al navegador le costaba a un móvil lento 50 ms al abrir la portada.
+ */
 export function dailyKey(now = Date.now()) {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: DAILY_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(now));
-    const get = (t) => parts.find((p) => p.type === t).value;
-    const key = cleanKey(`${get('year')}-${get('month')}-${get('day')}`);
-    if (key) return key;
-  } catch {
-    // sin zonas horarias: el día en UTC
-  }
-  const d = new Date(now);
+  const a = new Date(now).getUTCFullYear();
+  const verano = now >= cambioDeHora(a, 2) && now < cambioDeHora(a, 9);
+  const d = new Date(now + (verano ? 2 : 1) * 3600e3);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 

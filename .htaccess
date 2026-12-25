@@ -49,7 +49,7 @@ RedirectMatch 404 \.md$
     Header set Cache-Control "no-cache, must-revalidate"
     Header set Cache-Control "private, max-age=604800, immutable" env=TRINCHERA_HUELLA
   </FilesMatch>
-  <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png|escena-[0-9a-f]+\.webp|taller-[0-9a-f]+\.js|arte-[0-9a-f]+\.js)$">
+  <FilesMatch "^(mapas-[a-z0-9-]+\.json|(mini|icono)-[a-z0-9-]+\.png|escena-[0-9a-f]+\.webp|fuente-[0-9a-f]+\.woff2|taller-[0-9a-f]+\.js|arte-[0-9a-f]+\.js)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 </IfModule>
@@ -67,6 +67,8 @@ RedirectMatch 404 \.md$
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>
+
+AddType font/woff2 .woff2
 
 # Manifiesto de la web instalable
 AddType application/manifest+json .webmanifest

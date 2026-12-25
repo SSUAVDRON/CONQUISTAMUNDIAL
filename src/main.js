@@ -21,6 +21,8 @@ import { CarteraRemota } from './cartera-remota.js';
 import { saldo } from './cartera.js';
 import { CargaCancelada, bootLoader, withLoading } from './loading.js';
 import { avisoFallo, insistir, loadMapData } from './mapas-carga.js';
+import { pideAtlas } from './atlas-edificios.js';
+import { portada } from './ratos.js';
 import { paintTerrain, prepareTerrain } from './terreno.js';
 import { encargaMapa, encargoEnMarcha, setTallerFallo } from './taller.js';
 import { Account } from './cuenta.js';
@@ -1078,7 +1080,7 @@ function applySettings() {
     state.renderer.lastLabelTime = 0;
   }
   // Resolución del mapa: si cambia, el lienzo se rehace con la nueva
-  if (canvas.width !== Math.round(window.innerWidth * currentDpr())) resize();
+  if (canvas.width !== Math.round(camera.viewW * currentDpr())) resize();
   if (fpsBox) fpsBox.hidden = !a.contadorFps;
   input.panSpeed = a.velCamara || 1;
   input.zoomSpeed = a.zoomRueda || 1;
@@ -4499,35 +4501,22 @@ async function boot() {
     if (ok && !state.booted) sound.play('carga', 0.9, 0);
   });
   const paint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  /** Lo que se tiene que ver ya puesto al abrirse el menú. */
+  const porVer = [];
   const atMost = (promise, ms) => Promise.race([Promise.resolve(promise).catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
-  // La hoja de la fuente ya no frena el primer pintado (llega como «print» y
-  // se activa al cargar): aquí se espera a ella y a sus letras, con tope
-  const fontsReady = () => {
-    const links = [...document.querySelectorAll('link[data-fuente]')];
-    const sheets = links.map(
-      (l) =>
-        new Promise((resolve) => {
-          if (l.sheet) return resolve();
-          l.addEventListener('load', resolve, { once: true });
-          l.addEventListener('error', resolve, { once: true });
-        }),
-    );
-    for (const l of links) l.media = 'all';
-    return Promise.all(sheets)
-      .then(() => (document.fonts?.load ? Promise.all(['700', '800', '900'].map((w) => document.fonts.load(`${w} 16px Cinzel`))) : null))
-      .then(() => document.fonts?.ready)
-      .catch(() => {});
-  };
   // En la web el mapa del mundo llega aparte: la descarga empieza ya, en
   // paralelo (y la página lo está preparando ya en segundo plano, ver
   // taller.js); el menú no lo espera (ver prewarmWorld)
+  portada.tras(pideAtlas); // las ilustraciones de los edificios, con el menú abierto
   setTallerFallo((motivo) => telemetry.fault({ where: 'taller', msg: motivo }));
   if (!encargoEnMarcha('mundo')) loadMapData().then(() => encargaMapa('mundo')).catch(() => {});
   else loadMapData().catch(() => {}); // (la portada también lo usa)
   try {
     loader?.step(frase('carga.cuartel'), 0.45, 600, 'cuartel');
-    // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale igual
-    await Promise.all([atMost(fontsReady(), 1200), atMost(loadFlags(), 1500), atMost(buscaGuardada(), 1200)]);
+    // Las letras y las banderas, a la vez y con tope: si tardan, el menú sale
+    // igual. La partida que se puede seguir se busca mientras (ver `ready`)
+    porVer.push(atMost(buscaGuardada(), 1200));
+    await Promise.all([atMost(document.fonts?.load?.('700 16px Cinzel'), 1200), atMost(loadFlags(), 1500)]);
     loader?.step(frase('carga.abriendo'), 0.85, 400, 'perfil');
     await paint();
     home.renderChip();
@@ -4548,7 +4537,6 @@ async function boot() {
     // aparece de golpe después): el reto de hoy y qué repeticiones hay guardadas
     refreshDaily();
     replayIds().then((ids) => home.setReplays(ids));
-    await paint();
     // La cuenta se sincroniza por detrás: con sesión, el perfil se pone al día al llegar
     syncAtBoot().catch((err) => reportError(err, 'sincronizar la cuenta'));
   } catch (err) {
@@ -4566,13 +4554,12 @@ async function boot() {
     // Sin «pulsa para entrar»: si el navegador aún no deja sonar, la música
     // empieza con el primer toque (sound.unlock, más abajo)
     await loader?.done({
-      // Con la carga aún delante: Progreso y Tienda quedan hechas y se espera
-      // a que el menú deje de trabajar. Lo demás se adelanta luego, a ratos
-      ready: async () => {
-        await home.warmBehindLoader();
-        await calma();
-      },
+      // Con la carga aún delante se espera a la ilustración de la portada y a
+      // que el menú deje de trabajar (con tope). Lo que no se ve —Progreso,
+      // Tienda, miniaturas— se adelanta luego, a ratos
+      ready: () => Promise.all([...porVer, atMost(escenaLista(), 700), calma({ tope: 350 })]),
       onOpen: () => {
+        portada.abre();
         home.playEntrance();
         // Se abren las puertas: fanfarria y empieza la música del menú
         sound.hold(false);
@@ -4582,10 +4569,12 @@ async function boot() {
     if (!loader) {
       document.body.classList.remove('arrancando');
       sound.hold(false);
+      portada.abre();
       home.playEntrance();
-      home._warmViews(); // sin pantalla de carga: Progreso y Tienda, en ratos libres
     }
     state.booted = true;
+    home._warmViews(); // Progreso y Tienda, hechas en ratos libres
+    setTimeout(() => portada.tras(() => sound.prepara()), 1200);
     telemetry.returnVisit();
     telemetry.visit({ device: deviceKind(), seconds: reloj() });
     for (const fn of afterBoot.splice(0)) {
@@ -4604,6 +4593,16 @@ async function boot() {
       reportError(err, 'web instalable');
     }
   }
+}
+
+/** Espera a que la ilustración de la portada se pueda pintar (se pide detrás de todo lo demás). */
+function escenaLista() {
+  const escena = document.querySelector('.heroe-escena');
+  const url = escena && /url\("?([^")]+)"?\)/.exec(getComputedStyle(escena).backgroundImage)?.[1];
+  if (!url) return Promise.resolve();
+  const img = new Image();
+  img.src = url;
+  return img.decode();
 }
 
 /**

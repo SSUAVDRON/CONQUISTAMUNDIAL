@@ -64,6 +64,11 @@ const FORT_SHADE = 0.7; // zona de un puesto defensivo: el color de la nación, 
 const LABEL_INTERVAL_MS = 500;
 const FLASH_N = 16384;
 const FLASH_DRAW_MAX = 3000; // destellos dibujados como mucho por fotograma (los más recientes)
+// Marcas de cada casilla del mapa, en un solo byte (`hot`; en el mundo son 8 MB
+// por cada byte): bits 0-3, el frente de combate (ver _updateHot)
+const FRENTE = 15;
+const EN_COLA = 16; // ha cambiado de dueño y está por mostrar (ver _queueChanges)
+const REPINTAR = 32; // ya está en la lista de repintado (ver _reveal)
 const CHUNK = 64; // lado (en casillas) de los bloques del territorio que se suben a la gráfica
 const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 // Fronteras suaves de cerca (bordes-finos.js): desde cuántos píxeles de pantalla por casilla, cuántos bloques se
@@ -462,7 +467,6 @@ export class Renderer {
     this.image = null;
     this.pixels = null;
     this.prevOwner = null;
-    this._queued = null;
     this._mips = null;
     this._spawnMaskCanvas = null;
     this._landmarks = null;
@@ -1086,7 +1090,7 @@ export class Renderer {
       game.dirtyOverflow = false;
       dirty.length = 0;
       this._runN = 0;
-      this._queued?.fill(0);
+      this._quitaMarca(EN_COLA);
       this.prevOwner.set(game.owner);
       this._paintAllTerritory();
       return;
@@ -1101,13 +1105,23 @@ export class Renderer {
     if (this._runN) this._reveal(this.anim && game.phase !== 'spawn' ? this._fracEarly : 1, now);
   }
 
+  /** Las marcas de cada casilla (se crean la primera vez que hacen falta). */
+  _marcas() {
+    return (this.hot ??= new Uint8Array(this.game.owner.length));
+  }
+
+  /** Borra una marca de todas las casillas. */
+  _quitaMarca(bit) {
+    const m = this.hot;
+    if (m) for (let i = 0; i < m.length; i++) m[i] &= ~bit;
+  }
+
   /** Mete en la cola las casillas que han cambiado de dueño, agrupadas por tramos del mismo conquistador. */
   _queueChanges(dirty) {
     const owner = this.game.owner;
     const shown = this.prevOwner;
-    const size = shown.length;
-    if (!this._queued) {
-      this._queued = new Uint8Array(size);
+    const marcas = this._marcas();
+    if (!this._q) {
       this._q = new Int32Array(1024);
       this._runA = new Int32Array(64); // inicio del tramo en la cola
       this._runB = new Int32Array(64); // fin
@@ -1124,10 +1138,10 @@ export class Renderer {
       if (o === shown[t]) {
         // Mismo dueño: tierra libre que queda arrasada por una bomba (doc-2.5),
         // solo cambia su color
-        if (!o && !this._queued[t]) this._paintOrDefer(t, W, near);
+        if (!o && !(marcas[t] & EN_COLA)) this._paintOrDefer(t, W, near);
         continue;
       }
-      if (this._queued[t]) continue;
+      if (marcas[t] & EN_COLA) continue;
       // Lejos de la pantalla y dentro de su bloque: se da por mostrada ya y el
       // bloque se repinta entero al verse (sin cola ni avance poco a poco)
       const fx = t % W;
@@ -1147,7 +1161,7 @@ export class Renderer {
           continue;
         }
       }
-      this._queued[t] = 1;
+      marcas[t] |= EN_COLA;
       if (n >= this._q.length) {
         const q = new Int32Array(this._q.length * 2);
         q.set(this._q);
@@ -1196,21 +1210,16 @@ export class Renderer {
     // compacto la misma casilla salía hasta 9 veces. Se apuntan sin repetir y
     // se pintan una vez al final (mismo resultado: solo depende de `shown`)
     const size = shown.length;
-    // (la marca es 1 byte por casilla y se borra al acabar con la propia lista:
-    // antes era un sello de 32 bits por casilla, 32 MB en el mundo)
-    if (!this._rpMark || this._rpMark.length !== size) {
-      this._rpMark = new Uint8Array(size);
-      this._rpList = new Int32Array(4096);
-      this._rpOpen = false;
-    }
+    // (la marca se borra al acabar con la propia lista)
+    this._rpList ??= new Int32Array(4096);
     // (si la vez anterior no llegó al final —un fallo a medias—, se parte de cero)
-    if (this._rpOpen) this._rpMark.fill(0);
+    if (this._rpOpen) this._quitaMarca(REPINTAR);
     this._rpOpen = true;
-    const mark = this._rpMark;
+    const mark = this._marcas();
     let rpN = 0;
     const add = (i) => {
-      if (i < 0 || i >= size || mark[i]) return;
-      mark[i] = 1;
+      if (i < 0 || i >= size || mark[i] & REPINTAR) return;
+      mark[i] |= REPINTAR;
       if (rpN >= this._rpList.length) {
         const a = new Int32Array(this._rpList.length * 2);
         a.set(this._rpList);
@@ -1225,7 +1234,7 @@ export class Renderer {
       const target = f >= 1 ? len : Math.min(len, Math.ceil(len * f));
       for (let k = this._runD[r]; k < target; k++) {
         const t = q[a + k];
-        this._queued[t] = 0;
+        mark[t] &= ~EN_COLA;
         const o = owner[t];
         const was = shown[t];
         if (o === was) continue;
@@ -1288,7 +1297,7 @@ export class Renderer {
     }
     if (!pending) this._runN = 0;
     const list = this._rpList;
-    for (let j = 0; j < rpN; j++) mark[list[j]] = 0;
+    for (let j = 0; j < rpN; j++) mark[list[j]] &= ~REPINTAR;
     this._rpOpen = false;
     for (let j = 0; j < rpN; j++) this._paintOrDefer(list[j], W, near);
     // El brillo se pinta al final: así no lo pisa el repintado de los vecinos
@@ -1922,25 +1931,25 @@ export class Renderer {
    * combate es tuyo). Una vez por turno se repintan solo las que entran o
    * salen del frente: no cuesta nada en cada fotograma. (Antes se dibujaba
    * encima en cada fotograma y era lo que más pesaba de la partida.)
-   * `hot`: bits 0-1, lo pintado ahora (1 combate ajeno, 2 tuyo); bits 2-3, lo nuevo.
+   * `hot`: bits 0-1, lo pintado ahora (1 combate ajeno, 2 tuyo); bits 2-3, lo
+   * nuevo (el resto son otras marcas: ver EN_COLA y REPINTAR).
    */
   _updateHot() {
     const game = this.game;
     this._hotTick = game.ticks;
     const owner = game.owner;
     const W = game.map.width;
-    if (!this.hot) this.hot = new Uint8Array(owner.length);
-    const hot = this.hot;
+    const hot = this._marcas();
     const human = game.human;
     const old = this._hotList || [];
     const next = [];
     if (game.phase === 'playing') {
       const H = owner.length;
       const mark = (t, v) => {
-        const nv = hot[t] >> 2;
+        const nv = (hot[t] >> 2) & 3;
         if (nv >= v) return;
         if (!nv) next.push(t);
-        hot[t] = (hot[t] & 3) | (v << 2);
+        hot[t] = (hot[t] & ~12) | (v << 2);
       };
       for (const atk of game.attacks) {
         if (atk.done || !atk.targetId || !atk.inFrontier.size) continue;
@@ -1962,16 +1971,16 @@ export class Renderer {
     const repaint = (t) => this._paintOrDefer(t, W, near);
     // Las que salen del frente…
     for (const t of old) {
-      if (!(hot[t] >> 2) && hot[t] & 3) {
-        hot[t] = 0;
+      if (hot[t] & 3 && !(hot[t] & 12)) {
+        hot[t] &= ~FRENTE;
         repaint(t);
       }
     }
     // …y las que entran o cambian
     for (const t of next) {
-      const v = hot[t] >> 2;
+      const v = (hot[t] >> 2) & 3;
       const changed = (hot[t] & 3) !== v;
-      hot[t] = v;
+      hot[t] = (hot[t] & ~FRENTE) | v;
       if (changed) repaint(t);
     }
     this._hotList = next;

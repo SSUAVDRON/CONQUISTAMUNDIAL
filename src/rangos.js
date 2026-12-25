@@ -14,7 +14,7 @@
 // efectos propios (rayos, runas, ojos que arden…: los de insignia-fx.js).
 
 import { RANK_SPRITE, RANK_TILE } from './arte-rangos.js';
-import { SIN_TILE, arteSinClasificar, fxDelante, fxDetras } from './insignia-fx.js';
+import { arteSinClasificar, fxDelante, fxDetras } from './insignia-fx.js';
 
 export const LEAGUES = [
   { id: 'hierro', name: 'Hierro', base: 0, color: [150, 154, 162], dark: [62, 66, 74] },
@@ -655,7 +655,6 @@ let shineCanvas = null;
 export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
   const s = size / 100;
   const tier = league ? Math.max(0, LEAGUES.indexOf(league)) : -1;
-  const img = league ? rankArt() : arteSinClasificar();
   const t = Number(opts.t);
   const live = Number.isFinite(t);
   const L = league || UNRANKED;
@@ -664,6 +663,8 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(s, s);
+  // (la imagen, a los píxeles que va a ocupar de verdad)
+  const img = league ? rankArt() : arteSinClasificar(ctx.getTransform ? Math.abs(ctx.getTransform().a) * 128 : undefined);
 
   // ---- Luz detrás (respira si está viva)
   {
@@ -692,7 +693,7 @@ export function drawBadge(ctx, cx, cy, size, league, div = 0, opts = {}) {
 
   if (img) {
     // ---- Emblema (una casilla de la tira de ligas, o el de «sin clasificar»)
-    const T = league ? RANK_TILE : SIN_TILE;
+    const T = league ? RANK_TILE : img.width;
     const sx = league ? tier * T : 0;
     const box = 128;
     const x = -box / 2;

@@ -11,6 +11,15 @@ export function atlasReady() {
   return ready;
 }
 
+/**
+ * Pide la imagen, si no se ha pedido ya. La portada no la enseña: se baja al
+ * abrirse el menú o al empezar una partida, lo que llegue antes.
+ */
+export function pideAtlas() {
+  const src = atlas?.dataset?.src;
+  if (src && !atlas.getAttribute('src')) atlas.src = src;
+}
+
 export function whenAtlasLoads(repaint) {
   if (atlas && !atlasReady()) atlas.addEventListener('load', repaint, { once: true });
 }

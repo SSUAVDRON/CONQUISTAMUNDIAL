@@ -3,6 +3,7 @@
 
 import { frase, frases } from './idioma.js';
 import { mostrar } from './movimiento.js';
+import { pideAtlas } from './atlas-edificios.js';
 import { paintMapPreview } from './terreno.js';
 
 const $ = (id) => document.getElementById(id);
@@ -133,6 +134,7 @@ function paintPreview(box, loaded) {
 export async function withLoading(title, steps, { minMs = 1300, onReady = null } = {}) {
   const box = $('carga');
   const started = performance.now();
+  pideAtlas(); // las ilustraciones de los edificios, por si no han llegado con el menú
   const bar = $('carga-progreso');
   const tip = $('carga-punta');
   const pct = $('carga-pct');
@@ -297,7 +299,7 @@ export function bootLoader() {
         }
       }
       // Un mínimo total y con el 100 % a la vista (que no sea un parpadeo)
-      await wait(Math.max(0, 200 - (performance.now() - listo), minMs - (performance.now() - started)));
+      await wait(Math.max(0, 150 - (performance.now() - listo), minMs - (performance.now() - started)));
       const still = document.body.classList.contains('sin-animaciones') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       if (still) {
         box.hidden = true;
@@ -305,10 +307,10 @@ export function bootLoader() {
         return;
       }
       box.classList.add('saliendo');
-      await wait(420);
+      await wait(220);
       box.classList.add('abriendo');
       onOpen();
-      await wait(880);
+      await wait(620);
       box.hidden = true;
     },
   };

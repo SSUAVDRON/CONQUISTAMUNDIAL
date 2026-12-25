@@ -114,3 +114,45 @@ export function colaDeFondo({ ocupado = () => false, parado = () => false, tajo 
     },
   };
 }
+
+/**
+ * Compuerta: lo que se hace de fondo espera a que se abra (la portada: mientras
+ * se carga, todo el tiempo es para lo que se va a ver). Al abrirse sale por
+ * orden, cada cosa en su rato libre.
+ */
+export function compuerta({ plazo = 2500 } = {}) {
+  const cola = [];
+  let abierta = false;
+  let agendado = false;
+  const agenda = () => {
+    if (agendado || !cola.length) return;
+    agendado = true;
+    const tic = () => {
+      agendado = false;
+      const fn = cola.shift();
+      try {
+        fn?.();
+      } catch (err) {
+        console.warn(err);
+      }
+      agenda();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(tic, { timeout: plazo });
+    else setTimeout(tic, 60);
+  };
+  return {
+    /** Hace `fn` en un rato libre, con la compuerta abierta. */
+    tras(fn) {
+      cola.push(fn);
+      if (abierta) agenda();
+    },
+    abre() {
+      abierta = true;
+      agenda();
+    },
+    abierta: () => abierta,
+  };
+}
+
+/** La de la portada: se abre cuando la pantalla de carga ha dejado paso al menú. */
+export const portada = compuerta();
