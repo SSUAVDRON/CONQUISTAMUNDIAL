@@ -43,7 +43,7 @@ const PRIO = {
   victory: 3, defeat: 3, conquer: 3, start: 3, apertura: 3, presentacion: 3, carga: 3, nivel: 3, nivelSube: 3, rango: 3, alliance: 3, betray: 3,
   portonCierra: 3, portonCerrojo: 3, portonAbre: 3, parte: 3, tregua: 3, guerra: 3,
   alert: 3, defensa: 3, error: 3, compra: 3, reclamar: 3, cofreAbre: 3, cofreRaro: 3, logro: 3, descenso: 3, misionHecha: 3, despliegue: 3,
-  click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
+  click: 2, hover: 2, pagina: 2, abrir: 2, cerrar: 2, cancelar: 2, interruptorOn: 2, interruptorOff: 2, elegir: 2, equipar: 2, listo: 2, cuenta: 2,
   tick: 2, chime: 2, ding: 2, bloqueado: 2, monedas: 2, plSube: 2, plBaja: 2, cofreCae: 2, cofreCarga: 2,
 };
 /** Efectos con varias versiones horneadas (para que repetidos no suenen idénticos). */
@@ -56,6 +56,23 @@ const BUDGET = 18 * 1024 * 1024;
 const PREWARM_UI = ['click', 'hover', 'pagina', 'abrir', 'cerrar', 'elegir', 'interruptorOn', 'interruptorOff', 'error'];
 const PREWARM_GAME = ['despliegue', 'tick', 'start', 'build', 'ataque', 'expandir', 'defensa', 'capture', 'conquerColony', 'coin', 'coins', 'boom', 'cannon', 'intercept', 'missile', 'campana', 'alert', 'chime'];
 const PREWARM_GAME2 = ['conquer', 'land', 'sink', 'boomGrande', 'fall', 'retirada', 'boat', 'alliance', 'betray', 'victory', 'defeat', 'campanaPuerto', 'yunque', 'piedra', 'mecanismo', 'ding'];
+
+/**
+ * Volumen de cada efecto en la mezcla. Las recetas salían entre −7 y −53 dB:
+ * las fanfarrias, a gritos, y los botones, 12 dB por debajo de la música (no
+ * se oían). Lo calcula `node herramientas/sonidos.cjs --ajusta`: al tocar una
+ * receta o añadir otra, se vuelve a pasar.
+ */
+export const MEZCLA = {
+  abrir: 2.76, alert: 1.03, alliance: 1.61, apertura: 0.62, ataque: 1.06, betray: 0.64, bloqueado: 1.71, boat: 1.79, boom: 0.72, boomGrande: 0.75,
+  build: 1.42, built: 1.82, campana: 1.19, campanaPuerto: 1.1, cancelar: 1.77, cannon: 0.82, capture: 0.72, carga: 1, cerrar: 6.94, chime: 1.29,
+  click: 5.07, cofreAbre: 1.48, cofreCae: 1.35, cofreCarga: 4.77, cofreRaro: 1.01, coin: 1.54, coins: 2.03, compra: 2.17, conquer: 0.62,
+  conquerColony: 0.76, cuenta: 0.98, defeat: 0.85, defensa: 1.19, descenso: 0.87, despliegue: 1.08, ding: 1.66, elegir: 0.91, equipar: 2.17,
+  error: 4.71, expandir: 2.07, fall: 1.09, guerra: 0.65, hover: 6.46, intercept: 1.48, interruptorOff: 6.05, interruptorOn: 4.96, land: 0.99,
+  listo: 0.8, logro: 1.38, mecanismo: 0.94, misionHecha: 2.81, missile: 1.56, monedas: 2.95, nivel: 0.66, nivelSube: 0.77, pagina: 4.19, parte: 0.97,
+  piedra: 0.82, plBaja: 2.89, plSube: 5.12, portonAbre: 0.76, portonCerrojo: 1.98, portonCierra: 0.61, presentacion: 0.7, rango: 0.64, reclamar: 1.64,
+  retirada: 1.41, sink: 1.3, start: 0.74, tick: 1.16, tregua: 1.42, victory: 0.62, yunque: 1.15,
+};
 
 /** Dónde se tocan las recetas: los instrumentos y la salida (en directo o al hornear). */
 export class Mesa {
@@ -209,6 +226,7 @@ export class Sound {
     const wasRunning = had && this.ctx.state === 'running';
     const p = this.ctx.state !== 'running' && !document.hidden ? this.ctx.resume().catch(() => {}) : Promise.resolve();
     if (!wasRunning) {
+      this._despierta = { t: performance.now(), p };
       p.then(() => {
         if (!this.canPlay()) return;
         this.onUnlock?.();
@@ -330,9 +348,18 @@ export class Sound {
    */
   play(name, vol = 1, gap = 60, at = null) {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || !this.opts.sfx || this.opts.muted || vol <= 0.02) return;
     const fn = SFX[name];
-    if (!fn) return;
+    if (!ctx || !fn || !this.opts.sfx || this.opts.muted || vol <= 0.02) return;
+    if (ctx.state !== 'running') {
+      // El toque que despierta el audio también tiene que sonar: espera a que
+      // arranque (si tarda más, ya no viene a cuento)
+      if (this._despierta && performance.now() - this._despierta.t < 400) {
+        const d = this._despierta;
+        d.p.then(() => this.canPlay() && performance.now() - d.t < 700 && this.play(name, vol, gap, at));
+      }
+      return;
+    }
+    vol *= MEZCLA[name] ?? 1;
     const now = performance.now();
     if (now - (this._last.get(name) || 0) < gap) return;
     const prio = PRIO[name] ?? 1;
@@ -904,6 +931,12 @@ export const SFX = {
     s._tone(t + 0.18, 'sine', 180, 120, 0.12, 0.12 * v);
   },
   cerrar: (s, t, v) => s._noiseBurst(t, 'bandpass', 2400, 700, 0.18, 0.1 * v, { q: 0.9, attack: 0.03 }),
+  // Cancelar o salir de una espera: dos notas de laúd que bajan
+  cancelar: (s, t, v) => {
+    s.ins.drum(s.sfxBus, t, 'madera', 0.3 * v);
+    s.ins.pluck(s.sfxBus, t + 0.01, midi('A4'), 0.2 * v, { rev: 0.2, dur: 0.5 });
+    s.ins.pluck(s.sfxBus, t + 0.09, midi('D4'), 0.2 * v, { rev: 0.25, dur: 0.7 });
+  },
   // Interruptor: pestillo de metal
   interruptorOn: (s, t, v) => {
     s._noiseBurst(t, 'highpass', 4000, 3500, 0.02, 0.12 * v);

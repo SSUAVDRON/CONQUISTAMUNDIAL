@@ -7,8 +7,9 @@
 // empezado; y el tope de voces suelta antes lo menos importante.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { Instrumentos, Musica } from '../src/musica.js';
-import { Mesa, SFX, Sound, softClipCurve } from '../src/sonido.js';
+import { Mesa, MEZCLA, SFX, Sound, softClipCurve } from '../src/sonido.js';
 
 const PARAMS = new Set(['gain', 'frequency', 'Q', 'detune', 'playbackRate', 'pan', 'threshold', 'knee', 'ratio', 'attack', 'release', 'offset', 'delayTime']);
 const finitos = (what, args) => {
@@ -243,4 +244,48 @@ test('al abrir la página, sin permiso para sonar, no se monta la mesa de sonido
     globalThis.window = antes;
     globalThis.document = doc;
   }
+});
+
+test('todo sonido que pide el juego existe (al cancelar una búsqueda se pedía uno que nadie había hecho)', () => {
+  const dir = new URL('../src/', import.meta.url);
+  const piden = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.js'))) {
+    const texto = readFileSync(new URL(f, dir), 'utf8');
+    for (const re of [/\bplay\??\.?\(\s*(?:[^'"()]*\?\s*)?'([A-Za-z]+)'/g, /\bsfx: (?:[^'",}]*\? )?'([A-Za-z]+)'/g]) for (const m of texto.matchAll(re)) piden.push([m[1], f]);
+  }
+  assert.ok(piden.length > 60, `se han encontrado ${piden.length}`);
+  // («war» no es un efecto: onEvent lo convierte en el cuerno de «defensa»)
+  assert.deepEqual(piden.filter(([n]) => n !== 'war' && !SFX[n]), []);
+});
+
+test('cada efecto tiene su volumen en la mezcla, y sonar lo aplica', () => {
+  assert.deepEqual(Object.keys(SFX).filter((n) => !(MEZCLA[n] > 0)), [], 'sin volumen (node herramientas/sonidos.cjs --ajusta)');
+  assert.deepEqual(Object.keys(MEZCLA).filter((n) => !SFX[n]), [], 'volumen de un efecto que ya no está');
+  const s = new Sound();
+  s.ctx = { state: 'running', currentTime: 0 };
+  s._pick = () => ({ buf: { duration: 0.1 }, rev: 0 });
+  const oido = [];
+  s._playBuffer = (n, _b, _t, vol) => (oido.push([n, vol]), { end: 1, stop() {} });
+  s.play('click', 0.5, 0);
+  s.play('conquer', 1, 0);
+  assert.deepEqual(oido, [['click', 0.5 * MEZCLA.click], ['conquer', MEZCLA.conquer]]);
+  // Lo que se toca con el dedo se tiene que oír; las fanfarrias iban pasadas de volumen
+  assert.ok(MEZCLA.click > 2 && MEZCLA.conquer < 0.8, `${MEZCLA.click} y ${MEZCLA.conquer}`);
+});
+
+test('el toque que despierta el audio también suena (antes, el primer botón se quedaba mudo)', async () => {
+  const s = new Sound();
+  let arranca;
+  s.ctx = { state: 'suspended', currentTime: 0 };
+  s._pick = () => ({ buf: { duration: 0.1 }, rev: 0 });
+  const oido = [];
+  s._playBuffer = (n) => (oido.push(n), { end: 1, stop() {} });
+  s.play('click', 1, 0);
+  s._despierta = { t: performance.now(), p: new Promise((r) => (arranca = r)) };
+  s.play('elegir', 1, 0);
+  assert.deepEqual(oido, []);
+  s.ctx.state = 'running';
+  arranca();
+  await new Promise((r) => setTimeout(r));
+  assert.deepEqual(oido, ['elegir'], 'el de antes de tocar nada, no; el del toque, sí');
 });
