@@ -18,13 +18,13 @@
 //    SITIO: la raíz y …/prueba/ comparten origen, y cada una borraba las de
 //    la otra.
 
-const BUILD = "b55c53e 2026-12-25 19:32 UTC";
-const PRECACHE = ["./","mapas-mundo-0f4583bcacce.json","mapas-mediterraneo-150b80b204e3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-e7fdf0cf9e11.js","taller-7f17f6cb30a2.js","escena-60bab7c9f1.webp","escena-3c44fcc52a.webp"];
+const BUILD = "b61bca6 2026-12-25 20:08 UTC";
+const PRECACHE = ["./","mapas-mundo-0f4583bcacce.json","mapas-mediterraneo-150b80b204e3.json","manifest.webmanifest","icono-180-5455b0830c.png","icono-192-914a99a595.png","icono-512-adaptable-48a0b6ed22.png","icono-512-aabbb35e42.png","arte-e7fdf0cf9e11.js","taller-ca8ebb635e8a.js","escena-60bab7c9f1.webp","escena-3c44fcc52a.webp","fuente-431825c121.woff2"];
 const SCOPE = new URL('./', self.registration.scope);
 // Las cachés de este sitio (su carpeta va en el nombre)
 const PREFIX = `trinchera@${SCOPE.pathname}@`;
 const CACHE = PREFIX + BUILD;
-const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|(arte|taller)-[0-9a-f]+\.js|escena-[0-9a-f]+\.webp)$/;
+const HASHED = /^((mapas|mini|icono)-[a-z0-9-]+\.(json|png)|(arte|taller)-[0-9a-f]+\.js|escena-[0-9a-f]+\.webp|fuente-[0-9a-f]+\.woff2)$/;
 // Lo que se guarda al instalar, por su ruta
 const SHELL = new Set(PRECACHE.map((u) => new URL(u, SCOPE).pathname));
 // Lo que se espera a la red al abrir la página si ya hay una copia guardada
@@ -104,28 +104,10 @@ async function cacheFirst(request) {
   return res;
 }
 
-/** Lo guardado al momento y, por detrás, la versión de la red. */
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(CACHE);
-  const hit = await cache.match(request);
-  const fresh = fetch(request)
-    .then((res) => {
-      if (res && (res.ok || res.type === 'opaque')) cache.put(request, res.clone());
-      return res;
-    })
-    .catch(() => hit);
-  return hit || fresh;
-}
-
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (fonts) {
-    event.respondWith(staleWhileRevalidate(req));
-    return;
-  }
   if (url.origin !== SCOPE.origin || !url.pathname.startsWith(SCOPE.pathname)) return;
   const rel = url.pathname.slice(SCOPE.pathname.length);
   if (rel.startsWith('api/') || rel.startsWith('prueba/')) return;

@@ -13,7 +13,7 @@ const { terrainPixelSteps } = __require('terreno');
 const LATIDO_MS = 200;
 const PARTE_MAPA = 0.4;
 const PARTE_MAPA_SI_PINTA = 0.15;
-const SOLO_PARTIDA = ['shade', 'landBody', 'waterBody', 'waterOpen', 'landTiles', 'coastal', 'coastTiles'];
+const SOLO_PARTIDA = ['shade', 'masas', 'waterOpen', 'landTiles', 'coastal', 'coastTiles'];
 function trabaja(pedido, enviar, ahora = () => performance.now()) {
 let ultimo = ahora();
 const late = (f) => {
@@ -167,7 +167,16 @@ isLand(i) {
 return this.terrain[i] !== WATER;
 }
 navigable(i) {
-return this.terrain[i] === WATER && this.waterOpen[this.waterBody[i]] === 1;
+const m = this.masas[i];
+return m < 0 && this.waterOpen[~m] === 1;
+}
+masaTierra(i) {
+const m = this.masas[i];
+return m >= 0 ? m : -1;
+}
+masaAgua(i) {
+const m = this.masas[i];
+return m < 0 ? ~m : -1;
 }
 x(i) {
 return i % this.width;
@@ -197,34 +206,39 @@ this._deriveWater();
 this._deriveCoast();
 }
 _deriveLand() {
-const land = labelComponents(this, true);
-this.landBody = compactLabels(land.labels, land.sizes.length);
-this.landBodySizes = land.sizes;
+this._ponTierra(labelComponents(this, true));
 }
 _deriveWater() {
-const water = labelComponents(this, false);
-this.waterBody = compactLabels(water.labels, water.sizes.length);
-this.waterBodySizes = water.sizes;
+this._ponAgua(labelComponents(this, false));
+}
+_ponTierra({ labels, sizes }) {
+this.masas = sizes.length <= 0x7fff ? new Int16Array(labels) : labels;
+this.landBodySizes = sizes;
+}
+_ponAgua({ labels, sizes }) {
+if (sizes.length > 0x7fff && this.masas.BYTES_PER_ELEMENT < 4) this.masas = new Int32Array(this.masas);
+const { masas } = this;
+for (let i = 0; i < masas.length; i++) if (labels[i] >= 0) masas[i] = ~labels[i];
+this.waterBodySizes = sizes;
 }
 _deriveCoast() {
 const pasos = this._coastSteps(0x7fffffff);
 while (!pasos.next().done);
 }
 *_coastSteps(tope) {
-const { size, terrain, river, width: w } = this;
-const wl = this.waterBody;
+const { size, terrain, river, masas, width: w } = this;
 const open = new Uint8Array(this.waterBodySizes.length);
 let landCount = 0;
 for (let a = 0; a < size; a += tope) {
 const b = Math.min(size, a + tope);
 for (let i = a; i < b; i++) {
 if (terrain[i] !== WATER) landCount++;
-else if (!river[i]) open[wl[i]] = 1;
+else if (!river[i]) open[~masas[i]] = 1;
 }
 yield;
 }
 this.waterOpen = open;
-const nav = (n) => terrain[n] === WATER && open[wl[n]] === 1;
+const nav = (n) => masas[n] < 0 && open[~masas[n]] === 1;
 const coastal = new Uint8Array(size);
 const landTiles = new Int32Array(landCount);
 let li = 0;
@@ -254,9 +268,6 @@ this.landTiles = landTiles;
 this.coastal = coastal;
 this.coastTiles = coastTiles;
 }
-}
-function compactLabels(labels, count) {
-return count <= 0x7fff ? new Int16Array(labels) : labels;
 }
 function labelComponents(map, wantLand) {
 const st = labelBegin(map, wantLand);
@@ -865,8 +876,7 @@ c.lab = labelBegin(c.map, true);
 return false;
 }
 if (!labelSome(c.lab, tope)) return false;
-c.map.landBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-c.map.landBodySizes = c.lab.sizes;
+c.map._ponTierra(c.lab);
 c.lab = null;
 return true;
 },
@@ -876,8 +886,7 @@ c.lab = labelBegin(c.map, false);
 return false;
 }
 if (!labelSome(c.lab, tope)) return false;
-c.map.waterBody = compactLabels(c.lab.labels, c.lab.sizes.length);
-c.map.waterBodySizes = c.lab.sizes;
+c.map._ponAgua(c.lab);
 c.lab = null;
 return true;
 },
@@ -915,7 +924,7 @@ let frontier = [tile];
 while (frontier.length) {
 let best = -1;
 for (const t of frontier) {
-if (map.isLand(t) && (best < 0 || map.landBodySizes[map.landBody[t]] > map.landBodySizes[map.landBody[best]])) best = t;
+if (map.isLand(t) && (best < 0 || map.landBodySizes[map.masaTierra(t)] > map.landBodySizes[map.masaTierra(best)])) best = t;
 }
 if (best >= 0) return best;
 const next = [];
