@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Soldaditos</title>
+<meta name="claude:search" content="Prototipo jugable de un juego de conquista a cuadros gordos sobre un mapa de Europa. Cada casita da un soldadito; plantas una bandera y van andando a abrir hueco a espadazos. Se construyen ciudades, fábricas y puertos, y hay defensores con escudo y tanques. Partidas de unos 6 minutos contra cinco países que lleva el ordenador.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<canvas id="mapa" aria-label="Mapa de la partida"></canvas>
+
+<div id="partida" hidden>
+  <header id="arriba">
+    <div class="tabla" id="cifras">
+      <div class="cifra"><canvas id="i-soldado"></canvas><p><b id="n-soldados">5</b><small id="t-soldados">en casa</small></p></div>
+      <div class="cifra"><canvas id="i-cara"></canvas><p><b id="n-cara">Bien</b><small id="t-cara">sin trabajo</small></p></div>
+      <div class="cifra"><canvas id="i-oro"></canvas><p><b id="n-oro">0</b><small id="t-oro">+0 por segundo</small></p></div>
+    </div>
+    <div class="fila">
+      <div class="tabla" id="mundo">
+        <div id="tarta" aria-hidden="true"></div>
+        <p id="t-mundo">1 % tuyo, ganas con 50 %</p>
+      </div>
+      <button type="button" class="chico" id="b-pausa" aria-label="Pausa"><i class="pausa"></i></button>
+      <button type="button" class="chico" id="b-prisa" aria-label="Velocidad doble" aria-pressed="false">x2</button>
+      <button type="button" class="chico" id="b-sonido" aria-label="Sonido" aria-pressed="true"><i class="altavoz"></i></button>
+    </div>
+  </header>
+
+  <ul id="fichas" aria-label="Tus banderas y quién te ataca"></ul>
+  <p id="consejo" role="status" hidden></p>
+  <p id="aviso" role="status" hidden></p>
+
+  <section id="rival" class="tabla" hidden aria-label="País elegido">
+    <canvas id="i-rival"></canvas>
+    <div><b id="r-nombre"></b><p id="r-tropas"></p><p id="r-pronostico"></p></div>
+    <button type="button" class="rojo" id="r-ataca">Atacar aquí</button>
+    <button type="button" class="chico" id="r-cierra" aria-label="Cerrar">x</button>
+  </section>
+
+  <footer id="abajo">
+    <button type="button" class="rojo" id="b-fin" hidden>Volver al resultado</button>
+    <div id="fuerza" class="tabla" role="radiogroup" aria-label="Cuántos soldaditos mandas a las banderas">
+      <span>Mandas a</span>
+      <button type="button" role="radio" data-f="0.3">Pocos</button>
+      <button type="button" role="radio" data-f="0.6">La mitad</button>
+      <button type="button" role="radio" data-f="0.92">Casi todos</button>
+    </div>
+    <div id="obras" class="tabla"></div>
+  </footer>
+</div>
+
+<main id="inicio">
+  <h1>Soldaditos</h1>
+  <p>Cada casita da un soldadito. Planta una bandera y ellos abren el camino a espadazos.</p>
+  <div class="tabla">
+    <h2>Elige tu país</h2>
+    <div id="paises"></div>
+    <div id="nivel" role="radiogroup" aria-label="Dificultad">
+      <button type="button" role="radio" data-n="0" aria-checked="true">Fácil</button>
+      <button type="button" role="radio" data-n="1" aria-checked="false">Normal</button>
+    </div>
+    <button type="button" class="rojo" id="b-jugar">Jugar</button>
+  </div>
+  <small>Prototipo para probar la idea. No es el juego definitivo ni guarda nada.</small>
+</main>
+
+<section id="final" hidden aria-live="polite">
+  <div class="tabla">
+    <canvas id="i-final"></canvas>
+    <h2 id="f-titulo"></h2>
+    <p id="f-texto"></p>
+    <dl id="f-datos"></dl>
+    <button type="button" class="rojo" id="b-otra">Otra partida</button>
+    <button type="button" class="plano" id="b-mirar">Ver el mapa</button>
+  </div>
+</section>
+<script type="module" src="juego.js"></script>
+</body>
+</html>
