@@ -2,10 +2,11 @@
 // segundo) y solo usa su propio azar: la misma semilla y las mismas órdenes dan
 // siempre la misma partida, como el juego (para poder llevarlo luego a línea).
 //
-// - Cada casita mantiene un soldadito; si cae, la casita saca otro al rato.
-// - Al ganar tierra aparecen casitas. Las ciudades alojan a muchos.
+// - Las tropas las crea cada uno (`recluta`): cuestan oro, tardan un poco y ocupan
+//   espacio (soldadito 1, guardia 2, tanque 3). El ordenador juega con lo mismo.
+// - El espacio lo dan las casitas (salen solas al ganar tierra), las ciudades y el ayuntamiento.
 // - Fábricas y puertos dan trabajo: oro y soldaditos contentos.
-// - Los puestos defensivos sacan defensores con escudo, que guardan su zona.
+// - Los guardias llenan los puestos defensivos y guardan su zona con el escudo.
 // - Se ataca abriendo frentes: los soldaditos van andando y abren hueco a golpes.
 //
 // Un turno se puede hacer a trozos (`pasos()`): la pantalla va gastando unos
@@ -19,8 +20,8 @@ export const N = W * H;
 
 /** Todo lo que se puede ajustar, junto. */
 export const R = {
-  casaCada: 100, // casillas de tierra por casita
-  casaCrono: 20, // segundos que tarda una casita en sacar otro soldadito
+  casaCada: 80, // casillas de tierra por casita
+  cura: 0.05, // parte de la vida que recupera por segundo quien no está luchando
   victoria: 0.5, // parte de la tierra con la que se gana
   rendicion: 0.5, // sin ayuntamiento y por debajo de esta parte de su mejor momento, se rinde
   frentes: [2, 2, 3, 3, 4, 4], // ataques a la vez, según el nivel del ayuntamiento
@@ -35,12 +36,12 @@ export const R = {
   tierra: [0, 2.1, 3.2, 5], // golpes de un soldadito para abrir una casilla: llano, colina, montaña
   tierraEnemiga: 1.15, // × si tiene dueño
   sinAyto: 0.65, // …y si ese país ya perdió su ayuntamiento: se viene abajo
-  ayuda: [1.6, 1.15, 1], // cuánto más deprisa crías, cobras y golpeas tú
+  ayuda: [1.7, 1.22, 1.08], // cuánto más deprisa crías, cobras y golpeas tú
   prisa: [360, 240], // desde ese segundo la tierra se abre cada vez más fácil (el doble a los otros tantos): que la partida se cierre
-  ritmoIA: [0.5, 0.7, 0.9], // a qué paso crían y cobran los países del ordenador: fácil, normal y difícil
+  ritmoIA: [0.48, 0.68, 0.78], // a qué paso crían y cobran los países del ordenador: fácil, normal y difícil
   filo: 0.25, // cada nivel del ayuntamiento, tanto más abren los golpes en la tierra
   paciencia: [240, 150, 90], // segundos que tardan en atreverse con quien juega
-  respeto: [0.5, 0.85, 1], // lo que se lo piensan antes de atacarte a ti
+  respeto: [0.5, 0.85, 0.95], // lo que se lo piensan antes de atacarte a ti
   tregua: 90, // segundos
   descanso: 45, // entre una tregua y la siguiente con el mismo país
   grande: 0.4, // con esta parte de la tierra, los demás se ponen de acuerdo contra ti
@@ -48,19 +49,19 @@ export const R = {
 };
 
 export const TROPAS = {
-  soldado: { nombre: 'Soldadito', vida: 4, golpe: 1, ritmo: 6, paso: 0.35, tierra: 1 },
-  defensor: { nombre: 'Defensor', vida: 14, golpe: 0.8, ritmo: 8, paso: 0.24, tierra: 0.3 },
-  tanque: { nombre: 'Tanque', vida: 24, golpe: 4, ritmo: 14, paso: 0.2, tierra: 5, oro: 160 },
+  soldado: { nombre: 'Soldadito', espacio: 1, oro: 5, crea: 4, vida: 4, golpe: 1, ritmo: 6, paso: 0.35, tierra: 1 },
+  defensor: { nombre: 'Guardia', espacio: 2, oro: 14, crea: 7, vida: 14, golpe: 0.8, ritmo: 8, paso: 0.24, tierra: 0.3 },
+  tanque: { nombre: 'Tanque', espacio: 3, oro: 70, crea: 12, vida: 24, golpe: 4, ritmo: 14, paso: 0.2, tierra: 5 },
 };
 
-/** `mejora`: lo que cuesta pasar al nivel 2, 3… (× el precio de partida si es edificio). `obra`: segundos. */
+/** `cupo`: el espacio que da (en el puesto, los guardias que caben). `crea`: qué tropas salen de él. `mejora`: lo que cuesta pasar al nivel 2, 3… (× el precio de partida si es edificio). `obra`: segundos. */
 export const EDIFICIOS = {
-  casa: { nombre: 'Casita', cupo: [1], crono: R.casaCrono },
-  ayto: { nombre: 'Ayuntamiento', cupo: [6, 7, 9, 11, 13, 16], crono: 6, sep: 4, oro: 200, mejora: [150, 320, 600, 1000, 1600], obra: 8 },
-  ciudad: { nombre: 'Ciudad', cupo: [5, 8, 12], crono: 11, oro: 60, sube: 1.5, sep: 5, mejora: [90, 190], obra: 5 },
-  fabrica: { nombre: 'Fábrica', cupo: [0, 0, 0], empleos: [6, 10, 15], oro: 70, sube: 1.38, sep: 5, mejora: [100, 210], obra: 5 },
+  casa: { nombre: 'Casita', cupo: [1] },
+  ayto: { nombre: 'Ayuntamiento', cupo: [6, 7, 9, 11, 13, 16], crea: ['soldado', 'defensor'], sep: 4, oro: 200, mejora: [150, 320, 600, 1000, 1600], obra: 8 },
+  ciudad: { nombre: 'Ciudad', cupo: [5, 8, 12], crea: ['soldado', 'defensor'], oro: 60, sube: 1.5, sep: 5, mejora: [90, 190], obra: 5 },
+  fabrica: { nombre: 'Fábrica', cupo: [0, 0, 0], crea: ['tanque'], empleos: [6, 10, 15], oro: 70, sube: 1.38, sep: 5, mejora: [100, 210], obra: 5 },
   puerto: { nombre: 'Puerto', cupo: [0, 0, 0], empleos: [5, 9, 13], oro: 55, sube: 1.38, sep: 5, costa: true, mejora: [80, 170], obra: 5 },
-  puesto: { nombre: 'Puesto defensivo', cupo: [2, 3, 5], crono: 16, oro: 65, sube: 1.22, sep: 5, mejora: [85, 180], obra: 4 },
+  puesto: { nombre: 'Puesto defensivo', cupo: [2, 3, 5], oro: 65, sube: 1.22, sep: 5, mejora: [85, 180], obra: 4 },
 };
 
 export const PAISES = [
@@ -226,6 +227,8 @@ export class Motor {
       defensores: 0,
       tanques: 0,
       cupo: 0,
+      cola: [], // tropas pedidas que aún no han empezado
+      frente: 0,
       enCasa: 0,
       trabajan: 0,
       luchan: 0,
@@ -252,7 +255,7 @@ export class Motor {
       if (this.esTierra(t) && !this.dueno[t]) this._toma(t, id, true);
     }
     p.ayto = this._pon('ayto', base, id);
-    for (let k = 0; k < 5; k++) this._nace(p.ayto, true);
+    for (let k = 0; k < 5; k++) this._nace(p.ayto, 'soldado', true);
   }
 
   // ------------------------------------------------------------ tierra
@@ -311,7 +314,6 @@ export class Motor {
       return;
     }
     if (e.nivel > 1) e.nivel--;
-    e.crono = (EDIFICIOS[e.tipo].crono || 0) * 2;
     e.nace = this.turno;
     if (e.tipo === 'casa') p.casas++;
     this.suceso('captura', { t: e.t, id, antes: antes.id, que: e.tipo });
@@ -319,6 +321,11 @@ export class Motor {
 
   /** Quien vivía o trabajaba en `e` se queda sin sitio. */
   _desaloja(e) {
+    if (e.crea) {
+      // Lo que se estaba creando vuelve a la cola
+      this.paises[e.dueno].cola.unshift(e.crea);
+      e.crea = '';
+    }
     for (const u of this.tropas) {
       if (u.casa === e) u.casa = null;
       if (u.trabajo === e) this._aCasa(u);
@@ -336,7 +343,7 @@ export class Motor {
 
   _pon(tipo, t, id, obra = 0) {
     const e = {
-      n: this._sig++, tipo, t, x: this.x(t) + 0.5, y: this.y(t) + 0.5, dueno: id, nivel: 1, vivos: 0, trabajan: 0, crono: 2,
+      n: this._sig++, tipo, t, x: this.x(t) + 0.5, y: this.y(t) + 0.5, dueno: id, nivel: 1, vivos: 0, trabajan: 0, crea: '', falta: 0,
       lista: !obra, obra, obraTotal: obra, nace: this.turno,
     };
     this.edificios.push(e);
@@ -369,6 +376,15 @@ export class Motor {
 
   /** Las casitas salen solas al crecer: una cada R.casaCada casillas. */
   _casitas(p) {
+    // (y a quien se quedó sin casa se le busca otra)
+    let sin = 4;
+    for (const u of p.gente) {
+      if (sin <= 0) break;
+      if (u.casa || u.tipo !== 'soldado' || u.muerto || u.est !== 'casa') continue;
+      sin--;
+      u.casa = this._hogar(p, u.x, u.y);
+      if (u.casa) u.casa.vivos++;
+    }
     if (p.casas >= Math.floor(p.casillas / R.casaCada)) return;
     let mejor = -1;
     let nota = 3;
@@ -409,8 +425,7 @@ export class Motor {
   }
 
   precio(p, tipo) {
-    // (los tanques, cada vez más caros: que sean pocos y se noten)
-    if (tipo === 'tanque') return Math.round(TROPAS.tanque.oro * 1.25 ** p.tanques);
+    if (TROPAS[tipo]) return TROPAS[tipo].oro;
     const d = EDIFICIOS[tipo];
     return Math.round(d.oro * (d.sube || 1) ** (d.sube ? this.cuantos(p, tipo) : 0));
   }
@@ -426,12 +441,10 @@ export class Motor {
   /** ¿Puede tenerlo ya? (sin mirar el oro ni el sitio). '' o por qué no. */
   bloqueo(p, tipo) {
     if (tipo === 'ayto') return p.ayto ? 'Ya tienes ayuntamiento' : '';
-    if (tipo !== 'tanque') return '';
-    if (this.nivelAyto(p) < 2) return 'Con el ayuntamiento a nivel 2';
-    const f = this.cuantos(p, 'fabrica');
-    if (!f) return 'Primero haz una fábrica';
-    if (p.tanques >= f) return 'Uno por fábrica: haz otra';
-    return '';
+    if (!TROPAS[tipo]) return '';
+    if (tipo === 'tanque' && this.nivelAyto(p) < 2) return 'Con el ayuntamiento a nivel 2';
+    if (this.edificios.some((e) => e.dueno === p.id && e.lista && EDIFICIOS[e.tipo].crea?.includes(tipo))) return '';
+    return tipo === 'tanque' ? 'Primero haz una fábrica' : 'Necesitas un ayuntamiento o una ciudad';
   }
 
   puede(p, tipo, t) {
@@ -440,7 +453,7 @@ export class Motor {
     if (no) return no;
     const oro = this.precio(p, tipo);
     if (p.oro < oro) return `Te faltan ${Math.ceil(oro - p.oro)} de oro`;
-    return tipo === 'tanque' ? '' : this.sitio(p, tipo, t);
+    return this.sitio(p, tipo, t);
   }
 
   /** ¿Vale la casilla `t` para ese edificio? '' o por qué no. */
@@ -456,14 +469,6 @@ export class Motor {
     const no = this.puede(p, tipo, t);
     if (no) return no;
     p.oro -= this.precio(p, tipo);
-    if (tipo === 'tanque') {
-      const f = this.edificios.filter((e) => e.dueno === p.id && e.tipo === 'fabrica');
-      const e = f[p.tanques % f.length];
-      this._tropa(p, 'tanque', e.x, e.y + 0.8, null);
-      p.tanques++;
-      this.suceso('tanque', { t: e.t, id: p.id });
-      return '';
-    }
     // Las casitas que estorban se apartan
     for (const e of [...this.edificios]) if (e.tipo === 'casa' && Math.abs(e.x - 0.5 - this.x(t)) < 2.5 && Math.abs(e.y - 0.5 - this.y(t)) < 2.5) {
       this._desaloja(e);
@@ -618,6 +623,64 @@ export class Motor {
 
   // ------------------------------------------------------------ tropas
 
+  /** El espacio que ocupan las tropas de `p`, también las que se están creando. */
+  usado(p) {
+    let n = 0;
+    for (const u of this.tropas) if (u.d === p.id && !u.muerto) n += TROPAS[u.tipo].espacio;
+    for (const t of p.cola) n += TROPAS[t].espacio;
+    for (const e of this.edificios) if (e.crea && e.dueno === p.id) n += TROPAS[e.crea].espacio;
+    return n;
+  }
+
+  /** Cuántos `tipo` tiene pedidos `p` y cómo va el primero (0…1). */
+  pedidos(p, tipo) {
+    let n = 0;
+    let va = 0;
+    for (const t of p.cola) if (t === tipo) n++;
+    for (const e of this.edificios) if (e.crea === tipo && e.dueno === p.id) {
+      n++;
+      va = Math.max(va, 1 - e.falta / TROPAS[tipo].crea);
+    }
+    return { n, va };
+  }
+
+  /** Cuántas tropas de un tipo caben todavía. */
+  cabe(p, tipo) {
+    return Math.floor((p.cupo - this.usado(p)) / TROPAS[tipo].espacio);
+  }
+
+  /** `p` pide `n` tropas de un tipo (o las que quepan y pueda pagar). '' o por qué no. */
+  recluta(p, tipo, n = 1) {
+    if (!p.vivo || this.fin) return 'La partida ha terminado';
+    const no = this.bloqueo(p, tipo);
+    if (no) return no;
+    const T = TROPAS[tipo];
+    const caben = this.cabe(p, tipo);
+    if (caben < 1) return 'No queda espacio: haz ciudades o gana tierra';
+    const paga = Math.floor(p.oro / T.oro);
+    if (paga < 1) return `Te faltan ${Math.ceil(T.oro - p.oro)} de oro`;
+    const k = Math.min(n, caben, paga);
+    p.oro -= k * T.oro;
+    for (let i = 0; i < k; i++) p.cola.push(tipo);
+    this.suceso('recluta', { id: p.id, que: tipo, n: k });
+    return '';
+  }
+
+  /** La casa con sitio más cercana (null si están todas llenas). */
+  _hogar(p, x, y) {
+    let mejor = null;
+    let nota = 1e9;
+    for (const e of this.edificios) {
+      if (e.dueno !== p.id || !e.lista || e.tipo === 'puesto' || e.vivos >= EDIFICIOS[e.tipo].cupo[e.nivel - 1]) continue;
+      const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y);
+      if (d < nota) {
+        nota = d;
+        mejor = e;
+      }
+    }
+    return mejor;
+  }
+
   _tropa(p, tipo, x, y, casa) {
     const u = {
       n: this._sig++, d: p.id, tipo, x, y, vida: TROPAS[tipo].vida, casa, est: tipo === 'defensor' ? 'guardia' : 'casa', bandera: null, trabajo: null,
@@ -630,9 +693,11 @@ export class Motor {
     return u;
   }
 
-  _nace(e, callado) {
-    e.vivos++;
-    const u = this._tropa(this.paises[e.dueno], e.tipo === 'puesto' ? 'defensor' : 'soldado', e.x, e.y + 0.5, e);
+  _nace(e, tipo, callado) {
+    const p = this.paises[e.dueno];
+    const casa = tipo === 'soldado' ? this._hogar(p, e.x, e.y) : null;
+    if (casa) casa.vivos++;
+    const u = this._tropa(p, tipo, e.x, e.y + 0.6, casa);
     if (!callado) this.suceso('nace', { t: e.t, id: e.dueno, u });
     return u;
   }
@@ -889,7 +954,12 @@ export class Motor {
     let ya = 0;
     const libres = [];
     for (const u of p.gente) {
-      if (u.muerto || u.tipo !== 'soldado') continue;
+      if (u.muerto || u.tipo === 'tanque') continue;
+      if (u.tipo === 'defensor') {
+        // Los guardias sin puesto acuden siempre
+        if (!u.casa && u.est === 'guardia' && p.campoDefensa[this._celda(u)] < 120) u.est = 'defensa';
+        continue;
+      }
       if (u.est === 'defensa') ya++;
       else if (u.est === 'casa' || u.est === 'trabajo') {
         const d = p.campoDefensa[this._celda(u)];
@@ -910,6 +980,31 @@ export class Motor {
 
   /** Cada puesto coloca a sus defensores entre él y la frontera más cercana. */
   _puestos(p) {
+    // Quien no tiene puesto va al hueco más cercano; si no hay, se queda junto al ayuntamiento
+    let sueltos = 0;
+    for (const u of p.gente) {
+      if (u.tipo !== 'defensor' || u.muerto || u.casa || u.est !== 'guardia') continue;
+      let mejor = null;
+      let nota = 1e9;
+      for (const e of this.edificios) {
+        if (e.dueno !== p.id || e.tipo !== 'puesto' || !e.lista || e.vivos >= EDIFICIOS.puesto.cupo[e.nivel - 1]) continue;
+        const d = (e.x - u.x) * (e.x - u.x) + (e.y - u.y) * (e.y - u.y);
+        if (d < nota) {
+          nota = d;
+          mejor = e;
+        }
+      }
+      if (mejor) {
+        u.casa = mejor;
+        mejor.vivos++;
+        u.puesto = mejor.t;
+      } else if (p.ayto) {
+        const a = sueltos++ * 0.8 + 0.6;
+        const r = 2.4 + (sueltos >> 3) * 1.2;
+        const t = Math.floor(p.ayto.y + Math.sin(a) * r) * W + Math.floor(p.ayto.x + Math.cos(a) * r * 1.3);
+        u.puesto = t >= 0 && t < N && this.dueno[t] === p.id ? t : p.ayto.t;
+      }
+    }
     for (const e of this.edificios) {
       if (e.dueno !== p.id || e.tipo !== 'puesto' || !e.lista) continue;
       let mejor = -1;
@@ -1284,6 +1379,17 @@ export class Motor {
     // En casa o en el trabajo: pasea alrededor
     const e = u.trabajo || u.casa || this.paises[u.d].ayto;
     if (!e) return undefined;
+    if (u.tipo === 'tanque') {
+      // Los tanques parados aparcan repartidos alrededor, sin tapar el ayuntamiento
+      const a = u.n * 2.4;
+      const r = 3.6 + (u.n % 5) * 0.9;
+      const t = this._celdaDe(e.x + Math.cos(a) * r * 1.25, e.y + Math.sin(a) * r);
+      const x = t >= 0 && this.dueno[t] === u.d ? this.x(t) + 0.5 : e.x + (u.n % 2 ? 2.4 : -2.4);
+      const y = t >= 0 && this.dueno[t] === u.d ? this.y(t) + 0.5 : e.y + 1.4;
+      if (!this._paso(u, x, y, 0.3) && u.atasco > 25) this._rodea(u, e);
+      else if (Math.abs(u.x - x) + Math.abs(u.y - y) < 0.7) u.atasco = 0;
+      return undefined;
+    }
     const dx = e.x - u.x;
     const dy = e.y - u.y;
     if (dx * dx + dy * dy > 9) {
@@ -1335,6 +1441,10 @@ export class Motor {
     }
     for (let k = 0; k < 2; k++) this._baja(u, c);
     u.atasco = 24;
+  }
+
+  _celdaDe(x, y) {
+    return x < 0 || y < 0 || x >= W || y >= H ? -1 : (y | 0) * W + (x | 0);
   }
 
   _salta(u, t) {
@@ -1440,23 +1550,34 @@ export class Motor {
           const nuevo = !e.lista;
           if (nuevo) e.lista = true;
           else e.nivel++;
-          e.crono = 1;
           this.suceso('lista', { t: e.t, id: e.dueno, que: e.tipo, nivel: e.nivel, nuevo });
         }
       }
       if (!e.lista) continue;
-      const cupo = d.cupo[e.nivel - 1];
-      if (!cupo || e.vivos >= cupo) continue;
-      e.crono -= ((0.7 + 0.6 * p.felicidad) * (p.humano ? this.ayuda : this.ritmoIA)) / TPS;
-      if (e.crono <= 0) {
-        e.crono = d.crono;
-        this._nace(e);
+      // Cada edificio crea una tropa cada vez, por orden de llegada
+      if (!d.crea) continue;
+      if (!e.crea) {
+        const i = p.cola.length ? p.cola.findIndex((t) => d.crea.includes(t)) : -1;
+        if (i < 0) continue;
+        e.crea = p.cola.splice(i, 1)[0];
+        e.falta = TROPAS[e.crea].crea;
+      }
+      e.falta -= ((0.7 + 0.6 * p.felicidad) * (0.75 + 0.25 * e.nivel) * (p.humano ? this.ayuda : this.ritmoIA)) / TPS;
+      if (e.falta <= 0) {
+        const tipo = e.crea;
+        e.crea = '';
+        this._nace(e, tipo);
       }
     }
   }
 
   _mueve(u) {
     if (u.espera > 0) u.espera--;
+    // Quien lleva un rato sin pelear se cura
+    if ((this.turno + u.n) % 10 === 0 && u.est !== 'guerra' && this.turno - u.dolio > 40) {
+      const max = TROPAS[u.tipo].vida;
+      if (u.vida < max) u.vida = Math.min(max, u.vida + max * R.cura);
+    }
     const alcance = u.tipo === 'tanque' ? 4.2 : 1.25;
     const vista = u.est === 'guerra' ? alcance + 0.6 : u.est === 'casa' || u.est === 'trabajo' ? 2 : 5;
     const v = u.espera > 0 && u.est === 'guerra' && u.tipo !== 'tanque' ? null : this._enemigo(u, Math.max(vista, alcance));
@@ -1493,13 +1614,13 @@ export class Motor {
     if (u.puesto >= 0 && this.dueno[u.puesto] !== u.d) u.puesto = this._pegada(p, u.puesto);
     if (u.puesto < 0) return;
     if (this._paso(u, (u.puesto % W) + 0.5, ((u.puesto / W) | 0) + 0.5, 0.3)) u.atasco = 0;
-    else if (u.atasco > 20 && u.casa) this._rodea(u, u.casa);
+    else if (u.atasco > 20 && (u.casa || p.ayto)) this._rodea(u, u.casa || p.ayto);
   }
 
   _cuentas() {
     for (let i = 1; i < this.paises.length; i++) {
       const p = this.paises[i];
-      p.soldados = p.defensores = p.tanques = p.enCasa = p.trabajan = p.luchan = p.empleos = p.cupo = 0;
+      p.frente = p.soldados = p.defensores = p.tanques = p.enCasa = p.trabajan = p.luchan = p.empleos = p.cupo = 0;
     }
     for (const e of this.edificios) {
       if (!e.lista) continue;
@@ -1507,10 +1628,20 @@ export class Motor {
       p.empleos += this._empleos(e);
       if (e.tipo !== 'puesto') p.cupo += EDIFICIOS[e.tipo].cupo[e.nivel - 1];
     }
+    // Pedidos que ya no se pueden crear (sin fábrica, sin ayuntamiento…): se devuelve el oro
+    for (let i = 1; i < this.paises.length; i++) {
+      const p = this.paises[i];
+      if (!p.cola.length) continue;
+      for (const tipo of new Set(p.cola)) if (!this.edificios.some((e) => e.dueno === i && e.lista && EDIFICIOS[e.tipo].crea?.includes(tipo))) {
+        p.oro += p.cola.filter((t) => t === tipo).length * TROPAS[tipo].oro;
+        p.cola = p.cola.filter((t) => t !== tipo);
+      }
+    }
     const cobra = new Float64Array(this.paises.length);
     for (const u of this.tropas) {
       if (u.muerto) continue;
       const p = this.paises[u.d];
+      if (u.est === 'guerra' || u.est === 'defensa') p.frente++;
       if (u.tipo === 'defensor') p.defensores++;
       else if (u.tipo === 'tanque') p.tanques++;
       else {
@@ -1650,6 +1781,13 @@ export class Motor {
       if (!guardado && llega('puesto')) return { clave: `puesto${de}`, texto: `${q.nombre} te ataca`, boton: 'Poner un puesto', haz: pon('puesto') };
       if (this.poder(q) > this.poder(p) * 1.5 && !this.treguas[p.id * MAXP + de]) return { clave: `tregua${de}`, texto: `${q.nombre} es más fuerte y te ataca`, boton: 'Pedir tregua', haz: () => this.propone(p, q) };
     }
+    const espacio = p.cupo - this.usado(p);
+    const hueco = this.edificios.some((e) => e.dueno === p.id && e.tipo === 'puesto' && e.lista && !e.vivos);
+    if (hueco && espacio >= 2 && llega('defensor') && !p.cola.includes('defensor') && !this.pedidos(p, 'defensor').n) return { clave: 'guardia', texto: 'Tienes un puesto sin guardias', boton: 'Crear un guardia', haz: () => this.recluta(p, 'defensor') };
+    if (espacio >= Math.max(2, p.cupo * 0.15) && p.cola.length < 4 && p.oro >= TROPAS.soldado.oro * 2) {
+      const n = Math.min(espacio, Math.floor(p.oro / TROPAS.soldado.oro), Math.max(5, Math.ceil(p.cupo / 10)));
+      return { clave: 'tropas', texto: `Te sobra espacio: ${espacio}`, boton: `Crear ${n} soldaditos`, haz: () => this.recluta(p, 'soldado', n) };
+    }
     const ve = this.vecinos(p);
     const libre = ve.get(0);
     if (libre && libre.n > 6 && !p.banderas.some((b) => !b.contra) && p.banderas.length < this.frentes(p)) return { clave: 'crecer', texto: 'Hay tierra libre a tu lado', boton: 'Crecer', haz: () => this.bandera(p, libre.t) };
@@ -1661,12 +1799,12 @@ export class Motor {
       if (llega('fabrica')) return { clave: 'trabajo', texto: `${paro} soldaditos sin trabajo`, boton: 'Hacer una fábrica', haz: pon('fabrica') };
     }
     if (p.ayto && !this.puedeMejorar(p, p.ayto)) return { clave: `ayto${p.ayto.nivel}`, texto: 'Tienes oro para el ayuntamiento', boton: `Subir a nivel ${p.ayto.nivel + 1}`, haz: () => this.mejora(p, p.ayto) };
-    if (p.soldados >= p.cupo - 2) {
+    if (espacio <= 2) {
       const c = sube(['ciudad']);
-      if (c && this.precioMejora(c) <= this.precio(p, 'ciudad') * 1.1) return { clave: 'sitio', texto: 'No caben más soldaditos', boton: 'Mejorar la ciudad', haz: () => this.mejora(p, c) };
-      if (llega('ciudad') && p.oro > this.precio(p, 'ciudad') * 1.15) return { clave: 'sitio', texto: 'No caben más soldaditos', boton: 'Hacer una ciudad', haz: pon('ciudad') };
+      if (c && this.precioMejora(c) <= this.precio(p, 'ciudad') * 1.1) return { clave: 'sitio', texto: 'Te has quedado sin espacio', boton: 'Mejorar la ciudad', haz: () => this.mejora(p, c) };
+      if (llega('ciudad') && p.oro > this.precio(p, 'ciudad') * 1.15) return { clave: 'sitio', texto: 'Te has quedado sin espacio', boton: 'Hacer una ciudad', haz: pon('ciudad') };
     }
-    if (p.banderas.some((b) => b.contra) && !this.bloqueo(p, 'tanque') && p.oro > this.precio(p, 'tanque') * 1.5) return { clave: 'tanque', texto: 'Un tanque abriría camino', boton: 'Hacer un tanque', haz: () => this.construye(p, 'tanque') };
+    if (p.banderas.some((b) => b.contra) && espacio >= 3 && (p.tanques + this.pedidos(p, 'tanque').n) * 3 < p.cupo * 0.3 && !this.bloqueo(p, 'tanque') && p.oro > this.precio(p, 'tanque') * 2) return { clave: 'tanque', texto: 'Un tanque abriría camino', boton: 'Hacer un tanque', haz: () => this.recluta(p, 'tanque') };
     if (p.oro > 160 + p.casillas / 20) {
       const e = sube(['ciudad', 'fabrica', 'puerto', 'puesto']);
       if (e) return { clave: 'sobra', texto: 'Tienes oro de sobra', boton: `Mejorar ${NOMBRE_CON[e.tipo]}`, haz: () => this.mejora(p, e) };
@@ -1784,7 +1922,21 @@ export class Motor {
     return l;
   }
 
+  /** Las tropas del ordenador: guardias para los puestos, algún tanque en guerra y, con el resto, soldaditos. */
+  _alista(p, atacado, enGuerra) {
+    if (p.cola.length > 8) return;
+    const espacio = p.cupo - this.usado(p);
+    if (espacio < 1) return;
+    let huecos = -this.pedidos(p, 'defensor').n;
+    for (const e of this.edificios) if (e.dueno === p.id && e.tipo === 'puesto' && e.lista) huecos += EDIFICIOS.puesto.cupo[e.nivel - 1] - e.vivos;
+    if (huecos > 0) this.recluta(p, 'defensor', Math.min(2, huecos));
+    if (enGuerra && p.tanques * 3 < p.cupo * 0.15 && this.rnd() < 0.3) this.recluta(p, 'tanque');
+    const n = Math.min(6, Math.floor((p.oro * (atacado || enGuerra ? 0.9 : 0.5)) / TROPAS.soldado.oro));
+    if (n > 0) this.recluta(p, 'soldado', n);
+  }
+
   _gasta(p, ve, atacado, enGuerra) {
+    this._alista(p, atacado, enGuerra);
     if (p.oro < 55) return;
     const n = (tipo) => this.cuantos(p, tipo);
     const pon = (tipo) => {
@@ -1807,7 +1959,6 @@ export class Motor {
         if (!atacado && this.rnd() < 0.75) return; // ahorra
       }
     }
-    if (enGuerra && this.rnd() < 0.3 && !this.construye(p, 'tanque')) return;
     const faltaTrabajo = p.empleos < paz * (p.estilo === 0 ? 0.95 : 0.7);
     const suben = this.edificios.filter((e) => e.dueno === p.id && e.tipo !== 'casa' && e.tipo !== 'ayto' && !this.puedeMejorar(p, e) && (faltaTrabajo ? EDIFICIOS[e.tipo].empleos : e.tipo === 'ciudad' || (atacado && e.tipo === 'puesto')));
     const tipo = faltaTrabajo ? (this.rnd() < 0.4 ? 'puerto' : 'fabrica') : 'ciudad';

@@ -1,5 +1,5 @@
 // Partidas enteras con alguien que juega de una de estas maneras:
-//   consejo: solo hace lo que propone el consejo, cada 4 s · novato: a su aire y despacio · bueno: atento a todo
+//   consejo: solo hace lo que propone el consejo, cada 2,5 s · novato: a su aire y despacio · bueno: atento a todo
 //   node taller/humano.mjs <nivel 0-2> <consejo|novato|bueno|ia> <semillas a-b>
 import { EDIFICIOS, Motor, R, TPS } from '../motor.js';
 // (para probar ajustes sin tocar el motor: R='{"casaCada":90}' E='{"ciudad":{"oro":70}}')
@@ -16,7 +16,7 @@ for (let s = a; s <= b; s++) {
   if (tipo === 'ia') p.humano = false;
   p.fuerza = 0.5;
   let max = 0, vez = 0;
-  const cada = { consejo: 40, novato: 45, bueno: 15 }[tipo];
+  const cada = { consejo: 25, novato: 45, bueno: 15 }[tipo];
   while (!m.fin && m.turno < TPS * 2400) {
     m.tic();
     m.sucesos.length = m.cambios.length = m.tocadas.length = 0;
@@ -28,6 +28,9 @@ for (let s = a; s <= b; s++) {
     if (tipo === 'consejo' || (tipo === 'bueno' && c)) { if (c && !c.haz()) toques++; if (tipo === 'consejo') continue; }
     const ve = m.vecinos(p);
     if (tipo === 'novato') {
+      if (!m.recluta(p, 'soldado', 3)) toques++;
+      // Con oro de sobra prueba las otras tropas
+      if (p.oro > 350 && !m.recluta(p, m.turno % 90 ? 'tanque' : 'defensor')) toques++;
       const libre = ve.get(0);
       if (libre && !p.banderas.some((x) => !x.contra)) { m.bandera(p, libre.t); toques++; }
       if (m.turno > 1200 && !p.banderas.some((x) => x.contra)) {
@@ -43,7 +46,10 @@ for (let s = a; s <= b; s++) {
       const guerra = p.banderas.filter((x) => x.contra);
       p.fuerza = guerra.length ? 0.65 : 0.45;
       if (guerra.length) for (const [id] of ve) if (id && !m.enTregua(p.id, id) && !guerra.some((x) => x.contra === id) && p.alarmas.has(id)) if (!m.propone(p, m.paises[id])) toques++;
-      if (guerra.length && p.oro > m.precio(p, 'tanque') && !m.construye(p, 'tanque')) toques++;
+      const huecos = m.edificios.reduce((s, e) => s + (e.dueno === p.id && e.tipo === 'puesto' && e.lista ? EDIFICIOS.puesto.cupo[e.nivel - 1] - e.vivos : 0), 0) - m.pedidos(p, 'defensor').n;
+      if (huecos > 0 && !m.recluta(p, 'defensor')) toques++;
+      if (guerra.length && p.tanques * 3 < p.cupo * 0.25 && !m.recluta(p, 'tanque')) toques++;
+      if (p.cola.length < 6 && !m.recluta(p, 'soldado', 4)) toques++;
       for (const x of guerra) if (m.poder(m.paises[x.contra]) > m.poder(p) * 1.5) { m.quitaBandera(p, x.n); toques++; }
     }
   }

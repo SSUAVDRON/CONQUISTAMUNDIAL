@@ -1,7 +1,7 @@
 // La pantalla del mapa: cámara, soldaditos, edificios y efectos. El motor va a
 // 10 turnos por segundo; aquí se mueve todo a la velocidad de la pantalla.
 import { Pintor } from './gl.js';
-import { H, TPS, W } from './motor.js';
+import { H, TPS, TROPAS, W } from './motor.js';
 import { FH, FW, Tierra } from './tierra.js';
 
 const lim = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -9,6 +9,8 @@ const entre = (a, b, k) => a + (b - a) * k;
 const suave = (k) => k * k * (3 - 2 * k);
 const GOLPE = 360; // ms de un espadazo
 const DIANA = 150; // …y cuándo llega
+const HUECO = { soldado: 1, defensor: 0.7, tanque: 1.8 };
+const ANCHO_VIDA = { soldado: 1, defensor: 1.3, tanque: 2.1 };
 
 /** Giro del arma a lo largo del espadazo (0…1): coge impulso, baja de golpe y vuelve. */
 function giroEspada(k) {
@@ -185,8 +187,10 @@ export class Vista {
     for (const u of m.tropas) {
       u.x0 = u.x1;
       u.y0 = u.y1;
-      u.x1 = u.x;
-      u.y1 = u.y;
+      // (cada uno, un poco a su lado: varios en la misma casilla no se tapan)
+      const hueco = HUECO[u.tipo];
+      u.x1 = u.x + (((u.n * 0.7549) % 1) - 0.5) * hueco;
+      u.y1 = u.y + (((u.n * 0.5698) % 1) - 0.5) * hueco * 0.75;
       if (u.golpeo === m.turno) u.pega = ahora + (u.n % 5) * 11;
       if (u.dolio === m.turno) u.duele = ahora + DIANA;
     }
@@ -355,6 +359,8 @@ export class Vista {
       else if (v.tipo === 'tanque') this._tanque(v, ahora, z);
       else this._soldadito(v, ahora, dt, z);
     }
+    // La vida, encima de todos: así se lee también en plena pelea
+    if (!lejos) for (const v of vis) if (v.vida !== undefined) this._vida(v, dt, z);
     for (let i = 0; i < this.insignias.length; i += 2) {
       const e = this.insignias[i];
       const w = this.insignias[i + 1];
@@ -463,6 +469,25 @@ export class Vista {
       const q = (kg - 0.3) / 0.32;
       g.pon(s.tajo, hx, hy, alto * 1.15 * cara, alto * 1.15, (sesgo + 0.15) * cara, (1 - q) * 0.75);
     }
+  }
+
+  /** Barrita de vida sobre la cabeza: verde, ámbar o roja. Lo que se acaba de perder queda un momento en blanco. */
+  _vida(u, dt, z) {
+    const { g, dpr } = this;
+    const { cuadro } = this.arte.s;
+    const f = lim(u.vida / TROPAS[u.tipo].vida, 0, 1);
+    u.antes = u.antes === undefined || u.antes < f ? f : Math.max(f, u.antes - dt * 0.0016);
+    const px = (v) => Math.round(v * dpr) / dpr;
+    const w = px(lim(z * 0.62, 6, 17) * ANCHO_VIDA[u.tipo]);
+    const h = Math.max(1.5, px(lim(z * 0.1, 1.5, 3)));
+    const x = px(u.sx - w / 2);
+    const y = px(u.sy - (u.tipo === 'tanque' ? lim(z * 1.35, 9, 38) : lim(z * 1.18, 8, 34) * 0.98) - h);
+    const trozo = (a, b, r, gr, bl) => g.pon(cuadro, x + (w * (a + b)) / 2, y, w * (b - a), h, 0, 1, 0, r, gr, bl);
+    g.pon(cuadro, x + w / 2, y, w + 2, h + 2, 0, 0.8, 0, 0.03, 0.05, 0.09);
+    if (u.antes > f) trozo(f, u.antes, 1, 0.95, 0.88);
+    if (f > 0.6) trozo(0, f, 0.37, 0.85, 0.45);
+    else if (f > 0.3) trozo(0, f, 1, 0.74, 0.25);
+    else trozo(0, f, 0.98, 0.33, 0.29);
   }
 
   _tanque(u, ahora, z) {

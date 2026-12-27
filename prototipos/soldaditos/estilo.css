@@ -147,7 +147,33 @@ h1, h2 { font-family: var(--serif); margin: 0; }
 .obra.no b { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--texto-2); }
 .obra .lleno { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: 1px; background: var(--oro-400); transform-origin: 0 50%; transform: scaleX(var(--f, 0)); opacity: .85; }
 .obra.no .lleno, .obra:not(.caro) .lleno { opacity: 0; }
-.tanquecito { width: 46px; height: 38px; background-size: contain; background-repeat: no-repeat; background-position: 50% 70%; }
+.tropita { display: block; width: 46px; height: 38px; background-size: contain; background-repeat: no-repeat; background-position: 50% 100%; }
+#fila { display: flex; align-items: stretch; gap: 9px; max-width: 100%; }
+/* Crear tropas: cuántas tienes, cuánto oro y cuánto espacio piden */
+#tropas { padding: 7px 12px 10px; }
+#tropas h3 { margin: 0 0 5px; font: 800 11.5px/1.2 var(--letra); letter-spacing: .07em; text-transform: uppercase; color: #7fdc9c; }
+#tropas > div { display: flex; gap: 7px; }
+.gente { position: relative; display: grid; justify-items: center; align-content: end; width: 92px; height: 78px; padding: 3px 2px 6px; border: 1px solid rgba(127, 220, 156, .3); border-radius: 9px; background: linear-gradient(180deg, rgba(95, 211, 141, .15), rgba(95, 211, 141, .03)); font-size: 12px; font-weight: 700; line-height: 1.2; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gente:hover { border-color: rgba(127, 220, 156, .75); }
+.gente:active { background: rgba(95, 211, 141, .26); }
+.gente .tropita { pointer-events: none; }
+.gente.late .tropita { animation: brinca .24s ease-out; }
+@keyframes brinca { 40% { transform: translateY(-5px) scale(1.07); } }
+.g-pide { display: flex; align-items: center; gap: 7px; }
+.g-oro { display: flex; align-items: center; gap: 2px; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.g-oro svg { width: 12px; height: 12px; }
+.g-esp { display: flex; gap: 2px; }
+.g-esp i { width: 6px; height: 6px; border-radius: 1.5px; background: #9fe7b8; }
+.g-hay { position: absolute; left: 6px; top: 4px; font-style: normal; font-size: 12.5px; font-weight: 800; color: #eaf2ff; font-variant-numeric: tabular-nums; }
+.g-cola { position: absolute; right: 5px; top: 4px; padding: 0 5px; border-radius: 8px; background: #2c8a56; color: #f0fff6; font-style: normal; font-size: 11.5px; font-weight: 800; line-height: 16px; font-variant-numeric: tabular-nums; }
+.g-cola:empty { display: none; }
+.gente .lleno { position: absolute; left: 6px; right: 6px; bottom: 2px; height: 2px; border-radius: 1px; background: #6fe39b; transform-origin: 0 50%; transform: scaleX(var(--f, 0)); }
+.gente.caro .g-oro { color: #ff9f8d; }
+.gente.llena .g-esp i { background: #ff9f8d; }
+.gente.caro .tropita, .gente.llena .tropita, .gente.no .tropita { filter: grayscale(.75) brightness(.72); }
+.gente.no { color: var(--texto-2); }
+#d-tropas.justo #v-tropas { color: var(--aviso); }
+#d-tropas.late .valor { animation: brinca .24s ease-out; }
 
 /* ---------- la ficha de lo que tocas ---------- */
 #ficha { position: relative; width: min(470px, 100%); padding: 13px 14px 14px; animation: entra .2s cubic-bezier(.2, .8, .2, 1); }
@@ -213,8 +239,10 @@ dialog .sola { justify-content: center; }
   #ayto .a-txt { position: absolute; left: 10px; right: 10px; bottom: 5px; }
   #ayto .a-txt strong, #ayto .a-txt small { display: none; }
   #pie { left: calc(116px + var(--sl)); }
-  .grupo + .grupo { margin-left: 8px; padding-left: 8px; }
-  .obra { width: 74px; }
+  .obra { width: 66px; }
+  .gente { width: 78px; }
+  #tropas, #obras { padding-left: 9px; padding-right: 9px; }
+  #fila { gap: 7px; }
 }
 /* ---------- móvil ---------- */
 @media (max-width: 760px) {
@@ -238,9 +266,9 @@ dialog .sola { justify-content: center; }
   #avisos { top: calc(60px + var(--sa)); right: calc(8px + var(--sr)); width: calc(100% - 236px); }
   .aviso { font-size: 12.5px; padding: 7px 10px; }
   .aviso.oferta { position: fixed; left: 12px; right: 12px; top: calc(108px + var(--sa)); font-size: 14px; }
-  #camara { bottom: calc(166px + var(--sb)); right: calc(8px + var(--sr)); }
+  #camara { bottom: calc(212px + var(--sb)); right: calc(8px + var(--sr)); }
   #z-mas, #z-menos { display: none; }
-  #ayto { left: calc(8px + var(--sl)); bottom: calc(166px + var(--sb)); width: 66px; min-height: 66px; padding: 4px; border-radius: 50%; border-color: rgba(233, 185, 85, .5); }
+  #ayto { left: calc(8px + var(--sl)); bottom: calc(212px + var(--sb)); width: 66px; min-height: 66px; padding: 4px; border-radius: 50%; border-color: rgba(233, 185, 85, .5); }
   .castillo { width: 54px; height: 54px; margin-top: -8px; --l: 54px; }
   #ayto .a-txt { left: 12px; right: 12px; bottom: 3px; }
   #ayto.puede { box-shadow: 0 0 0 2px var(--oro-400), 0 0 18px rgba(242, 179, 61, .55); }
@@ -254,11 +282,21 @@ dialog .sola { justify-content: center; }
   #f-rango::-webkit-slider-thumb { width: 28px; height: 28px; }
   #f-rango::-moz-range-thumb { width: 24px; height: 24px; }
   .f-cuentas { font-size: 12.5px; gap: 12px; padding-top: 2px; }
-  #obras { padding: 2px 8px 9px; gap: 6px; }
+  #fila { display: block; width: 100%; }
+  #tropas { padding: 2px 8px 6px; }
+  #tropas h3 { display: none; }
+  #tropas > div { gap: 6px; }
+  .gente { flex: 1; width: auto; min-width: 0; height: 58px; padding: 0 4px 4px 0; grid-template-columns: 38px 1fr; grid-template-rows: 1fr 1fr; justify-items: start; align-content: center; align-items: center; column-gap: 2px; font-size: 12px; text-align: left; }
+  .gente .tropita { grid-row: 1 / 3; width: 38px; height: 34px; margin-top: 12px; }
+  .g-nom { align-self: end; padding-top: 14px; }
+  .g-pide { align-self: start; gap: 5px; }
+  .g-hay { left: 6px; top: 2px; }
+  .g-cola { top: 3px; right: 4px; padding: 0 4px; font-size: 11px; line-height: 14px; }
+  #obras { padding: 0 8px 8px; gap: 6px; }
   .grupo { display: contents; }
   .grupo h3 { display: none; }
   .grupo > div { display: contents; }
-  .obra { flex: 1; width: auto; min-width: 0; height: 74px; font-size: 11.5px; --l: 36px; }
+  .obra { flex: 1; width: auto; min-width: 0; height: 66px; padding-bottom: 5px; font-size: 11.5px; --l: 31px; }
   #ficha { width: 100%; }
 }
 @media (max-width: 370px) {
@@ -294,10 +332,19 @@ dialog .sola { justify-content: center; }
   #f-valor { grid-row: 1 / 3; font-size: 18px; }
   #f-rango { width: 100%; margin: 5px 0; }
   .f-cuentas { font-size: 12px; gap: 9px; }
-  #obras { padding: 5px 7px; gap: 5px; }
+  #fila { display: flex; gap: 5px; width: auto; min-width: 0; }
+  #fila .panel { width: auto; }
+  #tropas { padding: 5px 6px; }
+  #tropas h3 { display: none; }
+  #tropas > div { gap: 5px; }
+  .gente { flex: none; grid-template: none; justify-items: center; align-content: end; row-gap: 0; width: 66px; height: 62px; padding: 3px 2px 5px; font-size: 11px; text-align: center; }
+  .gente .tropita { grid-row: auto; width: 36px; height: 28px; margin: 0; }
+  .g-nom { align-self: auto; padding: 0; }
+  .g-pide { align-self: auto; gap: 4px; }
+  #obras { padding: 5px 6px; gap: 5px; }
   .grupo, .grupo > div { display: contents; }
   .grupo h3 { display: none; }
-  .obra { width: 62px; height: 62px; font-size: 11px; --l: 28px; }
+  .obra { flex: none; width: 56px; height: 62px; font-size: 11px; --l: 28px; }
   #ficha { max-height: calc(100vh - 128px); overflow: auto; }
   #c-lista { max-height: calc(100vh - 168px); overflow: auto; touch-action: pan-y; }
   #final { width: min(560px, calc(100% - 32px)); padding: 14px 20px; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
@@ -317,6 +364,20 @@ dialog .sola { justify-content: center; }
   .opciones { margin-bottom: 9px; }
   .oro.grande { min-height: 46px; }
   .i-nota { margin-top: 6px; }
+}
+/* tumbado y estrecho: sin el dibujo de la moneda caben las siete fichas */
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 740px) {
+  .g-oro svg { display: none; }
+  #fila { gap: 4px; }
+  #tropas, #obras { padding-left: 4px; padding-right: 4px; }
+  #tropas > div, #obras { gap: 3px; }
+  .gente { width: 58px; }
+  .obra { width: 48px; }
+  #mandos { grid-template-columns: minmax(120px, 1fr) auto; }
+  #fuerza { padding: 4px 9px; grid-template-columns: 1fr; }
+  #f-valor { grid-row: auto; font-size: 15px; }
+  .f-cuentas { gap: 6px; font-size: 11px; }
+  #f-paro { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

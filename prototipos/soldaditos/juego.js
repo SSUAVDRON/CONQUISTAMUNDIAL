@@ -16,22 +16,26 @@ const reloj = (t) => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) %
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const icono = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const DE = { ciudad: 'la ciudad', fabrica: 'la fábrica', puerto: 'el puerto', puesto: 'el puesto', tanque: 'el tanque', ayto: 'el ayuntamiento' };
-const CORTO = { ciudad: 'Ciudad', fabrica: 'Fábrica', puerto: 'Puerto', puesto: 'Puesto', tanque: 'Tanque' };
+const CORTO = { ciudad: 'Ciudad', fabrica: 'Fábrica', puerto: 'Puerto', puesto: 'Puesto' };
+const GENTE = ['soldado', 'defensor', 'tanque'];
+const PLURAL = { soldado: 'soldaditos', defensor: 'guardias', tanque: 'tanques' };
 const QUE = {
-  ciudad: 'Aloja a más soldaditos',
-  fabrica: 'Da trabajo, y el trabajo da oro',
+  ciudad: 'Da espacio y crea soldaditos y guardias',
+  fabrica: 'Da trabajo, y el trabajo da oro. También crea tanques',
   puerto: 'Da trabajo. Va en la orilla del mar',
-  puesto: 'Saca defensores con escudo que guardan la zona',
+  puesto: 'Desde aquí tus guardias protegen la zona',
+  soldado: 'Abre camino y trabaja',
+  defensor: 'Aguanta mucho y defiende',
   tanque: 'Abre mucho hueco en la tierra enemiga',
   ayto: 'Tu capital',
 };
-const GRUPOS = [['Economía', '#f2b33d', ['ciudad', 'fabrica', 'puerto']], ['Defensa', '#7fb8ff', ['puesto']], ['Ataque', '#ff8a75', ['tanque']]];
+const GRUPOS = [['Construir', '#f2b33d', ['ciudad', 'fabrica', 'puerto', 'puesto']]];
 
 /** Dibujo de un edificio, de la imagen del juego. */
 function ed(tipo, nivel = 1, l = 0) {
   const tam = l ? `--l:${l}px;` : '';
   if (tipo === 'ayto') return `<i class="ed torre" style="${tam}--cx:${nivel - 1};--cy:0"></i>`;
-  if (tipo === 'tanque') return `<i class="tanquecito" style="background-image:url(${tanqueImg})"></i>`;
+  if (TROPAS[tipo]) return `<i class="tropita" style="background-image:url(${gentita[tipo]})"></i>`;
   const k = { ciudad: 0, puerto: 1, fabrica: 2, puesto: 3 }[tipo] + 6 * (nivel - 1);
   return `<i class="ed" style="${tam}--cx:${k % 12};--cy:${2 + Math.floor(k / 12)}"></i>`;
 }
@@ -114,7 +118,7 @@ let m = null; // el motor
 let vista = null;
 let yo = null;
 let arte = null;
-let tanqueImg = '';
+let gentita = {}; // el dibujo de cada tropa, para los botones
 let edificiosImg;
 let terreno;
 let fina;
@@ -129,6 +133,7 @@ let consejo = null;
 let consejoDesde = 0;
 let consejoNo = 0; // hasta cuándo no sale ninguno
 let cuenta = null; // para el final
+let pedidas = 0; // tropas creadas de una en una (para enseñar a mantener pulsado)
 let ultimoFin = null;
 const nombres = [];
 
@@ -271,11 +276,11 @@ function cuentaSucesos() {
       case 'bandera':
         if (mio) suena(s.contra ? 'ataque' : 'expandir');
         break;
-      case 'tanque':
-        if (mio) {
-          suena('built');
-          cuenta.edificios++;
-        }
+      case 'nace':
+        if (!mio) break;
+        cuenta.creados++;
+        if (s.u.tipo === 'soldado') suenaEn('built', s.u.x, s.u.y, 0.2, 500);
+        else suenaEn('built', s.u.x, s.u.y, 0.7, 150);
         break;
       case 'fin':
         acaba();
@@ -289,9 +294,86 @@ function cuentaSucesos() {
 // ------------------------------------------------------------ paneles
 
 function montaObras() {
+  const tropas = GENTE.map((t, i) => `<button type="button" class="gente" data-que="${t}" title="${QUE[t]} (tecla ${i + 1})">${ed(t)}<span class="g-nom">${TROPAS[t].nombre}</span><span class="g-pide"><b class="g-oro">${icono('oro')}${TROPAS[t].oro}</b><b class="g-esp">${'<i></i>'.repeat(TROPAS[t].espacio)}</b></span><em class="g-hay">0</em><em class="g-cola"></em><u class="lleno"></u></button>`).join('');
+  $('tropas').innerHTML = `<h3>Crear tropas</h3><div>${tropas}</div>`;
+  for (const b of $('tropas').querySelectorAll('.gente')) montaGente(b);
   const cartas = GRUPOS.map(([n, c, l]) => `<div class="grupo" style="--g:${c}"><h3>${n}</h3><div>${l.map((t) => `<button type="button" class="obra" data-que="${t}" aria-label="${EDIFICIOS[t]?.nombre || TROPAS[t].nombre}">${ed(t)}<span>${CORTO[t]}</span><b></b><u class="lleno"></u></button>`).join('')}</div></div>`).join('');
   $('obras').innerHTML = cartas;
   for (const b of $('obras').querySelectorAll('.obra')) b.onclick = () => eligeObra(b.dataset.que);
+}
+
+/** Un toque crea una; si lo mantienes, siguen saliendo pedidos. */
+function montaGente(b) {
+  const que = b.dataset.que;
+  let espera = 0;
+  let seguidas = 0;
+  const para = () => {
+    clearTimeout(espera);
+    espera = 0;
+  };
+  const otra = () => {
+    seguidas++;
+    if (!pideTropa(que, seguidas > 1)) return para();
+    espera = setTimeout(otra, seguidas < 6 ? 150 : 80);
+    return undefined;
+  };
+  b.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
+    para();
+    seguidas = 0;
+    espera = setTimeout(otra, 380);
+  });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) b.addEventListener(t, para);
+  b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  b.onclick = () => {
+    para();
+    // (si ya han salido al mantener pulsado, soltar no crea otra)
+    if (!seguidas) pideTropa(que);
+    seguidas = 0;
+  };
+}
+function pideTropa(que, callado) {
+  if (!jugando || enPausa || m.fin) return false;
+  const no = orden(() => m.recluta(yo, que));
+  if (no) {
+    if (!callado) avisa(no, 'mal', 'error');
+    if (m.cabe(yo, que) < 1) late($('d-tropas'));
+    return false;
+  }
+  suena('click');
+  late($('tropas').querySelector(`[data-que="${que}"]`));
+  if (!guardado.sabeMantener && ++pedidas === 3) {
+    avisa('Mantén pulsado para crear muchos seguidos');
+    recuerda({ sabeMantener: true });
+  }
+  refresca(true);
+  return true;
+}
+function late(el) {
+  el.classList.remove('late');
+  void el.offsetWidth;
+  el.classList.add('late');
+}
+
+function pintaGente() {
+  const hay = { soldado: yo.soldados, defensor: yo.defensores, tanque: yo.tanques };
+  for (const b of $('tropas').querySelectorAll('.gente')) {
+    const t = b.dataset.que;
+    const T = TROPAS[t];
+    const no = m.bloqueo(yo, t);
+    const { n, va } = m.pedidos(yo, t);
+    const lleno = m.cabe(yo, t) < 1;
+    const caro = yo.oro < T.oro;
+    b.classList.toggle('no', !!no);
+    b.classList.toggle('caro', !no && caro);
+    b.classList.toggle('llena', !no && lleno);
+    b.style.setProperty('--f', n ? va.toFixed(2) : '0');
+    texto(b.querySelector('.g-hay'), num(hay[t]));
+    texto(b.querySelector('.g-cola'), n ? `+${n}` : '');
+    b.setAttribute('aria-label', `Crear ${T.nombre.toLowerCase()}: ${T.oro} de oro, ocupa ${T.espacio}. Tienes ${hay[t]}${n ? `, ${n} en camino` : ''}${no ? `. ${no}` : ''}`);
+    const nom = no ? (t === 'tanque' && m.nivelAyto(yo) < 2 ? 'Ayto. nivel 2' : t === 'tanque' ? 'Haz una fábrica' : 'Sin ciudad') : T.nombre;
+    texto(b.querySelector('.g-nom'), nom);
+  }
 }
 
 function pintaObras() {
@@ -305,7 +387,7 @@ function pintaObras() {
     b.classList.toggle('puesta', coloca === t);
     b.style.setProperty('--f', caro ? (yo.oro / oro).toFixed(2) : '0');
     const c = b.querySelector('b');
-    const v = no ? (m.nivelAyto(yo) < 2 ? 'Nivel 2' : 'Fábrica') : num(oro);
+    const v = no ? 'Cerrado' : num(oro);
     if (c._v !== v) {
       c._v = v;
       c.innerHTML = no ? icono('candado') + v : v;
@@ -314,7 +396,9 @@ function pintaObras() {
 }
 
 function pintaBarra() {
-  texto($('v-tropas'), num(yo.soldados + yo.defensores + yo.tanques));
+  const usado = m.usado(yo);
+  texto($('v-tropas'), num(usado));
+  $('d-tropas').classList.toggle('justo', usado >= yo.cupo);
   texto($('v-cupo'), num(yo.cupo));
   const total = Math.max(1, yo.soldados);
   $('r-luchan').style.width = `${(100 * yo.luchan) / total}%`;
@@ -323,7 +407,7 @@ function pintaBarra() {
   texto($('v-ritmo'), `+${yo.ganaba < 10 ? yo.ganaba.toFixed(1).replace('.', ',') : Math.round(yo.ganaba)}/s`);
   texto($('v-tierra'), pct((100 * yo.casillas) / m.tierraTotal));
   texto($('reloj'), reloj(m.turno));
-  texto($('f-luchan'), `Luchan ${yo.luchan + yo.tanques}`);
+  texto($('f-luchan'), `Luchan ${yo.frente}`);
   texto($('f-trabajan'), `Trabajan ${yo.trabajan}`);
   const paro = yo.enCasa - yo.trabajan;
   texto($('f-paro'), paro > 2 ? `Sin trabajo ${paro}` : '');
@@ -405,29 +489,33 @@ function fichaEdificio(e) {
   let hace;
   let dara = '';
   if (e.tipo === 'ayto') {
-    hace = `Aloja a ${d.cupo[l - 1]} soldaditos y te deja abrir ${m.frentes(yo)} frentes`;
+    hace = `Da ${d.cupo[l - 1]} de espacio, crea soldaditos y guardias y te deja abrir ${m.frentes(yo)} frentes`;
     if (l < 6) {
-      const mas = [`aloja a ${d.cupo[l]}`];
+      const mas = [`${d.cupo[l]} de espacio`];
       if (l === 1) mas.push('tanques y edificios a nivel 2');
       else if (R.topeNivel[l] > R.topeNivel[l - 1]) mas.push(`edificios a nivel ${R.topeNivel[l]}`);
       if (R.frentes[l] > R.frentes[l - 1]) mas.push(`${R.frentes[l]} frentes`);
       dara = `Nivel ${l + 1}: ${mas.join(', ')}. Tus golpes abren más tierra`;
     }
   } else if (e.tipo === 'ciudad') {
-    hace = `Viven ${e.vivos} de ${d.cupo[l - 1]} soldaditos`;
-    if (l < 3) dara = `Nivel ${l + 1}: caben ${d.cupo[l]}`;
+    hace = `Da ${d.cupo[l - 1]} de espacio y crea soldaditos y guardias`;
+    if (l < 3) dara = `Nivel ${l + 1}: ${d.cupo[l]} de espacio y crea más deprisa`;
   } else if (e.tipo === 'puesto') {
-    hace = `Guardan la zona ${e.vivos} de ${d.cupo[l - 1]} defensores`;
-    if (l < 3) dara = `Nivel ${l + 1}: ${d.cupo[l]} defensores`;
+    hace = `Guardan la zona ${e.vivos} de ${d.cupo[l - 1]} guardias`;
+    if (l < 3) dara = `Nivel ${l + 1}: caben ${d.cupo[l]} guardias`;
   } else {
     hace = `Trabajan ${e.trabajan} de ${d.empleos[l - 1]} soldaditos`;
+    if (e.tipo === 'fabrica') hace += '. También crea tanques';
     if (l < 3) dara = `Nivel ${l + 1}: trabajo para ${d.empleos[l]}`;
   }
+  if (e.crea) hace += `. Creando ${e.crea === 'defensor' ? 'un guardia' : e.crea === 'tanque' ? 'un tanque' : 'un soldadito'}: ${Math.round(100 * lim(1 - e.falta / TROPAS[e.crea].crea, 0, 1))} %`;
   if (!e.lista) hace = `En obras: quedan ${Math.ceil(e.obra)} s`;
   const cuesta = m.precioMejora(e);
   const no = m.puedeMejorar(yo, e);
+  const huecos = e.tipo === 'puesto' && e.lista ? d.cupo[l - 1] - e.vivos : 0;
+  const guardia = huecos > 0 ? boton('guardia', 'Crear guardia', { sub: `${TROPAS.defensor.oro} de oro, ocupa 2`, no: yo.oro < TROPAS.defensor.oro || m.cabe(yo, 'defensor') < 1 }) : '';
   const mejora = !cuesta ? '' : e.obra && e.lista ? boton('mejora', `Mejorando: ${Math.ceil(e.obra)} s`, { no: true }) : !e.lista ? '' : boton('mejora', no ? esc(no) : `Mejorar a nivel ${l + 1}`, { oro: true, sub: no ? '' : `${cuesta} de oro`, no: !!no });
-  return cab(ed(e.tipo, l), `${d.nombre}${e.lista ? `, nivel ${l}` : ''}`, hace) + (dara && e.lista ? `<p style="margin:9px 0 0;font-size:13.5px;color:#cfe0f7">${dara}</p>` : '') + (mejora ? `<div class="f-acc">${mejora}</div>` : '');
+  return cab(ed(e.tipo, l), `${d.nombre}${e.lista ? `, nivel ${l}` : ''}`, hace) + (dara && e.lista ? `<p style="margin:9px 0 0;font-size:13.5px;color:#cfe0f7">${dara}</p>` : '') + (mejora || guardia ? `<div class="f-acc">${guardia}${mejora}</div>` : '');
 }
 
 function fichaPais(q, t) {
@@ -511,10 +599,6 @@ function cierra() {
 function eligeObra(que) {
   const no = m.bloqueo(yo, que);
   if (no) return avisa(no, 'mal', 'error');
-  if (que === 'tanque') {
-    manda(() => m.construye(yo, 'tanque'), '');
-    return undefined;
-  }
   if (coloca === que) return cierra();
   ficha = null;
   coloca = que;
@@ -553,7 +637,8 @@ $('ficha').addEventListener('click', (ev) => {
     const t = orden(() => m.mejorSitio(yo, coloca));
     if (t < 0) avisa('No queda sitio libre', 'mal', 'error');
     else construye(coloca, t);
-  } else if (acc === 'mejora') manda(() => m.mejora(yo, ficha.e), 'build');
+  } else if (acc === 'guardia') pideTropa('defensor');
+  else if (acc === 'mejora') manda(() => m.mejora(yo, ficha.e), 'build');
   else if (acc === 'ataca') {
     if (manda(() => m.bandera(yo, ficha.t), '')) cierra();
   } else if (acc === 'tregua') {
@@ -715,7 +800,8 @@ function montaMandos() {
     else if (ev.key === 'Escape') (coloca || ficha ? cierra : pausa)();
     else if (ev.key === 'p') pausa();
     else if (ev.key === ' ' && ev.target === document.body) aCasa();
-    else if ('12345'.includes(ev.key)) eligeObra(['ciudad', 'fabrica', 'puerto', 'puesto', 'tanque'][ev.key - 1]);
+    else if ('123'.includes(ev.key)) pideTropa(GENTE[ev.key - 1], ev.repeat);
+    else if ('4567'.includes(ev.key)) eligeObra(['ciudad', 'fabrica', 'puerto', 'puesto'][ev.key - 4]);
     else return;
     ev.preventDefault();
   });
@@ -868,6 +954,7 @@ function cuadro(ahora) {
     if (ahora > rapido) {
       rapido = ahora + 200;
       pintaBarra();
+      pintaGente();
       pintaObras();
       pintaFicha();
     } else if (ahora > lento) {
@@ -941,7 +1028,7 @@ function empieza() {
   m = new Motor({ semilla: (Date.now() ^ (Math.random() * 1e9)) >>> 0, jugador, nivel });
   yo = m.paises[m.yo];
   arte = montaArte(edificiosImg, m.paises, m.yo);
-  tanqueImg = dibujoTanque();
+  gentita = dibujaGente();
   if (!vista) vista = new Vista($('mundo'), m, { arte, terreno, fina });
   else {
     vista.arte = arte;
@@ -956,7 +1043,8 @@ function empieza() {
   consejo = null;
   consejoNo = performance.now() + 1200;
   ultimoFin = null;
-  cuenta = { ganadas: 0, caidos: 0, edificios: 0, tomados: 0, capitales: 0 };
+  cuenta = { ganadas: 0, caidos: 0, edificios: 0, tomados: 0, capitales: 0, creados: 0 };
+  pedidas = 0;
   $('avisos').replaceChildren();
   ofertaEl = null;
   $('b-bandera').style.setProperty('--b', m.yo - 1);
@@ -985,22 +1073,45 @@ function empieza() {
   refresca(true);
 }
 
-function dibujoTanque() {
+/** El dibujo de cada tropa con tus colores, para los botones. */
+function dibujaGente() {
+  const L = arte.lienzo;
   const c = document.createElement('canvas');
   c.width = 138;
   c.height = 114;
   const g = c.getContext('2d');
-  const L = arte.lienzo;
-  const pon = (n, x, y, w) => {
+  const pon = (n, x, y, w, giro = 0) => {
     const s = arte.s[n];
     const sw = (s.u1 - s.u0) * L.width;
     const sh = (s.v1 - s.v0) * L.height;
     const h = w / s.prop;
-    g.drawImage(L, s.u0 * L.width, s.v0 * L.height, sw, sh, x - s.ax * w, y - s.ay * h, w, h);
+    g.save();
+    g.translate(x, y);
+    g.rotate(giro);
+    g.drawImage(L, s.u0 * L.width, s.v0 * L.height, sw, sh, -s.ax * w, -s.ay * h, w, h);
+    g.restore();
   };
-  pon(`tanque${m.yo}`, 64, 100, 118);
-  pon(`torre${m.yo}`, 59, 60, 99);
-  return c.toDataURL();
+  const saca = (f) => {
+    g.clearRect(0, 0, c.width, c.height);
+    f();
+    return c.toDataURL();
+  };
+  const y = m.yo;
+  return {
+    soldado: saca(() => {
+      pon(`soldado${y}_0`, 62, 108, 86);
+      pon(`espada${y}`, 78, 66, 36, 0.55);
+    }),
+    defensor: saca(() => {
+      pon(`lanza${y}`, 82, 64, 42, 0.12);
+      pon(`soldado${y}_0`, 60, 108, 86);
+      pon(`escudo${y}`, 84, 72, 44);
+    }),
+    tanque: saca(() => {
+      pon(`tanque${y}`, 64, 100, 118);
+      pon(`torre${y}`, 59, 60, 99);
+    }),
+  };
 }
 
 function pausa() {
@@ -1036,7 +1147,8 @@ function acaba() {
       ['Tu mejor momento', pct((100 * yo.mejor) / m.tierraTotal)],
       ['Casillas conquistadas', num(cuenta.ganadas)],
       ['Ayuntamientos tomados', cuenta.capitales],
-      ['Soldaditos caídos', num(cuenta.caidos)],
+      ['Tropas creadas', num(cuenta.creados)],
+      ['Tropas caídas', num(cuenta.caidos)],
     ];
     $('x-datos').innerHTML = filas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
     $('final').showModal();

@@ -33,7 +33,7 @@
     <img class="marca" src="../../img/logo-mini.svg" alt="" width="34" height="34">
     <div class="nacion"><i class="bandera" id="b-bandera"></i><strong id="b-nombre"></strong></div>
     <div class="dato verde" id="d-tropas">
-      <svg><use href="#i-tropas"/></svg><small>Tropas</small>
+      <svg><use href="#i-tropas"/></svg><small>Espacio</small>
       <span class="valor"><b id="v-tropas">0</b><em> / <span id="v-cupo">0</span></em></span>
       <span class="reparto" title="Dorado: luchan. Verde: trabajan. Gris: sin trabajo"><i id="r-luchan"></i><i id="r-trabajan"></i></span>
     </div>
@@ -83,7 +83,10 @@
         <input id="f-rango" type="range" min="10" max="90" step="5" value="50" aria-describedby="f-luchan f-trabajan">
         <span class="f-cuentas"><span id="f-luchan"></span><span id="f-trabajan"></span><span id="f-paro"></span></span>
       </label>
-      <div id="obras" class="panel" role="group" aria-label="Construir"></div>
+      <div id="fila">
+        <div id="tropas" class="panel" role="group" aria-label="Crear tropas"></div>
+        <div id="obras" class="panel" role="group" aria-label="Construir"></div>
+      </div>
     </section>
   </div>
 </div>
@@ -92,7 +95,7 @@
   <div class="i-caja">
     <img class="letras" src="../../img/logo-letras.svg" alt="Trinchera" width="330" height="55">
     <h1>Soldaditos</h1>
-    <p class="i-que">Cada casita da un soldadito. Mándalos a abrirse paso, dales trabajo y quédate con media Europa.</p>
+    <p class="i-que">Crea soldaditos, guardias y tanques. Mándalos a abrirse paso, dales trabajo y quédate con media Europa.</p>
     <div class="panel i-panel">
       <h2 id="t-pais">Elige país</h2>
       <div id="i-paises" role="radiogroup" aria-labelledby="t-pais"></div>
