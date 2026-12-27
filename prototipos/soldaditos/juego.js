@@ -1,1062 +1,1153 @@
-// La pantalla del prototipo: dibuja el mapa y las tropas, y convierte los
-// toques en órdenes. Las reglas están en motor.js; aquí no se decide nada.
-import { dibujo, mezcla, pintaTerreno, PX, ruido } from './arte.js';
+// Une las piezas: el motor (reglas), la vista (mapa) y los paneles. Los paneles
+// son los de Trinchera; la novedad es tocar algo del mapa y que salga, ahí
+// abajo, lo que puedes hacer con ello.
+import { Sound, SFX } from '../../src/sonido.js';
+import { montaArte } from './arte.js';
 import { EDIFICIOS, H, Motor, PAISES, R, TPS, TROPAS, W } from './motor.js';
+import { FH, FW } from './tierra.js';
+import { Vista } from './vista.js';
 
 const $ = (id) => document.getElementById(id);
-const lienzo = $('mapa');
-const g = lienzo.getContext('2d', { alpha: false });
-const TINTA = '#2a2320';
-const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+const MS = 1000 / TPS;
+const num = (n) => (n >= 10000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(Math.floor(n)));
+const pct = (v) => (v < 9.95 ? v.toFixed(1).replace('.', ',') : Math.round(v)) + ' %';
+const reloj = (t) => `${Math.floor(t / TPS / 60)}:${String(Math.floor(t / TPS) % 60).padStart(2, '0')}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const icono = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const DE = { ciudad: 'la ciudad', fabrica: 'la fábrica', puerto: 'el puerto', puesto: 'el puesto', tanque: 'el tanque', ayto: 'el ayuntamiento' };
+const CORTO = { ciudad: 'Ciudad', fabrica: 'Fábrica', puerto: 'Puerto', puesto: 'Puesto', tanque: 'Tanque' };
+const QUE = {
+  ciudad: 'Aloja a más soldaditos',
+  fabrica: 'Da trabajo, y el trabajo da oro',
+  puerto: 'Da trabajo. Va en la orilla del mar',
+  puesto: 'Saca defensores con escudo que guardan la zona',
+  tanque: 'Abre mucho hueco en la tierra enemiga',
+  ayto: 'Tu capital',
+};
+const GRUPOS = [['Economía', '#f2b33d', ['ciudad', 'fabrica', 'puerto']], ['Defensa', '#7fb8ff', ['puesto']], ['Ataque', '#ff8a75', ['tanque']]];
 
-let m = null; // la partida
-let yo = null;
-let demo = true;
-let terreno = null;
-let capa = null; // de quién es cada casilla, ya pintado
-let cg = null;
-let pausa = false;
-let prisa = 1;
-let modo = null; // edificio o tropa que se va a colocar
-let elegido = 0; // país del inicio
-let nivel = 0;
-let acum = 0;
-let antes = 0;
-let reloj = 0;
-let ancho = 0;
-let alto = 0;
-let dpr = 1;
-const cam = { x: W / 2, y: H / 2, z: 6, ax: null, ay: null, az: null };
-const brillos = []; // casillas recién tomadas
-const chispas = [];
-const letreros = [];
-const cortes = [];
-let sacude = 0;
-
-// ---------------------------------------------------------------- partida
-
-function nueva(jugador, dificultad, solo = false) {
-  m = new Motor({ semilla: (Math.random() * 1e9) | 0, jugador, nivel: solo ? 1 : dificultad });
-  yo = m.paises[m.yo];
-  if (solo) yo.humano = false;
-  demo = solo;
-  terreno = pintaTerreno(m, W, H);
-  capa = document.createElement('canvas');
-  capa.width = W * PX;
-  capa.height = H * PX;
-  cg = capa.getContext('2d');
-  m.cambios.length = 0;
-  for (let t = 0; t < W * H; t++) if (m.dueno[t]) pintaCasilla(t);
-  for (const l of [brillos, chispas, letreros, cortes]) l.length = 0;
-  pausa = false;
-  modo = null;
-  acum = 0;
+/** Dibujo de un edificio, de la imagen del juego. */
+function ed(tipo, nivel = 1, l = 0) {
+  const tam = l ? `--l:${l}px;` : '';
+  if (tipo === 'ayto') return `<i class="ed torre" style="${tam}--cx:${nivel - 1};--cy:0"></i>`;
+  if (tipo === 'tanque') return `<i class="tanquecito" style="background-image:url(${tanqueImg})"></i>`;
+  const k = { ciudad: 0, puerto: 1, fabrica: 2, puesto: 3 }[tipo] + 6 * (nivel - 1);
+  return `<i class="ed" style="${tam}--cx:${k % 12};--cy:${2 + Math.floor(k / 12)}"></i>`;
 }
+const bandera = (id) => `<i class="bandera" style="--b:${id - 1}"></i>`;
 
-/** Repinta la capa de color de una casilla, con su frontera. */
-function pintaCasilla(t) {
-  const x = t % W;
-  const y = (t / W) | 0;
-  const X = x * PX;
-  const Y = y * PX;
-  cg.clearRect(X, Y, PX, PX);
-  const o = m.dueno[t];
-  if (!o) return;
-  const col = m.paises[o].color;
-  cg.globalAlpha = 0.5;
-  cg.fillStyle = col;
-  cg.fillRect(X, Y, PX, PX);
-  // Tramado: que se note que son cuadros
-  cg.globalAlpha = 0.16;
-  cg.fillStyle = (x + y) % 2 ? '#fff6dc' : col;
-  cg.fillRect(X, Y, PX, PX);
-  cg.globalAlpha = 1;
-  cg.fillStyle = mezcla(col, '#241a2e', 0.38);
-  const otro = (a, b) => a < 0 || b < 0 || a >= W || b >= H || m.dueno[b * W + a] !== o;
-  if (otro(x, y - 1)) cg.fillRect(X, Y, PX, 2);
-  if (otro(x, y + 1)) cg.fillRect(X, Y + PX - 2, PX, 2);
-  if (otro(x - 1, y)) cg.fillRect(X, Y, 2, PX);
-  if (otro(x + 1, y)) cg.fillRect(X + PX - 2, Y, 2, PX);
+/** Pone `html` en `el` cambiando solo lo que haga falta (así no se pierde un toque a medias). */
+function pinta(el, html) {
+  if (el._html === html) return;
+  el._html = html;
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  igual(el, t.content);
 }
-
-function repinta() {
-  const v = new Set();
-  for (const t of m.cambios) {
-    v.add(t);
-    if (t % W) v.add(t - 1);
-    if (t % W < W - 1) v.add(t + 1);
-    if (t >= W) v.add(t - W);
-    if (t < W * (H - 1)) v.add(t + W);
+function igual(a, b) {
+  const x = [...a.childNodes];
+  const y = [...b.childNodes];
+  for (let i = 0; i < y.length; i++) {
+    const p = x[i];
+    const q = y[i];
+    if (!p) a.append(q);
+    else if (p.nodeType !== q.nodeType || p.nodeName !== q.nodeName || (p.dataset?.k || '') !== (q.dataset?.k || '')) p.replaceWith(q);
+    else if (p.nodeType === 3) {
+      if (p.data !== q.data) p.data = q.data;
+    } else {
+      for (const at of [...p.attributes]) if (!q.hasAttribute(at.name)) p.removeAttribute(at.name);
+      for (const at of q.attributes) if (p.getAttribute(at.name) !== at.value) p.setAttribute(at.name, at.value);
+      igual(p, q);
+    }
   }
-  m.cambios.length = 0;
-  for (const t of v) pintaCasilla(t);
+  for (let i = y.length; i < x.length; i++) x[i].remove();
 }
+const texto = (el, v) => {
+  if (el._v !== v) el.textContent = el._v = v;
+};
 
-// ---------------------------------------------------------------- sonido
+// ------------------------------------------------------------ ajustes que se recuerdan
 
-const son = { ctx: null, on: true, ultimo: {} };
-function suena(que, x, y) {
-  if (!son.ctx || !son.on || demo) return;
-  const c = son.ctx;
-  const T = c.currentTime;
-  const cada = { golpe: 0.07, choque: 0.06, casilla: 0.09, cañon: 0.12, nace: 0.15 }[que] || 0.03;
-  if (T - (son.ultimo[que] || 0) < cada) return;
-  let v = 1;
-  if (x !== undefined) {
-    // Lo que no se ve, no se oye; de lejos, más bajo
-    const sx = (x - cam.x) * cam.z;
-    const sy = (y - cam.y) * cam.z;
-    if (Math.abs(sx) > ancho / 2 + 40 || Math.abs(sy) > alto / 2 + 40) return;
-    v = Math.min(1, cam.z / 14);
-  }
-  son.ultimo[que] = T;
-  const nota = (f, d, tipo, vol, f2 = f, en = 0) => {
-    const o = c.createOscillator();
-    const a = c.createGain();
-    o.type = tipo;
-    o.frequency.setValueAtTime(f, T + en);
-    o.frequency.exponentialRampToValueAtTime(f2, T + en + d);
-    a.gain.setValueAtTime(vol * v, T + en);
-    a.gain.exponentialRampToValueAtTime(0.0001, T + en + d);
-    o.connect(a).connect(son.sal);
-    o.start(T + en);
-    o.stop(T + en + d);
-  };
-  const soplo = (d, vol, corte) => {
-    const s = c.createBufferSource();
-    s.buffer = son.ruido;
-    const f = c.createBiquadFilter();
-    f.type = corte > 1500 ? 'highpass' : 'lowpass';
-    f.frequency.value = corte;
-    const a = c.createGain();
-    a.gain.setValueAtTime(vol * v, T);
-    a.gain.exponentialRampToValueAtTime(0.0001, T + d);
-    s.connect(f).connect(a).connect(son.sal);
-    s.start(T, Math.random() * 0.5, d);
-  };
-  const r = 0.92 + Math.random() * 0.16;
-  if (que === 'golpe') soplo(0.05, 0.16, 900 * r);
-  else if (que === 'choque') {
-    nota(2100 * r, 0.07, 'square', 0.035, 1500);
-    soplo(0.04, 0.08, 3200);
-  } else if (que === 'casilla') nota(420 * r, 0.07, 'square', 0.04, 640);
-  else if (que === 'cañon') {
-    soplo(0.35, 0.5, 420);
-    nota(120, 0.25, 'sine', 0.4, 45);
-  } else if (que === 'casita') [660, 880].forEach((f, i) => nota(f, 0.09, 'triangle', 0.12, f, i * 0.07));
-  else if (que === 'obra') [330, 440, 660].forEach((f, i) => nota(f, 0.1, 'square', 0.06, f, i * 0.07));
-  else if (que === 'bandera') [520, 780].forEach((f, i) => nota(f, 0.1, 'square', 0.07, f, i * 0.08));
-  else if (que === 'alarma') [440, 330, 440, 330].forEach((f, i) => nota(f, 0.13, 'sawtooth', 0.07, f, i * 0.14));
-  else if (que === 'cae') [523, 659, 784, 1047].forEach((f, i) => nota(f, 0.2, 'square', 0.08, f, i * 0.1));
-  else if (que === 'pierde') [392, 330, 262, 196].forEach((f, i) => nota(f, 0.3, 'triangle', 0.16, f, i * 0.17));
-  else if (que === 'no') nota(180, 0.12, 'square', 0.06, 140);
-}
-function abreSonido() {
-  if (son.ctx) return son.ctx.resume();
+const guardado = (() => {
   try {
-    const c = (son.ctx = new (window.AudioContext || window.webkitAudioContext)());
-    son.sal = c.createGain();
-    son.sal.gain.value = 0.7;
-    const comp = c.createDynamicsCompressor();
-    son.sal.connect(comp).connect(c.destination);
-    son.ruido = c.createBuffer(1, c.sampleRate, c.sampleRate);
-    const d = son.ruido.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return JSON.parse(localStorage.getItem('soldaditos') || '{}');
   } catch {
-    son.ctx = null;
+    return {};
   }
+})();
+const recuerda = (o) => {
+  Object.assign(guardado, o);
+  try {
+    localStorage.setItem('soldaditos', JSON.stringify(guardado));
+  } catch {
+    /* sin permiso para guardar: no pasa nada */
+  }
+};
+
+// ------------------------------------------------------------ sonido (el del juego)
+
+SFX.espadas = (s, t, v) => {
+  const f = 2300 + Math.random() * 1100;
+  s._tone(t, 'triangle', f, f * 0.93, 0.07, 0.05 * v, { reverb: 0.2 });
+  s._noiseBurst(t, 'highpass', 4200, 3600, 0.03, 0.06 * v);
+};
+SFX.pica = (s, t, v) => {
+  s._noiseBurst(t, 'bandpass', 900 + Math.random() * 500, 500, 0.05, 0.12 * v, { q: 1.4 });
+};
+const son = new Sound();
+son.setOptions({ music: guardado.musica !== false, sfx: guardado.sonido !== false, musicVol: 0.4, sfxVol: 0.8 });
+const suena = (n, v = 1, gap = 60, at = null) => son.play(n, v, gap, at);
+/** Un ruido del mapa: más bajo y hacia un lado según dónde caiga en la pantalla. */
+function suenaEn(n, x, y, v = 1, gap = 90) {
+  const [sx, sy] = vista.aPantalla(x, y);
+  const dx = (sx - vista.w / 2) / (vista.w / 2);
+  const dy = (sy - vista.h / 2) / (vista.h / 2);
+  const d = Math.max(Math.abs(dx), Math.abs(dy));
+  if (d > 1.35) return;
+  suena(n, v * lim(vista.cam.z / 15, 0.3, 1) * (d > 1 ? 0.5 : 1), gap, { pan: lim(dx, -1, 1) * 0.7, far: lim(d - 0.4, 0, 1) });
 }
 
-// ---------------------------------------------------------------- sucesos
+// ------------------------------------------------------------ estado
 
-function visible(x, y) {
-  return Math.abs((x - cam.x) * cam.z) < ancho / 2 + 60 && Math.abs((y - cam.y) * cam.z) < alto / 2 + 60;
+let m = null; // el motor
+let vista = null;
+let yo = null;
+let arte = null;
+let tanqueImg = '';
+let edificiosImg;
+let terreno;
+let fina;
+let genera = null; // el turno que se está calculando a trozos
+let listo = false; // …ya está, a falta de que le toque salir
+let jugando = false;
+let enPausa = false;
+let ficha = null; // lo que has tocado
+let coloca = ''; // edificio que estás colocando
+let sitioBueno = -1;
+let consejo = null;
+let consejoDesde = 0;
+let consejoNo = 0; // hasta cuándo no sale ninguno
+let cuenta = null; // para el final
+let ultimoFin = null;
+const nombres = [];
+
+/** Una orden tuya: primero se termina el turno a medias, para no pisarlo. */
+function orden(fn) {
+  if (genera) {
+    while (!genera.next().done);
+    genera = null;
+    listo = true;
+  }
+  return fn();
 }
-function chispa(x, y, col, n = 4, f = 1) {
-  if (chispas.length > 260 || cam.z < 5 || !visible(x, y)) return;
-  for (let i = 0; i < n; i++) chispas.push({ x, y, vx: (Math.random() - 0.5) * 5 * f, vy: -Math.random() * 5 * f - 1, t: 0, d: 0.35 + Math.random() * 0.25, col, k: Math.random() < 0.4 ? 2 : 1 });
-}
-function letrero(x, y, texto, col = '#fff') {
-  if (cam.z >= 7) letreros.push({ x, y, texto, col, t: 0 });
+/** Da la orden y, si no se puede, dice por qué. */
+function manda(fn, bien = 'click') {
+  const no = orden(fn);
+  if (no) {
+    avisa(no, 'mal', 'error');
+    return false;
+  }
+  if (bien) suena(bien);
+  refresca(true);
+  return true;
 }
 
-function atiende() {
+// ------------------------------------------------------------ avisos
+
+function avisa(txt, clase = '', sonido = '') {
+  const c = $('avisos');
+  for (const a of c.children) if (a._txt === txt && !a.classList.contains('va')) return;
+  while (c.querySelectorAll('.aviso:not(.va):not(.oferta)').length >= (chica() ? 2 : 3)) quitaAviso(c.querySelector('.aviso:not(.va):not(.oferta)'), true);
+  const d = document.createElement('div');
+  d.className = `aviso ${clase}`;
+  d.textContent = d._txt = txt;
+  c.append(d);
+  setTimeout(() => quitaAviso(d), 4200);
+  if (sonido) suena(sonido);
+}
+function quitaAviso(d, ya) {
+  if (!d?.isConnected) return;
+  if (ya) return d.remove();
+  d.classList.add('va');
+  setTimeout(() => d.remove(), 320);
+  return undefined;
+}
+let ofertaEl = null;
+function repasaOferta() {
+  const o = m.fin ? null : m.oferta;
+  if (!o) {
+    quitaAviso(ofertaEl);
+    ofertaEl = null;
+    return;
+  }
+  if (ofertaEl?._de === o.de) return;
+  quitaAviso(ofertaEl, true);
+  const q = m.paises[o.de];
+  const d = document.createElement('div');
+  d.className = 'aviso oferta bien';
+  d._de = o.de;
+  d.innerHTML = `${bandera(o.de)}<span style="flex:1 0 calc(100% - 40px)">${esc(q.nombre)} te propone una tregua de ${R.tregua} s</span><button type="button" class="oro">Aceptar</button><button type="button" class="linea">No, gracias</button>`;
+  const [si, no] = d.querySelectorAll('button');
+  si.onclick = () => manda(() => m.propone(yo, q), '');
+  no.onclick = () => {
+    orden(() => (m.oferta = null));
+    suena('click');
+    repasaOferta();
+  };
+  $('avisos').append(d);
+  ofertaEl = d;
+  if (chica() && !$('c-lista').hidden) $('c-cab').click();
+  suena('tregua');
+}
+
+// ------------------------------------------------------------ lo que cuenta el motor
+
+function cuentaSucesos() {
+  const el = (id) => m.paises[id]?.nombre || '';
   for (const s of m.sucesos) {
-    const x = s.t !== undefined ? (s.t % W) + 0.5 : s.x;
-    const y = s.t !== undefined ? ((s.t / W) | 0) + 0.5 : s.y;
-    const mio = s.id === yo.id && !demo;
-    if (s.tipo === 'golpe') {
-      chispa(x, y, m.dueno[s.t] ? mezcla(m.paises[m.dueno[s.t]].color, '#6b4a32', 0.4) : '#8a6b45', s.que === 'tanque' ? 9 : 3, s.que === 'tanque' ? 1.7 : 1);
-      if (s.que === 'tanque') {
-        suena('cañon', x, y);
-        if (visible(x, y)) sacude = 0.18;
-      } else suena('golpe', x, y);
-    } else if (s.tipo === 'choque') {
-      if (cam.z >= 7 && cortes.length < 60 && visible(x, y)) cortes.push({ x: (s.x + s.ux) / 2, y: (s.y + s.uy) / 2 - 0.7, t: 0 });
-      suena('choque', x, y);
-    } else if (s.tipo === 'cañon') {
-      chispa(x, y, '#ffb347', 9, 1.6);
-      suena('cañon', x, y);
-      if (visible(x, y)) sacude = 0.15;
-    } else if (s.tipo === 'casilla') {
-      if (brillos.length < 400) brillos.push({ t: s.t, a: 0, col: s.id ? m.paises[s.id].color : '#fff' });
-      if (mio) suena('casilla', x, y);
-    } else if (s.tipo === 'casita') {
-      if (mio) {
-        suena('casita', x, y);
-        letrero(x, y - 1, 'Casita nueva');
-      }
-    } else if (s.tipo === 'obra' || s.tipo === 'tanque') {
-      chispa(x, y, '#fdf3dc', 12, 1.3);
-      if (mio) suena('obra');
-    } else if (s.tipo === 'muere') {
-      chispa(x, y - 0.5, s.rinde ? '#ffffff' : m.paises[s.id].color, 6, 1.1);
-    } else if (s.tipo === 'bandera' && mio) suena('bandera');
-    else if (s.tipo === 'alarma' && mio) {
-      suena('alarma');
-      sabe.atacado = true;
-    } else if (s.tipo === 'captura' && mio && s.que !== 'casa') letrero(x, y - 1.5, `${EDIFICIOS[s.que].nombre} tuya`.replace('Puerto tuya', 'Puerto tuyo'), '#ffe38a');
-    else if (s.tipo === 'cae' && !demo) {
-      sacude = 0.3;
-      chispa(x, y, '#e9dcc4', 26, 2);
-      if (mio) {
-        suena('cae');
-        letrero(x, y - 2, `+${s.botin} de oro`, '#ffe38a');
-        avisa(`Has tomado el ayuntamiento de ${m.paises[s.antes].nombre}: +${s.botin} de oro`);
-      } else if (s.antes === yo.id) {
-        suena('pierde');
-        avisa(`${m.paises[s.id].nombre} ha tomado tu ayuntamiento`);
-      }
-    } else if (s.tipo === 'rinde' && !demo) {
-      const quien = m.paises[s.id];
-      if (s.por === yo.id) {
-        suena('cae');
-        avisa(`${quien.nombre} se rinde: su tierra es tuya`);
-      } else if (s.id !== yo.id) avisa(s.por ? `${quien.nombre} se rinde a ${m.paises[s.por].nombre}` : `${quien.nombre} desaparece`);
-    } else if (s.tipo === 'hecho' && mio) avisa(s.contra ? `Ya no queda nada de ${m.paises[s.contra].nombre}` : 'No queda tierra libre: ahora, a por los vecinos');
-    else if (s.tipo === 'fin' && !demo) setTimeout(termina, 900);
+    const mio = s.id === yo.id;
+    switch (s.tipo) {
+      case 'golpe':
+        suenaEn('pica', s.u.x, s.u.y, 0.35, 90);
+        break;
+      case 'choque':
+        suenaEn('espadas', s.x, s.y, 0.6, 110);
+        break;
+      case 'disparo':
+        suenaEn('cannon', s.x, s.y, 0.6, 260);
+        break;
+      case 'casilla':
+        if (mio) cuenta.ganadas++;
+        break;
+      case 'muere':
+        if (mio) cuenta.caidos++;
+        break;
+      case 'casita':
+        if (mio) suenaEn('built', m.x(s.t), m.y(s.t), 0.22, 700);
+        break;
+      case 'obra':
+        if (mio) {
+          suena('build');
+          cuenta.edificios++;
+        }
+        break;
+      case 'lista':
+        if (!mio) break;
+        suenaEn('built', m.x(s.t), m.y(s.t), 0.8, 200);
+        if (s.que === 'ayto' && !s.nuevo) {
+          const antes = R.frentes[s.nivel - 2];
+          avisa(`Ayuntamiento a nivel ${s.nivel}${R.frentes[s.nivel - 1] > antes ? `: ya puedes abrir ${R.frentes[s.nivel - 1]} frentes` : s.nivel === 2 ? ': ya puedes hacer tanques' : ''}`, 'bien', 'chime');
+        } else if (!s.nuevo) avisa(`${EDIFICIOS[s.que].nombre} a nivel ${s.nivel}`, 'bien');
+        break;
+      case 'captura':
+        if (mio && s.que !== 'casa') {
+          avisa(`Has tomado ${DE[s.que]} de ${el(s.antes)}`, 'bien', 'capture');
+          cuenta.tomados++;
+        } else if (s.antes === yo.id && s.que !== 'casa') avisa(`${el(s.id)} te ha quitado ${DE[s.que]}`, 'mal', 'retirada');
+        break;
+      case 'cae':
+        if (mio) {
+          avisa(`¡Has tomado el ayuntamiento de ${el(s.antes)}! +${s.botin} de oro`, 'bien', 'conquer');
+          cuenta.capitales++;
+        } else if (s.antes === yo.id) avisa(`${el(s.id)} ha tomado tu ayuntamiento. Puedes fundar otro`, 'mal', 'defeat');
+        else avisa(`${el(s.id)} ha tomado el ayuntamiento de ${el(s.antes)}`);
+        break;
+      case 'rinde':
+        avisa(s.por ? `${el(s.id)} se rinde: su tierra pasa a ${s.por === yo.id ? 'ti' : el(s.por)}` : `${el(s.id)} ha desaparecido`, s.por === yo.id ? 'bien' : '', s.por === yo.id ? 'conquer' : '');
+        break;
+      case 'alarma':
+        if (mio) avisa(`${el(s.de)} te ataca`, 'mal', 'alert');
+        break;
+      case 'hecho':
+        if (mio) avisa(s.contra ? `Ya no queda nada de ${el(s.contra)} ahí` : 'No queda tierra libre ahí', 'bien');
+        break;
+      case 'sinpaso':
+        if (mio) avisa(s.contra ? `Ya no hay paso hacia ${el(s.contra)}` : 'Ya no hay paso hacia la tierra libre');
+        break;
+      case 'tregua':
+        if (s.a === yo.id || s.b === yo.id) avisa(`Tregua con ${el(s.a === yo.id ? s.b : s.a)} durante ${R.tregua} s`, 'bien', 'tregua');
+        break;
+      case 'bandera':
+        if (mio) suena(s.contra ? 'ataque' : 'expandir');
+        break;
+      case 'tanque':
+        if (mio) {
+          suena('built');
+          cuenta.edificios++;
+        }
+        break;
+      case 'fin':
+        acaba();
+        break;
+      default:
+    }
   }
   m.sucesos.length = 0;
 }
 
-// ---------------------------------------------------------------- dibujo
+// ------------------------------------------------------------ paneles
+
+function montaObras() {
+  const cartas = GRUPOS.map(([n, c, l]) => `<div class="grupo" style="--g:${c}"><h3>${n}</h3><div>${l.map((t) => `<button type="button" class="obra" data-que="${t}" aria-label="${EDIFICIOS[t]?.nombre || TROPAS[t].nombre}">${ed(t)}<span>${CORTO[t]}</span><b></b><u class="lleno"></u></button>`).join('')}</div></div>`).join('');
+  $('obras').innerHTML = cartas;
+  for (const b of $('obras').querySelectorAll('.obra')) b.onclick = () => eligeObra(b.dataset.que);
+}
+
+function pintaObras() {
+  for (const b of $('obras').querySelectorAll('.obra')) {
+    const t = b.dataset.que;
+    const no = m.bloqueo(yo, t);
+    const oro = m.precio(yo, t);
+    const caro = !no && yo.oro < oro;
+    b.classList.toggle('no', !!no);
+    b.classList.toggle('caro', caro);
+    b.classList.toggle('puesta', coloca === t);
+    b.style.setProperty('--f', caro ? (yo.oro / oro).toFixed(2) : '0');
+    const c = b.querySelector('b');
+    const v = no ? (m.nivelAyto(yo) < 2 ? 'Nivel 2' : 'Fábrica') : num(oro);
+    if (c._v !== v) {
+      c._v = v;
+      c.innerHTML = no ? icono('candado') + v : v;
+    }
+  }
+}
+
+function pintaBarra() {
+  texto($('v-tropas'), num(yo.soldados + yo.defensores + yo.tanques));
+  texto($('v-cupo'), num(yo.cupo));
+  const total = Math.max(1, yo.soldados);
+  $('r-luchan').style.width = `${(100 * yo.luchan) / total}%`;
+  $('r-trabajan').style.width = `${(100 * yo.trabajan) / total}%`;
+  texto($('v-oro'), num(yo.oro));
+  texto($('v-ritmo'), `+${yo.ganaba < 10 ? yo.ganaba.toFixed(1).replace('.', ',') : Math.round(yo.ganaba)}/s`);
+  texto($('v-tierra'), pct((100 * yo.casillas) / m.tierraTotal));
+  texto($('reloj'), reloj(m.turno));
+  texto($('f-luchan'), `Luchan ${yo.luchan + yo.tanques}`);
+  texto($('f-trabajan'), `Trabajan ${yo.trabajan}`);
+  const paro = yo.enCasa - yo.trabajan;
+  texto($('f-paro'), paro > 2 ? `Sin trabajo ${paro}` : '');
+}
+
+function pintaClasif() {
+  const vivos = m.paises.slice(1).sort((a, b) => b.vivo - a.vivo || b.casillas - a.casillas);
+  const puesto = vivos.indexOf(yo) + 1;
+  texto($('c-puesto'), `${puesto}.º`);
+  if ($('c-lista').hidden) return;
+  pinta($('c-lista'), vivos.map((p, i) => `<li class="${p === yo ? 'yo' : ''}${p.vivo ? '' : ' fuera'}"><span>${i + 1}</span>${bandera(p.id)}<span>${esc(p.nombre)}</span><em title="Tropas">${p.vivo ? p.soldados + p.defensores + p.tanques : ''}</em><b>${p.vivo ? pct((100 * p.casillas) / m.tierraTotal) : 'Cayó'}</b></li>`).join(''));
+}
+
+function pintaAyto() {
+  const e = yo.ayto;
+  const nivel = e?.nivel || 1;
+  const puedo = e ? !m.puedeMejorar(yo, e) : yo.oro >= m.precio(yo, 'ayto');
+  pinta($('a-dibujo').parentElement, `<i class="ed torre" id="a-dibujo" style="--cx:${nivel - 1};--cy:0;${e ? '' : 'filter:grayscale(1)'}"></i><b id="a-nivel">${e ? nivel : '–'}</b>`);
+  $('ayto').classList.toggle('puede', puedo && !e?.obra);
+  let tit;
+  let sub;
+  let lleno = 0;
+  if (!e) {
+    const oro = m.precio(yo, 'ayto');
+    tit = 'Fundar otro ayuntamiento';
+    sub = yo.oro >= oro ? `Cuesta ${oro} de oro` : `Faltan ${Math.ceil(oro - yo.oro)} de oro`;
+    lleno = yo.oro / oro;
+  } else if (e.obra) {
+    tit = `Subiendo a nivel ${nivel + 1}`;
+    sub = `Quedan ${Math.ceil(e.obra)} s`;
+    lleno = 1 - e.obra / e.obraTotal;
+  } else {
+    const oro = m.precioMejora(e);
+    tit = oro ? `Mejorar a nivel ${nivel + 1}` : 'Ayuntamiento al máximo';
+    sub = !oro ? `Nivel ${nivel}` : yo.oro >= oro ? `Cuesta ${oro} de oro` : `Faltan ${Math.ceil(oro - yo.oro)} de oro`;
+    lleno = oro ? yo.oro / oro : 1;
+  }
+  texto($('a-tit'), tit);
+  texto($('a-sub'), sub);
+  $('ayto').setAttribute('aria-label', `${tit}. ${sub}`);
+  $('a-lleno').style.width = `${lim(lleno, 0, 1) * 100}%`;
+}
+
+function pintaConsejo(ahora) {
+  const c = ahora < consejoNo || ficha || coloca || m.oferta || m.fin ? null : m.consejo(yo);
+  // Que no baile: el que está se queda un momento
+  if (consejo && c?.clave !== consejo.clave && ahora - consejoDesde < 2600 && c) return;
+  if (!c) {
+    consejo = null;
+    $('consejo').hidden = true;
+    return;
+  }
+  if (consejo?.clave !== c.clave) {
+    consejoDesde = ahora;
+    $('consejo').hidden = true;
+    void $('consejo').offsetWidth;
+  }
+  consejo = c;
+  texto($('k-texto'), c.texto);
+  texto($('k-boton'), c.boton);
+  $('consejo').hidden = false;
+}
+
+// ------------------------------------------------------------ la ficha
+
+const cab = (dibujo, tit, sub, der = '') => `<div class="f-cab">${dibujo}<div><h2>${tit}</h2><p>${sub}</p></div>${der}</div><button type="button" class="f-x" data-acc="cierra" aria-label="Cerrar">${icono('cierra')}</button>`;
+const boton = (acc, txt, { oro = false, sub = '', no = false } = {}) => `<button type="button" class="${oro ? 'oro' : 'linea'}" data-acc="${acc}" data-k="${acc}"${no ? ' disabled' : ''}>${txt}${sub ? `<small>${sub}</small>` : ''}</button>`;
+
+function fichaColoca() {
+  const oro = m.precio(yo, coloca);
+  const falta = Math.ceil(oro - yo.oro);
+  const n = EDIFICIOS[coloca].nombre;
+  return cab(ed(coloca), n, QUE[coloca] + (falta > 0 ? '' : '. Toca tu país para elegir el sitio')) + `<div class="f-acc">${boton('mejor-sitio', falta > 0 ? `Faltan ${falta} de oro` : 'En el mejor sitio', { oro: true, sub: falta > 0 ? '' : `${oro} de oro`, no: falta > 0 || sitioBueno < 0 })}</div>`;
+}
+
+function fichaEdificio(e) {
+  const d = EDIFICIOS[e.tipo];
+  const l = e.nivel;
+  let hace;
+  let dara = '';
+  if (e.tipo === 'ayto') {
+    hace = `Aloja a ${d.cupo[l - 1]} soldaditos y te deja abrir ${m.frentes(yo)} frentes`;
+    if (l < 6) {
+      const mas = [`aloja a ${d.cupo[l]}`];
+      if (l === 1) mas.push('tanques y edificios a nivel 2');
+      else if (R.topeNivel[l] > R.topeNivel[l - 1]) mas.push(`edificios a nivel ${R.topeNivel[l]}`);
+      if (R.frentes[l] > R.frentes[l - 1]) mas.push(`${R.frentes[l]} frentes`);
+      dara = `Nivel ${l + 1}: ${mas.join(', ')}. Tus golpes abren más tierra`;
+    }
+  } else if (e.tipo === 'ciudad') {
+    hace = `Viven ${e.vivos} de ${d.cupo[l - 1]} soldaditos`;
+    if (l < 3) dara = `Nivel ${l + 1}: caben ${d.cupo[l]}`;
+  } else if (e.tipo === 'puesto') {
+    hace = `Guardan la zona ${e.vivos} de ${d.cupo[l - 1]} defensores`;
+    if (l < 3) dara = `Nivel ${l + 1}: ${d.cupo[l]} defensores`;
+  } else {
+    hace = `Trabajan ${e.trabajan} de ${d.empleos[l - 1]} soldaditos`;
+    if (l < 3) dara = `Nivel ${l + 1}: trabajo para ${d.empleos[l]}`;
+  }
+  if (!e.lista) hace = `En obras: quedan ${Math.ceil(e.obra)} s`;
+  const cuesta = m.precioMejora(e);
+  const no = m.puedeMejorar(yo, e);
+  const mejora = !cuesta ? '' : e.obra && e.lista ? boton('mejora', `Mejorando: ${Math.ceil(e.obra)} s`, { no: true }) : !e.lista ? '' : boton('mejora', no ? esc(no) : `Mejorar a nivel ${l + 1}`, { oro: true, sub: no ? '' : `${cuesta} de oro`, no: !!no });
+  return cab(ed(e.tipo, l), `${d.nombre}${e.lista ? `, nivel ${l}` : ''}`, hace) + (dara && e.lista ? `<p style="margin:9px 0 0;font-size:13.5px;color:#cfe0f7">${dara}</p>` : '') + (mejora ? `<div class="f-acc">${mejora}</div>` : '');
+}
+
+function fichaPais(q, t) {
+  const a = m.poder(yo);
+  const b = m.poder(q);
+  const r = a / b;
+  const dice = r > 1.6 ? 'Mucho más débil que tú' : r > 1.15 ? 'Algo más débil que tú' : r > 0.85 ? 'Igual de fuerte que tú' : r > 0.6 ? 'Algo más fuerte que tú' : 'Mucho más fuerte que tú';
+  const f = yo.banderas.find((x) => x.contra === q.id);
+  const quedan = m.quedaTregua(yo.id, q.id);
+  const teAtaca = yo.alarmas.has(q.id);
+  let acc;
+  if (quedan) acc = boton('nada', `En tregua ${quedan} s más`, { no: true });
+  else if (f) acc = boton('mas', f.peso > 1 ? 'Volver a lo normal' : 'Más gente aquí', { oro: f.peso === 1, sub: `${f.cuantos} luchando` }) + boton('retira', 'Retirar');
+  else {
+    const lleno = yo.banderas.length >= m.frentes(yo);
+    acc = boton('ataca', 'Atacar aquí', { oro: true, sub: lleno ? 'Retira antes otro frente' : `${yo.banderas.length} de ${m.frentes(yo)} frentes abiertos`, no: lleno }) + boton('tregua', 'Pedir tregua', { sub: `${R.tregua} s sin atacaros` });
+  }
+  const yoC = `rgb(${arteColor(yo)})`;
+  const elC = `rgb(${arteColor(q)})`;
+  return cab(bandera(q.id), esc(q.nombre), teAtaca ? `Te está atacando. ${dice}` : dice) + `<div class="balanza" style="--yo:${yoC};--el:${elC}"><b>Tú ${yo.soldados + yo.defensores + yo.tanques}</b><span><i style="width:${((100 * a) / (a + b)).toFixed(0)}%"></i></span><b>${q.soldados + q.defensores + q.tanques}</b></div><div class="f-acc" data-t="${t}">${acc}</div>`;
+}
+const arteColor = (p) => [1, 3, 5].map((i) => parseInt(p.color.slice(i, i + 2), 16)).join(',');
+
+function fichaTierra(t) {
+  const cartas = ['ciudad', 'fabrica', 'puerto', 'puesto'].map((k) => {
+    const no = m.puede(yo, k, t);
+    const sitio = m.sitio(yo, k, t);
+    return `<button type="button" class="obra${no ? (sitio ? ' no' : ' caro') : ''}" data-acc="pon-${k}" data-k="${k}">${ed(k)}<span>${CORTO[k]}</span><b>${sitio ? (k === 'puerto' && !m.esCosta(t) ? 'En la costa' : 'No cabe') : num(m.precio(yo, k))}</b></button>`;
+  });
+  return cab('', 'Construir aquí', 'Elige qué poner en este sitio') + `<div class="f-obras">${cartas.join('')}</div>`;
+}
+
+function fichaLibre(f) {
+  return cab(`<img src="../../img/logo-mini.svg" alt="" width="44" height="44">`, 'Creciendo', `${f.cuantos} soldaditos abren camino hacia donde tocas`) + `<div class="f-acc">${boton('mas', f.peso > 1 ? 'Volver a lo normal' : 'Más gente aquí', { oro: f.peso === 1 })}${boton('retira', 'Parar')}</div>`;
+}
+
+function pintaFicha() {
+  let html = '';
+  vista.marcas.elegido = null;
+  if (coloca) html = fichaColoca();
+  else if (ficha?.clase === 'edificio') {
+    if (ficha.e.fuera || ficha.e.dueno !== yo.id) ficha = null;
+    else {
+      html = fichaEdificio(ficha.e);
+      vista.marcas.elegido = ficha.e;
+    }
+  } else if (ficha?.clase === 'pais') {
+    const q = m.paises[ficha.id];
+    if (!q.vivo) ficha = null;
+    else html = fichaPais(q, ficha.t);
+  } else if (ficha?.clase === 'libre') {
+    const f = yo.banderas.find((x) => !x.contra);
+    if (!f) ficha = null;
+    else html = fichaLibre(f);
+  } else if (ficha?.clase === 'tierra') {
+    if (m.dueno[ficha.t] !== yo.id) ficha = null;
+    else html = fichaTierra(ficha.t);
+  }
+  vista.marcas.sitio = coloca ? sitioBueno : ficha?.clase === 'tierra' ? ficha.t : -1;
+  $('ficha').hidden = !html;
+  if (html) pinta($('ficha'), html);
+  document.body.classList.toggle('con-ficha', !!html);
+}
+
+function abre(f) {
+  ficha = f;
+  coloca = '';
+  vista.marcas.tipo = '';
+  $('mundo').classList.remove('coloca');
+  $('ficha').hidden = true; // (vuelve a entrar con su animación)
+  refresca(true);
+}
+function cierra() {
+  ficha = null;
+  coloca = '';
+  vista.marcas.tipo = '';
+  $('mundo').classList.remove('coloca');
+  refresca(true);
+}
+
+function eligeObra(que) {
+  const no = m.bloqueo(yo, que);
+  if (no) return avisa(no, 'mal', 'error');
+  if (que === 'tanque') {
+    manda(() => m.construye(yo, 'tanque'), '');
+    return undefined;
+  }
+  if (coloca === que) return cierra();
+  ficha = null;
+  coloca = que;
+  sitioBueno = orden(() => m.mejorSitio(yo, que));
+  vista.marcas.tipo = que;
+  vista.marcas.raton = -1;
+  $('mundo').classList.add('coloca');
+  $('ficha').hidden = true;
+  suena('click');
+  // Que se vea el sitio propuesto
+  if (sitioBueno >= 0 && !enVista(sitioBueno)) vista.ve(m.x(sitioBueno) + 0.5, m.y(sitioBueno) + 0.5);
+  refresca(true);
+  return undefined;
+}
+/** ¿Se ve la casilla `t` sin que la tapen los paneles? */
+function enVista(t) {
+  const [x, y] = vista.aPantalla(m.x(t) + 0.5, m.y(t) + 0.5);
+  return x > 40 && x < vista.w - 60 && y > 80 && y < vista.h - 260;
+}
+
+function construye(que, t) {
+  if (!manda(() => m.construye(yo, que, t), '')) return false;
+  cierra();
+  return true;
+}
+
+$('ficha').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-acc]');
+  if (!b || b.disabled) return;
+  const acc = b.dataset.acc;
+  const f = ficha && yo.banderas.find((x) => x.contra === (ficha.clase === 'pais' ? ficha.id : 0));
+  if (acc === 'cierra') {
+    suena('click');
+    cierra();
+  } else if (acc === 'mejor-sitio') {
+    const t = orden(() => m.mejorSitio(yo, coloca));
+    if (t < 0) avisa('No queda sitio libre', 'mal', 'error');
+    else construye(coloca, t);
+  } else if (acc === 'mejora') manda(() => m.mejora(yo, ficha.e), 'build');
+  else if (acc === 'ataca') {
+    if (manda(() => m.bandera(yo, ficha.t), '')) cierra();
+  } else if (acc === 'tregua') {
+    if (manda(() => m.propone(yo, m.paises[ficha.id]), '')) cierra();
+  } else if (acc === 'mas' && f) manda(() => m.refuerza(yo, f.n, f.peso > 1 ? 1 : 3));
+  else if (acc === 'retira' && f) {
+    orden(() => m.quitaBandera(yo, f.n));
+    suena('retirada');
+    cierra();
+  } else if (acc.startsWith('pon-')) construye(acc.slice(4), ficha.t);
+});
+
+// ------------------------------------------------------------ tocar el mapa
+
+function tocaMapa(sx, sy) {
+  const ahora = performance.now();
+  const [x, y] = vista.aMapa(sx, sy);
+  const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : Math.floor(y) * W + Math.floor(x);
+  if (coloca) {
+    const falta = m.precio(yo, coloca) - yo.oro;
+    if (falta > 0) return avisa(`Te faltan ${Math.ceil(falta)} de oro`, 'mal', 'error');
+    if (!construye(coloca, t)) vista.toque(x, y, ahora, false);
+    return undefined;
+  }
+  if (t < 0) return cierra();
+  // Un edificio (con algo de margen para el dedo)
+  const r = Math.max(1.5, 20 / vista.cam.z);
+  let e = null;
+  let nota = r;
+  for (const q of m.edificios) {
+    if (q.tipo === 'casa' || q.dueno !== yo.id) continue;
+    const d = Math.hypot(q.x - x, q.y - 0.6 - y);
+    if (d < nota) {
+      nota = d;
+      e = q;
+    }
+  }
+  if (e) {
+    suena('click');
+    return abre({ clase: 'edificio', e });
+  }
+  const o = m.dueno[t];
+  if (!m.esTierra(t)) {
+    if (m.isla[t]) avisa('A las islas no se llega andando');
+    return cierra();
+  }
+  if (o === yo.id) {
+    suena('click');
+    return abre({ clase: 'tierra', t });
+  }
+  if (!o) {
+    // Tierra libre: se va directamente
+    const bien = manda(() => m.bandera(yo, t), '');
+    vista.toque(x, y, ahora, bien);
+    if (bien) abre({ clase: 'libre' });
+    return undefined;
+  }
+  // Un país: si ya luchas con él, el frente se mueve ahí
+  const ya = yo.banderas.some((b) => b.contra === o);
+  if (ya) vista.toque(x, y, ahora, manda(() => m.bandera(yo, t), ''));
+  else suena('click');
+  return abre({ clase: 'pais', id: o, t });
+}
+
+function montaMandos() {
+  const c = $('mundo');
+  const dedos = new Map();
+  let movido = false;
+  let doble = 0;
+  let ult = null; // { x, y, t } para la inercia
+  const suelta = (ev) => {
+    if (!dedos.has(ev.pointerId)) return;
+    dedos.delete(ev.pointerId);
+    if (dedos.size) {
+      const [[x, y]] = dedos.values();
+      ult = { x, y, t: ev.timeStamp };
+      return;
+    }
+    c.classList.remove('arrastra');
+    if (ev.type === 'pointercancel') return;
+    if (!movido) tocaMapa(ev.clientX, ev.clientY);
+    else if (ev.timeStamp - ult.t > 60) vista.cam.vx = vista.cam.vy = 0;
+  };
+  c.addEventListener('pointerdown', (ev) => {
+    if (!jugando || ev.button > 0) return;
+    try {
+      c.setPointerCapture(ev.pointerId);
+    } catch {
+      /* (algunos navegadores no dejan) */
+    }
+    dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    if (dedos.size === 1) {
+      movido = false;
+      ult = { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY, t: ev.timeStamp };
+    } else movido = true;
+    doble = 0;
+    vista.cam.vx = vista.cam.vy = 0;
+    vista.cam.zMeta = 0;
+  });
+  c.addEventListener('pointermove', (ev) => {
+    if (coloca && ev.pointerType === 'mouse') {
+      const [x, y] = vista.aMapa(ev.clientX, ev.clientY);
+      const t = x < 0 || y < 0 || x >= W || y >= H ? -1 : Math.floor(y) * W + Math.floor(x);
+      if (t !== vista.marcas.raton) {
+        vista.marcas.raton = t;
+        vista.marcas.vale = !m.puede(yo, coloca, t);
+      }
+    }
+    if (!dedos.has(ev.pointerId)) return;
+    dedos.set(ev.pointerId, [ev.clientX, ev.clientY]);
+    if (dedos.size === 1) {
+      const dx = ev.clientX - ult.x;
+      const dy = ev.clientY - ult.y;
+      if (!movido && Math.hypot(ev.clientX - ult.x0, ev.clientY - ult.y0) < (ev.pointerType === 'mouse' ? 5 : 10)) return;
+      if (!movido) c.classList.add('arrastra');
+      movido = true;
+      vista.arrastra(dx, dy);
+      const dt = Math.max(1, ev.timeStamp - ult.t);
+      const k = Math.min(1, dt / 40);
+      vista.cam.vx += (dx / dt - vista.cam.vx) * k;
+      vista.cam.vy += (dy / dt - vista.cam.vy) * k;
+      ult.x = ev.clientX;
+      ult.y = ev.clientY;
+      ult.t = ev.timeStamp;
+      return;
+    }
+    const [[ax, ay], [bx, by]] = dedos.values();
+    const d = Math.hypot(ax - bx, ay - by);
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    if (doble) {
+      vista.arrastra(mx - ult.x, my - ult.y);
+      vista.zoom(d / doble, mx, my);
+    }
+    doble = d;
+    ult = { ...ult, x: mx, y: my, t: ev.timeStamp };
+  });
+  c.addEventListener('pointerup', suelta);
+  c.addEventListener('pointercancel', suelta);
+  c.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    if (jugando) vista.zoomSuave(Math.exp(-lim(ev.deltaY * (ev.deltaMode ? 30 : 1), -180, 180) * 0.0021), ev.clientX, ev.clientY);
+  }, { passive: false });
+  c.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    if (coloca || ficha) cierra();
+  });
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (ev) => ev.preventDefault());
+
+  addEventListener('keydown', (ev) => {
+    if (!jugando || document.querySelector('dialog[open]') || ev.target.id === 'f-rango') return;
+    const paso = { ArrowLeft: [90, 0], ArrowRight: [-90, 0], ArrowUp: [0, 90], ArrowDown: [0, -90], a: [90, 0], d: [-90, 0], w: [0, 90], s: [0, -90] }[ev.key];
+    if (paso) {
+      const c2 = vista.cam;
+      const de = c2.meta || c2;
+      vista.ve(de.x - paso[0] / c2.z, de.y - paso[1] / c2.z);
+    } else if (ev.key === '+' || ev.key === '=') vista.zoomSuave(1.35);
+    else if (ev.key === '-') vista.zoomSuave(1 / 1.35);
+    else if (ev.key === 'Escape') (coloca || ficha ? cierra : pausa)();
+    else if (ev.key === 'p') pausa();
+    else if (ev.key === ' ' && ev.target === document.body) aCasa();
+    else if ('12345'.includes(ev.key)) eligeObra(['ciudad', 'fabrica', 'puerto', 'puesto', 'tanque'][ev.key - 1]);
+    else return;
+    ev.preventDefault();
+  });
+
+  $('z-mas').onclick = () => vista.zoomSuave(1.5);
+  $('z-menos').onclick = () => vista.zoomSuave(1 / 1.5);
+  $('z-yo').onclick = aCasa;
+  $('b-pausa').onclick = pausa;
+  $('c-cab').onclick = () => {
+    const l = $('c-lista');
+    l.hidden = !l.hidden;
+    $('c-cab').setAttribute('aria-expanded', String(!l.hidden));
+    suena('click');
+    pintaClasif();
+  };
+  $('k-boton').onclick = () => {
+    if (!consejo) return;
+    const { haz } = consejo;
+    consejoNo = performance.now() + 1400;
+    consejo = null;
+    manda(haz, 'click');
+    $('consejo').hidden = true;
+  };
+  $('ayto').onclick = () => {
+    if (!yo.ayto) return eligeObra('ayto');
+    suena('click');
+    if (!enVista(yo.ayto.t)) aCasa();
+    return abre({ clase: 'edificio', e: yo.ayto });
+  };
+  $('f-rango').oninput = (ev) => {
+    const v = +ev.target.value;
+    yo.fuerza = v / 100;
+    ev.target.style.setProperty('--v', `${((v - 10) / 80) * 100}%`);
+    texto($('f-valor'), `${v} %`);
+    recuerda({ fuerza: v });
+  };
+}
+function aCasa() {
+  const z = Math.max(vista.cam.z, zInicial());
+  if (yo.ayto) vista.ve(yo.ayto.x, yo.ayto.y + 60 / z, z);
+  else if (yo.casillas) vista.ve(yo.sumaX / yo.casillas, yo.sumaY / yo.casillas, z);
+}
+const chica = () => innerWidth < 761 || innerHeight < 481;
+const zInicial = () => (chica() ? 13 : 17);
+
+// ------------------------------------------------------------ nombres en el mapa
+
+function montaNombres() {
+  $('nombres').replaceChildren();
+  nombres.length = 0;
+  for (const p of m.paises) {
+    if (!p) continue;
+    const d = document.createElement('div');
+    d.className = `nom${p === yo ? ' yo' : ''}`;
+    d.innerHTML = `<span>${p === yo ? '' : bandera(p.id)}${esc(p.nombre)}</span><b></b>`;
+    $('nombres').append(d);
+    nombres.push({ p, d, b: d.lastChild, x: null, y: null, ve: true, tam: 0, w: 0 });
+  }
+}
+/** Tamaños, cifras y quién tapa a quién (unas pocas veces por segundo). */
+function repasaNombres() {
+  const z = vista.cam.z;
+  const puestos = [];
+  for (const n of [...nombres].sort((a, b) => (b.p === yo) - (a.p === yo) || b.p.casillas - a.p.casillas)) {
+    const { p, d } = n;
+    n.ve = p.vivo;
+    if (!p.vivo) {
+      d.style.opacity = 0;
+      continue;
+    }
+    const tam = Math.round(lim(Math.sqrt(p.casillas) * z * 0.035, 11, innerWidth < 761 ? 17 : 21));
+    if (tam !== n.tam) {
+      n.tam = tam;
+      d.style.fontSize = `${tam}px`;
+    }
+    texto(n.b, num(p.soldados + p.defensores + p.tanques));
+    d.classList.toggle('tregua', p !== yo && m.enTregua(yo.id, p.id));
+    d.classList.toggle('guerra', p !== yo && yo.alarmas.has(p.id));
+    // Encima del ayuntamiento; sin él, en el centro de su tierra
+    const tx = p.ayto ? p.ayto.x : p.sumaX / p.casillas + 0.5;
+    const ty = p.ayto ? p.ayto.y : p.sumaY / p.casillas + 0.5;
+    n.mx = tx;
+    n.my = ty;
+    n.sube = p.ayto ? lim(z * 3.3, 19, 92) * 0.8 : 10;
+    const [sx, sy] = vista.aPantalla(tx, ty);
+    const w = tam * p.nombre.length * 0.62 + 30;
+    const caja = [sx - w / 2, sy - n.sube - tam * 2.6, w, tam * 2.6];
+    n.tapado = puestos.some((q) => caja[0] < q[0] + q[2] && q[0] < caja[0] + caja[2] && caja[1] < q[1] + q[3] && q[1] < caja[1] + caja[3]);
+    if (!n.tapado) puestos.push(caja);
+    d.style.opacity = n.tapado ? 0 : 1;
+  }
+}
+function mueveNombres() {
+  for (const n of nombres) {
+    if (!n.ve || n.mx === undefined) continue;
+    n.x = n.x === null ? n.mx : n.x + (n.mx - n.x) * 0.12;
+    n.y = n.y === null ? n.my : n.y + (n.my - n.y) * 0.12;
+    const [sx, sy] = vista.aPantalla(n.x, n.y);
+    const y = sy - n.sube;
+    if (sx < -160 || y < -60 || sx > vista.w + 160 || y > vista.h + 90) {
+      if (!n.fuera) {
+        n.fuera = true;
+        n.d.style.visibility = 'hidden';
+      }
+      continue;
+    }
+    if (n.fuera) {
+      n.fuera = false;
+      n.d.style.visibility = '';
+    }
+    n.d.style.transform = `translate3d(${sx.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-100%)`;
+  }
+}
+
+// ------------------------------------------------------------ el bucle
+
+let antes = 0;
+let t0 = 0; // cuándo salió el último turno
+let vez = 0;
+let rapido = 0;
+let lento = 0;
+const NITIDEZ = [2, 1.5, 1.25, 1];
+let nitidez = 0;
+let cuadros = 0;
+let malos = 0;
+let fpsDesde = 0;
+let fpsN = 0;
+export const medida = { js: 0, max: 0, turno: 0, n: 0 };
+
+function refresca(ya) {
+  if (!m || !jugando) return;
+  if (ya) rapido = lento = 0;
+}
+
+function cuadro(ahora) {
+  requestAnimationFrame(cuadro);
+  if (!vista || !m) return;
+  const dt = Math.min(60, ahora - antes);
+  const real = ahora - antes;
+  antes = ahora;
+  const a = performance.now();
+  if (jugando && !enPausa && !ultimoFin) turno(ahora);
+  const b = performance.now();
+  if (enPausa) t0 += real;
+  vista.pinta(ahora, dt);
+  if (jugando) {
+    mueveNombres();
+    vez++;
+    // Los paneles, por turnos: nunca todos en el mismo fotograma
+    if (ahora > rapido) {
+      rapido = ahora + 200;
+      pintaBarra();
+      pintaObras();
+      pintaFicha();
+    } else if (ahora > lento) {
+      lento = ahora + 700;
+      pintaClasif();
+      pintaAyto();
+      if (!enPausa) pintaConsejo(ahora);
+      repasaOferta();
+    } else if (vez % 14 === 0) repasaNombres();
+  }
+  const js = performance.now() - a;
+  medida.js += js;
+  medida.turno += b - a;
+  medida.max = Math.max(medida.max, js);
+  medida.n++;
+  ajusta(real, ahora);
+}
+
+/** Va calculando el turno siguiente a ratos y lo saca cuando toca. */
+function turno(ahora) {
+  if (m.fin && !genera) listo = true; // (el último turno también se enseña)
+  if (!genera && !listo) genera = m.pasos();
+  const falta = t0 + MS - ahora;
+  if (genera) {
+    const tope = performance.now() + (falta < 0 ? 12 : falta < 30 ? 5 : 2.5);
+    while (genera) {
+      if (genera.next().done) {
+        genera = null;
+        listo = true;
+      } else if (performance.now() > tope && falta > -MS) break;
+    }
+  }
+  if (!listo || falta > 2) return;
+  listo = false;
+  t0 = falta < -MS ? ahora : t0 + MS;
+  vista.publica(t0);
+  cuentaSucesos();
+}
+
+/** Si el aparato no llega, se baja la nitidez (nunca la velocidad del juego). */
+function ajusta(real, ahora) {
+  if (real < 200) {
+    cuadros++;
+    if (real > 24) malos++;
+  }
+  if (cuadros >= 90) {
+    if (malos > 34 && nitidez < NITIDEZ.length - 1 && Math.min(devicePixelRatio || 1, NITIDEZ[nitidez]) > 1) {
+      while (nitidez < NITIDEZ.length - 1 && NITIDEZ[nitidez + 1] >= (devicePixelRatio || 1)) nitidez++;
+      nitidez = Math.min(nitidez + 1, NITIDEZ.length - 1);
+      mide();
+    } else if (malos > 50) vista.efectos = false;
+    cuadros = malos = 0;
+  }
+  fpsN++;
+  if (ahora - fpsDesde > 1000) {
+    if (!$('fps').hidden) $('fps').textContent = `${Math.round((fpsN * 1000) / (ahora - fpsDesde))} fps · ${m.tropas.length} tropas`;
+    fpsN = 0;
+    fpsDesde = ahora;
+  }
+}
 
 function mide() {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
-  ancho = window.innerWidth;
-  alto = window.innerHeight;
-  lienzo.width = Math.round(ancho * dpr);
-  lienzo.height = Math.round(alto * dpr);
-}
-const zMin = () => Math.max(2, Math.min(ancho / W, alto / H) * 0.95);
-
-const blancos = new Map();
-function enBlanco(c) {
-  let b = blancos.get(c);
-  if (!b) {
-    b = document.createElement('canvas');
-    b.width = c.width;
-    b.height = c.height;
-    const q = b.getContext('2d');
-    q.drawImage(c, 0, 0);
-    q.globalCompositeOperation = 'source-in';
-    q.fillStyle = '#fff';
-    q.fillRect(0, 0, c.width, c.height);
-    blancos.set(c, b);
-  }
-  return b;
+  vista?.mide(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, NITIDEZ[nitidez]));
 }
 
-let ox = 0;
-let oy = 0;
-let esc = 1; // píxeles de pantalla por casilla
-const px = (x) => Math.round((x - ox) * esc);
-const py = (y) => Math.round((y - oy) * esc);
-
-/** Dibuja la figura `c` con los pies en (x, y); k: píxeles de pantalla por cuadro. */
-function pon(c, x, y, k, vuelta = false, est = 1) {
-  const w = c.width * k;
-  const h = c.height * k * est;
-  const X = px(x) - (w >> 1);
-  const Y = py(y) - h;
-  if (X > lienzo.width || Y > lienzo.height || X + w < 0 || Y + h < 0) return;
-  if (vuelta) {
-    g.save();
-    g.translate(X + w, Y);
-    g.scale(-1, 1);
-    g.drawImage(c, 0, 0, w, h);
-    g.restore();
-  } else g.drawImage(c, X, Y, w, h);
-}
-function sombra(x, y, w, k) {
-  g.fillStyle = 'rgba(42,35,32,.26)';
-  g.fillRect(px(x) - ((w * k) >> 1), py(y) - k, w * k, 2 * k);
-}
-function texto(t, x, y, tam, col, grosor = 4, cifra = false) {
-  // Rotular con borde es lo más caro del cuadro: cada letrero se pinta una vez
-  tam = Math.round(tam);
-  const k = `${t}|${tam}|${col}|${grosor}|${cifra}`;
-  let r = rotulos.get(k);
-  if (!r) {
-    if (rotulos.size > 500) rotulos.clear();
-    r = rotula(t, tam, col, grosor, cifra);
-    // Hasta que llegan las letras, no se guarda nada
-    if (document.fonts.status === 'loaded') rotulos.set(k, r);
-  }
-  g.drawImage(r, Math.round(x - r.width / 2), Math.round(y - r.height / 2));
-}
-const rotulos = new Map();
-function rotula(t, tam, col, grosor, cifra) {
-  const c = document.createElement('canvas');
-  const g = c.getContext('2d');
-  const letra = cifra ? `900 ${tam}px Nunito, system-ui, sans-serif` : `700 ${tam}px "Pixelify Sans", "Trebuchet MS", sans-serif`;
-  g.font = letra;
-  c.width = Math.ceil(g.measureText(t).width + grosor * dpr * 2 + 4);
-  c.height = Math.ceil(tam * 1.4 + grosor * dpr * 2);
-  g.font = letra;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineJoin = 'round';
-  g.lineWidth = grosor * dpr;
-  g.strokeStyle = TINTA;
-  g.strokeText(t, c.width / 2, c.height / 2);
-  g.fillStyle = col;
-  g.fillText(t, c.width / 2, c.height / 2);
-  return c;
-}
-
-function postura(u) {
-  const T = m.turno;
-  if (u.tipo === 'tanque') return T - u.golpeo <= 1 ? 'corta' : u.anda === T && ((reloj * 8) | 0) % 2 ? 'paso2' : 'paso1';
-  if (T - u.golpeo <= 2) return 'corta';
-  if (u.espera > 0 && u.espera <= 3 && u.est !== 'casa' && u.est !== 'trabajo') return 'alza';
-  if (u.est === 'trabajo' && u.trabajo && T - (u.anda || -9) > 1 && Math.abs(u.x - u.trabajo.x) < 3.4) return ((reloj * 3 + u.n * 0.29) | 0) % 2 ? 'curra1' : 'curra2';
-  if (T - (u.anda || -9) <= 1) return ((reloj * 7 + u.n * 0.37) | 0) % 2 ? 'paso1' : 'paso2';
-  return 'quieto';
-}
-
-function pinta(a) {
-  esc = cam.z * dpr;
-  let mx = 0;
-  let my = 0;
-  if (sacude > 0 && !quieto.matches) {
-    mx = (Math.random() - 0.5) * sacude * 1.6;
-    my = (Math.random() - 0.5) * sacude * 1.6;
-  }
-  ox = cam.x - ancho / 2 / cam.z + mx;
-  oy = cam.y - alto / 2 / cam.z + my;
-  g.imageSmoothingEnabled = false;
-  g.fillStyle = '#3f8fa5';
-  g.fillRect(0, 0, lienzo.width, lienzo.height);
-  const X0 = px(0);
-  const Y0 = py(0);
-  g.imageSmoothingEnabled = esc < PX;
-  g.drawImage(terreno, X0, Y0, W * esc, H * esc);
-  g.drawImage(capa, X0, Y0, W * esc, H * esc);
-  g.imageSmoothingEnabled = false;
-  const cel = Math.ceil(esc);
-  const cerca = esc / PX >= 0.95;
-  const k = Math.max(1, Math.round(esc / PX));
-
-  // Casillas recién tomadas: un fogonazo de su color
-  for (const b of brillos) {
-    const f = 1 - b.a / 0.35;
-    g.globalAlpha = Math.max(0, f) * 0.85;
-    g.fillStyle = b.a < 0.1 ? '#fff' : mezcla(b.col, '#ffffff', 0.4);
-    g.fillRect(px(b.t % W), py((b.t / W) | 0), cel, cel);
-  }
-  g.globalAlpha = 1;
-  // Grietas en las que están golpeando
-  if (cerca) {
-    for (const t of m.danadas.keys()) {
-      const f = Math.min(1, m.dano[t] / m.dureza(t));
-      if (f <= 0) continue;
-      const X = px(t % W);
-      const Y = py((t / W) | 0);
-      g.fillStyle = 'rgba(42,35,32,.5)';
-      for (let i = 0; i < Math.ceil(f * 9); i++) {
-        const r = ruido(t, i, 5);
-        g.fillRect(X + ((r * 7) | 0) * k, Y + (((r * 91) % 7) | 0) * k, k * (r > 0.5 ? 2 : 1), k * (r > 0.5 ? 1 : 2));
-      }
-    }
-  }
-  // Donde se puede construir
-  if (modo && cerca) pintaSitios(k);
-
-  // Edificios y tropas, de arriba abajo
-  const cola = [];
-  const x0 = ox - 4;
-  const x1 = ox + ancho / cam.z + 4;
-  const y0 = oy - 3;
-  const y1 = oy + alto / cam.z + 6;
-  const T = m.turno + a;
-  for (const e of m.edificios) {
-    if (e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue;
-    if (!cerca && e.tipo !== 'ayto' && (e.tipo === 'casa' || cam.z < 4.5)) continue;
-    cola.push([e.y + 0.45, 0, e]);
-  }
-  const grupos = cerca ? null : new Map();
-  for (const u of m.tropas) {
-    const x = u.ax + (u.x - u.ax) * a;
-    const y = u.ay + (u.y - u.ay) * a;
-    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-    if (cerca) cola.push([y, 1, u, x, y]);
-    else {
-      // De lejos: una figura por grupo, con su número
-      const L = Math.max(5, 46 / cam.z);
-      const q = (((x / L) | 0) * 64 + ((y / L) | 0)) * 32 + u.d * 4 + (u.tipo === 'soldado' ? 0 : u.tipo === 'tanque' ? 1 : 2);
-      const h = grupos.get(q);
-      if (h) {
-        h.n++;
-        h.x += x;
-        h.y += y;
-        if (u.est === 'guerra' || u.est === 'defensa') h.lucha++;
-      } else grupos.set(q, { u, n: 1, x, y, lucha: u.est === 'guerra' ? 1 : 0 });
-    }
-  }
-  if (grupos) for (const h of grupos.values()) if (h.n > 1 || h.u.tipo !== 'soldado') cola.push([h.y / h.n, 2, h]);
-  for (const b of yo.banderas) if (!demo) cola.push([((b.t / W) | 0) + 1, 3, b, yo.color]);
-  if (!demo) for (const p of m.paises) if (p && p !== yo) for (const b of p.banderas) if (b.contra === yo.id) cola.push([((b.t / W) | 0) + 1, 3, b, p.color]);
-  cola.sort((p, q) => p[0] - q[0]);
-
-  for (const c of cola) {
-    if (c[1] === 0) {
-      const e = c[2];
-      const col = m.paises[e.dueno].color;
-      const s = dibujo(e.tipo, col, 0);
-      const ke = cerca ? k : Math.max(1, Math.round(dpr * 0.75));
-      const d = (T - e.nace) / 4;
-      const est = d < 1 && !quieto.matches ? 0.3 + 0.7 * d + Math.sin(d * Math.PI) * 0.35 : 1;
-      sombra(e.x, e.y + 0.5, s.width - 4, ke);
-      pon(s, e.x, e.y + 0.55, ke, false, est);
-      if (cerca && e.tipo === 'fabrica' && e.trabajan && Math.random() < 0.05 && chispas.length < 200) chispas.push({ x: e.x - 1.4, y: e.y - 3.4, vx: 0.4, vy: -1.6, t: 0, d: 1.6, col: '#efe6d6', k: 3, humo: true });
-      const emp = EDIFICIOS[e.tipo].empleos;
-      if (emp && e.dueno === yo.id && !demo && cam.z >= 8) texto(`${e.trabajan}/${emp}`, px(e.x), py(e.y + 1.15), 14 * dpr, e.trabajan ? '#fff' : '#ffd0c2', 3, true);
-    } else if (c[1] === 1) {
-      const [, , u, x, y] = c;
-      const s = dibujo(u.tipo, m.paises[u.d].color, postura(u));
-      const blanco = m.turno - u.dolio <= 0;
-      sombra(x, y + 0.35, u.tipo === 'tanque' ? 28 : 11, k);
-      pon(s, x, y + 0.4, k, u.mira < 0);
-      if (blanco) {
-        g.globalAlpha = 0.55;
-        pon(enBlanco(s), x, y + 0.4, k, u.mira < 0);
-        g.globalAlpha = 1;
-      }
-      const V = TROPAS[u.tipo].vida;
-      if (u.vida < V && cam.z >= 9) {
-        const w = (u.tipo === 'tanque' ? 24 : 12) * k;
-        const X = px(x) - (w >> 1);
-        const Y = py(y + 0.4) - (s.height + 3) * k;
-        g.fillStyle = TINTA;
-        g.fillRect(X - k, Y - k, w + 2 * k, 3 * k);
-        g.fillStyle = u.vida > V * 0.4 ? '#8fdc6b' : '#ff6a4d';
-        g.fillRect(X, Y, Math.max(k, Math.round((w * u.vida) / V)), k);
-      }
-      if (u.d === yo.id && u.est === 'guardia' && cam.z >= 9 && !demo) {
-        g.strokeStyle = 'rgba(255,246,220,.38)';
-        g.lineWidth = dpr * 2;
-        g.setLineDash([6 * dpr, 6 * dpr]);
-        g.beginPath();
-        g.arc(px(x), py(y), R.radioEscudo * esc, 0, 7);
-        g.stroke();
-        g.setLineDash([]);
-      }
-    } else if (c[1] === 2) {
-      const h = c[2];
-      const kg = Math.max(1, Math.round(dpr));
-      const x = h.x / h.n;
-      const y = h.y / h.n;
-      const s = dibujo(h.u.tipo, m.paises[h.u.d].color, h.lucha && ((reloj * 5 + h.u.n) | 0) % 2 ? 'corta' : 'quieto');
-      pon(s, x, y + 1, kg);
-      if (h.n > 1) texto(String(h.n), px(x) - 1 * dpr, py(y + 1) + 6 * dpr, 13 * dpr, '#fff', 3, true);
-    } else {
-      const b = c[2];
-      const s = dibujo('bandera', c[3], quieto.matches ? 0 : ((reloj * 6) | 0) % 3);
-      const kb = cerca ? k : Math.max(1, Math.round(dpr));
-      const cae = Math.max(0, 1 - (T - b.puesta) / 4);
-      pon(s, (b.t % W) + 0.9, ((b.t / W) | 0) + 0.8 - cae * 3, kb);
-    }
-  }
-  // Espadazos
-  for (const c of cortes) {
-    const f = c.t / 0.16;
-    g.strokeStyle = `rgba(255,255,255,${0.9 - f * 0.8})`;
-    g.lineWidth = 2 * k;
-    g.beginPath();
-    g.arc(px(c.x), py(c.y), esc * 0.75, -2.2 + f * 1.4, -0.9 + f * 1.8);
-    g.stroke();
-  }
-  for (const c of chispas) {
-    g.globalAlpha = c.humo ? Math.max(0, 0.7 - c.t / c.d) : 1;
-    g.fillStyle = c.col;
-    const s = c.k * k;
-    g.fillRect(px(c.x), py(c.y), s, s);
-  }
-  g.globalAlpha = 1;
-  nombres();
-  for (const l of letreros) {
-    g.globalAlpha = Math.min(1, (1.4 - l.t) * 3);
-    texto(l.texto, px(l.x), py(l.y) - l.t * 26 * dpr, 15 * dpr, l.col, 4, true);
-  }
-  g.globalAlpha = 1;
-}
-
-function nombres() {
-  for (const p of m.paises) {
-    if (!p || !p.vivo || p.casillas < 30 || (p === yo && !demo && cam.z > 9)) continue;
-    const t = Math.min(30, Math.max(13, Math.sqrt(p.casillas) * cam.z * 0.085)) * dpr;
-    const x = px(p.sumaX / p.casillas + 0.5);
-    const y = py(p.sumaY / p.casillas + 0.5) + (cam.z >= 7 ? 2.6 * esc : 0);
-    g.globalAlpha = cam.z > 13 ? 0.7 : 1;
-    texto(p.nombre, x, y, t, mezcla(p.color, '#ffffff', 0.72), 4);
-  }
-  g.globalAlpha = 1;
-}
-
-/** Al colocar algo: se aclara dónde cabe. */
-function pintaSitios(k) {
-  const d = EDIFICIOS[modo];
-  const x0 = Math.max(0, Math.floor(ox));
-  const x1 = Math.min(W - 1, Math.ceil(ox + ancho / cam.z));
-  const y0 = Math.max(0, Math.floor(oy));
-  const y1 = Math.min(H - 1, Math.ceil(oy + alto / cam.z));
-  const f = 0.3 + 0.12 * Math.sin(reloj * 5);
-  g.fillStyle = `rgba(255,246,220,${f})`;
-  const cel = Math.ceil(esc);
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const t = y * W + x;
-      if (m.dueno[t] !== yo.id) continue;
-      if (d && d.costa && !m.esCosta(t)) continue;
-      if (d && (x + y) % 2) continue;
-      g.fillRect(px(x), py(y), cel, cel);
-    }
-  }
-  void k;
-}
-
-/** Lo que producen tus fábricas y puertos sale de ellos cada 4 segundos. */
-function jornales(dt) {
-  if (demo || pausa || m.fin) return;
-  for (const e of m.edificios) {
-    if (e.dueno !== yo.id || !e.trabajan || !EDIFICIOS[e.tipo].empleos) continue;
-    e.jornal = (e.jornal ?? Math.random() * 4) + dt * prisa;
-    if (e.jornal < 4) continue;
-    e.jornal = 0;
-    if (visible(e.x, e.y)) letrero(e.x, e.y - 3, `+${Math.round(e.trabajan * R.sueldo * 4)}`, '#ffe38a');
-  }
-}
-
-function mueve(dt) {
-  const vive = (l, d) => {
-    for (let i = l.length - 1; i >= 0; i--) if (d(l[i])) l.splice(i, 1);
-  };
-  vive(brillos, (b) => (b.a += dt) > 0.35);
-  vive(cortes, (c) => (c.t += dt) > 0.16);
-  vive(letreros, (l) => (l.t += dt) > 1.4);
-  vive(chispas, (c) => {
-    c.t += dt;
-    c.x += c.vx * dt;
-    c.y += c.vy * dt;
-    if (!c.humo) c.vy += 17 * dt;
-    return c.t > c.d;
-  });
-  sacude = Math.max(0, sacude - dt);
-  // La cámara va a donde se le pide
-  if (cam.ax !== null) {
-    const f = quieto.matches ? 1 : 1 - Math.exp(-dt * 7);
-    cam.x += (cam.ax - cam.x) * f;
-    cam.y += (cam.ay - cam.y) * f;
-    if (cam.az) cam.z += (cam.az - cam.z) * f;
-    if (Math.abs(cam.ax - cam.x) + Math.abs(cam.ay - cam.y) < 0.05) cam.ax = null;
-  }
-  if (demo) {
-    cam.z = Math.max(9, ancho / 74);
-    cam.x = 62 + Math.sin(reloj * 0.05) * 26;
-    cam.y = 52 + Math.cos(reloj * 0.037) * 16;
-  }
-}
-
-function cuadro(t) {
-  requestAnimationFrame(cuadro);
-  const dt = Math.min(0.1, (t - antes) / 1000 || 0);
-  antes = t;
-  reloj += dt;
-  if (!pausa && !m.fin) {
-    acum += dt * prisa * TPS;
-    let n = 0;
-    while (acum >= 1 && n++ < 6) {
-      m.tic();
-      acum -= 1;
-    }
-    if (acum > 1) acum = 1;
-  } else if (demo && m.fin) nueva(0, 1, true);
-  atiende();
-  if (m.cambios.length) repinta();
-  jornales(dt);
-  mueve(dt);
-  pinta(pausa || m.fin ? 1 : Math.min(1, acum));
-  if (!demo && (reloj * 5 | 0) !== ((reloj - dt) * 5 | 0)) tablero();
-}
-
-// ---------------------------------------------------------------- tablero
-
-const icono = (id, que, col, pose) => {
-  const c = $(id);
-  const s = dibujo(que, col, pose);
-  const k = `${que}${col}${pose}`;
-  if (c.dataset.k === k) return;
-  c.dataset.k = k;
-  c.width = s.width;
-  c.height = s.height;
-  c.getContext('2d').drawImage(s, 0, 0);
-};
-const pon1 = (id, v) => {
-  if ($(id).textContent !== v) $(id).textContent = v;
-};
-const OBRAS = ['ciudad', 'fabrica', 'puerto', 'defensor', 'tanque'];
-const sabe = { bandera: false, trabajo: false, guerra: false, atacado: false, defensor: false };
-
-function tablero() {
-  icono('i-soldado', 'soldado', yo.color, 'quieto');
-  pon1('n-soldados', String(yo.soldados));
-  pon1('t-soldados', yo.luchan ? `${yo.luchan} fuera` : 'en casa');
-  const c = yo.felicidad > 0.72 ? 2 : yo.felicidad > 0.45 ? 1 : 0;
-  icono('i-cara', 'cara', '#888888', c);
-  pon1('n-cara', ['Tristes', 'Bien', 'Felices'][c]);
-  pon1('t-cara', yo.empleos ? `empleo ${yo.trabajan}/${yo.empleos}` : 'sin trabajo');
-  icono('i-oro', 'moneda', '#888888', 0);
-  pon1('n-oro', String(Math.floor(yo.oro)));
-  pon1('t-oro', `+${yo.ganaba.toFixed(yo.ganaba < 10 ? 1 : 0).replace('.', ',')} por s`);
-  const pct = (p) => (100 * p.casillas) / m.tierraTotal;
-  pon1('t-mundo', `${Math.round(pct(yo))}\u00a0% tuyo, ganas con ${R.victoria * 100}\u00a0%`);
-  const orden = [yo, ...m.paises.filter((p) => p && p !== yo && p.vivo).sort((a, b) => b.casillas - a.casillas)];
-  const tarta = $('tarta');
-  while (tarta.children.length < orden.length) tarta.append(document.createElement('i'));
-  [...tarta.children].forEach((i, k) => {
-    i.style.width = orden[k] ? `${pct(orden[k])}%` : '0';
-    if (orden[k]) i.style.background = orden[k].color;
-  });
-  for (const b of $('obras').children) {
-    const que = b.dataset.que;
-    const oro = m.precio(yo, que);
-    pon1(`p-${que}`, String(oro));
-    const caro = yo.oro < oro || (que === 'tanque' && !!m.puede(yo, 'tanque'));
-    if (b.classList.contains('caro') && !caro) {
-      b.classList.add('listo');
-      setTimeout(() => b.classList.remove('listo'), 600);
-    }
-    b.classList.toggle('caro', caro);
-    b.setAttribute('aria-pressed', String(modo === que));
-  }
-  fichas();
-  consejos();
-}
-
-let ultimasFichas = '';
-function fichas() {
-  const l = [];
-  for (const [de] of yo.alarmas) l.push({ k: `a${de}`, ataca: true, col: m.paises[de].color, texto: `${m.paises[de].nombre} te ataca`, t: yo.alarmas.get(de).celda });
-  for (const b of yo.banderas) l.push({ k: `b${b.n}`, n: b.n, col: b.contra ? m.paises[b.contra].color : '#b9cd90', texto: `${b.contra ? m.paises[b.contra].nombre : 'Tierra libre'}: ${b.cuantos}`, t: b.t });
-  const firma = JSON.stringify(l.map((x) => [x.k, x.texto]));
-  if (firma === ultimasFichas) return;
-  const mismas = JSON.stringify(l.map((x) => x.k)) === $('fichas').dataset.k;
-  ultimasFichas = firma;
-  if (mismas) {
-    l.forEach((f, i) => ($('fichas').children[i].querySelector('span').textContent = f.texto));
-    return;
-  }
-  $('fichas').dataset.k = JSON.stringify(l.map((x) => x.k));
-  $('fichas').replaceChildren(
-    ...l.map((f) => {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.type = 'button';
-      const i = document.createElement('i');
-      i.style.background = f.col;
-      const s = document.createElement('span');
-      s.textContent = f.texto;
-      b.append(i, s);
-      if (f.ataca) li.className = 'ataca';
-      b.onclick = () => {
-        const a = f.ataca ? yo.alarmas.get(+f.k.slice(1)) : yo.banderas.find((x) => x.n === f.n);
-        if (a) mira(f.ataca ? a.celda : a.t);
-      };
-      li.append(b);
-      if (!f.ataca) {
-        const q = document.createElement('button');
-        q.type = 'button';
-        q.textContent = 'x';
-        q.setAttribute('aria-label', `Quitar la bandera: ${f.texto}`);
-        q.onclick = () => {
-          m.quitaBandera(yo, f.n);
-          fichas();
-        };
-        li.append(q);
-      }
-      return li;
-    }),
-  );
-}
-
-function mira(t, z) {
-  cam.ax = (t % W) + 0.5;
-  cam.ay = ((t / W) | 0) + 0.5;
-  cam.az = z || Math.max(cam.z, 11);
-}
-
-function consejos() {
-  if (m.fin) return;
-  let t = '';
-  const seg = m.turno / TPS;
-  if (modo) t = modo === 'puerto' ? 'Toca la orilla, dentro de tu país' : modo === 'defensor' ? 'Toca el sitio que tiene que defender' : 'Toca un sitio de tu país';
-  else if (!sabe.bandera) t = 'Toca la tierra verde: tus soldaditos irán a por ella';
-  else if (yo.alarmas.size && !sabe.defensor && yo.oro >= TROPAS.defensor.oro) t = 'Te atacan: pon un defensor en esa frontera';
-  else if (!sabe.trabajo && seg > 6 && yo.oro >= m.precio(yo, 'puerto')) t = 'Haz una fábrica: les da trabajo y te da más oro';
-  else if (!sabe.guerra && seg > 90 && seg < 150) t = 'Toca un país vecino para atacarlo';
-  else if (yo.oro > 330 && !yo.tanques && !m.puede(yo, 'tanque')) t = 'Ya tienes oro para un tanque';
-  $('consejo').hidden = !t || !$('rival').hidden || !$('aviso').hidden;
-  if (t) pon1('consejo', t);
-}
-
-let finAviso = 0;
-function avisa(t) {
-  $('aviso').textContent = t;
-  $('aviso').hidden = false;
-  $('consejo').hidden = true;
-  clearTimeout(finAviso);
-  finAviso = setTimeout(() => ($('aviso').hidden = true), 3200);
-}
-
-// ---------------------------------------------------------------- órdenes
-
-let destino = -1;
-function toca(x, y) {
-  if (demo || !m || m.fin) return;
-  const cx = Math.floor(ox + x / cam.z);
-  const cy = Math.floor(oy + y / cam.z);
-  if (cx < 0 || cy < 0 || cx >= W || cy >= H) return;
-  const t = cy * W + cx;
-  if (modo) return coloca(t);
-  const o = m.dueno[t];
-  if (o === yo.id) {
-    $('rival').hidden = true;
-    return;
-  }
-  if (o) return rival(o, t);
-  $('rival').hidden = true;
-  const no = m.bandera(yo, t);
-  if (no) {
-    avisa(no);
-    suena('no');
-  } else sabe.bandera = true;
-  tablero();
-}
-
-function coloca(t) {
-  // El dedo no acierta a la primera: se busca el sitio bueno más cercano
-  let no = m.puede(yo, modo, t);
-  if (no) {
-    const x = t % W;
-    const y = (t / W) | 0;
-    busca: for (let r = 1; r <= 4; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) {
-          const X = x + dx;
-          const Y = y + dy;
-          if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
-          if (!m.puede(yo, modo, Y * W + X)) {
-            t = Y * W + X;
-            no = '';
-            break busca;
-          }
-        }
-  }
-  if (no) {
-    avisa(no);
-    suena('no');
-    return;
-  }
-  m.construye(yo, modo, t);
-  if (modo === 'fabrica' || modo === 'puerto') sabe.trabajo = true;
-  if (modo === 'defensor') sabe.defensor = true;
-  // El defensor se puede seguir poniendo; lo demás, de uno en uno
-  if (modo !== 'defensor' || yo.oro < TROPAS.defensor.oro) modo = null;
-  tablero();
-}
-
-const n1 = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-function rival(o, t) {
-  const q = m.paises[o];
-  destino = t;
-  icono('i-rival', 'soldado', q.color, 'quieto');
-  $('r-nombre').textContent = q.nombre;
-  $('r-tropas').textContent = [n1(q.soldados, 'soldadito', 'soldaditos'), q.defensores ? n1(q.defensores, 'defensor', 'defensores') : '', q.tanques ? n1(q.tanques, 'tanque', 'tanques') : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1');
-  const f = (yo.soldados * yo.fuerza + yo.tanques * 4) / Math.max(1, q.soldados * 0.7 + q.defensores * 1.8 + q.tanques * 3);
-  $('r-pronostico').textContent = f > 1.5 ? 'Mandas a muchos más: deberías ganar terreno rápido.' : f > 0.9 ? 'Vais parejos: costará.' : 'Es más fuerte: espera, o ve con tanques.';
-  $('rival').hidden = false;
-  consejos();
-}
-
-function ajusta(z, x, y) {
-  // Acerca o aleja dejando quieto el punto (x, y)
-  const nz = Math.min(36, Math.max(zMin(), z));
-  const wx = cam.x + (x - ancho / 2) / cam.z;
-  const wy = cam.y + (y - alto / 2) / cam.z;
-  cam.x = wx - (x - ancho / 2) / nz;
-  cam.y = wy - (y - alto / 2) / nz;
-  cam.z = nz;
-  sujeta();
-}
-function sujeta() {
-  cam.x = Math.min(W, Math.max(0, cam.x));
-  cam.y = Math.min(H, Math.max(0, cam.y));
-}
-
-const dedos = new Map();
-let gesto = null;
-lienzo.addEventListener('pointerdown', (e) => {
-  if (demo) return;
-  lienzo.setPointerCapture(e.pointerId);
-  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  cam.ax = null;
-  if (dedos.size === 1) gesto = { x: e.clientX, y: e.clientY, movido: false };
-  else {
-    const [a, b] = [...dedos.values()];
-    gesto = { movido: true, d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z };
-  }
-});
-lienzo.addEventListener('pointermove', (e) => {
-  const d = dedos.get(e.pointerId);
-  if (!d || !gesto) return;
-  const dx = e.clientX - d.x;
-  const dy = e.clientY - d.y;
-  d.x = e.clientX;
-  d.y = e.clientY;
-  if (dedos.size >= 2) {
-    const [a, b] = [...dedos.values()];
-    cam.x -= dx / 2 / cam.z;
-    cam.y -= dy / 2 / cam.z;
-    if (gesto.d) ajusta((gesto.z * Math.hypot(a.x - b.x, a.y - b.y)) / gesto.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
-    return;
-  }
-  if (!gesto.movido && Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y) < 8) return;
-  gesto.movido = true;
-  cam.x -= dx / cam.z;
-  cam.y -= dy / cam.z;
-  sujeta();
-});
-const suelta = (e) => {
-  if (!dedos.delete(e.pointerId)) return;
-  if (gesto && !gesto.movido && e.type === 'pointerup') toca(e.clientX, e.clientY);
-  if (dedos.size === 1) gesto = { movido: true };
-  else if (!dedos.size) gesto = null;
-};
-lienzo.addEventListener('pointerup', suelta);
-lienzo.addEventListener('pointercancel', suelta);
-lienzo.addEventListener('wheel', (e) => {
-  if (demo) return;
-  e.preventDefault();
-  ajusta(cam.z * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
-}, { passive: false });
-addEventListener('keydown', (e) => {
-  if (demo) return;
-  const v = 40 / cam.z;
-  if (e.key === 'ArrowLeft' || e.key === 'a') cam.x -= v;
-  else if (e.key === 'ArrowRight' || e.key === 'd') cam.x += v;
-  else if (e.key === 'ArrowUp' || e.key === 'w') cam.y -= v;
-  else if (e.key === 'ArrowDown' || e.key === 's') cam.y += v;
-  else if (e.key === '+') ajusta(cam.z * 1.2, ancho / 2, alto / 2);
-  else if (e.key === '-') ajusta(cam.z / 1.2, ancho / 2, alto / 2);
-  else if (e.key === 'Escape') {
-    modo = null;
-    $('rival').hidden = true;
-    tablero();
-  } else if (e.key >= '1' && e.key <= '5') $('obras').children[+e.key - 1].click();
-  else return;
-  sujeta();
-});
-
-// ---------------------------------------------------------------- botones
-
-for (const que of OBRAS) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.dataset.que = que;
-  const c = document.createElement('canvas');
-  c.id = `o-${que}`;
-  const n = document.createElement('span');
-  n.textContent = (EDIFICIOS[que] || TROPAS[que]).nombre;
-  const p = document.createElement('b');
-  p.id = `p-${que}`;
-  b.append(c, n, p);
-  b.onclick = () => {
-    if (m.fin) return;
-    $('rival').hidden = true;
-    if (modo === que) modo = null;
-    else if (que === 'tanque') {
-      modo = null;
-      const no = m.construye(yo, 'tanque');
-      if (no) {
-        avisa(no);
-        suena('no');
-      } else avisa(yo.banderas.length ? 'Tanque listo: va a tus banderas' : 'Tanque listo: planta una bandera y sale');
-    } else {
-      const oro = m.precio(yo, que);
-      if (yo.oro < oro) {
-        avisa(`Te faltan ${Math.ceil(oro - yo.oro)} de oro`);
-        suena('no');
-        modo = null;
-      } else {
-        modo = que;
-        if (cam.z < 9) mira(yo.ayto ? yo.ayto.t : m._casillaDe(yo, 0), 11);
-      }
-    }
-    tablero();
-  };
-  $('obras').append(b);
-}
-const marca = (caja, b) => {
-  for (const x of caja.querySelectorAll('[role=radio]')) x.setAttribute('aria-checked', String(x === b));
-};
-for (const b of $('fuerza').querySelectorAll('button')) {
-  b.onclick = () => {
-    yo.fuerza = +b.dataset.f;
-    marca($('fuerza'), b);
-  };
-}
-$('r-cierra').onclick = () => ($('rival').hidden = true);
-$('r-ataca').onclick = () => {
-  const o = m.dueno[destino];
-  const no = !o || o === yo.id ? 'Esa tierra ha cambiado de manos: toca otra' : m.bandera(yo, destino);
-  if (no) {
-    avisa(no);
-    suena('no');
-  } else sabe.guerra = true;
-  $('rival').hidden = true;
-  tablero();
-};
-$('b-pausa').onclick = (e) => {
-  pausa = !pausa;
-  e.currentTarget.setAttribute('aria-pressed', String(pausa));
-};
-$('b-prisa').onclick = (e) => {
-  prisa = prisa === 1 ? 2 : 1;
-  e.currentTarget.setAttribute('aria-pressed', String(prisa === 2));
-};
-$('b-sonido').onclick = (e) => {
-  son.on = !son.on;
-  e.currentTarget.setAttribute('aria-pressed', String(son.on));
-};
-
-PAISES.forEach((p, i) => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.setAttribute('role', 'radio');
-  b.setAttribute('aria-checked', String(i === elegido));
-  const c = document.createElement('canvas');
-  const s = dibujo('soldado', p.color, 'quieto');
-  c.width = s.width;
-  c.height = s.height;
-  c.getContext('2d').drawImage(s, 0, 0);
-  const n = document.createElement('span');
-  n.textContent = p.nombre;
-  b.append(c, n);
-  b.onclick = () => {
-    elegido = i;
-    marca($('paises'), b);
-  };
-  $('paises').append(b);
-});
-for (const b of $('nivel').children) b.onclick = () => {
-  nivel = +b.dataset.n;
-  marca($('nivel'), b);
-};
+// ------------------------------------------------------------ empezar, parar y acabar
 
 function empieza() {
-  abreSonido();
-  nueva(elegido, nivel);
-  $('inicio').hidden = true;
-  $('final').hidden = true;
-  $('partida').hidden = false;
-  for (const que of OBRAS) icono(`o-${que}`, que, yo.color, que === 'defensor' ? 'quieto' : que === 'tanque' ? 'paso1' : 0);
-  yo.fuerza = 0.6;
-  marca($('fuerza'), $('fuerza').querySelectorAll('button')[1]);
-  prisa = 1;
-  $('b-prisa').setAttribute('aria-pressed', 'false');
-  $('b-pausa').setAttribute('aria-pressed', 'false');
-  cam.x = yo.ayto.x;
-  cam.y = yo.ayto.y;
-  cam.ax = null;
-  cam.z = Math.min(16, Math.max(11, ancho / 60));
-  $('fuerza').hidden = $('obras').hidden = false;
-  $('b-fin').hidden = true;
-  $('rival').hidden = true;
-  ultimasFichas = '';
-  $('fichas').dataset.k = '';
-  $('aviso').hidden = true;
-  m._cuentas();
-  tablero();
-}
-$('b-jugar').onclick = empieza;
-$('b-otra').onclick = () => {
-  $('final').hidden = true;
-  $('partida').hidden = true;
-  $('inicio').hidden = false;
-  nueva(0, 1, true);
-};
-$('b-fin').onclick = () => ($('final').hidden = false);
-$('b-mirar').onclick = () => {
-  $('final').hidden = true;
-  cam.ax = W / 2;
-  cam.ay = H / 2;
-  cam.az = zMin();
-  for (const id of ['fuerza', 'obras', 'consejo']) $(id).hidden = true;
-  $('b-fin').hidden = false;
-};
-
-function termina() {
-  if (!m.fin || demo) return;
-  const gana = m.paises[m.fin.gana];
-  const mia = gana === yo;
-  suena(mia ? 'cae' : 'pierde');
-  icono('i-final', 'soldado', gana.color, mia ? 'alza' : 'quieto');
-  $('f-titulo').textContent = mia ? '¡Europa es tuya!' : `Gana ${gana.nombre}`;
-  $('f-texto').textContent = mia ? 'Tus soldaditos ya tienen media Europa llena de casitas.' : yo.vivo ? 'Se te ha adelantado. Prueba a atacar antes a quien crece más.' : 'Te has quedado sin tierra. Un par de defensores en la frontera aguantan mucho.';
-  const s = m.fin.turno / TPS;
-  const datos = [
-    ['Tiempo', `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`],
-    ['Tu mejor momento', `${Math.round((100 * yo.mejor) / m.tierraTotal)} % de Europa`],
-    ['Rivales vencidos en combate', String(yo.matados)],
-    ['Soldaditos perdidos', String(yo.bajas)],
-  ];
-  $('f-datos').replaceChildren(
-    ...datos.map(([a, b]) => {
-      const d = document.createElement('div');
-      const t = document.createElement('dt');
-      const v = document.createElement('dd');
-      t.textContent = a;
-      v.textContent = b;
-      d.append(t, v);
-      return d;
-    }),
-  );
-  $('final').hidden = false;
+  const jugador = guardado.pais ?? 0;
+  const nivel = guardado.nivel ?? 1;
+  m = new Motor({ semilla: (Date.now() ^ (Math.random() * 1e9)) >>> 0, jugador, nivel });
+  yo = m.paises[m.yo];
+  arte = montaArte(edificiosImg, m.paises, m.yo);
+  tanqueImg = dibujoTanque();
+  if (!vista) vista = new Vista($('mundo'), m, { arte, terreno, fina });
+  else {
+    vista.arte = arte;
+    vista.mapaDe(m);
+  }
+  mide();
+  genera = null;
+  listo = false;
+  ficha = null;
+  coloca = '';
+  vista.marcas.tipo = '';
+  consejo = null;
+  consejoNo = performance.now() + 1200;
+  ultimoFin = null;
+  cuenta = { ganadas: 0, caidos: 0, edificios: 0, tomados: 0, capitales: 0 };
+  $('avisos').replaceChildren();
+  ofertaEl = null;
+  $('b-bandera').style.setProperty('--b', m.yo - 1);
+  texto($('b-nombre'), yo.nombre);
+  const v = guardado.fuerza || 50;
+  $('f-rango').value = v;
+  $('f-rango').oninput({ target: $('f-rango') });
+  montaObras();
+  montaNombres();
+  const chico = chica();
+  $('c-lista').hidden = chico;
+  $('c-cab').setAttribute('aria-expanded', String(!chico));
+  // Se ve Europa entera un momento y se baja a tu país
+  const z = zInicial();
+  vista.cam.x = W / 2;
+  vista.cam.y = H / 2;
+  vista.cam.z = vista.zMin * 1.15;
+  vista.cam.vx = vista.cam.vy = 0;
+  vista.ve(yo.ayto.x, yo.ayto.y + 60 / z, z);
+  t0 = performance.now();
+  jugando = true;
+  enPausa = false;
+  document.body.classList.remove('en-inicio');
+  $('hud').hidden = false;
+  repasaNombres();
+  refresca(true);
 }
 
-addEventListener('resize', mide);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !demo && !pausa) $('b-pausa').click();
+function dibujoTanque() {
+  const c = document.createElement('canvas');
+  c.width = 138;
+  c.height = 114;
+  const g = c.getContext('2d');
+  const L = arte.lienzo;
+  const pon = (n, x, y, w) => {
+    const s = arte.s[n];
+    const sw = (s.u1 - s.u0) * L.width;
+    const sh = (s.v1 - s.v0) * L.height;
+    const h = w / s.prop;
+    g.drawImage(L, s.u0 * L.width, s.v0 * L.height, sw, sh, x - s.ax * w, y - s.ay * h, w, h);
+  };
+  pon(`tanque${m.yo}`, 64, 100, 118);
+  pon(`torre${m.yo}`, 59, 60, 99);
+  return c.toDataURL();
+}
+
+function pausa() {
+  if (!jugando || enPausa || m.fin) return;
+  enPausa = true;
+  $('menu').showModal();
+  suena('click');
+}
+function sigue() {
+  enPausa = false;
+  t0 = performance.now();
+  if ($('menu').open) $('menu').close();
+}
+
+function acaba() {
+  if (ultimoFin) return;
+  ultimoFin = m.fin;
+  const gano = m.fin.gana === m.yo;
+  cierra();
+  quitaAviso(ofertaEl, true);
+  ofertaEl = null;
+  $('consejo').hidden = true;
+  suena(gano ? 'victory' : 'defeat');
+  son.setMood('calma');
+  const g = m.paises[m.fin.gana];
+  setTimeout(() => {
+    if (m.fin !== ultimoFin) return;
+    $('final').className = `panel ${gano ? 'gana' : 'pierde'}`;
+    $('x-tit').textContent = gano ? 'Victoria' : 'Derrota';
+    $('x-que').textContent = gano ? 'Tuya es media Europa.' : yo.vivo ? `${g.nombre} se ha hecho con media Europa.` : `${g.nombre} ha acabado contigo.`;
+    const filas = [
+      ['Duración', reloj(m.fin.turno)],
+      ['Tu mejor momento', pct((100 * yo.mejor) / m.tierraTotal)],
+      ['Casillas conquistadas', num(cuenta.ganadas)],
+      ['Ayuntamientos tomados', cuenta.capitales],
+      ['Soldaditos caídos', num(cuenta.caidos)],
+    ];
+    $('x-datos').innerHTML = filas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+    $('final').showModal();
+  }, 1500);
+}
+function alInicio() {
+  jugando = false;
+  enPausa = false;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('hud').hidden = true;
+  document.body.classList.add('en-inicio');
+  son.setMood('menu');
+}
+
+function montaInicio() {
+  $('i-paises').innerHTML = PAISES.map((p, i) => `<button type="button" role="radio" data-n="${i}">${bandera(i + 1)}${p.nombre}</button>`).join('');
+  const grupo = (caja, clave, pre) => {
+    const bs = [...caja.querySelectorAll('button')];
+    const elige = (n) => bs.forEach((b) => {
+      b.setAttribute('aria-checked', String(+b.dataset.n === n));
+      b.tabIndex = +b.dataset.n === n ? 0 : -1;
+    });
+    elige(guardado[clave] ?? pre);
+    caja.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      son.unlock();
+      suena('click');
+      recuerda({ [clave]: +b.dataset.n });
+      elige(+b.dataset.n);
+    });
+    caja.addEventListener('keydown', (ev) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+      if (!d) return;
+      ev.preventDefault();
+      const n = (bs.indexOf(document.activeElement) + d + bs.length) % bs.length;
+      bs[n].focus();
+      recuerda({ [clave]: n });
+      elige(n);
+    });
+  };
+  grupo($('i-paises'), 'pais', 0);
+  grupo($('i-nivel'), 'nivel', 1);
+  $('i-jugar').onclick = () => {
+    son.unlock();
+    empieza();
+    suena('start');
+    son.setMood('calma');
+  };
+  const ajuste = (id, clave, aplica) => {
+    const b = $(id);
+    b.setAttribute('aria-pressed', String(clave === 'fps' ? !!guardado.fps : guardado[clave] !== false));
+    b.onclick = () => {
+      const v = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', String(v));
+      recuerda({ [clave]: v });
+      aplica(v);
+      suena('click');
+    };
+    aplica(b.getAttribute('aria-pressed') === 'true');
+  };
+  ajuste('m-sonido', 'sonido', (v) => son.setOptions({ sfx: v }));
+  ajuste('m-musica', 'musica', (v) => son.setOptions({ music: v }));
+  ajuste('m-fps', 'fps', (v) => ($('fps').hidden = !v));
+  $('m-seguir').onclick = sigue;
+  $('menu').addEventListener('close', () => enPausa && sigue());
+  $('m-salir').onclick = alInicio;
+  $('x-otra').onclick = () => {
+    $('final').close();
+    alInicio();
+  };
+  $('x-mapa').onclick = () => $('final').close();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pausa();
+  });
+  addEventListener('resize', mide);
+}
+
+// ------------------------------------------------------------ carga
+
+const imagen = (u) => new Promise((si, no) => {
+  const i = new Image();
+  i.onload = () => si(i);
+  i.onerror = () => no(new Error(`No se ha podido cargar ${u.split('/').pop()}`));
+  i.src = u;
 });
-mide();
-nueva(0, 1, true);
-// Que el inicio no salga vacío: la demostración ya va empezada
-for (let i = 0; i < 900; i++) {
-  m.tic();
-  m.sucesos.length = 0;
+function falla(e) {
+  $('error').hidden = false;
+  $('error').textContent = e.message === 'sin-webgl' ? 'Este navegador no puede dibujar el mapa. Prueba con Chrome, Edge o Safari al día.' : `Algo ha fallado: ${e.message}`;
+  $('i-jugar').textContent = 'No se puede jugar';
+  $('i-jugar').disabled = true;
 }
-repinta();
-requestAnimationFrame(cuadro);
-// Para las pruebas automáticas
-window.__soldaditos = { get m() { return m; }, get yo() { return yo; }, cam, toca, empieza };
+
+async function carga() {
+  montaInicio();
+  [edificiosImg, terreno] = await Promise.all([imagen('../../img/edificios.webp'), imagen('img/terreno.webp')]);
+  // Dónde hay tierra, sacado del propio dibujo
+  const c = document.createElement('canvas');
+  c.width = FW;
+  c.height = FH;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(terreno, 0, 0, FW, FH);
+  const d = g.getImageData(0, 0, FW, FH).data;
+  fina = new Uint8Array(FW * FH);
+  for (let i = 0; i < fina.length; i++) fina[i] = d[i * 4 + 3] > 228 ? 1 : 0;
+  montaMandos();
+  $('i-jugar').disabled = false;
+  $('i-jugar').textContent = 'Jugar';
+  requestAnimationFrame(cuadro);
+}
+carga().catch(falla);
+
+/** Para las pruebas automáticas. */
+window.prueba = { get m() { return m; }, get vista() { return vista; }, get yo() { return yo; }, medida, orden, abre, cierra, tocaMapa, turno: () => orden(() => 0) };

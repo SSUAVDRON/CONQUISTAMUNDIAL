@@ -1,458 +1,518 @@
-// Los dibujos del prototipo: todo a cuadros gordos y hecho aquí, sin imágenes
-// de fuera. Cada figura se pinta una vez por país (con su color) y se guarda.
-// Una casilla del mapa son 8 cuadros de dibujo.
-export const PX = 8;
-const TINTA = '#2a2320';
+// Los dibujos del mapa, todos en una sola imagen (así la tarjeta gráfica los
+// pinta de una vez). Los edificios son los del juego (img/edificios.webp);
+// lo nuevo son los soldaditos, los tanques y las casitas, pequeños y con el
+// mismo acabado: luz de arriba a la izquierda, borde oscuro y color sobrio.
+import { mutedRgb, shadeRgb, territoryRgb, vividRgb } from '../../src/colors.js';
 
-const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-export const mezcla = (a, b, k) => {
-  const A = hex(a);
-  const B = hex(b);
-  return `#${A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
-};
-const claro = (c, k = 0.35) => mezcla(c, '#fff6dc', k);
-const oscuro = (c, k = 0.35) => mezcla(c, '#241a2e', k);
+export const LADO = 2048;
+const ALTO = 1024;
+const E = 3; // píxeles por unidad de dibujo
+const TINTA = '#171a24';
 
-/** Un lienzo de w × h; `fn(r)` lo pinta con r(x, y, ancho, alto, color). Con `borde`, contorno de tinta. */
-function figura(w, h, fn, borde = true) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  fn((x, y, a, b, col) => {
-    g.fillStyle = col;
-    g.fillRect(x, y, a, b);
-  }, g);
-  if (!borde) return c;
-  const d = g.getImageData(0, 0, w, h);
-  const lleno = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d.data[(y * w + x) * 4 + 3] > 200;
-  g.fillStyle = TINTA;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!lleno(x, y) && (lleno(x + 1, y) || lleno(x - 1, y) || lleno(x, y + 1) || lleno(x, y - 1))) g.fillRect(x, y, 1, 1);
-  return c;
-}
+export const rgbDe = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const css = ([r, g, b], a = 1) => (a === 1 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a})`);
 
-const PIEL = '#f3c294';
-const PIEL2 = '#d99a6c';
-const BOTA = '#5b3b27';
-const BOTA2 = '#3f2819';
-const HIERRO = '#dfe7ea';
-const HIERRO2 = '#97a5b1';
-const LATON = '#e9b13f';
-
-/**
- * Un soldadito mirando a la derecha, en 22 × 20. `pose`: quieto, dos pasos y
- * dos del espadazo (arriba y abajo).
- */
-function soldado(col, pose) {
-  const L = claro(col);
-  const D = oscuro(col, 0.32);
-  const DD = oscuro(col, 0.55);
-  return figura(22, 20, (r) => {
-    const paso = pose === 'paso1' ? 1 : pose === 'paso2' ? -1 : 0;
-    const y = paso ? 0 : 1; // bota un poco al andar
-    // Piernas
-    r(6 - (paso > 0 ? 1 : 0), 15, 3, 3 - (paso < 0 ? 1 : 0), BOTA);
-    r(10 + (paso > 0 ? 1 : 0), 15, 3, 3 - (paso > 0 ? 1 : 0), BOTA2);
-    r(6 - (paso > 0 ? 1 : 0), 17 - (paso < 0 ? 1 : 0), 4, 1, BOTA2);
-    // Cuerpo: guerrera con correaje
-    r(5, 9 + y, 9, 6, col);
-    r(5, 9 + y, 2, 6, L);
-    r(12, 9 + y, 2, 6, D);
-    r(5, 13 + y, 9, 1, BOTA);
-    r(9, 13 + y, 1, 1, LATON);
-    r(8, 10 + y, 1, 1, LATON);
-    r(8, 12 + y, 1, 1, LATON);
-    // Cara
-    r(5, 5 + y, 9, 4, PIEL);
-    r(5, 5 + y, 2, 4, PIEL2);
-    r(9, 6 + y, 1, 2, TINTA);
-    r(12, 6 + y, 1, 2, TINTA);
-    // Casco de ala
-    r(5, 1 + y, 9, 3, col);
-    r(6, y, 7, 1, col);
-    r(6, 1 + y, 3, 1, L);
-    r(4, 4 + y, 11, 1, DD);
-    r(5, 3 + y, 9, 1, D);
-    // Brazo y espada
-    if (pose === 'alza') {
-      r(12, 8 + y, 2, 3, D);
-      r(13, 7 + y, 2, 2, PIEL);
-      r(14, 5 + y, 3, 1, LATON);
-      r(15, 0, 2, 5 + y, HIERRO);
-      r(16, 0, 1, 5 + y, HIERRO2);
-    } else if (pose === 'corta') {
-      r(12, 10 + y, 3, 2, D);
-      r(14, 10 + y, 2, 2, PIEL);
-      r(16, 9 + y, 1, 4, LATON);
-      r(17, 10 + y, 4, 2, HIERRO);
-      r(17, 11 + y, 4, 1, HIERRO2);
-    } else if (pose === 'curra1' || pose === 'curra2') {
-      // Trabajando: la espada se queda en casa y sale el martillo
-      const b = pose === 'curra1' ? 0 : 4;
-      r(12, 9 + y + b / 2, 3, 2, D);
-      r(14, 8 + y + b, 2, 2, PIEL);
-      if (b) {
-        r(16, 13 + y, 3, 1, '#8a5a34');
-        r(18, 11 + y, 3, 5, HIERRO2);
-        r(18, 11 + y, 3, 1, HIERRO);
-      } else {
-        r(15, 3 + y, 1, 5, '#8a5a34');
-        r(13, 1 + y, 5, 3, HIERRO2);
-        r(13, 1 + y, 5, 1, HIERRO);
-      }
-    } else {
-      r(13, 10 + y, 2, 3, D);
-      r(13, 12 + y, 2, 2, PIEL);
-      r(13, 11 + y, 5, 1, LATON);
-      r(15, 5 + y, 2, 6, HIERRO);
-      r(16, 5 + y, 1, 6, HIERRO2);
-    }
-  });
-}
-
-/** El defensor: casco cerrado y un escudo más grande que él. */
-function defensor(col, pose) {
-  const L = claro(col);
-  const D = oscuro(col, 0.32);
-  const DD = oscuro(col, 0.55);
-  return figura(22, 20, (r) => {
-    const paso = pose === 'paso1' ? 1 : pose === 'paso2' ? -1 : 0;
-    const y = paso ? 0 : 1;
-    const e = pose === 'corta' ? 2 : 0; // empuja con el escudo
-    r(4 - (paso > 0 ? 1 : 0), 15, 3, 3, BOTA);
-    r(8 + (paso > 0 ? 1 : 0), 15, 3, 3, BOTA2);
-    r(3, 9 + y, 9, 6, HIERRO2);
-    r(3, 9 + y, 2, 6, HIERRO);
-    r(3, 13 + y, 9, 1, BOTA);
-    // Yelmo con rendija y penacho
-    r(3, 2 + y, 9, 7, HIERRO);
-    r(3, 2 + y, 2, 7, '#f6fafb');
-    r(10, 2 + y, 2, 7, HIERRO2);
-    r(6, 5 + y, 6, 2, TINTA);
-    r(5, y, 5, 2, col);
-    r(3, 1 + y, 3, 2, D);
-    // Escudo
-    const x = 11 + e;
-    r(x, 6 + y, 8, 9, col);
-    r(x + 1, 15 + y, 6, 1, col);
-    r(x + 2, 16 + y, 4, 1, D);
-    r(x, 6 + y, 8, 1, L);
-    r(x, 6 + y, 1, 9, L);
-    r(x + 7, 7 + y, 1, 8, D);
-    r(x + 2, 9 + y, 4, 4, LATON);
-    r(x + 3, 10 + y, 2, 2, DD);
-    r(x + 1, 7 + y, 1, 1, HIERRO);
-    r(x + 6, 7 + y, 1, 1, HIERRO);
-    r(x + 1, 14 + y, 1, 1, HIERRO);
-    r(x + 6, 14 + y, 1, 1, HIERRO);
-  });
-}
-
-function tanque(col, pose) {
-  const L = claro(col);
-  const D = oscuro(col, 0.3);
-  const DD = oscuro(col, 0.55);
-  return figura(38, 22, (r) => {
-    const k = pose === 'paso2' ? 1 : 0;
-    const atras = pose === 'corta' ? -2 : 0;
-    // Orugas
-    r(3, 13, 25, 7, '#3a3433');
-    r(5, 12, 21, 1, '#3a3433');
-    r(5, 20, 21, 1, '#3a3433');
-    for (let i = 0; i < 6; i++) r(4 + i * 4 + k * 2, 12, 2, 1, '#6d6460');
-    for (let i = 0; i < 6; i++) r(4 + i * 4 + (1 - k) * 2, 20, 2, 1, '#6d6460');
-    for (let i = 0; i < 4; i++) {
-      r(5 + i * 6, 14, 4, 5, '#8b807a');
-      r(6 + i * 6, 15, 2, 3, '#554c48');
-    }
-    // Casco
-    r(4, 9, 24, 4, col);
-    r(4, 9, 24, 1, L);
-    r(4, 12, 24, 1, D);
-    r(26, 10, 3, 3, D);
-    r(6, 10, 3, 2, DD);
-    // Torreta y cañón
-    r(9, 3, 13, 6, col);
-    r(10, 2, 9, 1, L);
-    r(9, 3, 3, 6, L);
-    r(19, 4, 3, 5, D);
-    r(12, 1, 5, 1, DD);
-    r(13, 4, 4, 3, LATON);
-    r(14, 5, 2, 1, DD);
-    r(22 + atras, 5, 11, 2, HIERRO2);
-    r(22 + atras, 5, 11, 1, HIERRO);
-    r(32 + atras, 4, 3, 4, '#5e5753');
-    if (pose === 'corta') {
-      r(33, 3, 3, 6, '#ffd55e');
-      r(34, 4, 3, 4, '#fff3c4');
-    }
-  });
-}
-
-// --------------------------------------------------------------- edificios
-
-function tejado(r, x, y, w, h, col) {
-  // A dos aguas, de cuadros
-  for (let i = 0; i < h; i++) r(x + h - 1 - i, y + i, w - 2 * (h - 1 - i), 1, i % 2 ? col : mezcla(col, '#fff6dc', 0.12));
-  for (let i = 0; i < h; i++) r(x + w - 2 - (h - 1 - i), y + i, 2, 1, oscuro(col, 0.25));
-  r(x + h - 1, y, w - 2 * (h - 1), 1, claro(col));
-}
-
-const PARED = '#f4e6c8';
-const PARED2 = '#d8bf96';
-const LUZ = '#ffd977';
-
-const casa = (col) =>
-  figura(18, 18, (r) => {
-    r(12, 2, 2, 4, '#8d6a55');
-    r(3, 9, 12, 7, PARED);
-    r(12, 9, 3, 7, PARED2);
-    tejado(r, 1, 4, 16, 6, col);
-    r(5, 12, 3, 4, '#7a4c30');
-    r(7, 14, 1, 1, LATON);
-    r(10, 11, 3, 3, LUZ);
-    r(11, 11, 1, 3, '#b98b4a');
-  });
-
-const ciudad = (col) =>
-  figura(40, 40, (r) => {
-    const torre = (x, y, w, h, c, v) => {
-      r(x, y, w, h, c);
-      r(x + w - 3, y, 3, h, mezcla(c, '#241a2e', 0.18));
-      for (let j = y + 3; j < y + h - 4; j += 4) for (let i = x + 2; i < x + w - 3; i += 4) r(i, j, 2, 2, (i * 7 + j * 3) % 5 < v ? LUZ : '#6f7f8f');
-    };
-    torre(4, 15, 11, 22, '#e8d3ad', 3);
-    r(3, 13, 13, 2, col);
-    torre(25, 11, 11, 26, '#d9c7b4', 4);
-    r(24, 9, 13, 2, col);
-    r(30, 4, 1, 5, HIERRO2);
-    torre(13, 6, 13, 31, PARED, 4);
-    tejado(r, 11, 1, 17, 6, col);
-    r(17, 31, 5, 6, '#7a4c30');
-    r(19, 31, 1, 6, '#5a3520');
-    r(6, 33, 4, 4, col);
-    r(28, 33, 5, 4, col);
-    r(2, 37, 36, 1, '#b7a27c');
-  });
-
-const fabrica = (col) =>
-  figura(40, 34, (r) => {
-    r(6, 2, 5, 18, '#a8543c');
-    r(9, 2, 2, 18, '#7f3d2c');
-    r(5, 2, 7, 2, '#d9cbb8');
-    r(6, 8, 5, 1, '#d9cbb8');
-    // Tejado de sierra
-    for (let k = 0; k < 3; k++) for (let i = 0; i < 6; i++) r(12 + k * 8 + i, 17 - i, 8 - i, 1, i > 1 ? col : oscuro(col, 0.2));
-    for (let k = 0; k < 3; k++) r(17 + k * 8, 13, 2, 4, '#cfe3e6');
-    r(4, 18, 32, 13, '#c9836a');
-    r(4, 18, 32, 1, '#e3a58c');
-    r(31, 18, 5, 13, '#a5634d');
-    for (let i = 0; i < 4; i++) {
-      r(7 + i * 6, 21, 4, 4, LUZ);
-      r(8 + i * 6, 21, 1, 4, '#b98b4a');
-    }
-    r(24, 26, 8, 5, '#5a4338');
-    r(24, 27, 8, 1, '#7d6153');
-    r(24, 29, 8, 1, '#7d6153');
-  });
-
-const puerto = (col) =>
-  figura(40, 34, (r) => {
-    // Almacén
-    r(3, 16, 16, 12, '#e6c99a');
-    r(16, 16, 3, 12, '#c4a272');
-    tejado(r, 1, 10, 20, 7, col);
-    r(7, 21, 6, 7, '#5f7d8c');
-    r(9, 21, 1, 7, '#466070');
-    // Muelle
-    r(1, 28, 38, 3, '#9b6b43');
-    for (let i = 0; i < 9; i++) r(3 + i * 4, 28, 1, 3, '#74492b');
-    r(6, 31, 2, 2, '#5b3b27');
-    r(20, 31, 2, 2, '#5b3b27');
-    r(33, 31, 2, 2, '#5b3b27');
-    // Grúa y caja
-    r(26, 6, 3, 22, LATON);
-    r(28, 6, 1, 22, '#b67f25');
-    r(20, 4, 17, 3, LATON);
-    r(20, 6, 17, 1, '#b67f25');
-    r(34, 7, 1, 8, '#4a4340');
-    r(31, 15, 7, 6, col);
-    r(31, 15, 7, 1, claro(col));
-    r(34, 15, 1, 6, oscuro(col));
-    r(30, 24, 6, 4, '#b98b4a');
-  });
-
-const ayto = (col) =>
-  figura(46, 44, (r) => {
-    const P = '#e9dcc4';
-    const Q = '#bfae90';
-    // Alas
-    r(4, 24, 38, 16, P);
-    r(36, 24, 6, 16, Q);
-    for (let i = 0; i < 7; i++) r(4 + i * 6, 21, 3, 3, P);
-    r(4, 24, 38, 1, '#fffaf0');
-    // Torre
-    r(15, 10, 16, 30, P);
-    r(26, 10, 5, 30, Q);
-    for (let i = 0; i < 4; i++) r(14 + i * 5, 7, 3, 3, i > 2 ? Q : P);
-    r(14, 9, 18, 2, col);
-    r(20, 14, 6, 6, '#fffaf0');
-    r(22, 15, 1, 3, TINTA);
-    r(23, 17, 2, 1, TINTA);
-    // Puerta y estandartes
-    r(19, 30, 8, 10, '#7a4c30');
-    r(20, 28, 6, 2, '#7a4c30');
-    r(22, 28, 1, 12, '#5a3520');
-    r(8, 27, 4, 8, col);
-    r(9, 35, 2, 1, col);
-    r(33, 27, 4, 8, col);
-    r(34, 35, 2, 1, col);
-    r(22, 0, 1, 7, '#6b4a32');
-    r(2, 40, 42, 2, '#a89878');
-  });
-
-/** La bandera de ataque, ondeando (3 posturas). */
-const bandera = (col, k) =>
-  figura(20, 28, (r) => {
-    r(3, 2, 2, 24, '#7a4c30');
-    r(3, 1, 2, 1, LATON);
-    r(1, 25, 6, 2, '#5a3520');
-    for (let i = 0; i < 13; i++) {
-      const y = 3 + [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1][(i + k * 4) % 13];
-      r(5 + i, y, 1, 10, i % 13 > 9 ? oscuro(col, 0.15) : col);
-      r(5 + i, y, 1, 1, claro(col));
-      r(5 + i, y + 9, 1, 1, oscuro(col, 0.3));
-      r(5 + i, y + 4, 1, 2, '#fff6dc');
-    }
-  });
-
-const moneda = () =>
-  figura(12, 12, (r) => {
-    r(3, 1, 6, 10, LATON);
-    r(1, 3, 10, 6, LATON);
-    r(2, 2, 8, 8, LATON);
-    r(3, 2, 4, 1, '#ffe7a6');
-    r(2, 3, 1, 4, '#ffe7a6');
-    r(5, 4, 2, 4, '#a96f1b');
-  });
-
-const cara = (k) =>
-  figura(16, 16, (r) => {
-    const c = k === 2 ? '#ffd45c' : k === 1 ? '#f3c25f' : '#e59a63';
-    r(4, 1, 8, 14, c);
-    r(1, 4, 14, 8, c);
-    r(2, 2, 12, 12, c);
-    r(5, 5, 2, 3, TINTA);
-    r(9, 5, 2, 3, TINTA);
-    if (k === 2) {
-      r(4, 9, 1, 1, TINTA);
-      r(5, 10, 6, 2, TINTA);
-      r(11, 9, 1, 1, TINTA);
-      r(6, 11, 4, 1, '#d8523f');
-    } else if (k === 1) r(5, 11, 6, 1, TINTA);
-    else {
-      r(5, 10, 6, 1, TINTA);
-      r(4, 11, 1, 1, TINTA);
-      r(11, 11, 1, 1, TINTA);
-    }
-  });
-
-const guardado = new Map();
-/** Dibujo `que` con el color `col` en la postura `pose`, pintado una sola vez. */
-export function dibujo(que, col = '#888888', pose = 0) {
-  const k = `${que}|${col}|${pose}`;
-  let c = guardado.get(k);
-  if (!c) {
-    c = { soldado, defensor, tanque, casa, ciudad, fabrica, puerto, ayto, bandera, moneda, cara: (_, p) => cara(p) }[que](col, pose);
-    guardado.set(k, c);
-  }
-  return c;
-}
-
-// --------------------------------------------------------------- terreno
-
-const RUIDO = (x, y, s = 0) => {
-  let h = Math.imul(x + 374761393, 668265263) ^ Math.imul(y + s * 1013 + 1274126177, 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-export { RUIDO as ruido };
-
-/** El mapa entero pintado una vez: mar, orilla, prado, árboles en las colinas y picos. */
-export function pintaTerreno(m, W, H) {
-  const c = document.createElement('canvas');
-  c.width = W * PX;
-  c.height = H * PX;
-  const g = c.getContext('2d');
-  const r = (x, y, a, b, col) => {
-    g.fillStyle = col;
-    g.fillRect(x, y, a, b);
+/** Los colores de un país, con las mismas cuentas que el juego (src/render.js). */
+export function colores(p, mio) {
+  const c = rgbDe(p.color);
+  const palido = mio ? mutedRgb(c, 0.82, 0.42, 0.62) : territoryRgb(c);
+  return {
+    base: c,
+    relleno: palido,
+    linea: mio ? [255, 255, 255] : vividRgb(palido, 0.2, 0.46, 0.08, 0.28),
+    franja: mio ? vividRgb(c, 0.1, 1.1, 0.36, 0.7) : vividRgb(palido, 0.12, 0.76, 0.2, 0.52),
+    ropa: mutedRgb(c, 0.5, 0.3, 0.44),
+    tejado: mutedRgb(c, 0.48, 0.28, 0.42),
   };
-  const T = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : m.terreno[y * W + x]);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const t = T(x, y);
-      const X = x * PX;
-      const Y = y * PX;
-      const n = RUIDO(x, y);
-      if (!t) {
-        // Mar: más claro junto a la costa
-        let d = 4;
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (T(x + dx, y + dy)) d = Math.min(d, Math.max(Math.abs(dx), Math.abs(dy)));
-        const canto = Math.min(x, y, W - 1 - x, H - 1 - y);
-        r(X, Y, PX, PX, mezcla('#3f8fa5', ['#7cc4c6', '#7cc4c6', '#5cadb8', '#4a9cae', '#3f8fa5'][d], Math.min(1, canto / 5)));
-        if (n < 0.05) r(X + 1, Y + 3, 5, 1, '#8fd0d0');
-        else if (n > 0.96) r(X + 2, Y + 5, 4, 1, '#368299');
-        continue;
-      }
-      const isla = m.isla[y * W + x];
-      const canto = Math.min(x, y, W - 1 - x, H - 1 - y);
-      const base = isla ? mezcla('#3f8fa5', '#b9c3a0', Math.min(1, canto / 5)) : t === 1 ? (n < 0.5 ? '#a9c878' : '#a3c372') : t === 2 ? '#93b364' : '#a99d86';
-      r(X, Y, PX, PX, base);
-      // Cantos de playa hacia el mar
-      const playa = isla ? mezcla('#3f8fa5', '#cdc9ab', Math.min(1, canto / 5)) : '#ecd9a0';
-      if (!T(x, y - 1)) r(X, Y, PX, 1, playa);
-      if (!T(x - 1, y)) r(X, Y, 1, PX, playa);
-      if (!T(x + 1, y)) r(X + PX - 1, Y, 1, PX, playa);
-      if (!T(x, y + 1)) {
-        r(X, Y + PX - 2, PX, 2, playa);
-        r(X, Y + PX, PX, 2, '#4f97a3');
-      }
-      if (isla) continue;
-      if (t === 1) {
-        if (n < 0.16) {
-          r(X + 2, Y + 3, 1, 2, '#7fa552');
-          r(X + 3, Y + 2, 1, 3, '#7fa552');
-          r(X + 5, Y + 4, 1, 2, '#7fa552');
-        } else if (n > 0.95) {
-          r(X + 3, Y + 3, 1, 1, '#fff2c9');
-          r(X + 5, Y + 5, 1, 1, '#f3a6a0');
-        }
-      }
-    }
+}
+
+class Atlas {
+  constructor() {
+    this.lienzo = document.createElement('canvas');
+    this.lienzo.width = LADO;
+    this.lienzo.height = ALTO;
+    this.g = this.lienzo.getContext('2d');
+    this.x = this.y = 2;
+    this.alto = 0;
+    this.s = {};
   }
-  // Árboles y picos, de arriba abajo, encima de todo lo demás
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const t = T(x, y);
-      if (t < 2 || m.isla[y * W + x]) continue;
-      const X = x * PX;
-      const Y = y * PX;
-      const n = RUIDO(x, y, 3);
-      if (t === 2 && n < 0.6) {
-        const o = (n * 40) % 3 | 0;
-        r(X + 3 + o, Y + 5, 1, 2, '#6b4a32');
-        r(X + 1 + o, Y + 1, 5, 4, '#4f7f3f');
-        r(X + 2 + o, Y, 3, 1, '#4f7f3f');
-        r(X + 2 + o, Y + 1, 2, 1, '#77a653');
-        r(X + 5 + o, Y + 2, 1, 3, '#3d6632');
-      } else if (t === 3) {
-        for (let i = 0; i < 7; i++) {
-          r(X + 4 - (i >> 1) - 1, Y - 2 + i, 2 + i, 1, i < 2 ? '#fdfbf3' : '#8f8475');
-          r(X + 4 + (i >> 1), Y - 2 + i, 1 + (i >> 1), 1, i < 2 ? '#d9dfe0' : '#6d6458');
-        }
-      }
+
+  /** Reserva `w` × `h` píxeles y dibuja dentro. (ax, ay): dónde pisa, de 0 a 1. */
+  pon(nombre, w, h, pinta, ax = 0.5, ay = 0.5) {
+    if (this.x + w + 4 > LADO) {
+      this.x = 2;
+      this.y += this.alto + 4;
+      this.alto = 0;
     }
+    if (this.y + h > ALTO) throw new Error(`no cabe ${nombre}`);
+    const { g, x, y } = this;
+    g.save();
+    g.beginPath();
+    g.rect(x - 1, y - 1, w + 2, h + 2);
+    g.clip();
+    g.translate(x, y);
+    pinta(g, w, h);
+    g.restore();
+    this.s[nombre] = { u0: x / LADO, v0: y / ALTO, u1: (x + w) / LADO, v1: (y + h) / ALTO, w, h, ax, ay, prop: w / h };
+    this.x += w + 4;
+    this.alto = Math.max(this.alto, h);
   }
-  return c;
+}
+
+const caja = (g, x, y, w, h, r) => {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+};
+const degrada = (g, x0, y0, x1, y1, ...pasos) => {
+  const d = g.createLinearGradient(x0, y0, x1, y1);
+  pasos.forEach((c, i) => d.addColorStop(i / (pasos.length - 1), c));
+  return d;
+};
+
+const ACERO = ['#e4e9f1', '#a9b3c2', '#6c7686'];
+const PIEL = ['#e9c09a', '#c08f69'];
+
+/** Un soldadito mirando a la derecha, en 20 × 24 unidades; pisa en (10, 22). */
+function soldadito(g, ropa, tipo, paso) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.lineWidth = 0.85;
+  g.strokeStyle = TINTA;
+  // Piernas: el paso las separa (−1…1)
+  const p = paso * 2;
+  for (const [x, dx, sube, c] of [[7.7, -p, paso < 0 ? 0.9 : 0, '#2a2d38'], [11, p, paso > 0 ? 0.9 : 0, '#3b4050']]) {
+    caja(g, x + dx * 0.75 - 1.4, 15 - sube, 2.9, 6.2, 0.6);
+    g.fillStyle = c;
+    g.fill();
+    g.stroke();
+    caja(g, x + dx - 1.4, 19.9 - sube, 3.7, 2.1, 0.6);
+    g.fillStyle = '#3d2d20';
+    g.fill();
+    g.stroke();
+  }
+  // Casaca, casi cuadrada, con hombreras, correaje y cinturón
+  const cl = shadeRgb(ropa, 1.22);
+  const os = shadeRgb(ropa, 0.55);
+  caja(g, 5.9, 8, 8.4, 9.2, 1.3);
+  g.fillStyle = degrada(g, 5.5, 8, 14.4, 16, css(cl), css(ropa), css(os));
+  g.fill();
+  g.stroke();
+  g.strokeStyle = 'rgba(38,26,16,.75)';
+  g.lineWidth = 1.1;
+  g.beginPath();
+  g.moveTo(7, 8.8);
+  g.lineTo(12.6, 13.6);
+  g.stroke();
+  g.fillStyle = '#4b3521';
+  g.fillRect(6.3, 13.5, 7.6, 1.3);
+  g.fillStyle = '#c9a24e';
+  g.fillRect(9.6, 13.4, 1.4, 1.5);
+  g.strokeStyle = TINTA;
+  g.lineWidth = 0.85;
+  if (tipo !== 'obrero') {
+    caja(g, 4.9, 7.8, 3.4, 2.7, 1.1);
+    g.fillStyle = degrada(g, 5, 8, 8, 10.5, ACERO[0], ACERO[2]);
+    g.fill();
+    g.stroke();
+  }
+  // Cabeza, pequeña
+  caja(g, 7.6, 4.4, 5.4, 4.2, 1.1);
+  g.fillStyle = degrada(g, 7.6, 5, 13, 8.6, ...PIEL);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  if (tipo === 'obrero') {
+    // Gorra de faena
+    g.moveTo(6.9, 5.6);
+    g.quadraticCurveTo(7, 2.8, 10, 2.8);
+    g.quadraticCurveTo(12.8, 2.8, 13.1, 5);
+    g.lineTo(14.6, 5.6);
+    g.lineTo(14.4, 6.1);
+    g.lineTo(6.9, 6.1);
+    g.closePath();
+    g.fillStyle = degrada(g, 7, 2.6, 13.6, 6.4, '#d8bd80', '#9c7a40');
+    g.fill();
+    g.stroke();
+    return;
+  }
+  // Casco de acero de ala corta
+  g.moveTo(6.7, 6);
+  g.quadraticCurveTo(6.5, 2, 10.3, 2);
+  g.quadraticCurveTo(13.8, 2, 13.9, 5.7);
+  g.lineTo(14.8, 6.5);
+  g.lineTo(6, 6.5);
+  g.closePath();
+  g.fillStyle = degrada(g, 7, 2, 14, 6.5, ...ACERO);
+  g.fill();
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.fillRect(8.3, 3, 1.7, 0.7);
+}
+
+/** El brazo con la espada, en vertical: gira por el hombro, que está en (4, 15.5) de 8 × 18. */
+function espada(g, ropa) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.strokeStyle = TINTA;
+  g.lineWidth = 0.9;
+  g.beginPath();
+  g.moveTo(3, 9.4);
+  g.lineTo(3, 2.6);
+  g.lineTo(4, 0.9);
+  g.lineTo(5, 2.6);
+  g.lineTo(5, 9.4);
+  g.closePath();
+  g.fillStyle = degrada(g, 3, 0, 5, 0, '#ffffff', '#c3ccd8', '#8791a1');
+  g.fill();
+  g.stroke();
+  caja(g, 1.6, 9, 4.8, 1.4, 0.5);
+  g.fillStyle = '#d9a83f';
+  g.fill();
+  g.stroke();
+  caja(g, 2.6, 10.6, 2.8, 5.6, 1.2);
+  g.fillStyle = css(shadeRgb(ropa, 0.9));
+  g.fill();
+  g.stroke();
+  g.fillStyle = PIEL[0];
+  g.fillRect(3.1, 10.8, 1.9, 1.5);
+}
+
+function lanza(g, ropa) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.strokeStyle = TINTA;
+  g.lineWidth = 0.9;
+  caja(g, 3.3, 5, 1.4, 14, 0.4);
+  g.fillStyle = '#8a6238';
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(4, 0.8);
+  g.lineTo(5.8, 4.4);
+  g.lineTo(4, 6);
+  g.lineTo(2.2, 4.4);
+  g.closePath();
+  g.fillStyle = degrada(g, 2, 0, 6, 0, '#ffffff', '#98a3b3');
+  g.fill();
+  g.stroke();
+  caja(g, 2.6, 12, 2.8, 3, 1);
+  g.fillStyle = css(shadeRgb(ropa, 0.9));
+  g.fill();
+  g.stroke();
+}
+
+function escudo(g, ropa) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(1, 1.6);
+  g.quadraticCurveTo(5, 0.4, 9, 1.6);
+  g.lineTo(9, 8);
+  g.quadraticCurveTo(8.6, 12, 5, 13.6);
+  g.quadraticCurveTo(1.4, 12, 1, 8);
+  g.closePath();
+  g.fillStyle = degrada(g, 1, 1, 9, 12, css(shadeRgb(ropa, 1.35)), css(ropa), css(shadeRgb(ropa, 0.6)));
+  g.fill();
+  g.strokeStyle = TINTA;
+  g.lineWidth = 2;
+  g.stroke();
+  g.strokeStyle = '#cfd6e0';
+  g.lineWidth = 1;
+  g.stroke();
+  g.fillStyle = '#e9eef5';
+  g.beginPath();
+  g.arc(5, 6.4, 1.5, 0, 7);
+  g.fill();
+  g.strokeStyle = TINTA;
+  g.lineWidth = 0.6;
+  g.stroke();
+}
+
+/** Tanque de lado, mirando a la derecha: el casco (34 × 20) y, aparte, la torre con su cañón. */
+function tanque(g, ropa) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.lineWidth = 1.1;
+  g.strokeStyle = TINTA;
+  caja(g, 2, 11, 27, 7.4, 3.7);
+  g.fillStyle = degrada(g, 0, 11, 0, 18, '#5b606c', '#2c303a');
+  g.fill();
+  g.stroke();
+  for (let i = 0; i < 5; i++) {
+    g.beginPath();
+    g.arc(6 + i * 4.8, 14.9, 2, 0, 7);
+    g.fillStyle = i % 2 ? '#8b93a1' : '#79808e';
+    g.fill();
+    g.stroke();
+  }
+  g.beginPath();
+  g.moveTo(3, 11.4);
+  g.lineTo(5.6, 7.2);
+  g.lineTo(25, 7.2);
+  g.lineTo(29.4, 11.4);
+  g.closePath();
+  g.fillStyle = degrada(g, 4, 7, 26, 12, css(shadeRgb(ropa, 1.3)), css(ropa), css(shadeRgb(ropa, 0.6)));
+  g.fill();
+  g.stroke();
+}
+function torre(g, ropa) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.lineWidth = 1.1;
+  g.strokeStyle = TINTA;
+  caja(g, 11, 3.4, 13, 2.6, 0.8);
+  g.fillStyle = degrada(g, 0, 3, 0, 6, '#c3cad6', '#5d6573');
+  g.fill();
+  g.stroke();
+  caja(g, 2, 1.4, 11, 7, 2.4);
+  g.fillStyle = degrada(g, 2, 1, 12, 8, css(shadeRgb(ropa, 1.35)), css(ropa), css(shadeRgb(ropa, 0.62)));
+  g.fill();
+  g.stroke();
+  caja(g, 4.6, 0.7, 4.4, 1.8, 0.7);
+  g.fillStyle = '#7b8392';
+  g.fill();
+  g.stroke();
+}
+
+/** Casita: como las casas blancas de la ciudad del juego, pero una sola y con el tejado de su país. */
+function casita(g, tejado) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.lineWidth = 0.9;
+  g.strokeStyle = TINTA;
+  // Lado en sombra y fachada
+  g.beginPath();
+  g.moveTo(11, 9);
+  g.lineTo(18.4, 9);
+  g.lineTo(18.4, 16);
+  g.lineTo(11, 17.4);
+  g.closePath();
+  g.fillStyle = degrada(g, 11, 0, 18, 0, '#cbb893', '#a08c69');
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(3, 9.6);
+  g.lineTo(7, 5);
+  g.lineTo(11, 9.6);
+  g.lineTo(11, 17.4);
+  g.lineTo(3, 16.6);
+  g.closePath();
+  g.fillStyle = degrada(g, 3, 6, 11, 17, '#fbf1da', '#e2d0aa');
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#5b3d24';
+  g.fillRect(5.6, 12.2, 2.8, 4.7);
+  g.fillStyle = '#3f5870';
+  g.fillRect(13.4, 11.4, 2.4, 2.4);
+  // Tejado a dos aguas
+  g.beginPath();
+  g.moveTo(7, 3.4);
+  g.lineTo(15.6, 3);
+  g.lineTo(19.6, 9.2);
+  g.lineTo(11.6, 10.4);
+  g.closePath();
+  g.fillStyle = degrada(g, 8, 3, 18, 10, css(shadeRgb(tejado, 1.25)), css(tejado), css(shadeRgb(tejado, 0.68)));
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(7, 3.4);
+  g.lineTo(1.8, 10);
+  g.lineTo(3.2, 10.6);
+  g.lineTo(7, 6);
+  g.lineTo(10.8, 10.9);
+  g.lineTo(12, 10.2);
+  g.closePath();
+  g.fillStyle = css(shadeRgb(tejado, 1.1));
+  g.fill();
+  g.stroke();
+}
+
+/** Bandera de ataque, ondeando (4 poses). */
+function pendon(g, color, k) {
+  g.scale(E, E);
+  g.lineJoin = 'round';
+  g.strokeStyle = TINTA;
+  g.lineWidth = 1;
+  caja(g, 3, 1.4, 1.7, 26, 0.7);
+  g.fillStyle = degrada(g, 3, 0, 5, 0, '#e8c98a', '#8a6238');
+  g.fill();
+  g.stroke();
+  const a = (k / 4) * Math.PI * 2;
+  const borde = (x) => Math.sin(x * 0.42 - a) * 1.1 * (x / 14);
+  g.beginPath();
+  g.moveTo(4.8, 2.6);
+  for (let x = 0; x <= 14; x++) g.lineTo(4.8 + x, 2.6 + borde(x));
+  g.lineTo(16, 7 + borde(11));
+  for (let x = 14; x >= 0; x--) g.lineTo(4.8 + x, 11.4 + borde(x));
+  g.closePath();
+  g.fillStyle = degrada(g, 4, 2, 19, 11, css(shadeRgb(color, 1.3)), css(color), css(shadeRgb(color, 0.7)));
+  g.fill();
+  g.stroke();
+}
+
+/** Monta la imagen: `edificios` es la del juego; `paises`, los del motor; `yo`, el tuyo. */
+export function montaArte(edificios, paises, yo) {
+  const A = new Atlas();
+  A.g.imageSmoothingQuality = 'high';
+  // Los edificios del juego: seis ayuntamientos y tres niveles de cada uno
+  for (let i = 0; i < 6; i++) A.pon(`ayto${i + 1}`, 168, 168, (g) => g.drawImage(edificios, i * 192, 0, 192, 192, 0, 0, 168, 168), 0.5, 0.86);
+  const col = { ciudad: 0, puerto: 1, fabrica: 2, puesto: 3 };
+  for (const [tipo, c] of Object.entries(col)) for (let n = 0; n < 3; n++) {
+    const k = c + 6 * n;
+    A.pon(`${tipo}${n + 1}`, 96, 96, (g) => g.drawImage(edificios, (k % 12) * 96, 192 + Math.floor(k / 12) * 96, 96, 96, 0, 0, 96, 96), 0.5, 0.84);
+  }
+  for (const p of paises) {
+    if (!p) continue;
+    const c = colores(p, p.id === yo);
+    const n = p.id;
+    for (const tipo of ['soldado', 'obrero']) [0, 1, 0.1, -1].forEach((paso, k) => A.pon(`${tipo}${n}_${k}`, 20 * E, 24 * E, (g) => soldadito(g, c.ropa, tipo, paso), 0.5, 22 / 24));
+    A.pon(`espada${n}`, 8 * E, 18 * E, (g) => espada(g, c.ropa), 0.5, 15 / 18);
+    A.pon(`lanza${n}`, 8 * E, 20 * E, (g) => lanza(g, c.ropa), 0.5, 13.5 / 20);
+    A.pon(`escudo${n}`, 10 * E, 15 * E, (g) => escudo(g, c.ropa));
+    A.pon(`tanque${n}`, 31 * E, 20 * E, (g) => tanque(g, c.ropa), 0.5, 18 / 20);
+    A.pon(`torre${n}`, 26 * E, 10 * E, (g) => torre(g, c.ropa), 0.3, 0.8);
+    A.pon(`casa${n}`, 21 * E, 19 * E, (g) => casita(g, c.tejado), 0.5, 16 / 19);
+    for (let k = 0; k < 4; k++) A.pon(`pendon${n}_${k}`, 21 * E, 29 * E, (g) => pendon(g, c.base, k), 3.8 / 21, 27.6 / 29);
+    // La peana de los edificios, como en el juego: un óvalo de su color
+    A.pon(`peana${n}`, 120, 42, (g) => {
+      g.beginPath();
+      g.ellipse(60, 21, 55, 17, 0, 0, 7);
+      g.strokeStyle = n === yo ? '#fffade' : '#101e32';
+      g.lineWidth = 7;
+      g.stroke();
+      g.fillStyle = css(c.base);
+      g.fill();
+    });
+    // De lejos, cada soldadito es un punto de su color
+    A.pon(`punto${n}`, 18, 18, (g) => {
+      g.beginPath();
+      g.arc(9, 9, 6.4, 0, 7);
+      g.fillStyle = css(shadeRgb(c.ropa, 1.35));
+      g.fill();
+      g.lineWidth = 2.6;
+      g.strokeStyle = n === yo ? '#ffffff' : '#10131c';
+      g.stroke();
+    });
+  }
+  // Comunes
+  A.pon('sombra', 48, 24, (g) => {
+    const d = g.createRadialGradient(24, 24, 2, 24, 24, 22);
+    d.addColorStop(0, 'rgba(6,10,20,.55)');
+    d.addColorStop(1, 'rgba(6,10,20,0)');
+    g.scale(1, 0.5);
+    g.fillStyle = d;
+    g.fillRect(0, 0, 48, 48);
+  });
+  A.pon('cuadro', 8, 8, (g) => {
+    g.fillStyle = '#fff';
+    g.fillRect(-1, -1, 10, 10);
+  });
+  A.pon('humo', 48, 48, (g) => {
+    const d = g.createRadialGradient(24, 24, 2, 24, 24, 23);
+    d.addColorStop(0, 'rgba(255,255,255,.9)');
+    d.addColorStop(0.55, 'rgba(255,255,255,.45)');
+    d.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = d;
+    g.fillRect(0, 0, 48, 48);
+  });
+  // El rastro del espadazo: una media luna
+  A.pon('tajo', 72, 72, (g) => {
+    g.translate(18, 54);
+    const d = g.createRadialGradient(0, 0, 24, 0, 0, 52);
+    d.addColorStop(0, 'rgba(255,255,255,0)');
+    d.addColorStop(0.75, 'rgba(255,255,255,.75)');
+    d.addColorStop(1, 'rgba(255,255,255,.95)');
+    g.fillStyle = d;
+    g.beginPath();
+    g.arc(0, 0, 51, -1.5, 0.35);
+    g.arc(-6, -4, 40, 0.3, -1.4, true);
+    g.closePath();
+    g.fill();
+  }, 0.25, 0.75);
+  A.pon('chispa', 48, 48, (g) => {
+    g.translate(24, 24);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 4 : i % 4 ? 14 : 22;
+      g.lineTo(Math.cos((i / 16) * 2 * Math.PI) * r, Math.sin((i / 16) * 2 * Math.PI) * r);
+    }
+    g.closePath();
+    g.fill();
+  });
+  A.pon('anillo', 128, 64, (g) => {
+    g.beginPath();
+    g.ellipse(64, 32, 57, 27, 0, 0, 7);
+    g.lineWidth = 6;
+    g.strokeStyle = '#fff';
+    g.stroke();
+  });
+  A.pon('moneda', 32, 32, (g) => {
+    g.beginPath();
+    g.arc(16, 16, 12.5, 0, 7);
+    g.fillStyle = degrada(g, 6, 4, 26, 28, '#ffe9a8', '#f2b33d', '#b47f22');
+    g.fill();
+    g.lineWidth = 2.4;
+    g.strokeStyle = '#5d3f0c';
+    g.stroke();
+    g.beginPath();
+    g.arc(16, 16, 7.4, 0, 7);
+    g.lineWidth = 1.8;
+    g.strokeStyle = 'rgba(120,80,15,.75)';
+    g.stroke();
+  });
+  A.pon('bala', 14, 14, (g) => {
+    g.beginPath();
+    g.arc(7, 7, 5, 0, 7);
+    g.fillStyle = '#23262f';
+    g.fill();
+  });
+  // Peligro: dos espadas cruzadas en un disco rojo (donde te atacan)
+  A.pon('peligro', 64, 64, (g) => {
+    g.beginPath();
+    g.arc(32, 32, 27, 0, 7);
+    g.fillStyle = degrada(g, 10, 8, 50, 56, '#ff7a6b', '#b3261e');
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = '#fff1ea';
+    g.stroke();
+    g.translate(32, 32);
+    for (const s of [-1, 1]) {
+      g.save();
+      g.rotate(s * 0.78);
+      g.fillStyle = '#fff';
+      g.fillRect(-2.4, -18, 4.8, 26);
+      g.fillRect(-7, 7, 14, 3.6);
+      g.fillRect(-2, 10, 4, 7);
+      g.restore();
+    }
+  });
+  // Insignias de nivel, como las del juego
+  for (let n = 1; n <= 6; n++) A.pon(`nivel${n}`, 40, 40, (g) => {
+    g.beginPath();
+    g.arc(20, 20, 16.5, 0, 7);
+    g.fillStyle = '#101d30';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = '#ffcf68';
+    g.stroke();
+    g.fillStyle = '#fff2cd';
+    g.font = '800 23px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(n), 20, 21.5);
+  });
+  for (let n = 0; n < 10; n++) A.pon(`d${n}`, 26, 38, (g) => {
+    g.font = '800 32px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 7;
+    g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(7,14,28,.9)';
+    g.strokeText(String(n), 13, 20);
+    g.fillStyle = '#fff';
+    g.fillText(String(n), 13, 20);
+  });
+  return { lienzo: A.lienzo, s: A.s };
 }
